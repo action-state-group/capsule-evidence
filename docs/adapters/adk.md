@@ -135,8 +135,7 @@ a role/version tag, not personal data. What the adapter takes from `tool_context
   Pydantic models before the call, so a tool that changes one in place does not change the
   record. An argument that cannot be copied, or any other object such as a set, is recorded
   as the tool left it.
-  With `after_tool_callback` alone, and for a call without a `function_call_id`, the record
-  holds the arguments as they are after the call.
+  With `after_tool_callback` alone, the record holds the arguments as they are after the call.
 - **Tamper-evidence, not tamper-proof.** The digest catches an altered field;
   the signature catches an altered record only once you know which key to
   expect. Neither, by itself, stops the holder from re-sealing the entire ledger
@@ -364,6 +363,10 @@ record layer's health.
   belt-and-braces setup does not double-count. Dedup needs an id, though: id-less
   calls can't be deduped, so a both-paths setup would double-count *those* — prefer a
   single path when your calls carry no id.
+- **A refused call gets the refusal's record only.** ADK hands the refusal to the after-callback and
+  the event stream as if it were the tool's answer; the emitter leaves it out there. If the call is
+  approved later under the same id, run it past `guard` or `before_tool_callback` again, so that the
+  run is recorded.
 - **Id-less concurrent pairing is best-effort.** When calls carry no
   `function_call_id`, pairing falls back to a per-name FIFO queue — which prevents
   the overwrite/drop, but does not guarantee correct input→output pairing under

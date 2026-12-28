@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import gc
+from collections.abc import Iterable
 from types import SimpleNamespace
 from typing import Any
 
@@ -15,6 +17,7 @@ from capsule_evidence.adapters.adk import ADKCapsuleEmitter
 from capsule_evidence.adapters.crewai import CrewAICapsuleEmitter
 from capsule_evidence.adapters.dapr_agents import DaprAgentsCapsuleEmitter
 from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
+from capsule_evidence.constraints import VendorKnown
 
 SENT = {"items": [{"sku": "a"}]}
 
@@ -96,8 +99,19 @@ def test_langchain_callback(tmp_path: Any) -> None:
 TOOL = SimpleNamespace(name="change")
 
 
+class _Context:
+    """ADK's tool context, as far as the adapter reads it: one object for all callbacks of a call."""
+
+    def __init__(self, function_call_id: str | None) -> None:
+        self.function_call_id = function_call_id
+
+
+def _event(calls: list = [], responses: list = []) -> Any:  # noqa: B006 - never changed
+    return SimpleNamespace(get_function_calls=lambda: calls, get_function_responses=lambda: responses)
+
+
 def _adk_call(emitter: Any, before: Any, call_id: str | None = "c1", finish: Any = None) -> None:
-    ctx = SimpleNamespace(function_call_id=call_id)
+    ctx = _Context(call_id)
     args = {"order": copy.deepcopy(SENT)}
     if before is not None:
         assert before(TOOL, args, ctx) is None
@@ -110,6 +124,12 @@ def test_adk_before_callback(tmp_path: Any) -> None:
     _adk_call(emitter, emitter.before_tool_callback)
     _assert_as_sent(emitter)
     assert not emitter._submitted
+
+
+def test_adk_before_callback_of_a_call_without_an_id(tmp_path: Any) -> None:
+    emitter = _emitter(ADKCapsuleEmitter, tmp_path)
+    _adk_call(emitter, emitter.before_tool_callback, call_id=None)
+    _assert_as_sent(emitter)
 
 
 def test_adk_guard(tmp_path: Any) -> None:
@@ -131,26 +151,75 @@ def test_adk_event_tap(tmp_path: Any) -> None:
     emitter = _emitter(ADKCapsuleEmitter, tmp_path)
     args = {"order": copy.deepcopy(SENT)}
     call = SimpleNamespace(name="change", id="c1", args=args)
-    emitter.tap_event(SimpleNamespace(get_function_calls=lambda: [call], get_function_responses=lambda: []))
+    emitter.tap_event(_event(calls=[call]))
     response = SimpleNamespace(name="change", id="c1", response=_change(args["order"]))
-    emitter.tap_event(SimpleNamespace(get_function_calls=lambda: [], get_function_responses=lambda: [response]))
+    emitter.tap_event(_event(responses=[response]))
     _assert_as_sent(emitter)
 
 
-@pytest.mark.parametrize("before,call_id", [(False, "c1"), (True, None)])
-def test_adk_without_a_kept_copy_records_what_the_after_callback_sees(
-    before: bool, call_id: str | None, tmp_path: Any
-) -> None:
+def test_adk_after_callback_alone_records_what_it_sees(tmp_path: Any) -> None:
     emitter = _emitter(ADKCapsuleEmitter, tmp_path)
-    _adk_call(emitter, emitter.before_tool_callback if before else None, call_id)
+    _adk_call(emitter, None)
     assert _input_digest(emitter) == json_digest({"order": {"items": [{"sku": "changed"}], "added": True}})
 
 
-def test_adk_kept_copies_are_bounded(tmp_path: Any) -> None:
-    emitter = _emitter(ADKCapsuleEmitter, tmp_path, max_pending=2)
-    for i in range(5):
-        emitter.before_tool_callback(TOOL, {"i": i}, SimpleNamespace(function_call_id=f"c{i}"))
-    assert list(emitter._submitted) == ["c3", "c4"]
+def test_adk_calls_that_overlap_keep_their_own_copy(tmp_path: Any) -> None:
+    emitter = _emitter(ADKCapsuleEmitter, tmp_path, max_pending=1)
+    calls = [(_Context(f"c{i}"), {"order": copy.deepcopy(SENT)}) for i in range(5)]
+    for ctx, args in calls:
+        emitter.before_tool_callback(TOOL, args, ctx)
+    for ctx, args in calls:
+        emitter.after_tool_callback(TOOL, args, ctx, _change(args["order"]))
+        assert emitter.last.capsule["model_attestation"]["compute_attestation"]["agent_input_digest"] == (
+            json_digest({"order": SENT}))
+    assert len(emitter.results) == 5
+
+
+def test_adk_copy_goes_away_with_the_call(tmp_path: Any) -> None:
+    emitter = _emitter(ADKCapsuleEmitter, tmp_path)
+    ctx = _Context("c1")
+    emitter.before_tool_callback(TOOL, {"order": 1}, ctx)
+    assert len(emitter._submitted) == 1
+    del ctx
+    gc.collect()
+    assert len(emitter._submitted) == 0
+
+
+def _refuse(emitter: Any, how: str, ctx: Any, args: dict) -> Any:
+    if how == "guard":
+        return emitter.guard(lambda name, a: False)(TOOL, args, ctx)
+    getattr(emitter, how)(TOOL, args, ctx, reason="policy")
+    return {"error": "blocked by policy"}
+
+
+@pytest.mark.parametrize("how", ["guard", "emit_blocked", "emit_denied"])
+def test_adk_refused_call_is_not_also_recorded_as_run(how: str, tmp_path: Any) -> None:
+    """ADK gives the refusal to the after-callback and to the event stream too."""
+    emitter = _emitter(ADKCapsuleEmitter, tmp_path)
+    ctx, args = _Context("c1"), {"order": SENT}
+    emitter.tap_event(_event(calls=[SimpleNamespace(name="change", id="c1", args=args)]))
+    refusal = _refuse(emitter, how, ctx, args)
+    emitter.after_tool_callback(TOOL, args, ctx, refusal)
+    emitter.tap_event(_event(responses=[SimpleNamespace(name="change", id="c1", response=refusal)]))
+    assert [r.capsule["disposition"]["verdict_class"] for r in emitter.results] == [
+        "denied" if how == "emit_denied" else "blocked"]
+
+    # The same call, approved afterwards, is a call that ran.
+    ctx = _Context("c1")
+    assert emitter.guard(lambda name, a: True)(TOOL, args, ctx) is None
+    emitter.after_tool_callback(TOOL, args, ctx, {"ok": True})
+    emitter.tap_event(_event(responses=[SimpleNamespace(name="change", id="c1", response={"ok": True})]))
+    assert [r.capsule["disposition"]["verdict_class"] for r in emitter.results][1:] == ["executed"]
+
+
+def test_adk_refusal_that_could_not_be_sealed_is_not_recorded_as_run(tmp_path: Any, monkeypatch: Any) -> None:
+    emitter = _emitter(ADKCapsuleEmitter, tmp_path)
+    ctx, args = _Context("c1"), {"order": SENT}
+    with monkeypatch.context() as m, pytest.warns(RuntimeWarning, match="failed to seal blocked"):
+        m.setattr(emitter, "emit_capsule", lambda *a, **k: 1 / 0)
+        refusal = emitter.guard(lambda name, a: False)(TOOL, args, ctx)
+    emitter.after_tool_callback(TOOL, args, ctx, refusal)
+    assert not emitter.results
 
 
 class _NoCopy(dict):
@@ -184,9 +253,46 @@ def test_a_tool_runs_when_its_argument_cannot_be_copied(tmp_path: Any) -> None:
         with pytest.warns(RuntimeWarning, match="cannot be copied"):
             assert _emitter(cls, tmp_path).tool()(tool)(order=bad) == "ok"
     # CrewAI's wrapper lets a failed seal reach the caller, after the tool ran.
-    with pytest.raises(RuntimeError, match="cannot be copied"):
-        _emitter(CrewAICapsuleEmitter, tmp_path).wrap(tool)(order=bad)
-    assert len(ran) == 3 and all(order is bad for order in ran)
+    crewai = _emitter(CrewAICapsuleEmitter, tmp_path)
+    for wrapped in (crewai.wrap(tool), crewai.wrap(SimpleNamespace(name="t", _run=tool))._run):
+        with pytest.raises(RuntimeError, match="cannot be copied"):
+            wrapped(order=bad)
+        with pytest.raises(RuntimeError, match="cannot be copied"):
+            wrapped(bad)
+    assert len(ran) == 6 and all(order is bad for order in ran)
+
+
+@pytest.mark.parametrize("constraints", [None, [VendorKnown({"acme"})]])
+def test_the_tool_still_reads_an_iterator_in_a_model(constraints: Any, tmp_path: Any) -> None:
+    pydantic = pytest.importorskip("pydantic")
+
+    class Order(pydantic.BaseModel):
+        items: Iterable[int]
+
+    def read(order: Any, vendor: str) -> list:
+        return list(order.items)
+
+    for tool in (
+        _emitter(MCPCapsuleEmitter, tmp_path).tool(constraints=constraints)(read),
+        _emitter(DaprAgentsCapsuleEmitter, tmp_path).tool()(read),
+        _emitter(CrewAICapsuleEmitter, tmp_path).wrap(read),
+    ):
+        assert tool(order=Order(items=[1, 2]), vendor="acme") == [1, 2]
+
+
+def test_a_model_the_tool_changes_is_recorded_as_sent(tmp_path: Any) -> None:
+    pydantic = pytest.importorskip("pydantic")
+
+    class Order(pydantic.BaseModel):
+        items: list
+
+    def add(order: Any) -> str:
+        order.items.append("added")
+        return "ok"
+
+    emitter = _emitter(MCPCapsuleEmitter, tmp_path)
+    emitter.tool()(add)(Order(items=["a"]))
+    assert _input_digest(emitter) == json_digest({"order": {"items": ["a"]}})
 
 
 def test_a_call_the_signature_refuses_still_fails_in_the_tool(tmp_path: Any) -> None:

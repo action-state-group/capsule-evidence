@@ -98,6 +98,7 @@ import logging
 import warnings
 from collections import OrderedDict, deque
 from typing import Any, Callable
+from weakref import WeakKeyDictionary
 
 from capsule_evidence.core import validate_effect_keys
 from capsule_evidence.numbers import canonicalize_for_digest
@@ -217,9 +218,13 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
         # OrderedDict so an unpaired call (no response ever arrives) can be evicted
         # oldest-first once the cap is hit, instead of leaking for the runner's life.
         self._pending: OrderedDict[str, tuple[str, Any]] = OrderedDict()
-        # function_call_id -> the args as before_tool_callback or guard saw them, since
-        # the tool may change them in place. Bounded: a call that raises may never be read.
-        self._submitted: OrderedDict[str, Any] = OrderedDict()
+        # tool_context -> the args as before_tool_callback or guard saw them, since the
+        # tool may change them in place. ADK passes one context object to every callback
+        # of a call, and the copy goes away with it.
+        self._submitted: WeakKeyDictionary[Any, Any] = WeakKeyDictionary()
+        # ids of refused calls: ADK hands the refusal to the after-callback and the event
+        # stream as if the tool had answered it.
+        self._refused = _BoundedSet(max_pending)
         # tool_name -> FIFO queue of args, ONLY for calls that carry no id. Without
         # a per-name queue, two concurrent id-less calls to the same tool would
         # collide on a name key and mispair input->output in a tamper-evident record.
@@ -250,18 +255,27 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
         return dict(eff) if eff else None
 
     def _keep_submitted(self, args: Any, tool_context: Any) -> None:
-        """Keep a copy of *args* until this call's record is sealed."""
+        """Keep a copy of *args*, which the tool is about to get, for this call's record."""
         call_id = getattr(tool_context, "function_call_id", None)
-        if not call_id:
-            return  # nothing to find the copy by afterwards
-        self._submitted[call_id] = copy_input(args)
-        while len(self._submitted) > self._max_pending:
-            self._submitted.popitem(last=False)
+        if call_id:
+            self._refused.discard(call_id)  # refused before, approved now
+        try:
+            self._submitted[tool_context] = copy_input(args)
+        except TypeError:
+            pass  # not a context that can be a weak key: the record is made from the args later
 
     def _take_submitted(self, args: Any, tool_context: Any) -> Any:
         """The args kept before the tool ran, else *args* as they are now."""
+        try:
+            return self._submitted.pop(tool_context, args)
+        except TypeError:
+            return args
+
+    def _mark_refused(self, tool_context: Any) -> None:
+        """No later record may say that this call ran, also when its refusal is not sealed."""
         call_id = getattr(tool_context, "function_call_id", None)
-        return self._submitted.pop(call_id, args) if call_id else args
+        if call_id:
+            self._refused.add(call_id)
 
     def _safe_emit(self, name: str, **emit_kwargs: Any) -> bool:
         """Emit a capsule; emit errors are warned and logged, never propagated.
@@ -437,7 +451,7 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
         """
         args = self._take_submitted(args, tool_context)
         call_id = getattr(tool_context, "function_call_id", None)
-        if call_id and call_id in self._seen:
+        if call_id and (call_id in self._seen or call_id in self._refused):
             return None
         name = _tool_name(tool)
         extra = {**_compute_from_context(tool_context), "observation_mode": "in_path"}
@@ -516,6 +530,10 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
                 continue
             if call_id and call_id in self._seen:
                 self._pending.pop(call_id, None)  # already sealed via another path
+                continue
+            if call_id and call_id in self._refused:
+                self._pending.pop(call_id, None)  # the refusal itself, not a tool's answer
+                self._refused.discard(call_id)
                 continue
             if call_id:
                 # id-bearing responses pair ONLY by id. An orphan (its call event
@@ -610,6 +628,7 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
         self, tool: Any, args: dict[str, Any], tool_context: Any = None, *, reason: str | None = None
     ):
         """Record a ``blocked`` capsule: a gate stopped this tool before it ran."""
+        self._mark_refused(tool_context)
         return self.emit_capsule(
             _tool_name(tool),
             tool_input=args,
@@ -624,6 +643,7 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
         self, tool: Any, args: dict[str, Any], tool_context: Any = None, *, reason: str | None = None
     ):
         """Record a ``denied`` capsule: authorization refused this tool."""
+        self._mark_refused(tool_context)
         return self.emit_capsule(
             _tool_name(tool),
             tool_input=args,

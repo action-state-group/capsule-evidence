@@ -30,21 +30,27 @@ from agent_action_capsule.contracts import ProvenanceMode
 
 from capsule_evidence.core import EmitResult, _emit_capsule
 from capsule_evidence.numbers import canonicalize_for_digest
-from capsule_evidence.pydantic_payload import plain_json
+from capsule_evidence.pydantic_payload import _model_base, plain_json
 
 __all__ = ["CapsuleEmitterBase"]
 
 
 
 def copy_argument(value: Any) -> Any:
-    """*value* as it is now: its dicts, lists and Pydantic models copied.
+    """*value* as it is now: its dicts, lists, tuples and Pydantic models copied.
 
     An adapter takes this copy before the tool runs, because a tool may change
     an argument in place. Any other object (a method's ``self``, an open client)
     stays the same object, and so does a value that cannot be copied: the tool
     still runs, and sealing sees that value as the tool left it.
     """
+    model = _model_base()
+
     def copied(v: Any) -> Any:
+        # Not model_dump: that would use up an iterator the tool has yet to read.
+        # A deep copy refuses one instead.
+        if model is not None and isinstance(v, model):
+            return v.model_copy(deep=True)
         # A subclass, such as an OrderedDict, becomes the plain type: it is sealed the same.
         if isinstance(v, dict):
             return {k: copied(x) for k, x in v.items()}
@@ -54,14 +60,14 @@ def copy_argument(value: Any) -> Any:
         return v
 
     try:
-        return copied(plain_json(value))
+        return copied(value)
     except Exception:  # noqa: BLE001 - copying for the record must not stop the tool
         return value
 
 
 def copy_input(tool_input: Any) -> Any:
     """A tool's input, each named argument copied on its own (:func:`copy_argument`)."""
-    if isinstance(tool_input, dict):
+    if type(tool_input) is dict:
         return {k: copy_argument(v) for k, v in tool_input.items()}
     return copy_argument(tool_input)
 
