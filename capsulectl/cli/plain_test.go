@@ -229,6 +229,10 @@ func TestAValueSpelledLikeTheSwitchIsNotTheSwitch(t *testing.T) {
 	out, code := atRoot(t, "key", "generate", "--output", "--result-json")
 	require.Equal(t, 0, code, out)
 	assert.True(t, strings.HasPrefix(out, "Wrote a new key to --result-json"), out)
+	// Also when the command fails before it reads its flags.
+	out, code = atRoot(t, "bundle", "--profile", "absent", "--out", "--result-json")
+	require.NotEqual(t, 0, code)
+	assert.Empty(t, out)
 }
 
 func TestPlainFormRegisteredByACommand(t *testing.T) {
