@@ -130,7 +130,7 @@ recovered by enumeration.
   consistency check against an independent log.
 - **Neither surface sees everything, and the two are not merged.** The
   processor's `planned` record has no arguments; with tracing off, the
-  hooks cannot tell a raise from a return for a tool with its own error text; with
+  hooks cannot tell a raise from a return where your code can replace the error text; with
   `trace_include_sensitive_data` off the processor sees no payload at all. Run both and you
   get both properties, as two separate chains per call; see [Why there are two](#why-there-are-two-and-what-each-one-cannot-see).
 - **It records; it never changes the call.** Tool guardrails and the approval
@@ -276,17 +276,23 @@ is never allowed to pass for an empty one.
 |---|---|---|
 | the SDK's default | the error is on the tool's span: `errored`, `dispatched` | the SDK's own text: `errored`, `dispatched` |
 | `None` | the exception ends the run; the `planned` record stands alone | the same |
-| your own | the error is on the tool's span: `errored`, `dispatched` | **not known: every call of the tool, also a successful one, is `dispatched`, marked `openai_outcome_unknown`** |
+| your own, or the default with a `RunConfig.tool_error_formatter` or a tool output guardrail, which can replace its text | the error is on the tool's span: `errored`, `dispatched` | **not known: every call of the tool, also a successful one, is `dispatched`, marked `openai_outcome_unknown`** |
 
-**A timeout leaves no error on the span.** The SDK passes on a text here too. Its default
+In the last row, with tracing off and without a `failure_error_function` of your own, a result that is still the
+SDK's default text reads `errored`.
+
+**A timeout leaves no error on the span.** With `timeout_behavior="raise_exception"` it does: the
+exception ends the run, the processor writes `errored`, `dispatched`, and the hooks' `planned`
+record stands alone, because the SDK does not call `on_tool_end`. With the default,
+`"error_as_result"`, the SDK passes on a text here too. Its default
 text ("Tool ... timed out after ... seconds.") reads `errored`, `dispatched` on both surfaces.
 For any other text, the hooks go by the time: a call that took as long as the tool's timeout
 is `dispatched`, marked `openai_outcome_unknown`, even if it finished; a faster one did not
 time out. The processor cannot see that a tool has a timeout. Alone, it writes `confirmed` for a
-timeout with your own `timeout_error_function` text, and, on openai-agents 0.30 or newer, for any
+timeout whose text is yours (from a `timeout_error_function` or a tool output guardrail), and, on openai-agents 0.30 or newer, for any
 timeout with sensitive data off. **So where tools have a timeout, run the hooks beside the
-processor**, in the same process: the hooks then tell the processor of a timeout, and both
-records of the call say the same.
+processor**, in the same process: the hooks then tell the processor of a timeout that comes as a
+text, and the outcomes of both say the same.
 
 **The two default texts are matches on the SDK's words**, seen in openai-agents 0.22, 0.25, 0.29
 and 0.30. For the error text the adapter asks the SDK's own `default_tool_error_function`, so new
@@ -299,14 +305,15 @@ itself returns exactly one of these texts reads `errored`; for the error text, o
 | arguments on the *planned* capsule | yes, before execution | no — not yet assigned |
 | arguments at all | yes, ungated | only if sensitive data is on |
 | outcome payload | yes | only if sensitive data is on |
-| errored vs. returned | yes; with tracing off, not for a tool with its own error text | yes — `span.error`; not every timeout |
+| errored vs. returned | yes; with tracing off, not where your code can replace the error text | yes — `span.error`; not every timeout |
 | pairing key | `tool_call_id` | `span_id` |
 | registration | `Runner.run(hooks=...)` | `set_trace_processors([...])` (or `add_trace_processor`, which keeps the default exporter) |
 
 Running both is supported and gives you both properties, at the cost of two
 separate chains per tool call. The records are **not** merged and do not name each
-other. One thing passes between the two, in one process and with tracing on: by the id
-of the call's span, the hooks tell the processor of a call they could not confirm, so
+other: a reader sees two `planned` records and two outcomes for one call, tied to nothing but
+the tool's name and the time. One thing passes between the two, in one process only and
+with tracing on: through the call's open span, the hooks tell the processor of a call they could not confirm, so
 that it does not write `confirmed` for it. Binding a second listener to the
 same ledger path emits a `RuntimeWarning` so the duplication is a decision
 rather than a later surprise.

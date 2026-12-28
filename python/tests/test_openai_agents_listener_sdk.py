@@ -497,5 +497,76 @@ def test_real_run_both_surfaces_agree_on_one_call(tmp_path, _clean_processors, t
     for surface in ("h", "p"):
         outcome = _ledger(tmp_path / surface)[1]
         assert (outcome["disposition"]["verdict_class"], outcome["effect"]["status"]) == expected
-        if expected == _RAISED:
-            assert "outcome_note" not in _compute(outcome)
+        assert _compute(outcome).get("openai_outcome_unknown", False) is (expected == _UNKNOWN)
+        assert "openai_span_no_output" not in _compute(outcome)
+
+
+def _hidden():
+    from agents.tool_guardrails import ToolGuardrailFunctionOutput, tool_output_guardrail
+
+    @tool_output_guardrail
+    def hide(data):
+        return ToolGuardrailFunctionOutput.reject_content("hidden")
+
+    return {"tool_output_guardrails": [hide]}
+
+
+@pytest.mark.parametrize("body", [_fine, _raises])
+@pytest.mark.parametrize("replaced_by", ["formatter", "guardrail"])
+@pytest.mark.parametrize("tracing", [True, False])
+def test_real_run_an_error_text_that_can_be_replaced(tmp_path, _clean_processors, body, replaced_by, tracing):
+    from agents import RunConfig, Runner
+
+    guarded = replaced_by == "guardrail"
+    agent = _agent([_tool(body, **(_hidden() if guarded else {}))])(_script(("probe", {"x": "1"}, "c1")))
+    config = RunConfig(tracing_disabled=not tracing, tool_error_formatter=None if guarded else lambda args: "sorry")
+    asyncio.run(Runner.run(agent, "go", hooks=_hooks(tmp_path), run_config=config))
+    outcome = _ledger(tmp_path)[1]
+    got = (outcome["disposition"]["verdict_class"], outcome["effect"]["status"])
+    if tracing:
+        assert got == (_OK if body is _fine else _RAISED)
+    else:  # an SDK that does not ask the formatter (0.22) leaves its own text, which is known
+        assert got == _UNKNOWN or (got == _RAISED and body is _raises and not guarded)
+
+
+def test_real_run_every_processor_and_call_gets_the_hooks_word(tmp_path, _clean_processors):
+    from agents import Runner
+    from agents.tracing import set_trace_processors
+
+    for name in ("h", "p1", "p2"):
+        (tmp_path / name).mkdir()
+    set_trace_processors([_processor(tmp_path / "p1"), _processor(tmp_path / "p2")])
+    agent = _agent([_tool(_slow, **_OWN_TIMEOUT)])(_script(("probe", {"x": "1"}, "c1"), ("probe", {"x": "2"}, "c2")))
+    asyncio.run(Runner.run(agent, "go", hooks=_hooks(tmp_path / "h", max_pending=1)))
+    for name in ("h", "p1", "p2"):
+        outcomes = [c for c in _ledger(tmp_path / name) if c["effect"]["status"] != "planned"]
+        assert [c["effect"]["status"] for c in outcomes] == ["dispatched"] * 2
+        assert all(_compute(c)["openai_outcome_unknown"] is True for c in outcomes)
+
+
+def test_processor_reads_the_timeout_of_a_namespaced_tool(tmp_path, _clean_processors):
+    from agents.tracing import FunctionSpanData
+
+    core = _processor(tmp_path)
+    data = FunctionSpanData("billing.slow", None, "Tool 'slow' timed out after 0.01 seconds.")
+    span = type("Span", (), {"span_id": "s1", "span_data": data, "error": None})()
+    core.on_span_start(span)
+    core.on_span_end(span)
+    outcome = _ledger(tmp_path)[1]
+    assert (outcome["disposition"]["verdict_class"], outcome["effect"]["status"]) == _RAISED
+
+
+def test_real_run_a_timeout_that_raises(tmp_path, _clean_processors):
+    from agents import Runner
+    from agents.exceptions import ToolTimeoutError
+    from agents.tracing import set_trace_processors
+
+    (tmp_path / "h").mkdir()
+    (tmp_path / "p").mkdir()
+    set_trace_processors([_processor(tmp_path / "p")])
+    tool = _tool(_slow, timeout=0.05, timeout_behavior="raise_exception")
+    with pytest.raises(ToolTimeoutError):
+        asyncio.run(Runner.run(_agent([tool])(_script(("probe", {"x": "1"}, "c1"))), "go", hooks=_hooks(tmp_path / "h")))
+    assert [c["effect"]["status"] for c in _ledger(tmp_path / "h")] == ["planned"]
+    outcome = _ledger(tmp_path / "p")[1]
+    assert (outcome["disposition"]["verdict_class"], outcome["effect"]["status"]) == _RAISED

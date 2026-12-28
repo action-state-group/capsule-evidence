@@ -73,7 +73,8 @@ span. The processor reads it when the span ends; the hook reads it from the curr
 span, which is the tool's own while ``on_tool_end`` runs. With tracing off there is
 no such span, and the hook goes by the tool's settings: the SDK's own error texts
 are known, a tool without a ``failure_error_function`` ends the run instead, and
-for a tool with one of its own the outcome is not known (:func:`_hook_outcome`).
+where the application can put its own text in place of an error the outcome is not
+known (:func:`_hook_outcome`).
 
 **3. A timeout is an error that no span shows.** The SDK hands over a text and sets
 no error. Its default text is read as one on both surfaces. A call that took as long as
@@ -144,6 +145,7 @@ import json
 import re
 import time
 import warnings
+import weakref
 from collections import OrderedDict
 from typing import Any
 
@@ -322,16 +324,16 @@ def _rejected_by_user(error: Any) -> bool:
 def _timed_out(tool_name: str, output: Any) -> bool:
     """Whether *output* is the SDK's own text for a tool that ran into its timeout.
 
-    The SDK puts no error on the span for it.
+    The SDK puts no error on the span for it. A span names a tool with its namespace
+    (``billing.slow``), the text without it.
     """
-    return isinstance(output, str) and re.fullmatch(
-        rf"Tool '{re.escape(tool_name)}' timed out after [0-9.e+-]+ seconds\.", output
-    ) is not None
+    match = re.fullmatch(r"Tool '(.+)' timed out after [0-9.e+-]+ seconds\.", output) if isinstance(output, str) else None
+    return match is not None and (tool_name == match[1] or tool_name.endswith(f".{match[1]}"))
 
 
-#: What the hooks could not confirm, by the id of the call's open span, so that a processor
-#: in the same process does not write ``confirmed`` for it. Read when the span ends.
-_HOOK_OUTCOMES: OrderedDict[str, str] = OrderedDict()
+#: What the hooks could not confirm, by the data object of the call's open span, so that no
+#: processor in the same process writes ``confirmed`` for it. An entry lives as long as the span.
+_HOOK_OUTCOMES: weakref.WeakKeyDictionary[Any, str] = weakref.WeakKeyDictionary()
 
 
 def _call_span() -> Any:
@@ -393,7 +395,13 @@ def _hook_outcome(
             return "returned"  # an exception would have ended the run before this hook
         if on_error is not default_tool_error_function:
             return "unknown"
-        return "raised" if _is_default_error_text(context, result) else "returned"
+        if _is_default_error_text(context, result):
+            return "raised"
+        # Either can put another text in place of the SDK's default one.
+        replaced = getattr(tool, "tool_output_guardrails", None) or getattr(
+            getattr(context, "run_config", None), "tool_error_formatter", None
+        )
+        return "unknown" if replaced else "returned"
     except Exception:  # noqa: BLE001 - not a function tool, or an SDK without these
         return "unknown"
 
@@ -703,23 +711,23 @@ class OpenAIAgentsCapsuleProcessor(_TracingProcessorBase):  # type: ignore[misc,
             # An answer to the SDK's approval request, not a rule's no.
             refused = note["openai_approval_rejected"] = True
         # The hooks see the tool's timeout, which no span shows.
-        hook = _HOOK_OUTCOMES.pop(key or "", None)
+        hook = _HOOK_OUTCOMES.get(data)
         raised = error is not None or hook == "raised" or _timed_out(self._tool_name(data), raw_output)
-        unseen = not (refused or started or raised) and (lost or raw_output is None)
-        if lost and not refused:
+        unknown = hook == "unknown" and not (raised or refused)
+        unseen = not (refused or started or raised or unknown) and (lost or raw_output is None)
+        if unknown:  # the tool ran, or the hook would not have
+            note.update(openai_outcome_unknown=True, outcome_note=OUTCOME_UNKNOWN_NOTE)
+        elif lost and not refused:
             note.update(openai_call_state_lost=True, outcome_note=STATE_LOST_NOTE)
         elif unseen:
             note.update(openai_span_no_output=True, outcome_note=SPAN_NO_OUTPUT_NOTE)
-        elif hook == "unknown" and not (raised or refused):
-            unseen = True
-            note.update(openai_outcome_unknown=True, outcome_note=OUTCOME_UNKNOWN_NOTE)
         self.core.close_call(
             self._tool_name(data),
             output=_span_error_payload(error) if error is not None else raw_output,
             planned_id=planned_id,
             errored=raised,
             refused=refused,
-            unseen=unseen,
+            unseen=unseen or unknown,
             arguments=_decode_arguments(raw_input),
             extra=note or None,
         )
@@ -792,7 +800,8 @@ class OpenAIAgentsCapsuleHooks(_RunHooksBase):  # type: ignore[misc, valid-type]
     ``on_tool_error``: the SDK turns a raising tool into an ordinary string result.
     With tracing on, the error is on the tool's span when ``on_tool_end`` runs, and
     this class reads it there. With tracing off it knows the SDK's own error texts;
-    for a tool with its own ``failure_error_function`` the outcome is ``dispatched``,
+    where the application can replace them (``failure_error_function``,
+    ``tool_error_formatter``, a tool output guardrail) the outcome is ``dispatched``,
     marked ``openai_outcome_unknown``. See :func:`_hook_outcome`.
 
     Only the two tool callbacks are overridden; every other ``RunHooksBase``
@@ -844,9 +853,7 @@ class OpenAIAgentsCapsuleHooks(_RunHooksBase):  # type: ignore[misc, valid-type]
         span = _call_span()
         outcome = _hook_outcome(context, tool, name, result, elapsed, span)
         if span is not None and outcome != "returned":
-            while len(_HOOK_OUTCOMES) >= self.core._max_pending:
-                _HOOK_OUTCOMES.popitem(last=False)
-            _HOOK_OUTCOMES[span.span_id] = outcome
+            _HOOK_OUTCOMES[span.span_data] = outcome
         self.core.close_call(
             name,
             output=result,
