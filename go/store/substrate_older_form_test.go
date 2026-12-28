@@ -5,8 +5,11 @@ package store
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"io"
 	"testing"
 	"time"
 
@@ -17,6 +20,7 @@ import (
 	"github.com/action-state-group/checkpointed-local-log/go/mmr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/veraison/go-cose"
 )
 
 // A log in the older format writes -01 claims until it has a -04 checkpoint,
@@ -139,4 +143,83 @@ func TestAnOlderFormCheckpointAfterACurrentOne(t *testing.T) {
 	assert.Equal(t, aacbundle.VerdictValid, strict.Verdict)
 	assert.Equal(t, "withheld", strict.ParentWitness.Status)
 	assert.Equal(t, []string{"witness_unverified:https://witness.test", "checkpoint_earlier_form"}, strict.ParentWitness.Findings)
+}
+
+// fullySpecifiedWriter signs -04 claims under the fully specified Ed25519
+// identifier (-19), which the log library reads beside EdDSA (-8).
+type fullySpecifiedWriter struct {
+	*checkpoint.Ed25519Signer
+	key ed25519.PrivateKey
+}
+
+func (s fullySpecifiedWriter) SignCheckpoint(ctx context.Context, payload []byte, newPeaks, prevPeaks [][]byte, proof *mmr.ConsistencyProof) ([]byte, error) {
+	return s.resign(s.Ed25519Signer.SignCheckpoint(ctx, payload, newPeaks, prevPeaks, proof))
+}
+
+func (s fullySpecifiedWriter) SignCheckpointWithCadence(ctx context.Context, payload []byte, newPeaks, prevPeaks [][]byte, proof *mmr.ConsistencyProof, cadence uint64) ([]byte, error) {
+	return s.resign(s.Ed25519Signer.SignCheckpointWithCadence(ctx, payload, newPeaks, prevPeaks, proof, cadence))
+}
+
+func (s fullySpecifiedWriter) resign(statement []byte, err error) ([]byte, error) {
+	if err != nil {
+		return nil, err
+	}
+	var message cose.Sign1Message
+	if err := message.UnmarshalCBOR(statement); err != nil {
+		return nil, err
+	}
+	message.Headers.RawProtected = nil
+	message.Headers.Protected[cose.HeaderLabelAlgorithm] = cose.Algorithm(checkpoint.AlgEd25519)
+	message.Signature = nil
+	if err := message.Sign(rand.Reader, nil, ed25519Named{s.key}); err != nil {
+		return nil, err
+	}
+	return message.MarshalCBOR()
+}
+
+type ed25519Named struct{ key ed25519.PrivateKey }
+
+func (ed25519Named) Algorithm() cose.Algorithm { return cose.Algorithm(checkpoint.AlgEd25519) }
+
+func (s ed25519Named) Sign(_ io.Reader, content []byte) ([]byte, error) {
+	return ed25519.Sign(s.key, content), nil
+}
+
+// The claim form is read from the claims, not from the signature algorithm: an
+// older log whose latest checkpoint is -04 under -19 stays in -04.
+func TestAnOlderLogKeepsTheCurrentFormUnderEitherEd25519Identifier(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, "mixed", 62)
+	book := f.openIn(t, logFormatOlder)
+	substrate := book.commitments.(*CLLSubstrate)
+	mustAppend(t, book, observation("s", "1"))
+	_, err := book.Checkpoint(ctx)
+	require.NoError(t, err)
+
+	substrate.format = logFormatNew
+	private := seededKey(f.seed + 100)
+	key, err := checkpoint.NewEd25519Signer(private)
+	require.NoError(t, err)
+	config := checkpoint.DefaultRunnerConfig(substrate.logID)
+	config.LeafFormat = logFormatOlder
+	config.Cadence = checkpoint.Config{CadenceEntries: 1, CadenceAge: time.Hour}
+	config.ScanLimit = cll.MaxScanLimit
+	substrate.runner, err = checkpoint.NewRunner(config, substrate.log, fullySpecifiedWriter{key, private})
+	require.NoError(t, err)
+	mustAppend(t, book, observation("s", "2"))
+	written, err := book.Checkpoint(ctx)
+	require.NoError(t, err)
+	record, err := checkpoint.ParseRecord(written.Statement)
+	require.NoError(t, err)
+	require.False(t, record.EarlierForm())
+	require.Equal(t, int64(checkpoint.AlgEd25519), record.Alg)
+	require.NoError(t, book.Release())
+
+	reopened := f.open(t)
+	mustAppend(t, reopened, observation("s", "3"))
+	after, err := reopened.Checkpoint(ctx)
+	require.NoError(t, err)
+	record, err = checkpoint.ParseRecord(after.Statement)
+	require.NoError(t, err)
+	assert.False(t, record.EarlierForm())
 }

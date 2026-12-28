@@ -225,7 +225,7 @@ func (s *CLLSubstrate) claimForm(ctx context.Context) (mmr.LeafFormat, error) {
 		return "", err
 	}
 	if state.Checkpoint != nil {
-		if _, err := evidencerequest.DecodeCLLCheckpoint(state.Checkpoint.Bytes); err == nil {
+		if record, err := checkpoint.ParseRecord(state.Checkpoint.Bytes); err == nil && !record.EarlierForm() {
 			return logFormatNew, nil
 		}
 	}
