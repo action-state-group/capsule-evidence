@@ -34,6 +34,11 @@ _EFFECT_MODE: dict[str, str] = {
     "not_applicable": "not_applicable",
 }
 
+# A listener's marks for a call of which it cannot tell whether it went out at all.
+_UNSEEN_MARKS = (
+    "openai_span_no_output", "openai_call_state_lost", "agent_framework_no_result", "agno_no_result",
+)
+
 _STATUS: dict[str, str] = {
     "confirmed": "applied",
     # Sent, with no confirmation: the verifier's word for it, never "applied".
@@ -143,6 +148,12 @@ def _row(cap: dict, verify_ok: bool | None = None) -> dict:
         "operator": _id_text(cap.get("operator", "")),
         "developer": _id_text(cap.get("developer", "")),
         "gate_checks": gate_checks,
+        # A call of which the listener could not tell whether it went out at all.
+        "unseen": (
+            any(ca.get(mark) is True for mark in _UNSEEN_MARKS)
+            or ca.get("adk_outcome") == "awaiting_confirmation"
+        ),
+        "call_id": _id_text(ca.get("openai_tool_call_id") or ""),
         "verify_ok": verify_ok,
     }
 
@@ -266,3 +277,31 @@ def render_table(
             file=out,
         )
     print(file=out)
+    # What a later record says of such a call: one chained to it, or one of the same
+    # operator, developer and tool with the same call id.
+    by_parent: dict[str, dict] = {}
+    by_call: dict[tuple, tuple[int, dict]] = {}
+    for at, row in enumerate(rows):
+        if not row["unseen"]:
+            by_parent[row["chain_parent"]] = row
+            by_call[_call_key(row)] = (at, row)
+    for at, row in enumerate(rows):
+        if not row["unseen"]:
+            continue
+        line = f"{row['capsule_id'][:_COL_ID]}: the listener cannot tell whether the call went out."
+        later, how = by_parent.get(row["capsule_id"]), "chained to it"
+        if later is None and row["call_id"]:
+            where, found_row = by_call.get(_call_key(row), (-1, None))
+            if where > at:
+                later, how = found_row, "with the same call id"
+        if later is not None:
+            said = ", ".join(part for part in (later["verdict"], later["effect_status"]) if part)
+            line += f" A later record {how}, {later['capsule_id'][:_COL_ID]}, says {said}."
+        print(f"{line}\n", file=out)
+    if any(row["effect_status"] == "dispatched_unconfirmed" and not row["unseen"] for row in rows):
+        which = "dispatched_unconfirmed" + (" in the other rows" if any(row["unseen"] for row in rows) else "")
+        print(f"{which}: the call went out; whether it took effect is not known.\n", file=out)
+
+
+def _call_key(row: dict) -> tuple:
+    return tuple(str(row[key]) for key in ("operator", "developer", "action", "call_id"))
