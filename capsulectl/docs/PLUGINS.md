@@ -454,14 +454,15 @@ switch to the new path with their next release.
 ## A plugin's verb
 
 A plugin with a `check` subcommand may declare `"verbs": ["check"]` in its
-handshake (`PluginMetadata.Verbs`). When exactly one discovered plugin does,
-`capsulectl check ARGS` runs that plugin's `check ARGS`, and the first screen of
-`--help` lists `check` and names the plugin. When two declare it, `capsulectl
-check` is refused and names both. A launcher named `capsulectl-check` keeps the
-word. The member is read by its exact name: repeated, differently cased, or not
-an array of strings refuses the handshake. A value the core does not know is
-ignored, and no plugin can claim `record`, `ask`, `verify` or `show`. An older
-`capsulectl` ignores the member.
+handshake (`PluginMetadata.Verbs`). When exactly one installed plugin does,
+`capsulectl check ARGS` runs that plugin's `check ARGS`, and the first screen
+of `--help` lists `check` and names the plugin. When more than one declares it,
+`capsulectl check` is refused and names both. A plugin whose launcher is named
+`capsulectl-check` still answers `capsulectl check` itself; another plugin's
+declaration does not take it. The member is read by its exact name: repeated,
+differently cased, or not an array of strings refuses the handshake. A value
+the core does not know is ignored, and no plugin can claim `record`, `ask`,
+`verify` or `show`. An older `capsulectl` ignores the member.
 
 ## Help groups
 
