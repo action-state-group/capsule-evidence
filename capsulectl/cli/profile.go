@@ -15,6 +15,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -25,6 +26,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
@@ -712,7 +714,7 @@ func profileCommands() *cobra.Command {
 		} else {
 			f.Lookup("type").Usage = profileTypeUsage + ". Unset: mysql, or jsonl with --interactive and no --mysql-* flag"
 			c.Short = "Name a profile: where its log is kept, whose keys sign it, and which keys you trust"
-			c.Long = c.Short + ". A local directory (--type jsonl) needs no database."
+			c.Long = c.Short + ". A local directory (--type jsonl) needs no database. In the example, keep the two .seed files private."
 			c.Example = profileCreateExample
 		}
 		f.Lookup("log").Usage = "Who keeps the profile's log: cll (the core's plain log, which can't answer evidence requests), store (the core's own evidence log, which can), or the name of the plugin that keeps it (capsulectl-<name>). Fixed once set. store needs a jsonl profile with a log_id, and a plugin a jsonl profile with a log_id or a sqlite one; a jsonl profile with a log_id must say it"
@@ -1096,6 +1098,13 @@ func profileCommands() *cobra.Command {
 					return e
 				}
 			}
+			if interactive && !update {
+				if next := guidedNextSteps(p, time.Now()); next != "" {
+					if _, e := fmt.Fprint(c.ErrOrStderr(), next); e != nil {
+						return e
+					}
+				}
+			}
 			result := map[string]string{"profile": p.Name, "status": "saved"}
 			if wordingNotice != "" {
 				result["wording_notice"] = wordingNotice
@@ -1256,6 +1265,37 @@ func checkNewCheckpointKeyAllowed(p Profile, logID string) error {
 	return nil
 }
 
+// guidedNextSteps is what to paste next to get from a profile the guided
+// set-up saved to a record that verifies; empty for a profile that cannot
+// record. The lines paste into bash and zsh: no comments, and the request
+// file is written literally.
+func guidedNextSteps(p Profile, now time.Time) string {
+	local := p.Type == "jsonl" || p.Type == "sqlite" || p.Type == "mysql"
+	if !local || p.LogID == "" || p.LogPlugin() != "" {
+		return ""
+	}
+	operator := p.Operator
+	if operator == "" {
+		operator = "My Org"
+	}
+	request, e := json.Marshal(map[string]any{
+		"spec_version": "capsule-seal-request/v1",
+		"capsule": map[string]string{"ActionID": "first-action", "ActionType": "fyi", "Operator": operator,
+			"Developer": "my-agent", "Timestamp": now.UTC().Format("2006-01-02T15:04:05Z")},
+		"payload": map[string]string{"note": "hello"},
+	})
+	if e != nil {
+		return ""
+	}
+	return "Next, paste these lines to make a first record and verify it:\n\n" +
+		"capsulectl store init --profile " + p.Name + "\n" +
+		"cat > seal.json <<'JSON'\n" + string(request) + "\nJSON\n" +
+		"CAPSULE_ID=$(capsulectl publish --profile " + p.Name + " --request seal.json | sed -n 's/.*\"capsule_id\":\"\\([0-9a-f]*\\)\".*/\\1/p')\n" +
+		"capsulectl cll checkpoint create --profile " + p.Name + "\n" +
+		"capsulectl bundle --profile " + p.Name + " --root \"$CAPSULE_ID\" --out bundle.json\n" +
+		"capsulectl verify --bundle bundle.json\n\n"
+}
+
 // guidedKeys gives a new local profile the keys its next commands need: the
 // signing key the person names, or new ones beside the profile, and the
 // checkpoint key, never the signing key, when the profile has a log. Each
@@ -1409,7 +1449,6 @@ var profileFieldUsage = map[string]string{
 // (capsulectl/README.md).
 const profileCreateExample = `  SIGNING_PUBLIC_KEY=$(capsulectl key generate -o signing.seed | sed -n 's/.*"public_key":"\([0-9a-f]*\)".*/\1/p')
   CHECKPOINT_PUBLIC_KEY=$(capsulectl key generate -o checkpoint.seed | sed -n 's/.*"public_key":"\([0-9a-f]*\)".*/\1/p')
-  # Keep the two .seed files private.
   capsulectl profile create --name me --type jsonl --jsonl-path "$PWD/store" --log-id my-log \
     --log store --operator "My Org" \
     --signing-key-file "$PWD/signing.seed" --trusted-key "$SIGNING_PUBLIC_KEY" \

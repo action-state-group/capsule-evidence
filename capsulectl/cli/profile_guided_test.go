@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -387,4 +388,55 @@ func TestGuidedSetUpOfAPluginNamedByFlagKeepsItsList(t *testing.T) {
 	p, err := LoadProfile("me")
 	require.NoError(t, err)
 	assert.Equal(t, []string{listed}, p.Checkpoint.TrustedKeys)
+}
+
+// Following only what the set-up prints reaches a record that verifies, for
+// each log kind, in bash and in zsh (capsule-evidence#1480).
+func TestTheGuidedSetUpsNextStepsVerify(t *testing.T) {
+	bin := buildCapsulectl(t)
+	for kind, answers := range map[string]string{
+		"cll":   "me\nstore\nmy-log\ncll\n\n",
+		"store": "me\nstore\nmy-log\nstore\nO'Brien $HOME `x`\n\n",
+	} {
+		for _, shell := range []string{"bash", "zsh"} {
+			t.Run(kind+" "+shell, func(t *testing.T) {
+				path, err := exec.LookPath(shell)
+				if err != nil {
+					t.Skip(shell + " is not installed")
+				}
+				env := append(os.Environ(), "XDG_CONFIG_HOME="+t.TempDir(), "PATH="+filepath.Dir(bin)+string(os.PathListSeparator)+os.Getenv("PATH"))
+				dir := t.TempDir()
+				create := exec.Command(bin, "profile", "create", "--interactive")
+				create.Dir, create.Env, create.Stdin = dir, env, strings.NewReader(answers)
+				var printed bytes.Buffer
+				create.Stderr = &printed
+				require.NoError(t, create.Run(), printed.String())
+				_, next, found := strings.Cut(printed.String(), "Next, paste these lines to make a first record and verify it:\n\n")
+				require.True(t, found, printed.String())
+				assert.NotContains(t, "\n"+next, "\n#")
+				run := exec.Command(path, "-c", "set -e\n"+next)
+				run.Dir, run.Env = dir, env
+				out, err := run.CombinedOutput()
+				require.NoError(t, err, "%s\n%s", next, out)
+				assert.Contains(t, string(out), "unchanged since it was locked")
+			})
+		}
+	}
+}
+
+// publish says what it needs, and the help example pastes without an error
+// line.
+func TestPublishTellsAFirstTimeUserWhatItNeeds(t *testing.T) {
+	assert.NotContains(t, profileCreateExample, "# ")
+	help, err := invoke(t, "", "publish", "--help")
+	require.NoError(t, err)
+	for _, want := range []string{"store init", "capsule-seal-request/v1", "profile create --help"} {
+		assert.Contains(t, help, want)
+	}
+	newJSONLProfile(t, "p")
+	_, err = invoke(t, "", "publish", "--profile", "p")
+	require.ErrorIs(t, err, ErrInput)
+	for _, want := range []string{"--request", "store init --profile p", "profile create --help"} {
+		assert.Contains(t, SafeError(err), want)
+	}
 }
