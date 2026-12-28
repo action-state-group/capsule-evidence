@@ -222,6 +222,7 @@ The listener is a standard LangChain
 | `on_tool_start` | `effect.status = "planned"` |
 | `on_tool_end` | `effect.status = "confirmed"`, chained to the planned capsule |
 | `on_tool_error` | `verdict = "errored"`, `effect.status = "dispatched"`, chained — the call went out; whether it took effect is not known. The callback has only an exception, so the adapter never writes `failed` |
+| a cancelled async call | as for `on_tool_error`, from langchain-core 1.7.5. An older one does not call `on_tool_error` for it, and the `planned` record stands alone |
 | `on_tool_error` for arguments LangChain refused | no outcome: the tool never ran, and the `planned` record stands alone |
 | root chain start/end/error | lifecycle capsules (`include_lifecycle`, default on) |
 

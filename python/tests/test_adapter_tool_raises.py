@@ -370,6 +370,11 @@ def test_langchain_cancelled_call(tmp_path: Any) -> None:
         await _cancel_once_entered(lambda: pay.ainvoke({"amount": 5}, config={"callbacks": [emitter]}), entered)
 
     asyncio.run(run())
+    from langchain_core import __version__
+
+    if tuple(int(part) for part in __version__.split(".")[:3]) < (1, 7, 5):
+        assert emitter.last is None  # it does not call on_tool_error for a cancelled call
+        return
     capsule = emitter.last.capsule
     assert (capsule["disposition"]["verdict_class"], capsule["effect"]["status"]) == ("errored", "dispatched")
 
