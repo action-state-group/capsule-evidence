@@ -185,7 +185,7 @@ def run_gate(
             # The message can hold an input value, so only its type is sealed.
             recorded = f"constraint raised: {type(exc).__name__}"
         else:
-            recorded = None if passed else getattr(c, "recorded_reason", None)
+            recorded = None if reason is None else getattr(c, "recorded_reason", None)
         results.append(CheckResult(name=c.name, passed=passed, reason=reason, recorded_reason=recorded))
     return GateResult(results=results)
 
@@ -194,14 +194,17 @@ _warned_ran_unstated = False
 
 
 def _warn(message: str) -> None:
-    """Warn, and never raise: where the host turns warnings into errors, one
-    raised here would take the place of the record, the callback or
-    :class:`GateBlockedError`. The message is logged as well."""
-    _log.warning(message)
-    try:
-        warnings.warn(message, RuntimeWarning, stacklevel=4)
-    except RuntimeWarning:
-        pass
+    """Warn and log, and never raise: a warning turned into an error, or a log
+    handler that fails, would take the place of the record, the callback or
+    :class:`GateBlockedError`."""
+    for tell in (
+        lambda: _log.warning(message),
+        lambda: warnings.warn(message, RuntimeWarning, stacklevel=5),
+    ):
+        try:
+            tell()
+        except Exception:  # noqa: BLE001, S110
+            pass
 
 
 def _warn_ran_unstated() -> None:

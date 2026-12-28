@@ -647,6 +647,19 @@ def test_warnings_as_errors_lose_neither_record_nor_escalation(tmp_path, monkeyp
             gate_and_emit("pay", [_AlwaysFail()], {}, None, emitter, ran=True)
 
 
+def test_a_failing_log_handler_loses_neither_record_nor_escalation(tmp_path, monkeypatch):
+    def no_log(message):
+        raise NotADirectoryError("no log file")
+
+    monkeypatch.setattr(gate._log, "warning", no_log)
+    emitter = _emitter(tmp_path)
+    seen: list = []
+    with pytest.warns(RuntimeWarning, match="ran=False"):
+        gate_and_emit("pay", [_AlwaysFail()], {}, None, emitter, on_block=lambda a, gr: seen.append(a))
+    assert seen == ["pay"]
+    assert _story(emitter.last.capsule) == EXECUTED
+
+
 def test_a_passed_check_asks_an_emitter_for_nothing_new():
     class Emitter:
         def emit_capsule(self, action, *, tool_input, tool_output, verdict, effect, extra_compute):
@@ -734,6 +747,19 @@ def test_sealed_reason_holds_no_input_value(tmp_path, through, constraint, seale
     assert [r.reason for r in caught.value.gate_result.results] == [told]
     assert told in str(caught.value)
     assert _ca(emitter)["gate_checks"] == [{"name": constraint.name, "passed": False, "reason": sealed}]
-    if not type(constraint) is _Leaky:
-        text = str(emitter.last.capsule)
-        assert "98765" not in text and "EvilCorp" not in text
+    if type(constraint) is not _Leaky:
+        # The digests, ids and signature are left out: hex can spell any number.
+        clear = {**emitter.last.capsule, "signature": "", "capsule_id": "", "key_id": "", "action_id": ""}
+        compute = clear["model_attestation"]["compute_attestation"]
+        clear["model_attestation"] = {k: v for k, v in compute.items() if not k.endswith("_digest")}
+        assert "98765" not in str(clear) and "EvilCorp" not in str(clear)
+
+
+def test_a_passed_check_seals_its_declared_reason():
+    class Passes(_Declared):
+        def check(self, inputs, output):
+            return (True, f"accepted {inputs['vendor']}")
+
+    result = run_gate([Passes()], {"vendor": "EvilCorp"}, None)
+    assert result.results[0].reason == "accepted EvilCorp"
+    assert result.to_gate_checks() == [{"name": "leaky", "passed": True, "reason": "refused by the vendor rule"}]
