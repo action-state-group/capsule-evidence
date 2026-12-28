@@ -109,7 +109,7 @@ capsule-evidence status: ledger.jsonl
             checkpoint_count=1,
             records_awaiting_checkpoint=0,
             latest_checkpoint=_checkpoint(
-                witnesses=[_witness(confirmed=True, kid_tail="…9dc0afe1", operator="Example")]
+                witnesses=[_witness(confirmed=False, errors=["no key supplied for this witness"], kid_tail="…9dc0afe1", operator="Example")]
             ),
         ),
         """
@@ -122,7 +122,7 @@ capsule-evidence status: ledger.jsonl
   witnessing (this process)     on
 
   witnesses:
-    witness: witness.example · key …9dc0afe1 · operated by: Example valid under its own key only
+    witness: witness.example · key …9dc0afe1 · operated by: Example NOT confirmed (no key supplied for this witness)
 
 """,
     ),
@@ -155,7 +155,7 @@ capsule-evidence status: ledger.jsonl
             checkpoint_count=1,
             records_awaiting_checkpoint=0,
             latest_checkpoint=_checkpoint(
-                grade_keys="witness directory", witnesses=[_witness(confirmed=True)]
+                grade_keys="witness directory", witnesses=[_witness(confirmed=False, errors=["signature does not verify"])]
             ),
         ),
         """
@@ -167,7 +167,7 @@ capsule-evidence status: ledger.jsonl
   witnessing (this process)     on
 
   witnesses:
-    witness: witness.example · operated by: unknown     valid under its own key only
+    witness: witness.example · operated by: unknown     NOT confirmed (signature does not verify)
 
 """,
     ),
@@ -199,7 +199,7 @@ capsule-evidence status: ledger.jsonl
             checkpoint_count=1,
             records_awaiting_checkpoint=0,
             latest_checkpoint=_checkpoint(
-                grade="witnessed", grade_keys="trust anchor", witnesses=[_witness()]
+                grade="witnessed", grade_keys="trust anchor", witnesses=[_witness(confirmed=False, errors=["no key supplied for this witness"])]
             ),
         ),
         """
@@ -211,7 +211,7 @@ capsule-evidence status: ledger.jsonl
   witnessing (this process)     on
 
   witnesses:
-    witness: witness.example · operated by: unknown     not re-checked (--offline)
+    witness: witness.example · operated by: unknown     NOT confirmed (no key supplied for this witness)
 
 """,
     ),
@@ -223,7 +223,7 @@ capsule-evidence status: ledger.jsonl
             witness_backlog={},
             checkpoint_count=1,
             records_awaiting_checkpoint=0,
-            latest_checkpoint=_checkpoint(grade_keys="trust anchor", witnesses=[_witness()]),
+            latest_checkpoint=_checkpoint(grade_keys="trust anchor", witnesses=[_witness(confirmed=False, errors=["no key supplied for this witness"])]),
         ),
         """
 capsule-evidence status: ledger.jsonl
@@ -234,7 +234,7 @@ capsule-evidence status: ledger.jsonl
   witnessing (this process)     off
 
   witnesses:
-    witness: witness.example · operated by: unknown     not re-checked (witness disabled)
+    witness: witness.example · operated by: unknown     NOT confirmed (no key supplied for this witness)
 
 """,
     ),

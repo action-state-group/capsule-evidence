@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """``status`` — receipts sealed, witnessed and awaiting witness, the
-checkpoint/stamp lag behind them, and (unless ``--offline``) a read-only
-witness re-check. The default text view speaks in receipts; the checkpoint
+checkpoint/stamp lag behind them, and whether each witness receipt holds under
+the caller's keys. The default text view speaks in receipts; the checkpoint
 detail is in ``--json`` and ``--verbose``.
 
 Before this module there was no
@@ -14,21 +14,18 @@ what ladder rung each is on (``self-attested``/``witnessed`` -- see
 the public API names: records awaiting the next checkpoint, and checkpoints
 still awaiting a witness stamp.
 
-**Reads never write** (the read-verb family's standing rule). Unless
-``offline=True``, the only network call this makes is a GET of a
-Transparency Service's public key (``capsule_evidence.checkpoint
-.verify_receipt_offline``) to re-check a witness receipt the ledger
-*already* holds against the key that witness serves -- not an independent
-check; the grade uses only keys the caller chose. It never registers a *new* stamp for a
+**Reads never write** (the read-verb family's standing rule). Receipt verdicts
+use only keys the caller chose and need no network. Unless ``offline=True``,
+the only network call this makes is a GET of each witness's identity
+document. It never registers a *new* stamp for a
 self-attested checkpoint -- that is a write (it creates a TS log entry),
 and ``push`` -- not ``status`` -- is the verb that writes checkpoints.
 
 **The witness kill switch also gates this fetch.** ``--offline`` is
-one way to skip the re-check; ``witness=False`` / ``CAPSULE_WITNESS=off`` is
-the other, and it applies here even without ``--offline`` -- the kill switch
-is meant to be a single, absolute "zero network egress" guarantee ("local-only"), and a `status` call that quietly re-opened a
-network path around it would violate that. See ``docs/checkpoint.md``'s
-"Kill switch scope" section.
+one way to skip it; ``witness=False`` / ``CAPSULE_WITNESS=off`` is the other,
+and it applies here even without ``--offline`` -- the kill switch is a single,
+absolute "zero network egress" guarantee ("local-only"). See
+``docs/checkpoint.md``'s "Kill switch scope" section.
 
 **Witness outage: the lag stays honest even after a late stamp arrives.**
 A checkpoint that was self-attested during an outage and later confirmed by
@@ -173,9 +170,10 @@ def compute_status(
     """Read ``path`` (a JSONL ledger) and report its ladder position.
 
     Returns a plain, JSON-serializable dict -- see the module docstring for
-    what each field means. ``offline=True`` skips the network re-check of
-    the latest checkpoint's witness receipt(s); ``offline=False`` (default)
-    performs it. ``ts_url`` resolves which witness(es) ``witness_backlog``
+    what each field means. Each witness's ``confirmed`` says whether its
+    receipt covers the latest checkpoint under the caller's keys, as the grade
+    does; no network is used for it. ``offline=True`` skips reading each
+    witness's identity from the witness. ``ts_url`` resolves which witness(es) ``witness_backlog``
     is reported for, with the same precedence ``seal()``/``maybe_checkpoint``
     use: explicit ``ts_url``, else ``CAPSULE_WITNESS_URL`` (no default).
 
@@ -258,10 +256,10 @@ def compute_status(
 
     if last_state is not None:
         witnesses_info = []
-        # the kill switch (CAPSULE_WITNESS=off) skips this network
-        # re-check even when --offline was NOT passed -- it is the one
-        # switch that zeroes all egress, not just an alias for --offline.
-        skip_network_recheck = offline or not witnessing_enabled_now
+        # Identity is read from the witness's own did.json, so --offline and
+        # the kill switch (CAPSULE_WITNESS=off) skip it: the kill switch zeroes
+        # all egress. The receipt verdict itself needs no network.
+        skip_identity = offline or not witnessing_enabled_now
         for w in shown[id(last_state)].values():
             from urllib.parse import urlsplit
 
@@ -269,32 +267,29 @@ def compute_status(
             # Display identity defaults to "unknown"
             # operator / no key -- never our own brand -- until a live
             # did.json fetch (below) says otherwise.
+            # A stub stamp was never registered with anything; a URL is a
+            # stub only when every receipt it gave is one.
+            is_stub = all(r.is_stub for r in last_state.receipts if r.ts_url == w.ts_url)
             info: dict[str, Any] = {
                 "ts_url": w.ts_url,
                 "host": host,
-                "is_stub": w.is_stub,
-                "confirmed": None,
+                "is_stub": is_stub,
+                "confirmed": False,
                 "kid_tail": None,
                 "operator": "unknown",
             }
-            if w.is_stub:
-                # Never re-checked over the network -- a stub stamp was never
-                # registered with anything, so there is nothing to confirm.
-                info["confirmed"] = False
-            elif not skip_network_recheck:
-                from cll.checkpoint import verify_receipt_offline
-
-                ok, errors = verify_receipt_offline(w, ts_base_url=w.ts_url)
-                info["confirmed"] = ok
-                if not ok:
+            if not is_stub:
+                info["confirmed"], errors = _witness_verdict(last_state, w.ts_url, trust_anchor, witness_directory)
+                if errors:
                     info["errors"] = errors
-                info.update(_fetch_witness_identity(w.ts_url))
+                if not skip_identity:
+                    info.update(_fetch_witness_identity(w.ts_url))
             witnesses_info.append(info)
         # Stub scream: the latest checkpoint's grade
         # already stays self-attested when its witnesses are stub-only (see
         # CheckpointRecord.grade()) -- this flag is what render_status uses
         # to make that loud instead of silently correct.
-        stub_witness_only = bool(last_cp.witnesses) and all(w.is_stub for w in last_cp.witnesses)
+        stub_witness_only = bool(last_state.receipts) and all(w.is_stub for w in last_state.receipts)
         result["latest_checkpoint"] = {
             "mmr_size": last_cp.mmr_size,
             "leaf_count": covered_leaves,
@@ -335,6 +330,35 @@ def _resolve_directory(explicit: Any) -> Any:
         return load_directory(path)
     except (OSError, ValueError) as err:
         raise ValueError(f"{DIRECTORY_ENV}: {err}") from err
+
+
+def _witness_verdict(state: Any, ts_url: str, trust_anchor: dict | None, directory: Any) -> tuple[bool, list[str]]:
+    """Whether a receipt from ``ts_url`` covers the checkpoint under the
+    caller's keys, judged as :func:`_grade` judges it, and why not."""
+    from cll.checkpoint import StampVerdict
+
+    from .witness import stamp_verdict
+
+    receipts = [w for w in state.receipts if w.ts_url == ts_url and not w.is_stub]
+    if directory is not None:
+        from .witness_bindings import verify_witnesses
+
+        result = verify_witnesses(
+            state.checkpoint, receipts, directory=directory, checkpoint_cose_hex=state.checkpoint_cose_hex
+        )
+        if result.counted:
+            return True, []
+        return False, [v.reason for v in result.receipts if v.reason]
+    key = (trust_anchor or {}).get(ts_url)
+    if key is None:
+        return False, ["no key supplied for this witness"]
+    errors: list[str] = []
+    for receipt in receipts:
+        verdict, found = stamp_verdict(state.checkpoint, receipt, ts_pubkey_pem=key)
+        if verdict is StampVerdict.WITNESSED:
+            return True, []
+        errors += found
+    return False, errors
 
 
 def _grade(state: Any, trust_anchor: dict | None, directory: Any) -> Any:
@@ -418,14 +442,6 @@ def render_status(status: dict, *, out: Any = None, verbose: bool = False) -> No
         for w in cp["witnesses"]:
             if w.get("is_stub"):
                 state = "STUB — not a real Transparency Service"
-            elif not status["witnessing_enabled_now"]:
-                state = "not re-checked (witness disabled)"
-            elif status["offline"]:
-                state = "not re-checked (--offline)"
-            elif w["confirmed"] and cp["grade"] != "witnessed":
-                # The re-check fetched the key from the witness itself, so it
-                # confirms nothing unless the caller's keys graded it witnessed.
-                state = "valid under its own key only"
             elif w["confirmed"]:
                 state = "confirmed"
             else:

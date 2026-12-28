@@ -467,8 +467,8 @@ def _build_parser() -> argparse.ArgumentParser:
     status_p = sub.add_parser(
         "status",
         help="receipts sealed, witnessed and awaiting witness (--verbose adds the "
-        "checkpoint and stamp detail) -- contacts the witness read-only to "
-        "re-check its existing signatures unless --offline",
+        "checkpoint and stamp detail) -- contacts the witness only to read its "
+        "identity, and not with --offline",
     )
     status_p.add_argument("path", help="path to a JSONL ledger file")
     status_p.add_argument(
@@ -483,7 +483,7 @@ def _build_parser() -> argparse.ArgumentParser:
     status_p.add_argument(
         "--offline",
         action="store_true",
-        help="skip the read-only witness re-check; report only what the ledger already holds",
+        help="do not read the witness's identity from the witness",
     )
     status_p.add_argument(
         "--witness-directory",
