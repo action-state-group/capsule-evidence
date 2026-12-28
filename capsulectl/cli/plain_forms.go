@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -80,9 +81,22 @@ func wroteBundle(c *cobra.Command, r map[string]any) string {
 	if _, noticed := r["reader_notice"]; out == "" || len(r) > 1 || len(r) == 1 && !noticed {
 		return ""
 	}
-	out = terminalSafe(out)
-	return "Wrote " + out + ".\nNext: capsulectl verify --bundle " + out
+	if out != terminalSafe(out) {
+		// No command can name it safely.
+		return "Wrote " + terminalSafe(out) + "."
+	}
+	return "Wrote " + out + ".\nNext: capsulectl verify --bundle " + shellWord(out)
 }
+
+// shellWord is s as one word of a printed command line.
+func shellWord(s string) string {
+	if plainWord.MatchString(s) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+var plainWord = regexp.MustCompile(`^[A-Za-z0-9_./][A-Za-z0-9_./-]*$`)
 
 func savedProfile(_ *cobra.Command, r map[string]any) string {
 	name := text(r, "profile")

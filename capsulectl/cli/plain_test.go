@@ -205,6 +205,21 @@ func TestTheSwitchKeepsTheErrorObjectAtATerminal(t *testing.T) {
 	assert.Equal(t, captured, out)
 }
 
+// The next command names the file as one shell word, and the switch counts
+// even when the command line fails before its flags are read.
+func TestPrintedNamesAreOneShellWordAndAnEarlyFailureKeepsTheSwitch(t *testing.T) {
+	for in, want := range map[string]string{"b.json": "b.json", "my bundle.json": "'my bundle.json'", "a;rm x": "'a;rm x'", "it's": `'it'\''s'`, "-x": "'-x'"} {
+		assert.Equal(t, want, shellWord(in), in)
+	}
+	t.Setenv(resultJSONEnv, "")
+	old := os.Args
+	t.Cleanup(func() { os.Args = old })
+	os.Args = []string{"capsulectl", "--result-json", "bundle", "--profile", "absent"}
+	assert.True(t, wantsJSON(nil))
+	os.Args = []string{"capsulectl", "x", "--", "--result-json"}
+	assert.False(t, wantsJSON(nil))
+}
+
 func TestPlainFormRegisteredByACommand(t *testing.T) {
 	cmd := &cobra.Command{Use: "mine"}
 	PlainForm(cmd, func(r map[string]any) string { return "Mine: " + text(r, "name") })
