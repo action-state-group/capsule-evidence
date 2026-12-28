@@ -185,7 +185,7 @@ def test_end_to_end_tool_exception_is_errored_and_the_run_still_completes(tmp_pa
     caps = _ledger(tmp_path)
     errored = [c for c in caps if c["disposition"]["verdict_class"] == "errored"]
     assert len(errored) == 1
-    assert errored[0]["effect"]["status"] == "failed"
+    assert errored[0]["effect"]["status"] == "dispatched"
     assert all(verify(c).ok for c in caps)
 
 
@@ -335,3 +335,35 @@ def test_shipped_demo_runs_hermetically_and_every_capsule_verifies():
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "all capsules verify offline" in proc.stdout
     assert "FAIL" not in proc.stdout
+
+
+@pytest.mark.parametrize("skips", [False, True])
+def test_a_tool_that_a_nearer_middleware_skipped_is_not_confirmed(tmp_path, skips):
+    from agent_framework import Agent, FunctionMiddleware, tool
+
+    ran = []
+
+    @tool
+    def ping(x: str) -> None:
+        """Return nothing."""
+        ran.append(x)
+
+    class Nearer(FunctionMiddleware):
+        async def process(self, context, call_next):
+            if not skips:
+                await call_next()
+
+    mw = capsule_middleware(
+        operator="acme-co", developer="my-agent@v1", ledger=tmp_path / "ledger.jsonl", anchor=False
+    )
+    agent = Agent(
+        _scripted_client([[("ping", {"x": "1"}, "c1")], "done"]), "assistant",
+        tools=[ping], middleware=[*mw, Nearer()],
+    )
+    asyncio.run(agent.run("go"))
+    caps = [json.loads(x) for x in (tmp_path / "ledger.jsonl").read_text().splitlines()]
+    outcome = [c for c in caps if c["action_id"].startswith("ping/")][-1]
+    notes = outcome["model_attestation"]["compute_attestation"]
+    assert ran == ([] if skips else ["1"])
+    assert outcome["effect"]["status"] == ("dispatched" if skips else "confirmed")
+    assert notes.get("agent_framework_no_result", False) is skips

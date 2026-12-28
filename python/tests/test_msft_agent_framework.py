@@ -10,7 +10,7 @@ which drives a REAL ``agent_framework.Agent`` against a scripted, keyless chat c
 Covered:
 - planned capsule before the wrapped body (effect.status="planned"), verifies
 - confirmed capsule after it, confirms-chained to the planned id
-- tool exception → verdict="errored", status="failed", chained
+- tool exception → verdict="errored", status="dispatched", chained
 - another middleware's MiddlewareTermination/MiddlewareFailure → verdict="blocked",
   effect left "planned", chained, with the unobservability markers
 - run seam: action "<agent name>.run", model captured from agent.client
@@ -160,7 +160,7 @@ def test_function_failure_is_errored_and_failed_and_chained(tmp_path):
 
     planned, failed = _ledger(tmp_path)
     assert failed["disposition"]["verdict_class"] == "errored"
-    assert failed["effect"]["status"] == "failed"
+    assert failed["effect"]["status"] == "dispatched"
     assert failed["chain"]["parent_capsule_id"] == planned["capsule_id"]
     assert verify(failed).ok
 
@@ -265,7 +265,7 @@ def test_run_failure_and_block_mirror_the_function_seam(tmp_path):
     core.run_blocked(ctx, planned_id, model, type("MiddlewareFailure", (Exception,), {})("denied"))
 
     _planned, failed, blocked = _ledger(tmp_path)
-    assert (failed["disposition"]["verdict_class"], failed["effect"]["status"]) == ("errored", "failed")
+    assert (failed["disposition"]["verdict_class"], failed["effect"]["status"]) == ("errored", "dispatched")
     assert (blocked["disposition"]["verdict_class"], blocked["effect"]["status"]) == ("blocked", "planned")
     assert blocked["model_attestation"]["compute_attestation"]["agent_framework_seam"] == "agent"
 

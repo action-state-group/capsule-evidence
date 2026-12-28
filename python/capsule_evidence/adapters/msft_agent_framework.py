@@ -18,7 +18,7 @@ two-record chain:
 
 - before the work runs → **planned** capsule (the commitment record)
 - after it returns     → **confirmed** capsule, ``confirms``-chained to the planned one
-- it raised            → ``verdict="errored"``, ``effect.status="failed"``, chained
+- it raised            → ``verdict="errored"``, ``effect.status="dispatched"``, chained
 - another middleware terminated or failed the call → ``verdict="blocked"``, effect left
   ``"planned"``, chained — a refusal that took effect is evidence, not silence
 
@@ -136,10 +136,10 @@ without agent-framework installed); :class:`CapsuleFunctionMiddleware` and
 from __future__ import annotations
 
 import contextvars
-import warnings
 from typing import Any
 
-from ._base import CapsuleEmitterBase
+from ..gate import warn_not_sealed
+from ._base import CapsuleEmitterBase, error_text
 
 __all__ = [
     "AgentFrameworkCore",
@@ -266,7 +266,7 @@ class AgentFrameworkCore(CapsuleEmitterBase):
 
     - before the wrapped body   → ``effect.status="planned"``
     - clean return              → ``effect.status="confirmed"``, chained
-    - exception                 → ``verdict="errored"``, ``effect.status="failed"``, chained
+    - exception                 → ``verdict="errored"``, ``effect.status="dispatched"``, chained
     - termination / failure     → ``verdict="blocked"``, effect stays ``"planned"``, chained
 
     Args:
@@ -287,11 +287,7 @@ class AgentFrameworkCore(CapsuleEmitterBase):
         try:
             return self.emit_capsule(**emit_kw)
         except Exception as exc:  # noqa: BLE001 — deliberate catch-all at the boundary
-            warnings.warn(
-                f"capsule-evidence: Agent Framework middleware failed to seal a capsule: {exc}",
-                RuntimeWarning,
-                stacklevel=2,
-            )
+            warn_not_sealed(str(emit_kw.get("action")), exc)
             return None
 
     @staticmethod
@@ -331,17 +327,25 @@ class AgentFrameworkCore(CapsuleEmitterBase):
         return self._capsule_id(result)
 
     def function_confirmed(self, context: Any, planned_id: str | None) -> None:
-        """Seal the outcome record for a tool call that returned cleanly."""
+        """Seal the outcome record for a tool call that returned cleanly.
+
+        A tool that returned nothing leaves an empty result, not None. None is what a
+        middleware nearer to the tool leaves when it skips the tool.
+        """
         name = self._function_name(context)
+        result = getattr(context, "result", None)
         self._seal(
             action=name,
-            tool_output=_jsonable(getattr(context, "result", None)),
-            effect={"type": name, "status": "confirmed"},
+            tool_output=_jsonable(result),
+            effect={"type": name, "status": "dispatched" if result is None else "confirmed"},
             prior_capsule_id=planned_id,
             action_type="fyi",
             runtime=RUNTIME,
             model=self._function_model(),
-            extra_compute=self._marker(agent_framework_seam="function"),
+            extra_compute=self._marker(
+                agent_framework_seam="function",
+                agent_framework_no_result=True if result is None else None,
+            ),
         )
 
     def function_failed(self, context: Any, planned_id: str | None, exc: BaseException) -> None:
@@ -349,9 +353,9 @@ class AgentFrameworkCore(CapsuleEmitterBase):
         name = self._function_name(context)
         self._seal(
             action=name,
-            tool_output={"error": f"{type(exc).__name__}: {exc}"},
+            tool_output={"error": f"{type(exc).__name__}: {error_text(exc)}"},
             verdict="errored",
-            effect={"type": name, "status": "failed"},
+            effect={"type": name, "status": "dispatched"},
             prior_capsule_id=planned_id,
             action_type="fyi",
             runtime=RUNTIME,
@@ -370,7 +374,7 @@ class AgentFrameworkCore(CapsuleEmitterBase):
         name = self._function_name(context)
         self._seal(
             action=name,
-            tool_output={"blocked_by": type(exc).__name__, "detail": str(exc)},
+            tool_output={"blocked_by": type(exc).__name__, "detail": error_text(exc)},
             verdict="blocked",
             effect={"type": name, "status": "planned"},
             prior_capsule_id=planned_id,
@@ -447,9 +451,9 @@ class AgentFrameworkCore(CapsuleEmitterBase):
         action = self._run_action(context)
         self._seal(
             action=action,
-            tool_output={"error": f"{type(exc).__name__}: {exc}"},
+            tool_output={"error": f"{type(exc).__name__}: {error_text(exc)}"},
             verdict="errored",
-            effect={"type": action, "status": "failed"},
+            effect={"type": action, "status": "dispatched"},
             prior_capsule_id=planned_id,
             action_type="fyi",
             runtime=RUNTIME,
@@ -464,7 +468,7 @@ class AgentFrameworkCore(CapsuleEmitterBase):
         action = self._run_action(context)
         self._seal(
             action=action,
-            tool_output={"blocked_by": type(exc).__name__, "detail": str(exc)},
+            tool_output={"blocked_by": type(exc).__name__, "detail": error_text(exc)},
             verdict="blocked",
             effect={"type": action, "status": "planned"},
             prior_capsule_id=planned_id,
