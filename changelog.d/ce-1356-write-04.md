@@ -6,6 +6,6 @@ Every checkpoint these writers cut is now in the claims form of `draft-mih-scitt
 
 **Behaviour change for Evidence Requests.** A requester now accepts a checkpoint-history answer from a log in the older format when every checkpoint in it is in the -04 form. A history that still holds a -01 checkpoint fails as before, an answer about one record of such a log fails as before, and these stores still refuse to answer from such a log.
 
-**Do not go back past the previous release** (Python 0.28.0, python-store 0.0.13, crates `capsule-evidence` 0.0.22 and `capsule-evidence-store` 0.0.8). An older writer goes back to the -01 form, and `capsule-evidence-store` 0.0.7 and older refuses to open an older-format log whose latest checkpoint is in the -04 form.
+**Do not go back past the previous release** (Python 0.28.0, python-store 0.0.13, crates `capsule-evidence` 0.0.22 and `capsule-evidence-store` 0.0.8). An older writer goes back to the -01 form, and the file store of `capsule-evidence-store` 0.0.7 refuses to open an older-format log whose latest checkpoint is in the -04 form.
 
 `capsulectl --log cll` still signs the -01 form.
