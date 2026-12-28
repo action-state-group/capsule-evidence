@@ -32,7 +32,7 @@ time or set `CAPSULE_LEDGER`.
 | `CAPSULE_LEDGER` | `capsule-ledger` | the ledger: a ledger store directory, or an existing flat ledger file |
 | `CAPSULE_SEAL_PORT` | `8042` | the port |
 | `CAPSULE_SEAL_HOST` | `127.0.0.1` | the address to listen on |
-| `CAPSULE_WITNESS_URL` | unset | a witness for digest-only checkpoints of the ledger (see [checkpoints](../../docs/checkpoint.md)) |
+| `CAPSULE_WITNESS_URL` | unset | a witness for checkpoints of the ledger (digests, plus an ML-DSA public key) (see [checkpoints](../../docs/checkpoint.md)) |
 | `CAPSULE_WITNESS` | unset | `off` turns all egress off |
 
 The server has no authentication, and a request can name the ledger path. Keep

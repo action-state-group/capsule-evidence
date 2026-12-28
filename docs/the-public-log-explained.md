@@ -39,10 +39,11 @@ every ~100 records or when you call `push()`, `capsule-evidence` sends it a sign
   one extends it;
 - the time;
 - your signing key's id and signature, and an identifier that stays the same for
-  one ledger (a hash of its path), so the witness can tell your checkpoints belong
-  together;
-- for an ML-DSA key (what a new key is unless you choose otherwise), **the public
-  key itself**, in the `Checkpoint-Key` request header. The key id is only its
+  one ledger, so the witness can tell your checkpoints belong together. For a
+  directory ledger it is a hash of its path; a MySQL or PostgreSQL ledger sends its name instead, so pick a name that may be public;
+- for an ML-DSA key (what a new key is unless you choose otherwise), sent to a
+  witness's `/checkpoints` route (the default), **the public key itself**, in the
+  `Checkpoint-Key` request header. The key id is only its
   thumbprint. The public witness keeps the key and gives it to anyone who asks
   for that key id (`GET /checkpoint-keys/{kid}`).
 
@@ -118,7 +119,7 @@ trust or need grows — to exactly the parties who need it.**
 ## How to explain it in one sentence
 
 > "We don't put our data anywhere public — only signed, one-way fingerprints of our
-> ledger go to a shared, append-only log, so anyone we choose to show a record to can
+> ledger (and the public key that checks them) go to a shared, append-only log, so anyone we choose to show a record to can
 > confirm it's real and unaltered, without trusting us, and without us exposing
 > anything we didn't mean to."
 
