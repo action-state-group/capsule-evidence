@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/mldsa"
@@ -223,11 +224,56 @@ func TestVerifyProfileStoreExitNamesOriginalsOnlyWhenOneIsMissing(t *testing.T) 
 	assert.Equal(t, ErrPartial.Error()+": the verifier could not check a record", SafeError(err))
 }
 
-func TestVerifyHelpGivesTheRouteForALogStoreProfile(t *testing.T) {
+func TestVerifyHelpNamesTheProfileCheck(t *testing.T) {
 	out, err := invoke(t, "", "verify", "--help")
 	require.NoError(t, err)
-	assert.Contains(t, out, "not a --log store profile: check its store with `store verify`")
-	assert.Contains(t, out, "verify --bundle bundle.json")
+	assert.Contains(t, out, "verify the profile's store (--profile NAME)")
+}
+
+// verify --profile reads a --log store profile: nothing locked, locked, added
+// after, and changed (capsule-evidence#1247).
+func TestVerifyReadsALogStoreProfile(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	dir := t.TempDir()
+	t.Chdir(dir)
+	out, err := invoke(t, "me\nstore\nmy-log\nstore\nMy Org\n\n", "profile", "create", "--interactive")
+	require.NoError(t, err, out)
+	run := func(args ...string) string {
+		out, err := invoke(t, "", args...)
+		require.NoError(t, err, "%v: %s", args, out)
+		return out
+	}
+	publish := func(action string) {
+		require.NoError(t, os.WriteFile("seal.json", []byte(`{"spec_version":"capsule-seal-request/v1","capsule":{"ActionID":"`+action+`","ActionType":"fyi","Operator":"My Org","Developer":"my-agent","Timestamp":"2026-01-02T03:04:05Z"},"payload":{"note":"`+action+`"}}`), 0o600))
+		run("publish", "--profile", "me", "--request", "seal.json")
+	}
+	verify := func() string { return run("verify", "--profile", "me") }
+
+	run("store", "init", "--profile", "me")
+	assert.Contains(t, verify(), noCheckpoint)
+	publish("first")
+	run("cll", "checkpoint", "create", "--profile", "me")
+	assert.Contains(t, verify(), wholeCheckpoint)
+	publish("second")
+	assert.Contains(t, verify(), partCheckpoint)
+
+	// A changed original and a changed record each fail on their own.
+	for name, damage := range map[string]struct{ path, old, new string }{
+		"original": {filepath.Join(dir, "store", JSONLArtifactFile), `"capsule":"eyJ`, `"capsule":"eyK`},
+		"record":   {filepath.Join(dir, "store", "book", "records", "records.jsonl"), `"record_id":"`, `"record_id":"0`},
+	} {
+		raw, err := os.ReadFile(damage.path)
+		require.NoError(t, err)
+		changed := bytes.Replace(raw, []byte(damage.old), []byte(damage.new), 1)
+		require.NotEqual(t, raw, changed, "%s: nothing to damage in %s", name, raw)
+		require.NoError(t, os.WriteFile(damage.path, changed, 0o600))
+		out, err := invoke(t, "", "verify", "--profile", "me")
+		require.Error(t, err, name)
+		assert.Contains(t, out, `"status":"failed"`, name)
+		assert.Equal(t, 1, ExitCode(err), name)
+		require.NoError(t, os.WriteFile(damage.path, raw, 0o600))
+	}
+	assert.Contains(t, verify(), partCheckpoint)
 }
 
 // damageCheckpoint locks the log and then flips a bit of the checkpoint's
