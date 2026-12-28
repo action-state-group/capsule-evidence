@@ -23,14 +23,12 @@ func TestStatementPeaksOfAPeakThatReadsAsCBOR(t *testing.T) {
 	key := ed25519.NewKeyFromSeed(digest[:])
 	plain, err := checkpoint.NewEd25519Signer(key)
 	require.NoError(t, err)
-	older, err := newCheckpointSigner(key)
-	require.NoError(t, err)
 	body, err := checkpoint.Payload{LogID: "log", KeyID: plain.KeyID(), MMRSize: 1, Root: hex.EncodeToString(peak),
 		Timestamp: time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC)}.CanonicalJSON()
 	require.NoError(t, err)
 	current, err := plain.SignCheckpoint(context.Background(), body, [][]byte{peak}, nil, nil)
 	require.NoError(t, err)
-	array, err := older.SignCheckpoint(context.Background(), body, [][]byte{peak}, nil, nil)
+	array, err := plain.SignCheckpointLegacy(context.Background(), body, [][]byte{peak}, nil, nil)
 	require.NoError(t, err)
 	for _, statement := range [][]byte{current, array} {
 		peaks, err := statementPeaks(statement)
