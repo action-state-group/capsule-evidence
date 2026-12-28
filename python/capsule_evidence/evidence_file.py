@@ -395,18 +395,17 @@ def load_evidence_file(path: str | Path) -> Any:
 _EFFECT_UNKNOWN = "errored_effect_unknown"
 
 
-def _effect_unknown(bundle: dict) -> set[str]:
-    """The ids of the file's records that agent-action-capsule reports it for."""
+def _effect_unknown(bundle: dict) -> list[bool]:
+    """Whether agent-action-capsule reports it, for each of the file's records
+    in order (two records may share an id)."""
     from agent_action_capsule import verify
 
     records = bundle.get("records")
-    return {
-        record["capsule_id"]
+    return [
+        any(f.code == _EFFECT_UNKNOWN for f in verify(record).findings)
         for record in (records if isinstance(records, list) else [])
         if isinstance(record, dict)
-        and isinstance(record.get("capsule_id"), str)
-        and any(f.code == _EFFECT_UNKNOWN for f in verify(record).findings)
-    }
+    ]
 
 
 def check_evidence_file(
@@ -476,10 +475,10 @@ def check_evidence_file(
                 r.signature,
                 r.key_id,
                 r.seq,
-                (*r.messages, _EFFECT_UNKNOWN) if r.capsule_id in unknown else r.messages,
-                getattr(r, "key_source", None)
+                (*r.messages, _EFFECT_UNKNOWN) if said else r.messages,
+                getattr(r, "key_source", None),
             )
-            for r in result.records
+            for r, said in zip(result.records, unknown)
         ],
         checkpoint=dict(result.signed_checkpoint),
         checkpoint_authenticated=bool(result.signed_checkpoint),

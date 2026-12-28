@@ -127,6 +127,11 @@
       "checkpoint_earlier_form"
     ]
   },
+  "not_independently_verified": [
+    "interval_coverage",
+    "per_record_membership",
+    "checkpoint"
+  ],
   "not_read": [
     {
       "kind": "producer-key/v1"

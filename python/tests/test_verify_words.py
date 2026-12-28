@@ -62,3 +62,20 @@ def test_bundle_json_carries_the_code_for_an_unknown_effect(tmp_path, capsys, mo
     capsys.readouterr()
     (record,) = _json(capsys, path)["records"]
     assert ("errored_effect_unknown" in record["messages"]) is (effect is None)
+
+
+def test_a_repeated_id_marks_only_the_record_without_an_effect(tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("CAPSULE_WITNESS", "stub")
+    ledger, path = tmp_path / "led", tmp_path / "b.json"
+    seal(None, action="run_failed", operator="acme", verdict="errored", anchor=False, ledger=ledger)
+    push(ledger)
+    assert main(["bundle", "--all", str(ledger), "-o", str(path)]) == 0
+    capsys.readouterr()
+    bundle = json.loads(path.read_text())
+    (record,) = bundle["records"]
+    stated = {**record, "effect": {"type": "http", "status": "dispatched"}}
+    bundle["records"] = [record, stated]
+    path.write_text(json.dumps(bundle))
+    first, second = _json(capsys, path)["records"]
+    assert "errored_effect_unknown" in first["messages"]
+    assert "errored_effect_unknown" not in second["messages"]
