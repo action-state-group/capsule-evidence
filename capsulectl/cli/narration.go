@@ -449,13 +449,35 @@ func Exit(cmd *cobra.Command, err error, name string) int {
 }
 
 func exitTo(stdout, stderr io.Writer, cmd *cobra.Command, err error, name string) int {
-	if msg := SafeError(err); msg != "" {
+	msg := SafeError(err)
+	if msg != "" {
 		fmt.Fprintln(stderr, name+": "+msg)
+	}
+	// The error object is for a program reading stdout. A person at a
+	// terminal has the line above.
+	if msg != "" && stdoutIsTerminal(stdout) {
+		return ExitCode(err)
 	}
 	if obj := errorObject(cmd, err); obj != nil && outputWritten.Load() == 0 {
 		_ = encodePlain(stdout, obj)
 	}
 	return ExitCode(err)
+}
+
+// stdoutIsTerminal is whether w is a terminal (a character device).
+var stdoutIsTerminal = func(w io.Writer) bool {
+	var f *os.File
+	switch out := w.(type) {
+	case Stdout:
+		f = out.File
+	case *os.File:
+		f = out
+	}
+	if f == nil {
+		return false
+	}
+	info, err := f.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
 // errorObject is the error result for a failed command, or nil when none is

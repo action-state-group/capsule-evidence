@@ -11,6 +11,7 @@ package cli
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"encoding/hex"
 	"errors"
@@ -26,6 +27,7 @@ import (
 
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 	"go.yaml.in/yaml/v3"
 )
@@ -372,7 +374,7 @@ func (p Profile) validate() error {
 	if _, err := p.ClockToleranceDuration(); err != nil {
 		return err
 	}
-	if !profileName.MatchString(p.Name) || (p.Type != "mysql" && p.Type != "sqlite" && p.Type != "jsonl" && p.Type != RemoteProfileType && p.Type != LedgerProfileType) {
+	if !profileName.MatchString(p.Name) || !slices.Contains(profileTypes, p.Type) {
 		return InputError("profile needs a valid name and a mysql, sqlite, jsonl, ledger, or " + RemoteProfileType + " type")
 	}
 	if p.Type != LedgerProfileType && ((p.LogID != "" && !LogName.MatchString(p.LogID)) || (p.Namespace != "" && !profileName.MatchString(p.Namespace))) {
@@ -687,7 +689,12 @@ func profileCommands() *cobra.Command {
 		f.Bool("interactive", false, "Ask for missing nonsecret connection fields")
 		fields := map[string]string{"type": "type", "log": "log", "log-id": "log_id", "namespace": "namespace", "mysql-host": "connection.host", "mysql-database": "connection.database", "mysql-tls": "connection.tls", "mysql-user": "credentials.username", "checkpoint-endpoint": "checkpoint.endpoint", "checkpoint-public-key": "checkpoint.public_key", "operator": "operator", "clock-tolerance": "clock_tolerance", "url": "connection.url", "requester-id": "connection.requester_id", "countersign-directory": "countersign.directory"}
 		for flag := range fields {
-			f.String(flag, "", "Profile setting")
+			f.String(flag, "", profileFieldUsage[flag])
+		}
+		if !update {
+			c.Short = "Name a profile: where its log is kept, whose keys sign it, and which keys you trust"
+			c.Long = c.Short + ". A local directory (--type jsonl) needs no database."
+			c.Example = profileCreateExample
 		}
 		f.Lookup("log").Usage = "Who keeps the profile's log: cll (the core's plain log, which can't answer evidence requests), store (the core's own evidence log, which can), or the name of the plugin that keeps it (capsulectl-<name>). Fixed once set. store needs a jsonl profile with a log_id, and a plugin a jsonl profile with a log_id or a sqlite one; a jsonl profile with a log_id must say it"
 		f.Lookup("countersign-directory").Usage = "Countersigner directory (HTTPS URL or file) used to identify who signed the countersignatures a plugin stores. Unset: those countersignatures show as unchecked and never count. Empty removes it"
@@ -739,7 +746,7 @@ func profileCommands() *cobra.Command {
 				name, _ := c.Flags().GetString("name")
 				v.SetDefault("name", name)
 			}
-			v.SetDefault("type", "mysql")
+			v.SetDefault("type", defaultProfileType(c, update, interactive))
 			v.SetDefault("namespace", "capsule")
 			v.SetDefault("connection.tls", "true")
 			v.SetDefault("connection.port", 3306)
@@ -789,7 +796,7 @@ func profileCommands() *cobra.Command {
 				case "sqlite":
 					prompts = append(prompts, prompt{"SQLite database file path", &p.Connection.Database})
 				case "jsonl":
-					prompts = append(prompts, prompt{"JSONL storage directory", &p.Connection.Database})
+					prompts = append(prompts, prompt{"Directory to keep records in", &p.Connection.Database})
 				case RemoteProfileType:
 					prompts = append(prompts, prompt{"Base URL", &p.Connection.URL}, prompt{"The node's own full peer id (64 hex)", &p.Connection.RequesterID})
 				default:
@@ -808,7 +815,10 @@ func profileCommands() *cobra.Command {
 					if _, e := fmt.Fprint(c.ErrOrStderr(), item.label+": "); e != nil {
 						return e
 					}
-					s, e := reader.ReadString('\n')
+					s, e := readLine(c.Context(), reader)
+					if c.Context().Err() != nil {
+						return InputError("interrupted: no profile was saved")
+					}
 					if e != nil {
 						return InputError("guided configuration requires input; use flags for automation")
 					}
@@ -826,6 +836,13 @@ func profileCommands() *cobra.Command {
 						if e := ask(item); e != nil {
 							return e
 						}
+					}
+				}
+				// A jsonl profile with a log ID must say who keeps the log: the
+				// core guesses neither a plugin nor the core.
+				if !update && p.OwnerUndeclared() {
+					if e := ask(prompt{"Who keeps the log (cll, store or a plugin's name)", &p.Log}); e != nil {
+						return e
 					}
 				}
 				// Only a plugin's log carries the operator, and whether this
@@ -930,4 +947,78 @@ func profileCommands() *cobra.Command {
 		group.AddCommand(c)
 	}
 	return group
+}
+
+// profileTypes are the values --type takes.
+var profileTypes = []string{"jsonl", "sqlite", "mysql", LedgerProfileType, RemoteProfileType}
+
+// profileFieldUsage is the help of the flags that set one profile field.
+var profileFieldUsage = map[string]string{
+	"type":                  "Where records are stored: " + strings.Join(profileTypes, ", ") + " (jsonl is a local directory). Unset: mysql, or jsonl with --interactive and no --mysql-* flag",
+	"log-id":                "The log's name, fixed once records are in it",
+	"namespace":             "The name records are kept under inside the storage",
+	"mysql-host":            "MySQL server host",
+	"mysql-database":        "MySQL database name",
+	"mysql-tls":             "MySQL TLS: true or false",
+	"mysql-user":            "MySQL user name",
+	"checkpoint-endpoint":   "Witness that countersigns checkpoints (URL); needs --checkpoint-public-key",
+	"checkpoint-public-key": "The witness's Ed25519 public key (64 hex)",
+	"operator":              "The operator named in each record: who runs the agent",
+	"clock-tolerance":       "How far another party's clock may differ, such as 5m",
+	"url":                   "Base URL of a " + RemoteProfileType + " profile's node",
+	"requester-id":          "The node's own full peer id (64 hex), for a " + RemoteProfileType + " profile",
+}
+
+// profileCreateExample is a first record from nothing: the README's "Set up"
+// and "Record" blocks (capsulectl/README.md).
+const profileCreateExample = `  SIGNING_PUBLIC_KEY=$(capsulectl key generate -o signing.seed | sed -n 's/.*"public_key":"\([0-9a-f]*\)".*/\1/p')
+  CHECKPOINT_PUBLIC_KEY=$(capsulectl key generate -o checkpoint.seed | sed -n 's/.*"public_key":"\([0-9a-f]*\)".*/\1/p')
+  capsulectl profile create --name me --type jsonl --jsonl-path "$PWD/store" --log-id my-log \
+    --log store --operator "My Org" \
+    --signing-key-file "$PWD/signing.seed" --trusted-key "$SIGNING_PUBLIC_KEY" \
+    --checkpoint-signing-key-file "$PWD/checkpoint.seed" --checkpoint-trusted-key "$CHECKPOINT_PUBLIC_KEY"
+  capsulectl store init --profile me
+
+  cat > seal.json <<JSON
+  {"spec_version": "capsule-seal-request/v1",
+   "capsule": {"ActionID": "first-action", "ActionType": "fyi", "Operator": "My Org",
+               "Developer": "my-agent", "Timestamp": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"},
+   "payload": {"note": "hello"}}
+JSON
+  capsulectl publish --profile me --request seal.json
+  capsulectl cll checkpoint create --profile me`
+
+// defaultProfileType is the type a profile gets when none is named: the local
+// directory for a person being asked (--interactive) with no --mysql-* flag,
+// else mysql, as before.
+func defaultProfileType(c *cobra.Command, update, interactive bool) string {
+	if update || !interactive {
+		return "mysql"
+	}
+	mysql := false
+	c.Flags().Visit(func(f *pflag.Flag) { mysql = mysql || strings.HasPrefix(f.Name, "mysql-") })
+	if mysql {
+		return "mysql"
+	}
+	return "jsonl"
+}
+
+// readLine reads one line, or stops when ctx ends: Ctrl-C cancels the
+// command's context, and a blocked read would not see it.
+func readLine(ctx context.Context, r *bufio.Reader) (string, error) {
+	type line struct {
+		text string
+		err  error
+	}
+	got := make(chan line, 1)
+	go func() {
+		s, err := r.ReadString('\n')
+		got <- line{s, err}
+	}()
+	select {
+	case <-ctx.Done():
+		return "", ctx.Err()
+	case l := <-got:
+		return l.text, l.err
+	}
 }

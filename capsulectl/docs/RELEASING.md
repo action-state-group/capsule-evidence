@@ -62,7 +62,8 @@ C. **The changelog entry is in the tagged commit.** Add the release's notes
    under the version heading in the pull request that becomes the tagged
    commit, and leave nothing for the release to carry that is not in it.
 D. **The repository settings are applied and read back.** From the repository
-   root, an admin runs `capsulectl/scripts/release-settings.sh --apply` (see
+   root, run `capsulectl/scripts/release-settings.sh --show`; only when what it
+   shows differs, an admin runs `capsulectl/scripts/release-settings.sh --apply` (see
    [Repository settings](#repository-settings)) and confirms it ends with
    `applied and checked`; it is idempotent, so running it again before a release
    re-asserts and re-checks everything. GitHub creates a missing deployment

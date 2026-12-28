@@ -159,7 +159,7 @@ func firstScreen(root *cobra.Command) string {
 Before you record, ask or show (a profile names your keys and your log);
 verifying a bundle needs none:
   key generate, profile create, store init
-  also: plugin install, doctor
+  also: plugin install, doctor. A first record: %[1]s profile create --help
 
 Every command of a verb:       %[1]s <verb> --help
 Everything else, plugins too:  %[1]s help all

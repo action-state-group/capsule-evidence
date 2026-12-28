@@ -187,7 +187,8 @@ through and adds nothing to it.
   and a `notice` that the plugin's keys were not checked.
 - A failed command that printed nothing gets one error object on stdout
   from the binary that ran it, after the usual stderr line, with the same
-  exit code. `capsulectl` never writes one for a launcher that ran. A
+  exit code. When stdout is a terminal the object is left out: it is for a
+  program reading stdout, and the person has the stderr line. `capsulectl` never writes one for a launcher that ran. A
   result object with no `voice` comes from a plugin that predates this
   contract.
 
