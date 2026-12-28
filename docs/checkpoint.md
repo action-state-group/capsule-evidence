@@ -46,8 +46,8 @@ checkpoint/witness stream automatically:
   one endpoint failing never blocks the others. There is no default endpoint:
   with none named, no checkpoint is registered anywhere.
 - **Checkpoint-only** — what crosses the wire is the checkpoint itself (its
-  size, a root hash, a timestamp, and the signing key's id —
-  `CheckpointRecord.to_dict()`, POSTed to `/checkpoints`) so the witness can
+  size, a root hash, a timestamp, and the signing key's id, as a signed COSE
+  statement, POSTed to `/checkpoints`) so the witness can
   verify the checkpoint's own signature before ever counter-signing it. No
   capsule content, no per-record digest, and no filesystem path, ever leave
   the process this way. For a directory ledger `log_id` is a stable hash of its
@@ -528,7 +528,8 @@ but the caller never gets back a normal, ok-looking `EmitResult` for a
 capsule that quietly stayed local-only.
 
 An ML-DSA signer's checkpoints are witnessed like an Ed25519 one's: the public
-key goes with the submission in `Checkpoint-Key`, which a witness needs for a
+key goes with a `/checkpoints` submission in `Checkpoint-Key` (a SCRAPI one
+carries the statement alone), which a witness needs for a
 log it holds no registered key for. Checking such a checkpoint takes that key. The witness checks against a key the
 submitter picked, so its receipt shows the checkpoint existed by that time under
 that key, not who holds the key.

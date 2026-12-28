@@ -145,7 +145,7 @@ No — a receipt only verifies if the sibling hashes actually recompute the log'
 root for your exact entry. Wrong entry or tampered receipt → verification fails.
 
 **What about GDPR / "right to be forgotten" on an append-only log?**
-Only hashes, sizes, times, key ids and public keys are held there, and a one-way hash of data you hold isn't the personal
+Only hashes, sizes, times, key ids, public keys and the ledger's identifier (for a server ledger, the name you gave it) are held there, and a one-way hash of data you hold isn't the personal
 data itself — the deletable content lives with you, not on the log. So append-only and
 erasure aren't in conflict. *(Not legal advice — check with your counsel for your
 jurisdiction.)*
