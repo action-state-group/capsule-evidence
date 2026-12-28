@@ -25,6 +25,7 @@ entries=(
   msft-agent-framework nemo-guardrails goose
   aauth-capsule-interop nanda-tax-audit a2a-task-evidence a2a-ap2 five-minute
   claims-dataset otel-quickstarts otel-collector-quickstart two-organizations
+  share-one-action
 )
 
 
@@ -136,6 +137,11 @@ run() {
       (cd "$repo/capsulectl" && go build -o "$bin/capsulectl" ./cmd/capsulectl)
       PATH="$bin:$PATH" suite examples/two-organizations .
       rm -rf "$bin"
+      ;;
+    share-one-action)
+      install -e "$repo/python" pytest
+      echo "==> pytest tests/test_share_one_action.py"
+      (cd "$repo" && "$py" -m pytest -q -p no:cacheprovider tests/test_share_one_action.py)
       ;;
     *)
       echo "examples.sh: no entry $1 (examples.sh --list)" >&2

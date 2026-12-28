@@ -13,6 +13,7 @@ on:
     paths:
       - "python/**"
       - "examples/**"
+      - "tests/test_share_one_action.py"
       - ".github/scripts/examples.sh"
       - ".github/scripts/check_dataset.py"
       - ".github/workflows/examples.yml"
@@ -22,6 +23,7 @@ on:
     paths:
       - "python/**"
       - "examples/**"
+      - "tests/test_share_one_action.py"
       - ".github/scripts/examples.sh"
       - ".github/scripts/check_dataset.py"
       - ".github/workflows/examples.yml"
@@ -49,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        entry: [agno, strands, llamaindex, litellm, openai-agents, adk, langchain, msft-agent-framework, nemo-guardrails, goose, aauth-capsule-interop, nanda-tax-audit, a2a-task-evidence, a2a-ap2, five-minute, claims-dataset, otel-quickstarts, otel-collector-quickstart, two-organizations]
+        entry: [agno, strands, llamaindex, litellm, openai-agents, adk, langchain, msft-agent-framework, nemo-guardrails, goose, aauth-capsule-interop, nanda-tax-audit, a2a-task-evidence, a2a-ap2, five-minute, claims-dataset, otel-quickstarts, otel-collector-quickstart, two-organizations, share-one-action]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

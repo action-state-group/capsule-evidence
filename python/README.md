@@ -90,6 +90,8 @@ capsulectl verify --bundle bundle.json
 
 **A report over your own agent's log.** [actionstate's start page](https://github.com/action-state-group/actionstate/blob/main/examples/terms-pack-report/START.md) goes from a Claude Code session's tool-call log to a page that opens in a browser and counts the terms of a pack as met, not met or could not decide, with a bundle that `capsulectl verify --bundle` checks.
 
+**One record from your own app.** [examples/share-one-action](https://github.com/action-state-group/capsule-evidence/blob/main/examples/share-one-action/) connects your server, command or chat, records one test action and shares one record another party can check without your log.
+
 ## Python
 
 `seal()` is the one call you make. To let another party ask your app for the

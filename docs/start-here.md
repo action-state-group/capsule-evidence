@@ -35,6 +35,8 @@ To see record, ask, verify and show on one order between two agents, ending on a
 
 For a report over your own agent's log, [actionstate's start page](https://github.com/action-state-group/actionstate/blob/main/examples/terms-pack-report/START.md) goes from a Claude Code session's tool-call log to a page that opens in a browser.
 
+To share one checkable record from your own app, follow [examples/share-one-action](../examples/share-one-action/).
+
 ## 3. Or zero code changes
 
 Don't want to write `seal()` at each call site? Add **one adapter listener per framework** and every tool call is sealed automatically:
