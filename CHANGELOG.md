@@ -38,6 +38,10 @@ A witness line says `confirmed` when that witness's receipt covers the latest ch
 
 Sealing to, or reading, a PostgreSQL or MySQL ledger name nobody had created failed with `cannot open the … ledger: CorruptError`. The `OpenError` now says that the database has no ledger of that name that this user can see, and to check the URL and the name or create the ledger once with `SqlLedger.open(url, name)`. A write still creates no ledger. A ledger that lost its tables, metadata or entries still says `CorruptError`, as does a PostgreSQL URL that names several hosts or a service, where the check could reach another server. ([#1394](https://github.com/action-state-group/capsule-evidence/issues/1394))
 
+### Changed (Python): `status` counts a record that fails `verify` apart
+
+`receipts sealed` counts the records held as capsule that pass `verify`'s checks. The others are reported on their own line, and as `failed_verify` in `--json`.
+
 ## capsulectl 0.1.29 — 2026-12-28
 
 For a user of capsulectl 0.1.28: `--help` opens with four verbs, `ask` and `show` are commands, a plugin can add `check`, and `verify --profile` exits 3, not 1, for a record it could not check. The binary now builds on capsule-evidence `go/v0.16.0`; the fixes in go 0.17.0, below, are not in this release, the store fixes of #1414 and #1185 among them.
