@@ -133,3 +133,15 @@ def test_the_item_budget_is_the_same_as_go_s(label, name):
     assert parity.python_verdict(CASES[f"{label}-{name}-at-budget"]) == "accept"
     assert "too many elements" in parity.python_verdict(CASES[f"{label}-{name}-over-budget"]) or \
         "more than 10000 elements" in parity.python_verdict(CASES[f"{label}-{name}-over-budget"])
+
+
+@pytest.mark.parametrize("label", ["first", "second"])
+def test_a_log_is_read_under_any_non_empty_name(label):
+    """CLL -06: a verifier refuses an empty iss or sub, and no checkpoint for the characters in
+    them. A log this package writes keeps the CLL identifier rule."""
+    from capsule_evidence_store._cll import CLLSubstrate, read_checkpoint
+
+    assert read_checkpoint(CASES[f"{label}-protected-cwt-iss-not-identifier"]).log_id == "not an id!"
+    assert "issuer is empty" in parity.python_verdict(CASES[f"{label}-protected-cwt-iss-empty"])
+    with pytest.raises(parity.eb.InvalidError, match="not a CLL identifier"):
+        CLLSubstrate("not an id!", parity.LOG_KEY)

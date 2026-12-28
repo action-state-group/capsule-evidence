@@ -17,8 +17,11 @@ import (
 	"time"
 
 	aacwitness "github.com/action-state-group/agent-action-capsule/go/witness"
+	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
 	cllsqlite "github.com/action-state-group/checkpointed-local-log/go/store/sqlite"
+	"github.com/fxamacker/cbor/v2"
+	"github.com/veraison/go-cose"
 )
 
 // The heartbeat cadence (evidencebook#36 §2), ported from capsule-cli's
@@ -183,6 +186,45 @@ type verifiedReceipt struct {
 	keyID        string
 }
 
+// exactNames decodes a CBOR map into a struct by exact member names; the
+// default also matches names that differ in case.
+var exactNames = func() cbor.DecMode {
+	mode, err := cbor.DecOptions{FieldNameMatching: cbor.FieldNameMatchingCaseSensitive}.DecMode()
+	if err != nil {
+		panic(err)
+	}
+	return mode
+}()
+
+// parseSignedCheckpoint is aacwitness.ParseSignedCheckpoint, which refuses a
+// checkpoint in the draft -01 claims form, for either form (eitherForm).
+func parseSignedCheckpoint(statement []byte) (aacwitness.SignedCheckpoint, error) {
+	signed, err := aacwitness.ParseSignedCheckpoint(statement)
+	if err == nil || eitherForm(err) != nil {
+		return signed, err
+	}
+	record, err := checkpoint.ParseRecord(statement)
+	if err != nil {
+		return aacwitness.SignedCheckpoint{}, err
+	}
+	// The signed text of issued_at, not a parsed time, and only the member of
+	// that exact name: a claim named ISSUED_AT is an unknown one.
+	var message cose.Sign1Message
+	if err := message.UnmarshalCBOR(statement); err != nil {
+		return aacwitness.SignedCheckpoint{}, err
+	}
+	var claims struct {
+		IssuedAt string `cbor:"issued_at"`
+	}
+	if err := exactNames.Unmarshal(message.Payload, &claims); err != nil {
+		return aacwitness.SignedCheckpoint{}, err
+	}
+	return aacwitness.SignedCheckpoint{
+		LogID: record.LogID, MMRSize: record.MMRSize, Root: record.Root, KeyID: record.KeyID,
+		Timestamp: claims.IssuedAt, PrevSize: record.PrevSize, PrevRoot: record.PrevRoot,
+	}, nil
+}
+
 // verifyWitnessReceipt is checkWitnessReceipt with what a verified receipt
 // gives (verifiedReceipt).
 func verifyWitnessReceipt(statement []byte, receipt WitnessReceipt, directory aacwitness.Directory) (WitnessCheck, verifiedReceipt, error) {
@@ -201,7 +243,7 @@ func verifyWitnessReceipt(statement []byte, receipt WitnessReceipt, directory aa
 		statement = host
 		viaHost, prefixOnly = true, receipt.HostChain.Head != nil
 	}
-	signed, err := aacwitness.ParseSignedCheckpoint(statement)
+	signed, err := parseSignedCheckpoint(statement)
 	if err != nil {
 		return WitnessCheck{}, verifiedReceipt{}, fmt.Errorf("the cadence checkpoint statement does not verify: %v", err)
 	}

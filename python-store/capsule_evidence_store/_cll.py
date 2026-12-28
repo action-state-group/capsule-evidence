@@ -294,8 +294,7 @@ def _read(statement: bytes) -> Checkpoint:
         raise _Refused("the protected header does not carry EdDSA, the content type and a 32-byte kid")
     # §Witnessing: CWT_Claims with iss and sub (texts, RFC 8392); other
     # claims allowed. -01 does not define sub's form; Go's is
-    # "<iss>#<log_size>", with iss a CLL identifier. -02 makes sub the log id,
-    # which is accepted too (below).
+    # "<iss>#<log_size>". -02 makes sub the log id, which is accepted too (below).
     # RFC 8392 §3: a claim key is an integer or a text (CBOR true is not key 1).
     cwt_keys = _labels(_member(protected_tree, ("int", 15)))
     if not isinstance(cwt, Mapping) or any(kind not in ("int", "text") for kind, _ in cwt_keys) or \
@@ -320,8 +319,13 @@ def _read(statement: bytes) -> Checkpoint:
     # CLL -02: sub is the log id, the same in every checkpoint of a log. The
     # pre-02 form <log id>#<log_size> is still accepted, so logs written
     # before -02 stay readable; any other subject is refused.
-    if cwt[2] not in (cwt[1], f"{cwt[1]}#{log_size}") or not validate_identifier(cwt[1]):
-        raise _Refused("the CWT subject is neither the log id nor <log id>#<log_size> under a CLL identifier")
+    if cwt[2] not in (cwt[1], f"{cwt[1]}#{log_size}"):
+        raise _Refused("the CWT subject is neither the log id nor <log id>#<log_size>")
+    # CLL -06: a verifier refuses an empty iss or sub, and none for the
+    # characters in it. A log this package writes is still named by a CLL
+    # identifier (CLLSubstrate).
+    if not cwt[1]:
+        raise _Refused("the CWT issuer is empty")
     peaks, form = _peaks(claims["commitment"], log_size, "the commitment")
     # prev_commitment: zero-length for the first, else the peak list at prev_size.
     if prev_size == 0:

@@ -47,11 +47,16 @@ BOTH_REFUSE = (
     "claims-cadence-depth-17", "claims-extra-depth-32", "claims-extra-one-and-true",
     "claims-extra-items-over-budget", "unprotected-items-over-budget",
     "second-claims-04-consistency-proof-missing", "second-claims-04-consistency-proof-of-another-commitment",
-    "first-claims-04-first-with-consistency-proof",
+    "first-claims-04-first-with-consistency-proof", "protected-cwt-iss-empty",
+    "unprotected-depth-17",
 )
 #: Cases both readers must accept, at the edge of what Go's reader allows; the
 #: comparison checks the verdicts, not only that they agree.
-BOTH_ACCEPT = ("claims-extra-items-at-budget", "unprotected-items-at-budget", "claims-extra-depth-16")
+#: CLL -06 refuses no checkpoint for the characters in its log id, and one in the draft -01
+#: claims form, as base-first and base-second are, stays readable.
+BOTH_ACCEPT = ("claims-extra-items-at-budget", "unprotected-items-at-budget", "claims-extra-depth-16",
+               "protected-cwt-iss-not-identifier", "base-first", "base-second", "base-04-first", "base-04-second",
+               "unprotected-depth-16")
 def go_items(value: object) -> int:
     """The array elements and map entries of a value, nested ones included, as
     Go's strictReader counts them against strictMaxItems."""
@@ -307,6 +312,7 @@ def mutations(label: str, cp, second) -> dict[str, bytes]:
     header_case("cwt-not-map", cbor2.dumps({**prot, 15: [cwt[1], cwt[2]]}))
     header_case("cwt-iss-not-identifier",
                 cbor2.dumps({**prot, 15: {1: "not an id!", 2: "not an id!"}}))
+    header_case("cwt-iss-empty", cbor2.dumps({**prot, 15: {1: "", 2: ""}}))
 
     header_case("alg-ed25519-fully-specified", cbor2.dumps({**prot, 1: -19}))
     header_case("crit-understood", cbor2.dumps({**prot, 2: [1]}))
@@ -327,6 +333,9 @@ def mutations(label: str, cp, second) -> dict[str, bytes]:
         cbor2.dumps(payload) + b"\xff\xff" + cbor2.dumps(sig)
     for name, size in (("at-budget", 9999), ("over-budget", 10000)):  # the map's one entry counts too
         out[f"{label}-unprotected-items-{name}"] = sign(prot_bstr, payload, unprotected={33: [0] * size})
+    # The unprotected header nests as deep as the claims map: 16 levels, its own map counted (CLL #456).
+    out[f"{label}-unprotected-depth-16"] = sign(prot_bstr, payload, unprotected={33: shallow})
+    out[f"{label}-unprotected-depth-17"] = sign(prot_bstr, payload, unprotected={33: [shallow]})
     for name, unprotected in (("nested-bool-key-in-crit", {2: {True: 0}}), ("nested-bool-key", {33: [{True: 0}]})):
         out[f"{label}-unprotected-{name}"] = sign(prot_bstr, payload, unprotected=unprotected)
     out[f"{label}-outer-unprotected-noncanonical-key"] = b"\xd2\x84" + cbor2.dumps(prot_bstr) + b"\xa1\x18\x02\x81\x01" + \
