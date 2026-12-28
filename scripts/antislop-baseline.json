@@ -83,9 +83,8 @@
   "safetyassert": 269
  },
  "go/store/adapter/x402": {
-  "noerrorassert": 1,
   "nountypedmap": 14,
-  "safetyassert": 10
+  "safetyassert": 9
  },
  "go/store/internal/shelfscript": {
   "noanyreturn": 14,
