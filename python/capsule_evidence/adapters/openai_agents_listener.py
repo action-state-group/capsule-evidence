@@ -398,9 +398,8 @@ def _hook_outcome(
         if _is_default_error_text(context, result):
             return "raised"
         # Either can put another text in place of the SDK's default one.
-        replaced = getattr(tool, "tool_output_guardrails", None) or getattr(
-            getattr(context, "run_config", None), "tool_error_formatter", None
-        )
+        formatter = getattr(getattr(context, "run_config", None), "tool_error_formatter", None)
+        replaced = formatter is not None or getattr(tool, "tool_output_guardrails", None)
         return "unknown" if replaced else "returned"
     except Exception:  # noqa: BLE001 - not a function tool, or an SDK without these
         return "unknown"
@@ -717,7 +716,7 @@ class OpenAIAgentsCapsuleProcessor(_TracingProcessorBase):  # type: ignore[misc,
         unseen = not (refused or started or raised or unknown) and (lost or raw_output is None)
         if unknown:  # the tool ran, or the hook would not have
             note.update(openai_outcome_unknown=True, outcome_note=OUTCOME_UNKNOWN_NOTE)
-        elif lost and not refused:
+        elif lost and not refused and hook is None:
             note.update(openai_call_state_lost=True, outcome_note=STATE_LOST_NOTE)
         elif unseen:
             note.update(openai_span_no_output=True, outcome_note=SPAN_NO_OUTPUT_NOTE)
