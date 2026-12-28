@@ -80,6 +80,7 @@ gate_and_emit(
     output=output,
     emitter=emitter,
     on_block=lambda action, gr: blocked_events.append((action, gr)),
+    ran=False,  # checked before acting: nothing was ordered
 )
 
 assert emitter.last is not None

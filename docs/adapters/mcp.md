@@ -1,5 +1,10 @@
 # MCP adapter — `MCPCapsuleEmitter`
 
+> **`@emitter.tool(constraints=[...])` does not prevent anything.** This gate checks
+> after the tool has run. It does not prevent the call; it records which checks
+> failed. A limit set here does not stop a payment. See
+> [Checks on a completed call](#checks-on-a-completed-call).
+
 Your MCP server's logs tell *you* what your tools did. A capsule turns each
 tool call into a record built for **someone who doesn't already trust you** —
 your customer, their CISO, an auditor, the other side of a deal — sealed at the
@@ -105,7 +110,11 @@ and `developer` you pass to the emitter seal into the hash-chained record
 permanently — use a
 role/version tag, not personal data. Inputs and outputs are sealed as digests:
 data minimization, not confidentiality — a digest of a low-entropy value can be
-recovered by enumeration.
+recovered by enumeration. With `constraints=[...]`, each check's name and the reason a
+failed check gives are sealed in plain text. The bundled checks seal a fixed text
+without the amount or the vendor. Your own check seals the reason it returns: if that
+names an input value, give the check a `recorded_reason`, the fixed text to seal
+instead.
 
 ## What it does *not* do (so you can trust the part it does)
 
@@ -125,7 +134,10 @@ recovered by enumeration.
   consequential calls on the record, catch at the call site and
   `emit_capsule(..., verdict=...)` yourself.
 - **It records; it never changes the call.** The decorator returns what the
-  tool returned and re-raises what it raised. Deny belongs to your gate layer.
+  tool returned and re-raises what it raised, with one exception: with `constraints`
+  and no `on_block`, a failed check raises `GateBlockedError` after the tool has run
+  ([Checks on a completed call](#checks-on-a-completed-call)). Deny belongs to your
+  gate layer.
 - **Tamper-evidence, not tamper-proof.** The digest catches an altered field;
   the signature catches an altered record only once you know which key to
   expect. Neither, by itself, stops the holder from re-sealing the entire
@@ -199,6 +211,26 @@ cap = emitter.emit_capsule(
 **The difference in one line:** Option A seals *the tool* (every call, automatic
 I/O capture); Option B seals *one call* (you choose which, you pass the I/O). Same
 capsule either way.
+
+### Checks on a completed call
+
+```python
+from capsule_evidence.constraints.apache import AmountUnderCap
+
+@emitter.tool(constraints=[AmountUnderCap(5000)], on_block=lambda action, gate: None)
+def pay(amount: int) -> dict:
+    return {"paid": amount}
+```
+
+The tool runs first, then the checks. The record says what happened: verdict `executed`, effect
+`dispatched`, and every check with its result in `gate_checks`. When a check failed,
+its `decision` is `reject`: the policy refused, and the tool had run. The record is
+sealed, and then `on_block(action, gate_result)` is called and the tool's output
+returned; without `on_block`, `GateBlockedError` is raised.
+
+To stop a call, test the limit before you call the tool. To record a check you make
+before acting, use `capsule_evidence.gate.gate_and_emit(..., ran=False)`: a failed
+check is then sealed as `blocked` with effect `planned`.
 
 ## Add it yourself
 

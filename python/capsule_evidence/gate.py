@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""capsule-evidence gate — stateless check-gate-seal interface (the "wicket").
+"""capsule-evidence gate — stateless check-and-seal interface (the "wicket").
+
+It checks and records; it does not run or stop the action.
 
 A Constraint is a deterministic predicate over action inputs and outputs.
 Constraints MUST NOT call a model or perform I/O — they are pure functions.
@@ -16,13 +18,18 @@ Usage::
         inputs={"vendor": "Acme", "amount": 1200},
         output={"po_id": "PO-001"},
         emitter=emitter,
+        ran=True,      # the action has run; False when you check before acting
         on_block=None,  # None -> raise GateBlockedError on failure
     )
 """
 from __future__ import annotations
 
+import logging
+import warnings
 from dataclasses import dataclass, field
 from typing import Any, Callable, Protocol, runtime_checkable
+
+_log = logging.getLogger(__name__)
 
 __all__ = [
     "Constraint",
@@ -50,6 +57,10 @@ class Constraint(Protocol):
         check: Return ``(passed: bool, reason: str | None)``.  When
             ``passed`` is ``True``, ``reason`` SHOULD be ``None``.
             When ``passed`` is ``False``, ``reason`` SHOULD explain why.
+
+    The reason goes to the caller, and is sealed in the record in plain text. A
+    constraint whose reason names an input value declares ``recorded_reason``, a
+    fixed text that is sealed in its place.
     """
 
     name: str
@@ -76,18 +87,22 @@ class CheckResult:
         name: The constraint's stable name.
         passed: Whether the constraint passed.
         reason: Failure explanation when ``passed`` is ``False``;
-            ``None`` when the constraint passed.
+            ``None`` when the constraint passed.  For the caller.
+        recorded_reason: What :meth:`to_dict` gives for the record in place of
+            ``reason``, when the constraint declares one.
     """
 
     name: str
     passed: bool
     reason: str | None = None
+    recorded_reason: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Serialise to a plain dict suitable for ``extra_compute``."""
         d: dict[str, Any] = {"name": self.name, "passed": self.passed}
-        if self.reason is not None:
-            d["reason"] = self.reason
+        reason = self.reason if self.recorded_reason is None else self.recorded_reason
+        if reason is not None:
+            d["reason"] = reason
         return d
 
 
@@ -117,7 +132,10 @@ EscalationCallback = Callable[[str, GateResult], None]
 
 
 class GateBlockedError(Exception):
-    """Raised by :func:`gate_and_emit` when a gate fails and no callback is set.
+    """Raised when a gate fails and no callback is set.
+
+    It does not say that the action was stopped: the MCP decorator raises it
+    after the tool has run.
 
     Attributes:
         action: The action name that was blocked.
@@ -131,7 +149,7 @@ class GateBlockedError(Exception):
         reasons = "; ".join(
             f"{r.name}: {r.reason}" if r.reason else r.name for r in failures
         )
-        super().__init__(f"Gate blocked '{action}': {reasons}")
+        super().__init__(f"Gate check failed for '{action}': {reasons}")
 
 
 # ---------------------------------------------------------------------------
@@ -164,8 +182,68 @@ def run_gate(
         except Exception as exc:  # noqa: BLE001
             passed = False
             reason = f"constraint raised: {exc}"
-        results.append(CheckResult(name=c.name, passed=passed, reason=reason))
+            # The message can hold an input value, so only its type is sealed.
+            recorded = f"constraint raised: {type(exc).__name__}"
+        else:
+            recorded = None if reason is None else getattr(c, "recorded_reason", None)
+        results.append(CheckResult(name=c.name, passed=passed, reason=reason, recorded_reason=recorded))
     return GateResult(results=results)
+
+
+_warned_ran_unstated = False
+
+
+def _warn(message: str) -> None:
+    """Warn and log, and never raise: a warning turned into an error, or a log
+    handler that fails, would take the place of the record, the callback or
+    :class:`GateBlockedError`."""
+    for tell in (
+        lambda: _log.warning(message),
+        lambda: warnings.warn(message, RuntimeWarning, stacklevel=5),
+    ):
+        try:
+            tell()
+        except Exception:  # noqa: BLE001, S110
+            pass
+
+
+def _warn_ran_unstated() -> None:
+    """Once per process: a caller that gates before acting must say so."""
+    global _warned_ran_unstated
+    if not _warned_ran_unstated:
+        _warned_ran_unstated = True
+        _warn(
+            "capsule-evidence: this record says the action ran; "
+            "pass ran=False to gate_and_emit if you check before acting"
+        )
+
+
+def settle_failed_gate(
+    action: str,
+    gate_result: GateResult,
+    seal: Callable[[], Any],
+    on_block: EscalationCallback | None,
+) -> None:
+    """Seal the record of a failed gate, then escalate.
+
+    The record is sealed first, so neither the callback nor the error can lose
+    it. A sealing failure changes nothing for the caller: *on_block* still runs
+    and the sealing error is raised after it; with no *on_block* it is a warning
+    and :class:`GateBlockedError` is raised.
+    """
+    sealing_error: Exception | None = None
+    try:
+        seal()
+    except Exception as exc:  # noqa: BLE001
+        sealing_error = exc
+    if on_block is not None:
+        on_block(action, gate_result)
+        if sealing_error is not None:
+            raise sealing_error
+        return
+    if sealing_error is not None:
+        _warn(f"capsule-evidence: failed to seal capsule for '{action}': {sealing_error}")
+    raise GateBlockedError(action, gate_result)
 
 
 def gate_and_emit(
@@ -176,26 +254,30 @@ def gate_and_emit(
     emitter: Any,
     *,
     on_block: EscalationCallback | None = None,
+    ran: bool | None = None,
 ) -> Any:
-    """Run constraints then seal a capsule reflecting the gate outcome.
+    """Run constraints, then seal a capsule that says what happened.
 
-    The capsule's ``compute_attestation`` block includes ``gate_checks`` —
-    a list of dicts (name, passed, reason) — so an auditor can verify not
-    just *what ran* but *which constraints were checked and whether they
-    passed*.
+    This function does not run or stop the action: it records which checks
+    failed. Say with *ran* whether the action has already run.
 
-    **Pass path** (all constraints pass):
-        Calls ``emitter.emit_capsule(action, ..., verdict="executed",
-        extra_compute={"gate_checks": [...]})`` and returns *output*
-        unchanged.
+    The capsule's ``compute_attestation`` block includes ``gate_checks``: a
+    list of dicts (name, passed, reason), so an auditor can see which
+    constraints were checked and whether they passed.
 
-    **Blocked path, with callback**:
-        Calls ``on_block(action, gate_result)``, then seals a capsule with
-        ``verdict="blocked"`` and ``effect.status="planned"``, and returns
-        *output* unchanged.
+    ============  ============================  ================================
+    ``ran``       every check passed            a check failed
+    ============  ============================  ================================
+    ``ran=True``  ``executed``, effect          decision ``reject``,
+                  ``dispatched``                ``executed``, effect
+                                                ``dispatched``
+    ``ran=False`` no verdict, effect            decision ``reject``,
+                  ``planned``                   ``blocked``, effect ``planned``
+    ============  ============================  ================================
 
-    **Blocked path, no callback**:
-        Raises :class:`GateBlockedError`.
+    When a check failed, the capsule is sealed first; then
+    ``on_block(action, gate_result)`` is called and *output* is returned, or,
+    with no callback, :class:`GateBlockedError` is raised.
 
     Args:
         action: Stable action name (e.g. ``"write_po"``).
@@ -203,44 +285,50 @@ def gate_and_emit(
         inputs: Named inputs to the action (passed to each constraint's
             ``check()``).
         output: The action's output value (pass-through returned).
-        emitter: A :class:`~capsule_evidence.adapters._base.CapsuleEmitterBase`
-            (or any object with ``emit_capsule(action, ...)``).
-        on_block: Optional escalation callback.  Called when the gate fails
-            *before* sealing the blocked capsule.  Signature:
+        emitter: A :class:`~capsule_evidence.adapters._base.CapsuleEmitterBase`,
+            or any object whose ``emit_capsule(action, ...)`` takes
+            ``tool_input``, ``tool_output``, ``verdict``, ``effect`` and
+            ``extra_compute``; for a failed check also ``decision``, and for a
+            passed check with ``ran=False`` also ``action_type``.
+        on_block: Optional escalation callback for a failed check.  Signature:
             ``(action: str, gate_result: GateResult) -> None``.
+        ran: Whether the action has run.  Left out, it is taken as ``True``,
+            and the first failed check warns once per process.  Pass ``False``
+            when you check before acting.
 
     Returns:
         *output* (the action output, unmodified).
 
     Raises:
-        :class:`GateBlockedError`: When the gate fails and no ``on_block``
+        :class:`GateBlockedError`: When a check failed and no ``on_block``
             callback is provided.
     """
     gate_result = run_gate(constraints, inputs, output)
-    gate_checks = gate_result.to_gate_checks()
+    if ran is None:
+        if not gate_result.passed:
+            _warn_ran_unstated()
+        ran = True
+
+    more: dict[str, Any] = {}
+    if not gate_result.passed:
+        more["decision"] = "reject"
+    elif not ran:
+        # A plan has no verdict to take its type from; it is a decision too.
+        more["action_type"] = "decide"
+
+    def seal() -> None:
+        emitter.emit_capsule(
+            action,
+            tool_input=inputs,
+            tool_output=output,
+            verdict="executed" if ran else None if gate_result.passed else "blocked",
+            effect={"type": action, "status": "dispatched" if ran else "planned"},
+            extra_compute={"gate_checks": gate_result.to_gate_checks()},
+            **more,
+        )
 
     if gate_result.passed:
-        emitter.emit_capsule(
-            action,
-            tool_input=inputs,
-            tool_output=output,
-            verdict="executed",
-            effect={"type": action, "status": "dispatched"},
-            extra_compute={"gate_checks": gate_checks},
-        )
-        return output
-
-    # Gate failed.
-    if on_block is not None:
-        on_block(action, gate_result)
-        emitter.emit_capsule(
-            action,
-            tool_input=inputs,
-            tool_output=output,
-            verdict="blocked",
-            effect={"type": action, "status": "planned"},
-            extra_compute={"gate_checks": gate_checks},
-        )
-        return output
-
-    raise GateBlockedError(action, gate_result)
+        seal()
+    else:
+        settle_failed_gate(action, gate_result, seal, on_block)
+    return output

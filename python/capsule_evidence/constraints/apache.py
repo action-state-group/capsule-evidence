@@ -34,6 +34,9 @@ class AmountUnderCap:
         assert not ok
     """
 
+    #: Sealed in place of the reason below, which names the amount.
+    recorded_reason = "amount not under the cap"
+
     def __init__(self, cap: float) -> None:
         self.cap = cap
         self.name = f"amount_under_{cap}"
@@ -62,6 +65,9 @@ class VendorKnown:
         ok, reason = c.check({"vendor": "EvilCorp"}, None)
         assert not ok
     """
+
+    #: Sealed in place of the reason below, which names the vendor.
+    recorded_reason = "vendor not in the approved set"
 
     def __init__(self, known: set[str]) -> None:
         self.known = known
