@@ -19,7 +19,7 @@ two-record chain:
 - before the tool runs → **planned** capsule (the commitment record)
 - after it returns     → **confirmed** capsule, ``confirms``-chained to the planned
   one (response digest auto-derived)
-- tool errored         → ``verdict="errored"``, ``effect.status="failed"``, chained
+- tool errored         → ``verdict="errored"``, ``effect.status="dispatched"``, chained
 
 Which surface, and why
 ----------------------
@@ -114,11 +114,11 @@ thin shell that binds it to a ``BaseSpanHandler`` and the dispatcher.
 """
 from __future__ import annotations
 
-import warnings
 from collections import OrderedDict
 from typing import Any
 
-from ._base import CapsuleEmitterBase
+from ..gate import warn_not_sealed
+from ._base import CapsuleEmitterBase, error_text
 
 __all__ = ["LlamaIndexCapsuleListener", "LlamaIndexListenerCore"]
 
@@ -238,8 +238,8 @@ class LlamaIndexListenerCore(CapsuleEmitterBase):
 
     - tool span entered              → ``effect.status="planned"``
     - result with ``is_error=False`` → ``effect.status="confirmed"``, chained
-    - result with ``is_error=True``  → ``verdict="errored"``, ``effect.status="failed"``, chained
-    - span dropped (raised)          → ``verdict="errored"``, ``effect.status="failed"``, chained
+    - result with ``is_error=True``  → ``verdict="errored"``, ``effect.status="dispatched"``, chained
+    - span dropped (raised)          → ``verdict="errored"``, ``effect.status="dispatched"``, chained
 
     Args:
         capture_model: Auto-stamp the model on tool capsules (default True). See
@@ -281,11 +281,7 @@ class LlamaIndexListenerCore(CapsuleEmitterBase):
         try:
             return self.emit_capsule(**emit_kw)
         except Exception as exc:  # noqa: BLE001 — deliberate catch-all at the boundary
-            warnings.warn(
-                f"capsule-evidence: LlamaIndex listener failed to seal a capsule: {exc}",
-                RuntimeWarning,
-                stacklevel=2,
-            )
+            warn_not_sealed(str(emit_kw.get("action")), exc)
             return None
 
     def _bound(self, table: OrderedDict[str, Any]) -> None:
@@ -371,7 +367,7 @@ class LlamaIndexListenerCore(CapsuleEmitterBase):
         self._pending[span_id] = (planned_id, tool_name, tool_id)
 
     def on_span_exit(self, span_id: str, result: Any) -> None:
-        """A span returned → confirmed / failed capsule, chained, if it is a tool span."""
+        """A span returned → confirmed / errored capsule, chained, if it is a tool span."""
         fields = _tool_result_fields(result)
         pending = self._pending.pop(span_id, None)
         if fields is None:
@@ -384,11 +380,18 @@ class LlamaIndexListenerCore(CapsuleEmitterBase):
         if pending is not None and tool_id is None:
             tool_id = pending[2]
         is_error = bool(getattr(tool_output, "is_error", False))
+        if (
+            is_error
+            and getattr(tool_output, "raw_output", None) is None
+            and getattr(tool_output, "content", None)
+            == f"Tool {tool_name} not found. Please select a tool that is available."
+        ):
+            return  # a tool LlamaIndex does not know: nothing ran, the planned record stands alone
         self._seal(
             action=tool_name,
             tool_output=_tool_output_payload(tool_output),
             verdict="errored" if is_error else "executed",
-            effect={"type": tool_name, "status": "failed" if is_error else "confirmed"},
+            effect={"type": tool_name, "status": "dispatched" if is_error else "confirmed"},
             prior_capsule_id=planned_id,
             action_type="fyi",
             runtime="llamaindex",
@@ -404,7 +407,7 @@ class LlamaIndexListenerCore(CapsuleEmitterBase):
         )
 
     def on_span_drop(self, span_id: str, err: BaseException | None) -> None:
-        """A span raised → failed capsule, chained, if we had opened one for it.
+        """A span raised → errored capsule, chained, if we had opened one for it.
 
         Only fires for spans we planned. In the observed agent path the tool step
         absorbs tool exceptions into ``ToolOutput.is_error`` and still exits normally,
@@ -417,9 +420,9 @@ class LlamaIndexListenerCore(CapsuleEmitterBase):
         planned_id, tool_name, tool_id = pending
         self._seal(
             action=tool_name,
-            tool_output={"error": "unknown" if err is None else str(err)},
+            tool_output={"error": "unknown" if err is None else error_text(err)},
             verdict="errored",
-            effect={"type": tool_name, "status": "failed"},
+            effect={"type": tool_name, "status": "dispatched"},
             prior_capsule_id=planned_id,
             action_type="fyi",
             runtime="llamaindex",

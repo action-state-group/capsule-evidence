@@ -20,9 +20,10 @@ an outside party a reference to check those ids against.
 1. **The commitment and its outcome are both in the record — including the
    calls that raised.** The agent's `call_tool` step is a span; entering it
    seals a `planned` record, and its exit chains the outcome: a clean
-   `ToolOutput` seals `confirmed`; `is_error`, a raise, or a tool the model
-   named that does not exist seals `failed` (the outcome observed at the span
-   boundary, not the state of the world). Pairing is by span id, which enter,
+   `ToolOutput` seals `confirmed`; `is_error` or a raise seals `errored` with
+   effect `dispatched`: the call went out; whether it took effect is not known. A
+   tool the model named that does not exist never ran, so its `planned` record
+   stands alone. Pairing is by span id, which enter,
    exit and drop share by construction — stronger than the model-supplied
    `tool_id`, and correct when the agent fans a turn's tool calls out
    concurrently.
@@ -71,9 +72,9 @@ The `[llamaindex]` extra carries the same pin from 0.8.3, and
 tracks lifting it.
 
 You'll watch it seal `planned → confirmed` for `get_price` and `get_stock`
-running concurrently, `planned → failed` for the `submit_order` that raises and
-for the tool the model named that does not exist, and `planned → confirmed` for
-the `return_direct` tool. Ten records, every one `VALID` under the offline composed check (digest recompute and producer signature), then
+running concurrently, `planned → dispatched` for the `submit_order` that raises,
+`planned` alone for the tool the model named that does not exist, and `planned → confirmed` for
+the `return_direct` tool. Nine records, every one `VALID` under the offline composed check (digest recompute and producer signature), then
 a fail-closed `capsule-evidence evidence` render. The demo seals to a throwaway
 ledger and checks it for you. In your own app the wiring is one line —
 `LlamaIndexCapsuleListener(operator=..., developer=...).install()` — with the
@@ -171,8 +172,9 @@ state; a library that installs a listener should take it back off again.
 |---|---|
 | agent enters its tool step | `effect.status="planned"` — the commitment record |
 | tool returns cleanly | `effect.status="confirmed"`, `confirms`-chained to the planned capsule |
-| `ToolOutput.is_error` | `verdict_class="errored"`, `effect.status="failed"`, chained — errors are evidence |
-| the tool step itself raises | `verdict_class="errored"`, `effect.status="failed"`, chained, error type recorded |
+| `ToolOutput.is_error` | `verdict_class="errored"`, `effect.status="dispatched"`, chained — the call went out; whether it took effect is not known. LlamaIndex sets `is_error` for a tool that raised too, so the listener never writes `failed` |
+| a tool that does not exist | no outcome: nothing ran, and the `planned` record stands alone |
+| the tool step itself raises | `verdict_class="errored"`, `effect.status="dispatched"`, chained, error type recorded |
 
 ## Why the span surface and not the callback manager
 

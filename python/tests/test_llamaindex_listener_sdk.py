@@ -278,7 +278,7 @@ def test_real_function_agent_records_a_raising_tool_as_failed(tmp_path, _isolate
     caps = _ledger(tmp_path)
     assert len(caps) == 2
     assert caps[1]["disposition"]["verdict_class"] == "errored"
-    assert caps[1]["effect"]["status"] == "failed"
+    assert caps[1]["effect"]["status"] == "dispatched"
     assert caps[1]["chain"]["parent_capsule_id"] == caps[0]["capsule_id"]
 
 
@@ -311,7 +311,7 @@ def test_real_parallel_tool_calls_pair_correctly(tmp_path, _isolated_dispatcher)
     caps = _ledger(tmp_path)
     assert len(caps) == 4
     by_id = {c["capsule_id"]: c for c in caps}
-    outcomes = [c for c in caps if c["effect"]["status"] in ("confirmed", "failed")]
+    outcomes = [c for c in caps if c["effect"]["status"] in ("confirmed", "dispatched")]
     assert len(outcomes) == 2
     for outcome in outcomes:
         parent = by_id[outcome["chain"]["parent_capsule_id"]]
@@ -320,7 +320,7 @@ def test_real_parallel_tool_calls_pair_correctly(tmp_path, _isolated_dispatcher)
         assert parent["effect"]["type"] == outcome["effect"]["type"]
 
 
-def test_a_tool_the_model_invents_is_recorded_as_failed(tmp_path, _isolated_dispatcher):
+def test_a_tool_the_model_invents_leaves_the_planned_record_alone(tmp_path, _isolated_dispatcher):
     from llama_index.core.tools import FunctionTool
 
     def get_price(sku: str) -> str:
@@ -339,9 +339,7 @@ def test_a_tool_the_model_invents_is_recorded_as_failed(tmp_path, _isolated_disp
     listener.uninstall()
 
     caps = _ledger(tmp_path)
-    assert len(caps) == 2
-    assert caps[0]["effect"]["type"] == "no_such_tool"
-    assert caps[1]["disposition"]["verdict_class"] == "errored"
+    assert [(c["effect"]["type"], c["effect"]["status"]) for c in caps] == [("no_such_tool", "planned")]
 
 
 def test_uninstalling_stops_the_sealing(tmp_path, _isolated_dispatcher):

@@ -10,9 +10,9 @@ What this demo does, end to end, with no external service and no LLM key:
      change to the agent — and drives REAL ``FunctionAgent`` runs:
 
        run 1  get_price + get_stock (parallel)  → planned + confirmed x2
-       run 2  submit_order raises               → planned + failed (errors are evidence)
-       run 3  the model names a tool that does  → planned + failed, and the record
-              not exist                          says the tool was never found
+       run 2  submit_order raises               → planned + dispatched (errors are evidence)
+       run 3  the model names a tool that does  → planned only: the call never
+              not exist                          reached a tool
        run 4  a return_direct tool               → planned + confirmed, marked
 
      Everything below the model is the real SDK: the agent workflow, the tool
@@ -260,11 +260,11 @@ async def run(ledger: pathlib.Path, anchor_url: str) -> None:
         ],
     )
     await drive(
-        "run 2  submit_order raises               -> planned+failed (errors are evidence)",
+        "run 2  submit_order raises               -> planned+dispatched (errors are evidence)",
         [{"id": "call-3", "name": "submit_order", "args": {"sku": "SKU-9", "units": 4}}],
     )
     await drive(
-        "run 3  model names a tool that does not  -> planned+failed, never-found recorded",
+        "run 3  model names a tool that does not  -> planned only, no tool was reached",
         [{"id": "call-4", "name": "cancel_order", "args": {"sku": "SKU-9"}}],
     )
     await drive(
