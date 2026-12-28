@@ -580,14 +580,21 @@ func LoadProfile(name string) (Profile, error) {
 
 // atomicFile uses link for create-only admission and rename for explicit updates.
 // fsync on both the file and directory makes profile changes restart-durable.
-func AtomicFile(path string, data []byte, replace bool) (err error) {
+func AtomicFile(path string, data []byte, replace bool) error {
+	_, err := placeFile(path, data, replace)
+	return err
+}
+
+// placeFile is AtomicFile, and says whether data is at path: a failure after
+// that (the directory sync) leaves it there.
+func placeFile(path string, data []byte, replace bool) (placed bool, err error) {
 	dir := filepath.Dir(path)
 	if err = os.MkdirAll(dir, 0700); err != nil {
-		return err
+		return false, err
 	}
 	f, err := os.CreateTemp(dir, ".capsule-*")
 	if err != nil {
-		return err
+		return false, err
 	}
 	name := f.Name()
 	defer func() {
@@ -600,39 +607,45 @@ func AtomicFile(path string, data []byte, replace bool) (err error) {
 	}
 	err = errors.Join(err, f.Close())
 	if err != nil {
-		return err
+		return false, err
 	}
 	if replace {
 		info, e := os.Lstat(path)
 		if e != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
-			return InputError("update requires an existing owner-protected regular file")
+			return false, InputError("update requires an existing owner-protected regular file")
 		}
 		err = os.Rename(name, path)
 	} else {
 		err = os.Link(name, path)
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	d, e := os.Open(dir)
 	if e != nil {
-		return e
+		return true, e
 	}
-	return errors.Join(d.Sync(), d.Close())
+	return true, errors.Join(d.Sync(), d.Close())
 }
 func SaveProfile(p Profile, replace bool) error {
+	_, err := saveProfile(p, replace)
+	return err
+}
+
+// saveProfile is SaveProfile, and says whether the profile is in place.
+func saveProfile(p Profile, replace bool) (bool, error) {
 	if e := p.validate(); e != nil {
-		return e
+		return false, e
 	}
 	b, e := yaml.Marshal(p)
 	if e != nil {
-		return e
+		return false, e
 	}
 	path, e := ProfilePath(p.Name)
 	if e != nil {
-		return e
+		return false, e
 	}
-	return AtomicFile(path, b, replace)
+	return placeFile(path, b, replace)
 }
 func profileCommands() *cobra.Command {
 	group := &cobra.Command{Use: "profile", Short: "Create, inspect or explicitly update a named target"}
@@ -1235,7 +1248,7 @@ func checkNewCheckpointKeyAllowed(p Profile, logID string) error {
 	local := p.Type == "jsonl" || p.Type == "sqlite" || p.Type == "mysql"
 	// A jsonl profile has no owner until it is named, and a plugin may be;
 	// sqlite and mysql with none are the core's.
-	core := p.Type != "jsonl" || p.Log != ""
+	core := p.LogPlugin() == "" && (p.Type != "jsonl" || p.Log != "")
 	if local && core && logID != "" && p.Checkpoint.Signing == (Secret{}) && len(p.Checkpoint.TrustedKeys) > 0 {
 		return InputError("--checkpoint-trusted-key needs --checkpoint-signing-key-file: a new checkpoint key would not be on your list")
 	}
@@ -1344,22 +1357,11 @@ func guidedKeys(p *Profile, ask func(*string, func(string) error) error) ([]newK
 // files back when no profile naming them was written.
 func saveWithKeys(p Profile, replace bool, keys []newKey) (err error) {
 	var written []string
+	placed := false
 	defer func() {
-		if err != nil {
-			// A save can fail after the profile is in place (the directory
-			// sync). Its keys stay when the file there is the one written here,
-			// or cannot be read to tell.
-			path, e := ProfilePath(p.Name)
-			if e != nil {
-				return
-			}
-			saved, e := os.ReadFile(path)
-			if e != nil && !errors.Is(e, os.ErrNotExist) {
-				return
-			}
-			if mine, e := yaml.Marshal(p); e == nil && bytes.Equal(saved, mine) {
-				return
-			}
+		// A profile that is in place names these keys, even when the save then
+		// failed: they stay.
+		if err != nil && !placed {
 			for _, path := range written {
 				err = errors.Join(err, os.Remove(path))
 			}
@@ -1374,7 +1376,8 @@ func saveWithKeys(p Profile, replace bool, keys []newKey) (err error) {
 		}
 		written = append(written, k.path)
 	}
-	return SaveProfile(p, replace)
+	placed, err = saveProfile(p, replace)
+	return err
 }
 
 // profileTypes are the values --type takes.
