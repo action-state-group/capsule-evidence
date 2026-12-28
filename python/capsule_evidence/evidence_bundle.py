@@ -38,7 +38,7 @@ from cll.log import CorruptError as LogCorruptError
 from cll.log.engine import check_scan
 
 from .artifact.record import ArtifactError, InvalidError, NotFoundError, Record, valid_id
-from .checkpoint_keys import verify_record, verify_statement
+from .checkpoint_keys import has_current_form, verify_record, verify_statement
 from .keys import ledger_public_keys
 from .legacy_ledger import _EPOCH, _cll_state_at, _line_time, checked_record
 
@@ -233,7 +233,11 @@ class MeshLedgerLog:
             peak_hashes(cp.mmr_size),
             prev_peak_hashes=peak_hashes(prev) if prev else None,
             consistency_proof=consistency_proof(nodes, prev, cp.mmr_size) if prev else None,
-            legacy=True,  # the -01 claim form: Rust on cll 0.8 and agent-action-capsule's evidence checks read only it
+            # -04 claims when an earlier checkpoint of this log has them, else -01.
+            legacy=not has_current_form(
+                cose for earlier, cose in self._checkpoints
+                if earlier.log_id == cp.log_id and earlier.mmr_size < cp.mmr_size
+            ),
         )
 
     def checkpoint_witnesses(self, signed: Mapping[str, Any]) -> list[dict]:

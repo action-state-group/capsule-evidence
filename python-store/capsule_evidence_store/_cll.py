@@ -532,12 +532,13 @@ class CLLSubstrate:
             prev_size=prev.tree_size if prev else 0, prev_root=prev.root if prev else "", key_id=key_id(self._key),
             timestamp=rfc3339_nano(truncate_ms(now)), signature="",
         )
-        # A log keeps the claim form it was started with: -01 in the older format, -04 in the new one.
+        # -04 claims, except for a log in the older format that has no -04 checkpoint yet: it signs -01.
+        # Its leaves stay the older ones either way.
         claims = encode_checkpoint_claims(
             record, peaks,
             prev_peak_hashes=list(prev.peaks) if prev else None,
             consistency_proof=core.consistency_proof(self._nodes, prev.tree_size, size) if prev else None,
-            legacy=self._format == LOG_FORMAT_OLDER,
+            legacy=self._format == LOG_FORMAT_OLDER and (prev is None or prev.form != "-04"),
         )
         protected = {1: _COSE_ALG_EDDSA, 3: CLL_CHECKPOINT_CONTENT_TYPE, 4: self._key.public_key(),
                      15: {1: self.log_id, 2: self.log_id}}

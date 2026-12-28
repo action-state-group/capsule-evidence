@@ -384,7 +384,10 @@ class SqliteSubstrate(CLLSubstrate):
         self._backend = backend
         # The book, not the runner, decides when to checkpoint: any pending
         # entry is due the moment the book asks.
-        signer = _RunnerSigner(checkpoint_key, self.log_format == LOG_FORMAT_OLDER)
+        # An older log signs the older claim form until it has a current-form checkpoint.
+        stored = self._stored_checkpoint_of(backend, log_id)
+        signer = _RunnerSigner(checkpoint_key, self.log_format == LOG_FORMAT_OLDER
+                               and (stored is None or stored.form != "-04"))
         self._runner = CheckpointRunner(backend, signer, log_id, witness_ids=tuple(witness_ids),
                                         cadence_entries=1, cadence_age=timedelta(hours=1), scan_limit=MAX_SCAN_LIMIT,
                                         leaf_format=self.log_format)
@@ -444,13 +447,17 @@ class SqliteSubstrate(CLLSubstrate):
                     self._add(entry.value.hex())
 
     def _stored_checkpoint(self) -> Checkpoint | None:
-        state = self._backend.load_cll()
+        return self._stored_checkpoint_of(self._backend, self.log_id)
+
+    @staticmethod
+    def _stored_checkpoint_of(backend: Any, log_id: str) -> Checkpoint | None:
+        state = backend.load_cll()
         if state.checkpoint is None:
             return None
         try:
             return read_checkpoint(state.checkpoint.bytes)
         except InvalidError as exc:
-            raise CorruptError(f"the stored checkpoint of {self.log_id}: {exc}") from None
+            raise CorruptError(f"the stored checkpoint of {log_id}: {exc}") from None
 
     @property
     def size(self) -> int:

@@ -67,7 +67,7 @@ from .artifact.record import (
     decode_strict_json,
     valid_id,
 )
-from .checkpoint_keys import verify_record, verify_statement
+from .checkpoint_keys import is_earlier_form, verify_record, verify_statement
 from .keys import ledger_public_keys, signer_public_keys, verify_producer
 from .ledger import CHECKPOINT_STAMP_KIND, WITNESS_BACKFILL_KIND
 
@@ -1134,7 +1134,8 @@ class SqlLedger:
             new_peaks,
             prev_peak_hashes=None if previous is None else mmr.peak_hashes_at(previous.mmr_size),
             consistency_proof=None if previous is None else consistency_proof(nodes, previous.mmr_size, size),
-            legacy=True,  # the -01 claim form: Rust on cll 0.8 and agent-action-capsule's evidence checks read only it
+            # -01 claims until this chain has a -04 checkpoint, -04 from then on.
+            legacy=previous is None or is_earlier_form(checked),
         )
         # The key may have rotated between the two signatures.
         if checkpoint.root != root_from_peaks(new_peaks).hex() or not _stamp_agrees(checkpoint, statement, self.keys):
