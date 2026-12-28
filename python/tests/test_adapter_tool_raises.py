@@ -75,7 +75,8 @@ def _assert_errored(emitter: Any, tool_input: Any) -> dict:
     compute = capsule["model_attestation"]["compute_attestation"]
     assert compute["agent_input_digest"] == json_digest(tool_input)
     assert compute["agent_output_digest"] == json_digest({"error": "TimeoutError"})
-    assert "4111" not in str(capsule)
+    # With its letters and spaces: a digest or signature can spell "4111" alone.
+    assert "card 4111" not in str(capsule) and "no answer" not in str(capsule)
     return capsule
 
 
