@@ -7,6 +7,10 @@ this crate uses [Semantic Versioning](https://semver.org/) once it reaches 1.0.
 
 ## Unreleased
 
+## 0.0.23 — 2026-12-28
+
+- **Breaking: every checkpoint is signed in the draft -04 claims form, also on a log in the older format** ([#1465](https://github.com/action-state-group/capsule-evidence/pull/1465)), in the file ledger and in the SQL ledger. The leaves of such a log stay as they are, and checkpoints already signed in the -01 form stay readable. A reader on `checkpointed-local-log` older than Python 0.18, Go 0.10, Rust 0.12 or TypeScript 0.11 finds the new checkpoints malformed; the log is intact, so update the reader first. After this version, do not go back past 0.0.22 on the same log.
+
 ## 0.0.22 — 2026-12-28
 
 Every pull request merged since 0.0.21 that changed the crate:

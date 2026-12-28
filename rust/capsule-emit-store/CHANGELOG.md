@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.0.9 (2026-12-28)
+
+- **Breaking: every checkpoint is signed in the draft -04 claims form, also on a book in the older format** ([#1465](https://github.com/action-state-group/capsule-evidence/pull/1465)). The leaves of such a book stay as they are, and checkpoints already signed in the -01 form stay readable. A reader on `checkpointed-local-log` older than Python 0.18, Go 0.10, Rust 0.12 or TypeScript 0.11 finds the new checkpoints malformed; the book is intact, so update the reader first. After this version, do not go back past 0.0.8 on the same book: the file store of 0.0.7 refuses to open it.
+- A requester accepts a checkpoint-history answer from a log in the older format when every checkpoint in it is in the -04 form. A history that still holds a -01 checkpoint fails as before, and this store still refuses to answer from such a log.
+
 ## 0.0.8 (2026-12-28)
 
 - **A log keeps the draft -04 checkpoint form once it has it** ([#1450](https://github.com/action-state-group/capsule-evidence/pull/1450)). A book in the older format is still written in the -01 form, as before, until it holds a checkpoint in the -04 form; from then on it is written in -04, and its leaves stay as they are. This version never moves a book there itself. A log file whose nodes do not reach its last checkpoint is refused when that checkpoint is the only sign of the newer form.
