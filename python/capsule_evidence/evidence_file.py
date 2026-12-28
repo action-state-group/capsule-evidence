@@ -266,7 +266,11 @@ class EvidenceFileCheck:
         return "VALID" if self.proven else "INCOMPLETE" if self.ok else "INVALID"
 
     def to_dict(self) -> dict[str, Any]:
+        #: The checks that pass but rest on a checkpoint in the earlier form.
+        earlier = [c.name for c in (*self.checks, self.witness) if c is not None and c.earlier_form]
         return {
+            # Present only when there is one, so no other file's result changes.
+            **({"not_independently_verified": earlier} if earlier else {}),
             "verdict": self.verdict,
             "ok": self.ok,
             "proven": self.proven,
@@ -385,6 +389,25 @@ def load_evidence_file(path: str | Path) -> Any:
         raise ValueError(f"{path}: not a readable JSON file ({err})") from err
 
 
+#: agent-action-capsule's finding for an ``errored`` record that states no
+#: effect: whether the action took effect is not known (capsule-evidence#1497).
+#: The strict Bundle check does not carry a record's information findings.
+_EFFECT_UNKNOWN = "errored_effect_unknown"
+
+
+def _effect_unknown(bundle: dict) -> list[bool]:
+    """Whether agent-action-capsule reports it, for each of the file's records
+    in order (two records may share an id)."""
+    from agent_action_capsule import verify
+
+    records = bundle.get("records")
+    return [
+        any(f.code == _EFFECT_UNKNOWN for f in verify(record).findings)
+        for record in (records if isinstance(records, list) else [])
+        if isinstance(record, dict)
+    ]
+
+
 def check_evidence_file(
     bundle: Any,
     *,
@@ -439,6 +462,7 @@ def check_evidence_file(
     missing = completeness.get("missing") if isinstance(completeness.get("missing"), list) else []
     depth = completeness.get("closure_depth", 2)
     extensions = bundle.get("extensions") if isinstance(bundle.get("extensions"), dict) else {}
+    unknown = _effect_unknown(bundle)
     return EvidenceFileCheck(
         kind_ok=True,
         bundle_digest=digest,
@@ -446,9 +470,15 @@ def check_evidence_file(
         checks=checks,
         records=[
             RecordCheck(
-                r.capsule_id, r.identity_ok, r.signature, r.key_id, r.seq, r.messages, getattr(r, "key_source", None)
+                r.capsule_id,
+                r.identity_ok,
+                r.signature,
+                r.key_id,
+                r.seq,
+                (*r.messages, _EFFECT_UNKNOWN) if said else r.messages,
+                getattr(r, "key_source", None),
             )
-            for r in result.records
+            for r, said in zip(result.records, unknown)
         ],
         checkpoint=dict(result.signed_checkpoint),
         checkpoint_authenticated=bool(result.signed_checkpoint),

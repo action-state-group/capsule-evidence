@@ -181,7 +181,8 @@ def test_the_json_result_keeps_its_fields_for_an_earlier_form_file(tmp_path, cap
         assert code == 0
         results[legacy] = json.loads(out)
     now, earlier = results[False], results[True]
-    assert earlier.keys() == now.keys()
+    assert earlier.keys() == now.keys() | {"not_independently_verified"}
+    assert earlier["not_independently_verified"] == ["checkpoint", "interval_coverage", "per_record_membership"]
     assert earlier["verdict"] == "VALID" and earlier["proven"] is True
     assert [(c["name"], c["status"]) for c in earlier["checks"]] == [(c["name"], c["status"]) for c in now["checks"]]
     labelled = {c["name"]: c["plain"] for c in earlier["checks"] if CHECKPOINT_EARLIER_FORM in c["findings"]}

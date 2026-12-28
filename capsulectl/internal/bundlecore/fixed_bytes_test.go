@@ -19,7 +19,8 @@ import (
 // no reader knows. testdata/fixed-report.json is what the released
 // capsulectl/v0.1.31 reported for it, not the code under test.
 // One difference since: agent-action-capsule 0.39 (#1506) names the sample's
-// checkpoint_earlier_form on the three rows that rest on the checkpoint.
+// checkpoint_earlier_form on the three rows that rest on the checkpoint, and
+// not_independently_verified names those rows (capsule-evidence#1492).
 func TestFixedReportBytes(t *testing.T) {
 	bundle, err := os.ReadFile("testdata/fixed-bundle.json")
 	require.NoError(t, err)

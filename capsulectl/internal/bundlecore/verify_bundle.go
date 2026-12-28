@@ -371,6 +371,27 @@ func assessBundle(value map[string]interface{}, result aacbundle.VerificationRes
 		"witnesses":             map[string]any{"status": witnesses.Status, "findings": nonNilStrings(witnesses.Findings), "receipts": witnessReceipts},
 	}
 	// Printed only when they apply, so no other bundle's output changes.
+	// The checks that pass but rest on a checkpoint in the earlier form
+	// (capsule-evidence#1492).
+	var earlier []string
+	for _, check := range []struct {
+		name  string
+		claim aacbundle.ClaimResult
+	}{
+		{"graph_closure", result.GraphClosure},
+		{"checkpoint", signedCheckpoint},
+		{"interval_coverage", result.IntervalCoverage},
+		{"per_record_membership", result.PerRecordMembership},
+		{"producer_signatures", signatures},
+		{"witnesses", witnesses},
+	} {
+		if check.claim.Status == "pass" && slices.Contains(check.claim.Findings, EarlierForm) {
+			earlier = append(earlier, check.name)
+		}
+	}
+	if len(earlier) > 0 {
+		report["not_independently_verified"] = earlier
+	}
 	if trust.Status != "" {
 		report["producer_trust"] = claim(trust)
 	}
