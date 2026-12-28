@@ -1092,7 +1092,7 @@ func profileCommands() *cobra.Command {
 				for i, k := range keys {
 					paths[i] = k.path
 				}
-				if _, e := fmt.Fprintf(c.ErrOrStderr(), "New keys are in %s. Keep the .seed files private.\n", strings.Join(paths, " and ")); e != nil {
+				if _, e := fmt.Fprintf(c.ErrOrStderr(), "New keys are in %s. Keep the .seed files private: whoever has them can sign as you.\n", strings.Join(paths, " and ")); e != nil {
 					return e
 				}
 			}
@@ -1127,7 +1127,7 @@ func checkNewProfileName(name string) error {
 
 func checkLogID(id string) error {
 	if id != "" && !LogName.MatchString(id) {
-		return InputError("a log ID is lowercase letters, digits and ._:/- , starting with a letter or digit, at most 191 characters")
+		return InputError("a log ID is lowercase letters, digits and the characters . _ : / - , starting with a letter or digit, at most 191 characters")
 	}
 	return nil
 }
@@ -1192,7 +1192,7 @@ func guidedMissing(p Profile) string {
 	case p.LogPlugin() != "":
 		return "capsulectl cannot tell whether the " + p.LogPlugin() + " plugin keeps logs: this log may need that plugin's own set-up."
 	case p.LogID == "":
-		return "Without a log ID this profile only keeps files: publish needs one. To record, make a profile with a log ID."
+		return "Without a log ID this profile only keeps files and cannot publish. To publish, make a profile with a log ID."
 	case p.Type == "mysql" && p.Credentials.Password == (Secret{}):
 		return "No MySQL password is set. If the server asks for one, add it: capsulectl profile update --profile " + p.Name + " --mysql-password-file FILE"
 	}

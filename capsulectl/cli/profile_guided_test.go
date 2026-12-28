@@ -144,7 +144,7 @@ func TestGuidedSetUpRecordsAndVerifies(t *testing.T) {
 			t.Chdir(dir)
 			out, err := invoke(t, answers, "profile", "create", "--interactive")
 			require.NoError(t, err, out)
-			assert.Contains(t, out, "Keep the .seed files private.")
+			assert.Contains(t, out, "Keep the .seed files private: whoever has them can sign as you.")
 			p, err := LoadProfile("me")
 			require.NoError(t, err)
 			assert.True(t, filepath.IsAbs(p.Connection.Database), p.Connection.Database)
@@ -252,7 +252,7 @@ func TestGuidedSetUpWithoutALogSaysSo(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	out, err := invoke(t, "bare\n"+t.TempDir()+"\n\n\n", "profile", "create", "--interactive")
 	require.NoError(t, err, out)
-	assert.Contains(t, out, "publish needs one")
+	assert.Contains(t, out, "cannot publish. To publish")
 }
 
 // A plugin named as the log's owner must be installed, and the set-up says it
