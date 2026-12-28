@@ -160,6 +160,9 @@ def _row(cap: dict, verify_ok: bool | None = None) -> dict:
             or ca.get("adk_outcome") == "awaiting_confirmation"
         ),
         "call_id": _id_text(ca.get("openai_tool_call_id") or ""),
+        "openai_view": (
+            (ca.get("openai_span_id"), ca.get("openai_surface")) if ca.get("runtime") == "openai-agents" else None
+        ),
         # agentgateway shows its hook a call before it forwards it, and nothing more when
         # a later processor refuses the call or the upstream or the client is lost.
         "gateway_plan": effect_status == "planned" and "ext.agentgateway.backends" in ca,
@@ -243,6 +246,7 @@ def render_table(
         vmap = _verify_map(capsules, verify_results)
         rows = [_row(cap, vmap.get(cap.get("capsule_id", ""))) for cap in capsules]
 
+    same_call = _second_views(rows)
     print(f"\ncapsule ledger: {label}  ({count_phrase(classes)})", file=out)
     if held:
         print(held, file=out)
@@ -277,6 +281,8 @@ def render_table(
             v_str = f"✗ {row.get('failure', 'failed verification')}"
         if apart:
             v_str = f"{'checks_ok' if vok is True else v_str}  {mark_of(apart)}"
+        if row["capsule_id"] in same_call:
+            v_str += f"  same call as {same_call[row['capsule_id']][:_COL_ID]}"
         marker = "⊛" if row["is_refusal"] else " "
         print(
             f"{marker} {cid:<{_COL_ID}}  "
@@ -288,6 +294,9 @@ def render_table(
             file=out,
         )
     print(file=out)
+    if same_call:
+        print(f"{len(same_call)} records marked \"same call as\" are a second view of a call that is listed "
+              "already: count the call once.\n", file=out)
     # A record that fails verification says nothing about another one.
     sound = [row for row in rows if row["verify_ok"] is not False]
     # What a later record says of such a call: one chained to it, or one of the same
@@ -332,6 +341,34 @@ def render_table(
     if any(row["effect_status"] == "dispatched_unconfirmed" and not row["unseen"] for row in rows):
         which = "dispatched_unconfirmed" + (" in the other rows" if any(row["unseen"] for row in rows) else "")
         print(f"{which}: the call went out; whether it took effect is not known.\n", file=out)
+
+
+def _second_views(rows: list[dict]) -> dict[str, str]:
+    """The OpenAI Agents processor's records of a call that the run hooks recorded too.
+
+    Maps each to the hooks' planned record. The two are joined by the id of the call's
+    span, and only when each surface has exactly one chain of records for it: an
+    application may give its spans ids of its own, and two real calls are never one.
+    """
+    spans: dict[str, dict[str, list[dict]]] = {}
+    for row in rows:
+        span_id, surface = row["openai_view"] or (None, None)
+        if isinstance(span_id, str) and surface in ("hooks", "processor") and row["verify_ok"] is not False:
+            spans.setdefault(span_id, {"hooks": [], "processor": []})[surface].append(row)
+    found: dict[str, str] = {}
+    for views in spans.values():
+        first = [_one_chain(records) for records in views.values()]
+        if None not in first and first[0]["action"] == first[1]["action"]:
+            found.update({row["capsule_id"]: first[0]["capsule_id"] for row in views["processor"]})
+    return found
+
+
+def _one_chain(records: list[dict]) -> dict | None:
+    """The first record, if the others are its one outcome or none; else ``None``."""
+    firsts = [row for row in records if not row["chain_parent"]]
+    if len(firsts) != 1 or len(records) > 2:
+        return None
+    return firsts[0] if all(r["chain_parent"] in ("", firsts[0]["capsule_id"]) for r in records) else None
 
 
 def _call_key(row: dict) -> tuple:

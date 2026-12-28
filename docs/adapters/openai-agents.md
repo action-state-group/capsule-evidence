@@ -233,8 +233,25 @@ does every call when sensitive data is off.
 An approved call runs in a second span, with its own `planned` record and outcome. From
 openai-agents 0.27 on, the outcomes of one call carry the same `openai_tool_call_id`, and
 `capsule-evidence ledger view` names the later one under the table. A rejection given when a
-paused run resumes gets no span (seen on 0.22 to 0.30), so this listener cannot record it: the
-marked record stays the only one. Record the rejection where your code gives it.
+paused run resumes gets no span (seen on 0.22 to 0.30), so this listener cannot see it. Record it
+where your code gives it:
+
+```python
+for item in result.interruptions:
+    if not allowed(item):
+        state.reject(item)
+        processor.emit_refused(
+            item.name, json.loads(item.raw_item.arguments),
+            reason="over the limit", call_id=item.raw_item.call_id,
+        )
+```
+
+The record has verdict `blocked` and effect `planned`: the call was refused before it ran. From
+openai-agents 0.27 on it is chained to the record of the paused call, in the process that recorded
+the pause. Otherwise it stands alone, with the same `openai_tool_call_id`. The reason is sealed by
+digest. Call it only for a rejection you give yourself: later calls that `always_reject=True` turns
+down are recorded by the processor. `emit_refused` is on every emitter class, and on the
+`core` of every listener.
 
 Before openai-agents 0.29 the SDK does not mark a call that a tool input guardrail turned
 down with a message. It reads as `confirmed`, with that message as the output.
@@ -296,11 +313,8 @@ text, and the outcomes of both say the same. A processor record that got this fr
 `errored`, `dispatched` for the SDK's timeout text, and otherwise `executed`, `dispatched` with
 `openai_outcome_unknown` and an `outcome_note` that says why it is not `confirmed`.
 
-With both on, each call leaves two `planned` records
-and two outcomes that nothing ties together, **so a count of actions over both counts it twice**
-([#1482](https://github.com/action-state-group/capsule-evidence/issues/1482)). **Count actions by
-the hooks' records**: the SDK calls the hooks only when a tool starts, while the processor also
-records a call that was refused before it.
+With both on, each call leaves two `planned` records and two outcomes: two views of one call.
+[One call, two views](#one-call-two-views) says how to count it once.
 
 **The two default texts are matches on the SDK's words**, seen in openai-agents 0.22, 0.25, 0.29
 and 0.30. For the error text the adapter asks the SDK's own `default_tool_error_function`, so new
@@ -317,12 +331,25 @@ itself returns exactly one of these texts reads `errored`; for the error text, o
 | pairing key | `tool_call_id` | `span_id` |
 | registration | `Runner.run(hooks=...)` | `set_trace_processors([...])` (or `add_trace_processor`, which keeps the default exporter) |
 
-Running both is supported and gives you both properties, at the cost of two
-separate chains per tool call. The records are **not** merged and do not name each
-other: a reader sees two `planned` records and two outcomes for one call, tied to nothing but
-the tool's name and the time. One thing passes between the two, in one process only and
-with tracing on: through the call's open span, the hooks tell the processor of a call they could not confirm, so
-that it does not write `confirmed` for it. Binding a second listener to the
+### One call, two views
+
+Running both is supported and gives you both properties, at the cost of two separate chains per
+tool call. The records are not merged. Each carries `openai_surface` (`hooks` or `processor`) and
+`openai_span_id`, the id of the call's span, which both surfaces see. Another call has another id,
+also one with the same tool and arguments at the same time.
+
+- `capsule-evidence ledger view` marks the processor's records of a call that the hooks recorded
+  too with "same call as" and the id of the hooks' `planned` record. Count such a call once. Each row
+  keeps its own state, also where the two differ.
+- When the two write to different ledgers, join the records by `openai_span_id`.
+- **Not joined:** records written before 0.30.0, which have no such id; records of a run with
+  tracing off, where there is no span and only the hooks write; and calls whose span ids your
+  application sets itself and repeats. To count those, **use the hooks' records**: the SDK calls the
+  hooks only when a tool starts, while the processor also records a call that was refused before it.
+
+One thing passes between the two while they run, in one process only and with tracing on: through
+the call's open span, the hooks tell the processor of a call they could not confirm, so that it does
+not write `confirmed` for it. Binding a second listener to the
 same ledger path emits a `RuntimeWarning` so the duplication is a decision
 rather than a later surprise.
 

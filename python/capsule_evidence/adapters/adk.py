@@ -711,19 +711,22 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
 
         return _before
 
+    CALL_ID_KEY = "adk_function_call_id"
+    RUNTIME = "adk"
+
+    def _take_open_record(self, action: str, call_id: str) -> str | None:
+        """None: ADK's own refusals are not joined by id. No later record may say that the call ran."""
+        self._refused.add(call_id)
+        return None
+
     def emit_blocked(
         self, tool: Any, args: dict[str, Any], tool_context: Any = None, *, reason: str | None = None
     ):
         """Record a ``blocked`` capsule: a gate stopped this tool before it ran."""
         self._mark_refused(tool_context)
-        return self.emit_capsule(
-            _tool_name(tool),
-            tool_input=args,
-            tool_output=({"reason": reason} if reason else None),
-            verdict="blocked",
-            runtime="adk",
-            extra_compute={**_compute_from_context(tool_context),
-                           "observation_mode": "in_path"},
+        return self._emit_refusal(
+            _tool_name(tool), args, reason, verdict="blocked", runtime="adk",
+            extra_compute=_compute_from_context(tool_context),
         )
 
     def emit_denied(
@@ -731,14 +734,9 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
     ):
         """Record a ``denied`` capsule: authorization refused this tool."""
         self._mark_refused(tool_context)
-        return self.emit_capsule(
-            _tool_name(tool),
-            tool_input=args,
-            tool_output=({"reason": reason} if reason else None),
-            verdict="denied",
-            runtime="adk",
-            extra_compute={**_compute_from_context(tool_context),
-                           "observation_mode": "in_path"},
+        return self._emit_refusal(
+            _tool_name(tool), args, reason, verdict="denied", runtime="adk",
+            extra_compute=_compute_from_context(tool_context),
         )
 
     def emit_errored(

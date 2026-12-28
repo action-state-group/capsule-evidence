@@ -405,6 +405,17 @@ def _hook_outcome(
         return "unknown"
 
 
+def _surface(name: str, span: Any) -> dict[str, Any]:
+    """Which of the two surfaces writes a record, and the id of the call's span.
+
+    Both see the same span for one call, and another call has another one, so the id
+    joins the two views of a call. With tracing off there is none.
+    """
+    span_id = getattr(span, "span_id", None)
+    found = {"openai_span_id": span_id} if isinstance(span_id, str) and span_id else {}
+    return {"openai_surface": name, **found}
+
+
 class OpenAIAgentsListenerCore(CapsuleEmitterBase):
     """Framework-free core of the OpenAI Agents listener.
 
@@ -434,6 +445,10 @@ class OpenAIAgentsListenerCore(CapsuleEmitterBase):
         self._max_pending = max_pending
         # call key (span_id | tool_call_id) -> planned capsule id awaiting its outcome
         self._pending: OrderedDict[str, str] = OrderedDict()
+        # the SDK's call id -> (tool name, record) of a call whose span closed before it ran
+        self._open: OrderedDict[str, tuple[str, str]] = OrderedDict()
+
+    CALL_ID_KEY = "openai_tool_call_id"
 
     # -- helpers -----------------------------------------------------------
 
@@ -460,6 +475,20 @@ class OpenAIAgentsListenerCore(CapsuleEmitterBase):
         while len(self._pending) >= self._max_pending:
             self._pending.popitem(last=False)  # evict oldest
         self._pending[key] = planned_id
+
+    def leave_open(self, call_id: str, tool_name: str, record_id: str) -> None:
+        """Keep the record of a call that may be waiting for approval, for its refusal."""
+        while len(self._open) >= self._max_pending:
+            self._open.popitem(last=False)
+        self._open[call_id] = (tool_name, record_id)
+
+    def _take_open_record(self, action: str, call_id: str) -> str | None:
+        tool_name, record_id = self._open.get(call_id, ("", None))
+        # A span names a tool with its namespace, the application may not.
+        if record_id is None or not (tool_name == action or tool_name.endswith(f".{action}")):
+            return None
+        del self._open[call_id]
+        return record_id
 
     # -- the records -------------------------------------------------------
 
@@ -649,6 +678,7 @@ class OpenAIAgentsCapsuleProcessor(_TracingProcessorBase):  # type: ignore[misc,
             self._tool_name(data),
             key=key,
             args_observable=False,
+            extra=_surface("processor", span),
         )
 
     def on_function_tool_call_id(self, span: Any, call_id: str) -> None:
@@ -660,6 +690,7 @@ class OpenAIAgentsCapsuleProcessor(_TracingProcessorBase):  # type: ignore[misc,
         call = self._calls.get(self._key(span) or "")
         if call is not None:
             call["openai_tool_call_id"] = str(call_id)
+            self.core._open.pop(str(call_id), None)  # it was approved, and has a new span
 
     def on_local_tool_start(self, span: Any) -> None:
         """The tool starts, past approval and guardrails (openai-agents 0.30 or newer).
@@ -698,7 +729,7 @@ class OpenAIAgentsCapsuleProcessor(_TracingProcessorBase):  # type: ignore[misc,
             # openai-agents 0.22 puts its own pause for approval here, not a tool's output.
             raw_output = None
         withheld = raw_input is None and raw_output is None
-        note: dict[str, Any] = dict(call)
+        note: dict[str, Any] = {**call, **_surface("processor", span)}
         if withheld:
             note["payload_withheld"] = True
             note["payload_note"] = PAYLOAD_WITHHELD_NOTE
@@ -720,7 +751,7 @@ class OpenAIAgentsCapsuleProcessor(_TracingProcessorBase):  # type: ignore[misc,
             note.update(openai_call_state_lost=True, outcome_note=STATE_LOST_NOTE)
         elif unseen:
             note.update(openai_span_no_output=True, outcome_note=SPAN_NO_OUTPUT_NOTE)
-        self.core.close_call(
+        record_id = self.core.close_call(
             self._tool_name(data),
             output=_span_error_payload(error) if error is not None else raw_output,
             planned_id=planned_id,
@@ -728,8 +759,20 @@ class OpenAIAgentsCapsuleProcessor(_TracingProcessorBase):  # type: ignore[misc,
             refused=refused,
             unseen=unseen or unknown,
             arguments=_decode_arguments(raw_input),
-            extra=note or None,
+            extra=note,
         )
+        if unseen and not lost and record_id and "openai_tool_call_id" in call:
+            self.core.leave_open(call["openai_tool_call_id"], self._tool_name(data), record_id)
+
+    def emit_refused(self, action: str, tool_input: Any = None, **refusal: Any) -> Any:
+        """Record a rejection that the SDK reports to no listener.
+
+        See :meth:`CapsuleEmitterBase.emit_refused`. The SDK gives a call that is
+        rejected when a paused run resumes no span. ``call_id`` (the item's
+        ``raw_item.call_id``) chains the record to the paused one (openai-agents 0.27
+        or newer, in the process that recorded the pause).
+        """
+        return self.core.emit_refused(action, tool_input, **refusal)
 
     def shutdown(self) -> None:
         """Nothing to flush — every capsule is sealed synchronously on the event."""
@@ -833,6 +876,7 @@ class OpenAIAgentsCapsuleHooks(_RunHooksBase):  # type: ignore[misc, valid-type]
             key=key,
             args_observable=True,
             model=_model_from_agent(agent),
+            extra=_surface("hooks", _call_span()),
         )
         if key is not None:
             while len(self._started) >= self.core._max_pending:
@@ -860,8 +904,11 @@ class OpenAIAgentsCapsuleHooks(_RunHooksBase):  # type: ignore[misc, valid-type]
             errored=outcome == "raised",
             unseen=outcome == "unknown",
             model=_model_from_agent(agent),
-            extra={"openai_outcome_unknown": True, "outcome_note": OUTCOME_UNKNOWN_NOTE}
-            if outcome == "unknown" else None,
+            extra={
+                **_surface("hooks", span),
+                **({"openai_outcome_unknown": True, "outcome_note": OUTCOME_UNKNOWN_NOTE}
+                   if outcome == "unknown" else {}),
+            },
         )
 
     # -- helpers -----------------------------------------------------------

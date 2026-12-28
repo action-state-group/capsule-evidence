@@ -228,6 +228,53 @@ class CapsuleEmitterBase:
         """All EmitResults emitted this session."""
         return list(self._results)
 
+    #: The name under which :meth:`emit_refused` seals the framework's call id.
+    CALL_ID_KEY = "tool_call_id"
+
+    def emit_refused(
+        self, action: str, tool_input: Any = None, *, reason: str | None = None, call_id: str | None = None
+    ) -> EmitResult:
+        """Record that the application refused a tool call before it ran.
+
+        For a refusal that the framework does not report to its listeners, such as
+        a person's no to an approval request; the application is the only place that
+        knows. The verdict is ``blocked`` and the effect ``planned``: nothing went out.
+
+        ``reason`` is sealed by digest, as an output is. ``call_id`` is the framework's
+        id for the call. With it, the record is chained to the one that this listener
+        left open for the same call, if it has one.
+
+        Like :meth:`emit_capsule` it raises when the record cannot be sealed.
+        """
+        call_id = None if call_id is None else str(call_id)
+        prior = None if call_id is None else self._take_open_record(action, call_id)
+        return self._emit_refusal(
+            action, tool_input, reason,
+            effect={"type": action, "status": "planned"},
+            prior_capsule_id=prior,
+            action_type="fyi",
+            runtime=getattr(self, "RUNTIME", None),
+            extra_compute={} if call_id is None else {self.CALL_ID_KEY: call_id},
+        )
+
+    def _take_open_record(self, action: str, call_id: str) -> str | None:
+        """The id of the record that this listener left open for the call, given out once."""
+        return None
+
+    def _emit_refusal(
+        self, action: str, tool_input: Any, reason: str | None, *, verdict: str = "blocked",
+        extra_compute: dict[str, Any], **emit: Any,
+    ) -> EmitResult:
+        """The record of a refusal: the one who refuses stands in the call's path."""
+        return self.emit_capsule(
+            action,
+            tool_input=tool_input,
+            tool_output={"reason": reason} if reason else None,
+            verdict=verdict,
+            extra_compute={**extra_compute, "observation_mode": "in_path"},
+            **emit,
+        )
+
     def seal_raised(self, action: str, exc: BaseException, *, effect_type: str | None = None, **emit: Any) -> None:
         """Seal the record of a tool that ran and raised *exc*; the caller re-raises it.
 
