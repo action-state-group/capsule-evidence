@@ -128,8 +128,9 @@ trust or need grows — to exactly the parties who need it.**
 ## FAQ
 
 **Is our private/customer data on a public log?**
-No. Only signed checkpoints are logged: hashes, sizes, times and key ids, and the witness
-also keeps an ML-DSA public key. The content
+No. Only signed checkpoints are logged: hashes, sizes, times, key ids and the ledger's
+identifier, and the witness also keeps an ML-DSA public key. The identifier of a MySQL or
+PostgreSQL ledger is its name, so keep private names out of it. The content
 stays with you. The log is a list of fingerprints, not records.
 
 **What if the log operator is malicious — can they fake or hide things?**

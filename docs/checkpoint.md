@@ -45,7 +45,7 @@ checkpoint/witness stream automatically:
   same checkpoint is registered with *every* endpoint named, independently;
   one endpoint failing never blocks the others. There is no default endpoint:
   with none named, no checkpoint is registered anywhere.
-- **Checkpoint-only** — what crosses the wire is the checkpoint itself (its
+- **Checkpoint, not content** — what crosses the wire is the checkpoint itself (its
   size, a root hash, a timestamp, and the signing key's id, as a signed COSE
   statement, POSTed to `/checkpoints`) so the witness can
   verify the checkpoint's own signature before ever counter-signing it. No
@@ -147,7 +147,7 @@ binding is named by the URL scheme, so `witness_url=` and `CAPSULE_WITNESS_URL` 
 
 | URL | Binding | What is sent | Receipt grade |
 |---|---|---|---|
-| `https://host` | `cll`: `POST /checkpoints` | the checkpoint's COSE statement | the witness's own label: `observed-only` or `mmr-verified` |
+| `https://host` | `cll`: `POST /checkpoints` | the checkpoint's COSE statement, and for an ML-DSA key its public key in `Checkpoint-Key` | the witness's own label: `observed-only` or `mmr-verified` |
 | `rekor+https://rekor.sigstore.dev` | `rekor`: a Rekor `dsse` entry | the checkpoint's COSE statement in a DSSE envelope, signed by the log's own key; Rekor stores only its hash | always `observed-only` (existence + time); Rekor never checks MMR consistency |
 | `scrapi+https://host` | `scrapi`: SCRAPI `POST /entries` | the checkpoint's COSE statement, as a signed statement | the receipt's own label; if it has none, `observed-only` |
 
