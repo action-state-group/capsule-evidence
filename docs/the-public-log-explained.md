@@ -7,7 +7,7 @@ calmly. This page is that answer, in plain English. Skim the parts you need.
 
 *(Followed the `*` next to "public log" in the README? This is it — the one-line version
 is in [What's actually on it?](#whats-actually-on-it-the-important-part) below: hashes,
-sizes, times and key ids are logged, never your data.)*
+sizes, times, key ids and, for an ML-DSA key, the public key are sent, never your data.)*
 
 ## What is the "public log"?
 
@@ -38,8 +38,14 @@ every ~100 records or when you call `push()`, `capsule-evidence` sends it a sign
 - the size and commitment at the previous checkpoint, with a proof that the new
   one extends it;
 - the time;
-- your signing key's id, and an identifier that stays the same for one ledger (a
-  hash of its path), so the witness can tell your checkpoints belong together.
+- your signing key's id and signature, and an identifier that stays the same for
+  one ledger, so the witness can tell your checkpoints belong together. For a
+  directory ledger it is a hash of its path; a MySQL or PostgreSQL ledger sends its name instead, so pick a name that may be public;
+- for an ML-DSA key (what a new key is unless you choose otherwise), sent to a
+  witness's `/checkpoints` route (the default), **the public key itself**, in the
+  `Checkpoint-Key` request header. The key id is only its
+  thumbprint. The public witness keeps the key and gives it to anyone who asks
+  for that key id (`GET /checkpoint-keys/{kid}`).
 
 The witness learns that a log under your key had a certain size at a certain
 time, and how fast it grows. It learns **nothing** about what any record
@@ -50,6 +56,7 @@ your machine.**
 |---|---|
 | the signed checkpoint described above | every capsule, and so each `capsule_id` |
 | the time it was logged | the action, operator, developer |
+| your ML-DSA public key | your private key |
 | the inclusion receipt | the effect, verdict, chain links, input and output digests |
 
 The older per-capsule anchor, off unless you turn it on (`seal(..., anchor=True)` or `CAPSULE_ANCHOR=legacy-on`),
@@ -112,7 +119,7 @@ trust or need grows — to exactly the parties who need it.**
 ## How to explain it in one sentence
 
 > "We don't put our data anywhere public — only signed, one-way fingerprints of our
-> ledger go to a shared, append-only log, so anyone we choose to show a record to can
+> ledger (and the public key that checks them) go to a shared, append-only log, so anyone we choose to show a record to can
 > confirm it's real and unaltered, without trusting us, and without us exposing
 > anything we didn't mean to."
 
@@ -121,7 +128,9 @@ trust or need grows — to exactly the parties who need it.**
 ## FAQ
 
 **Is our private/customer data on a public log?**
-No. Only signed checkpoints are logged: hashes, sizes, times and key ids. The content
+No. Only signed checkpoints are logged: hashes, sizes, times, key ids and the ledger's
+identifier, and the witness also keeps an ML-DSA public key. The identifier of a MySQL or
+PostgreSQL ledger is its name, so keep private names out of it. The content
 stays with you. The log is a list of fingerprints, not records.
 
 **What if the log operator is malicious — can they fake or hide things?**
@@ -137,7 +146,7 @@ No — a receipt only verifies if the sibling hashes actually recompute the log'
 root for your exact entry. Wrong entry or tampered receipt → verification fails.
 
 **What about GDPR / "right to be forgotten" on an append-only log?**
-Only hashes, sizes, times and key ids are on the log, and a one-way hash of data you hold isn't the personal
+Only hashes, sizes, times, key ids, public keys and the ledger's identifier (for a server ledger, the name you gave it) are held there, and a one-way hash of data you hold isn't the personal
 data itself — the deletable content lives with you, not on the log. So append-only and
 erasure aren't in conflict. *(Not legal advice — check with your counsel for your
 jurisdiction.)*

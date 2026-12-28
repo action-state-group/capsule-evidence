@@ -28,7 +28,7 @@ checkpoint/witness stream automatically:
   `/register` route (opt-in, SCITT-interop) exists for verifiers that need a
   per-record SCITT Receipt specifically, not as an upgrade path from a
   checkpoint stamp; the default sealing path never calls it (see
-  "Checkpoint-only" below and
+  "Checkpoint, not content" below and
   `python/tests/test_witness_no_egress_to_register.py`).
 - **An idle log is silent, never a heartbeat.** The age leg is checked
   lazily, only inside `witness.maybe_checkpoint` — which itself only ever
@@ -45,13 +45,15 @@ checkpoint/witness stream automatically:
   same checkpoint is registered with *every* endpoint named, independently;
   one endpoint failing never blocks the others. There is no default endpoint:
   with none named, no checkpoint is registered anywhere.
-- **Checkpoint-only** — what crosses the wire is the checkpoint itself (its
-  size, a root hash, a timestamp, and the signing key's id —
-  `CheckpointRecord.to_dict()`, POSTed to `/checkpoints`) so the witness can
+- **Checkpoint, not content** — what crosses the wire is the checkpoint itself (its
+  size, a root hash, a timestamp, and the signing key's id, as a signed COSE
+  statement, POSTed to `/checkpoints`) so the witness can
   verify the checkpoint's own signature before ever counter-signing it. No
   capsule content, no per-record digest, and no filesystem path, ever leave
-  the process this way — `log_id` is a stable hash of the ledger's resolved
-  path, never the path itself (see `witness._public_log_id`).
+  the process this way. For a directory ledger `log_id` is a stable hash of its
+  resolved path, never the path itself (see `witness._public_log_id`); a MySQL or PostgreSQL ledger sends its name instead, so pick a name that may be public
+  (see [ledgers](ledger.md)). For an ML-DSA key the public key goes too, in the
+  `Checkpoint-Key` header.
 - **Async, fire-and-forget** — the checkpoint build (local, no network) and
   its TS registration (the only network call) run on a daemon thread; a
   cadence-crossing sealing call never blocks on it.
@@ -145,7 +147,7 @@ binding is named by the URL scheme, so `witness_url=` and `CAPSULE_WITNESS_URL` 
 
 | URL | Binding | What is sent | Receipt grade |
 |---|---|---|---|
-| `https://host` | `cll`: `POST /checkpoints` | the checkpoint's COSE statement | the witness's own label: `observed-only` or `mmr-verified` |
+| `https://host` | `cll`: `POST /checkpoints` | the checkpoint's COSE statement, and for an ML-DSA key its public key in `Checkpoint-Key` | the witness's own label: `observed-only` or `mmr-verified` |
 | `rekor+https://rekor.sigstore.dev` | `rekor`: a Rekor `dsse` entry | the checkpoint's COSE statement in a DSSE envelope, signed by the log's own key; Rekor stores only its hash | always `observed-only` (existence + time); Rekor never checks MMR consistency |
 | `scrapi+https://host` | `scrapi`: SCRAPI `POST /entries` | the checkpoint's COSE statement, as a signed statement | the receipt's own label; if it has none, `observed-only` |
 
@@ -526,7 +528,8 @@ but the caller never gets back a normal, ok-looking `EmitResult` for a
 capsule that quietly stayed local-only.
 
 An ML-DSA signer's checkpoints are witnessed like an Ed25519 one's: the public
-key goes with the submission in `Checkpoint-Key`, which a witness needs for a
+key goes with a `/checkpoints` submission in `Checkpoint-Key` (a SCRAPI one
+carries the statement alone), which a witness needs for a
 log it holds no registered key for. Checking such a checkpoint takes that key. The witness checks against a key the
 submitter picked, so its receipt shows the checkpoint existed by that time under
 that key, not who holds the key.

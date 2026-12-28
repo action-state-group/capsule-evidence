@@ -16,7 +16,7 @@ is good.
 | your record | **receipt** / capsule | the signed record the producer authored; a self-attested claim until witnessed | capsule (AAC record) |
 | the witness artifact | **stamp** | an independent party's confirmation the record's history existed at a time — never a statement about content | witness countersignature / RFC 9942 Receipt over the checkpoint |
 | the log | **your log** / ledger | the producer's append-only history; tamper-evident by construction | CLL (Checkpointed Local Log, MMR) |
-| the commitment | **checkpoint** ("the 32 bytes") | one signed value committing the entire history to date; the only thing that leaves the producer | CLL checkpoint (COSE_Sign1) |
+| the commitment | **checkpoint** ("the 32 bytes") | one signed value committing the entire history to date; what leaves the producer, with the public key for an ML-DSA signer at a `/checkpoints` witness | CLL checkpoint (COSE_Sign1) |
 | the witnessing party | **witness** ("the notary") | the party that makes the log checkable by a stranger; a *checkpoint-aware* witness also verifies continuity | witness / Transparency Service (SCITT) |
 | an action's account | **proof** (of an action) | the signed membership claim: which records constitute one action | composition capsule |
 | foreign bytes brought in | **received** | someone else's already-signed record, committed as-transmitted; not re-asserted by the holder | `as-transmitted` CPB binding |
@@ -91,7 +91,7 @@ either — `self-attest` stays producer-side vocabulary.
 
 ## Three roles (not three products)
 - **Record registration (legacy).** Attests one digest existed by time T — existence only, no order/completeness. The pre-CLL mechanism, strictly weaker than witnessing; opt-in legacy in 0.5.0, never a default.
-- **Witnessing.** A witness confirms your entire history — order, completeness, non-equivocation — as of a ~200-byte checkpoint; every record inherits via its inclusion proof. There is no default witness: checkpoints leave only for a witness the caller names (`witness_url=` / `CAPSULE_WITNESS_URL`), and with none configured nothing leaves the process. A witness endpoint accepts **only** checkpoints, which makes the privacy claim *structural*: nothing payload-adjacent leaves, auditable from the endpoint's surface.
+- **Witnessing.** A witness confirms your entire history — order, completeness, non-equivocation — as of a ~200-byte checkpoint; every record inherits via its inclusion proof. There is no default witness: checkpoints leave only for a witness the caller names (`witness_url=` / `CAPSULE_WITNESS_URL`), and with none configured nothing leaves the process. A witness endpoint accepts **only** checkpoints (at its `/checkpoints` route, for an ML-DSA key, with the public key that checks them), which makes the privacy claim *structural*: nothing payload-adjacent leaves, auditable from the endpoint's surface.
 - **Countersigning.** A named party vouches about the record itself. It is a rung in the ladder and the spec; it is **not offered as a service today**. It compounds with witnessing, never substitutes for it.
 
 *"anchor" is retired as service vocabulary (it collides with "trust anchor"). The legacy hostname stays only because existing Receipts reference it; docs call that surface "record registration (legacy)."*
