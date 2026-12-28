@@ -258,7 +258,7 @@ class LangChainListenerCore(CapsuleEmitterBase):
         if not self._include_lifecycle or parent_run_id is not None:
             return
         # "errored" says the run was dispatched and threw, so the record carries
-        # that effect; without one it says nothing happened and does not verify.
+        # that effect, as the draft requires of a producer.
         action = f"chain_{phase}"
         failed = phase == "failed"
         self._seal(
