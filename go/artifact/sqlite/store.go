@@ -10,13 +10,12 @@ import (
 	"crypto/ed25519"
 	"database/sql"
 	_ "embed"
-	"errors"
 	"strings"
 
 	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/action-state-group/capsule-evidence/go/artifact/internal/index"
 	"github.com/action-state-group/capsule-evidence/go/artifact/internal/sqlclass"
-	modernsqlite "modernc.org/sqlite"
+	_ "modernc.org/sqlite"
 )
 
 //go:embed schema.sql
@@ -36,15 +35,10 @@ var backend = index.SQLBackend{
 			Raced:  func(err error) bool { return strings.Contains(err.Error(), "duplicate column name") },
 		}
 	},
-	IsDuplicate: func(err error) bool {
-		var se *modernsqlite.Error
-		if !errors.As(err, &se) {
-			return false
-		}
-		// Only SQLITE_CONSTRAINT_PRIMARYKEY (1555) and SQLITE_CONSTRAINT_UNIQUE (2067)
-		// indicate an existing capsule row; other constraints are returned as-is.
-		return se.Code() == 1555 || se.Code() == 2067
-	},
+	// Detect duplicate capsule rows via ON CONFLICT (namespace,capsule_id) DO NOTHING
+	// and RowsAffected()==0 so trigger UNIQUE violations on other tables and any
+	// other constraint errors are returned verbatim.
+	InsertCapEnd: "\n\t\tON CONFLICT (namespace,capsule_id) DO NOTHING",
 	DynamicTypes: true,
 	PurgeSQL:     `UPDATE capsule_store_artifacts SET content_bytes=NULL, retention_state='purged', purged_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE namespace=? AND capsule_id=? AND retention_state='present'`,
 }
