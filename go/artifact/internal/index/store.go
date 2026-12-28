@@ -22,8 +22,13 @@ import (
 type SQLBackend struct {
 	// Schema is the semicolon-separated DDL run by SQLBackend.Init (unused when
 	// a backend implements Init itself, as PostgreSQL does).
-	Schema  string
-	Dialect Dialect
+	Schema string
+	// Tables lists, one name a row, the artifact tables the database holds.
+	// Begin and End hold other Inits off the layout between the look and the
+	// DDL, on one connection; Init runs Begin, then End or Abort.
+	Tables            string
+	Begin, End, Abort string
+	Dialect           Dialect
 	// Class constructs a fresh per-Store Column so cached schema checks stay
 	// isolated to each Store instance.
 	Class func() *sqlclass.Column
@@ -96,17 +101,96 @@ func (s *SQLStore) Migrate(ctx context.Context) error {
 }
 
 // Init executes each semicolon-separated DDL statement in Schema.
-func (b *SQLBackend) Init(ctx context.Context, s *SQLStore) error {
+func (b *SQLBackend) Init(ctx context.Context, s *SQLStore) (err error) {
+	conn, err := s.DB.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("initialize artifact store: %w", err)
+	}
+	defer func() { err = errors.Join(err, conn.Close()) }()
+	// Begin answers 0 where a lock was not had in time (MySQL GET_LOCK).
+	var had sql.NullInt64
+	rows, err := conn.QueryContext(ctx, b.Begin)
+	if err != nil {
+		return fmt.Errorf("initialize artifact store: %w", err)
+	}
+	for rows.Next() {
+		if err = rows.Scan(&had); err != nil {
+			break
+		}
+		if had.Int64 != 1 {
+			err = errors.New("another Init holds the store's layout")
+		}
+	}
+	if err = errors.Join(err, rows.Err(), rows.Close()); err != nil {
+		return fmt.Errorf("initialize artifact store: %w", err)
+	}
+	defer func() {
+		end := b.End
+		if err != nil {
+			end = b.Abort
+		}
+		// The connection goes back to the pool: release it even if ctx is done.
+		_, endErr := conn.ExecContext(context.WithoutCancel(ctx), end)
+		if endErr != nil && end != b.Abort {
+			// A failed COMMIT (SQLITE_BUSY) leaves the transaction open.
+			_, abortErr := conn.ExecContext(context.WithoutCancel(ctx), b.Abort)
+			endErr = errors.Join(endErr, abortErr)
+		}
+		err = errors.Join(err, endErr)
+	}()
+	if err := checkLayout(ctx, conn, b.Tables); err != nil {
+		return err
+	}
 	for _, statement := range strings.Split(b.Schema, ";") {
 		if strings.TrimSpace(statement) == "" {
 			continue
 		}
-		if _, err := s.DB.ExecContext(ctx, statement); err != nil {
+		if _, err := conn.ExecContext(ctx, statement); err != nil {
 			return fmt.Errorf("initialize artifact store: %w", err)
 		}
 	}
 	return nil
 }
+
+// checkLayout accepts the layouts Init may add to: no artifact table, all of
+// them, or the two record tables alone, which is the layout from before the
+// index tables. Any other is a store that lost a table: making it again, empty,
+// would hide what was in it.
+func checkLayout(ctx context.Context, conn *sql.Conn, query string) (err error) {
+	rows, err := conn.QueryContext(ctx, query)
+	if err != nil {
+		return fmt.Errorf("initialize artifact store: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	have := map[string]bool{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return err
+		}
+		have[strings.ToLower(name)] = true
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	var missing []string
+	for _, name := range Tables {
+		if !have[name] {
+			missing = append(missing, name)
+		}
+	}
+	records := have[Tables[0]] && have[Tables[1]]
+	if len(have) == 0 || len(missing) == 0 || records && len(have) == 2 {
+		return nil
+	}
+	return fmt.Errorf("%w: the store has some artifact tables and is missing %s; restore it, or provision the tables explicitly",
+		artifact.ErrInvalid, strings.Join(missing, ", "))
+}
+
+// Tables are the artifact store's tables: the two record tables, then the three
+// index tables.
+var Tables = []string{"capsule_store_capsules", "capsule_store_artifacts",
+	"capsule_store_index_paths", "capsule_store_index_records", "capsule_store_index"}
 
 // Put persists an immutable record atomically, retrying transient conflicts.
 func (b *SQLBackend) Put(ctx context.Context, s *SQLStore, record artifact.Record) error {

@@ -27,6 +27,31 @@ import { SQLITE_INDEX_SCHEMA, SqlIndex, type SqlTx } from "./lookup-sql.js";
 
 const ID_PATTERN = /^[0-9a-f]{64}$/u;
 
+const TABLES = [
+  "capsule_store_capsules",
+  "capsule_store_artifacts",
+  "capsule_store_index_paths",
+  "capsule_store_index_records",
+  "capsule_store_index",
+];
+
+const TABLE_NAMES = TABLES.map((name) => `'${name}'`).join(",");
+
+/** Accepts the layouts `init` may add to: no table, all of them, or the two
+ * record tables alone (the layout from before the index tables). Any other is a
+ * store that lost a table: making it again, empty, would hide what was in it. */
+function checkLayout(present: string[]): void {
+  const have = new Set(present.map((name) => name.toLowerCase()));
+  const missing = TABLES.filter((name) => !have.has(name));
+  const recordsOnly =
+    have.size === 2 && TABLES.slice(0, 2).every((name) => have.has(name));
+  if (have.size === 0 || missing.length === 0 || recordsOnly) return;
+  throw new ArtifactError(
+    "invalid",
+    `the store has some artifact tables and is missing ${missing.join(", ")}; restore it, or provision the tables explicitly`,
+  );
+}
+
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS capsule_store_capsules (
  namespace TEXT NOT NULL,
@@ -143,7 +168,19 @@ export class SqliteArtifactStore implements TxStore<Database>, IndexStore {
 
   /** Creates v1 tables. Run explicitly during provisioning; no existing data is altered. */
   public async init(): Promise<void> {
-    this.db.exec(SCHEMA + SQLITE_INDEX_SCHEMA);
+    // The write lock, taken before the look, so two inits run one after the
+    // other; inside a caller's transaction this is a savepoint.
+    this.db
+      .transaction(() => {
+        const present = this.db
+          .prepare(
+            `SELECT name FROM sqlite_master WHERE type='table' AND name COLLATE NOCASE IN (${TABLE_NAMES})`,
+          )
+          .all() as { name: string }[];
+        checkLayout(present.map((row) => row.name));
+        this.db.exec(SCHEMA + SQLITE_INDEX_SCHEMA);
+      })
+      .immediate();
   }
 
   /**

@@ -20,6 +20,7 @@ from typing import Any, Callable, TypeVar
 from ._sql import SqlArtifactStore
 from .index import DEFAULT_FIND_LIMIT, Page, normalize_paths
 from .record import InvalidError, Record, valid_id
+from .sqlite import TABLES, check_layout
 
 __all__ = ["SCHEMA", "MysqlArtifactStore"]
 
@@ -153,12 +154,27 @@ class MysqlArtifactStore(SqlArtifactStore):
         return " FOR UPDATE" if lock else ""
 
     def init(self) -> None:
-        """Creates the tables if absent. Run during provisioning, never inside
-        an application transaction: MySQL DDL commits implicitly."""
+        """Creates the tables if absent. A store that has some of them and is
+        missing others is refused (``sqlite.check_layout``). Run during
+        provisioning, never inside an application transaction: MySQL DDL
+        commits implicitly."""
+        # An advisory lock holds other inits off between the look and the DDL.
+        lock = "CONCAT('capsule_store_init:', MD5(DATABASE()))"
         with self._conn.cursor() as cursor:
-            for statement in SCHEMA.split(";"):
-                if statement.strip():
-                    cursor.execute(statement)
+            cursor.execute(f"SELECT GET_LOCK({lock}, 60)")
+            if cursor.fetchone()[0] != 1:
+                raise InvalidError("another init holds the store's layout")
+            try:
+                names = ",".join(f"'{name}'" for name in TABLES)
+                cursor.execute(
+                    f"SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE' AND table_name IN ({names})"
+                )
+                check_layout(row[0] for row in cursor.fetchall())
+                for statement in SCHEMA.split(";"):
+                    if statement.strip():
+                        cursor.execute(statement)
+            finally:
+                cursor.execute(f"DO RELEASE_LOCK({lock})")
 
     def _transaction(self, run: Callable[[], T], read_only: bool = False) -> T:
         with self._conn.cursor() as cursor:

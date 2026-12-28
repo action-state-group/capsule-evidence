@@ -19,6 +19,31 @@ use crate::store::{Store, TxStore};
 /// The v1 DDL, identical to `go/artifact/sqlite/schema.sql`.
 pub const SCHEMA: &str = include_str!("sqlite_schema.sql");
 
+/// The store's tables: the two record tables, then the three index tables.
+const TABLES: [&str; 5] = [
+    "capsule_store_capsules",
+    "capsule_store_artifacts",
+    "capsule_store_index_paths",
+    "capsule_store_index_records",
+    "capsule_store_index",
+];
+
+/// Accepts the layouts `init` may add to: no table, all of them, or the two
+/// record tables alone (the layout from before the index tables). Any other is
+/// a store that lost a table: making it again, empty, would hide what was in it.
+fn check_layout(present: &[String]) -> Result<()> {
+    let has = |name: &str| present.iter().any(|p| p.eq_ignore_ascii_case(name));
+    let missing: Vec<&str> = TABLES.iter().copied().filter(|t| !has(t)).collect();
+    let records_only = present.len() == 2 && has(TABLES[0]) && has(TABLES[1]);
+    if present.is_empty() || missing.is_empty() || records_only {
+        return Ok(());
+    }
+    Err(ArtifactError::Invalid(format!(
+        "the store has some artifact tables and is missing {}; restore it, or provision the tables explicitly",
+        missing.join(", ")
+    )))
+}
+
 static DIALECT: Dialect = Dialect {
     tables_exist: "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('capsule_store_index_paths','capsule_store_index_records','capsule_store_index')",
     lock_shared: "",
@@ -278,10 +303,37 @@ impl Store for SqliteStore {
     }
 
     /// Creates the v1 tables, and the index extension's, if absent; existing
-    /// tables are untouched.
+    /// tables are untouched. A store that has some of the tables and is missing
+    /// others is refused as invalid.
     fn init(&self) -> Result<()> {
         let conn = self.conn.lock().unwrap_or_else(|p| p.into_inner());
-        conn.execute_batch(SCHEMA).map_err(storage)
+        // The write lock, taken before the look, so two inits run one after
+        // the other. Inside a caller's transaction there is none to take.
+        let own = conn.is_autocommit();
+        if own {
+            conn.execute_batch("BEGIN IMMEDIATE").map_err(storage)?;
+        }
+        let done = (|| {
+            let mut statement = conn
+                .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name COLLATE NOCASE IN ('capsule_store_capsules','capsule_store_artifacts','capsule_store_index_paths','capsule_store_index_records','capsule_store_index')")
+                .map_err(storage)?;
+            let present = statement
+                .query_map([], |row| row.get::<_, String>(0))
+                .map_err(storage)?
+                .collect::<std::result::Result<Vec<_>, _>>()
+                .map_err(storage)?;
+            check_layout(&present)?;
+            conn.execute_batch(SCHEMA).map_err(storage)
+        })();
+        if !own {
+            return done;
+        }
+        let done = done.and_then(|()| conn.execute_batch("COMMIT").map_err(storage));
+        // A failed COMMIT (SQLITE_BUSY) leaves the transaction open too.
+        if done.is_err() && !conn.is_autocommit() {
+            conn.execute_batch("ROLLBACK").map_err(storage)?;
+        }
+        done
     }
 
     fn put(&self, record: &Record) -> Result<()> {

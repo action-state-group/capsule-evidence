@@ -444,7 +444,7 @@ func TestSQLitePutReturnsNonPKConstraintError(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, store.Init(t.Context()))
 
-		_, err = db.ExecContext(t.Context(), `DROP TABLE capsule_store_artifacts; DROP TABLE capsule_store_capsules;`)
+		_, err = db.ExecContext(t.Context(), `DROP TABLE capsule_store_capsules;`)
 		require.NoError(t, err)
 		_, err = db.ExecContext(t.Context(), fmt.Sprintf(`
 			CREATE TABLE capsule_store_capsules (

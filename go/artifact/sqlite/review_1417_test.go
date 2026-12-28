@@ -56,7 +56,12 @@ func TestSQLitePutReturnsTriggerUniqueOnOtherTable(t *testing.T) {
 // refused by a CHECK constraint.
 func TestSQLiteBackfillDoesNotDropConstraintRefusedRecord(t *testing.T) {
 	db := openTestDB(t)
-	_, err := db.ExecContext(t.Context(), `
+	rec, pub := testutil.Record(t, "sqlite-index-check")
+	store, err := sqlitestore.New(db, "index-check-ns", []ed25519.PublicKey{pub})
+	require.NoError(t, err)
+	require.NoError(t, store.Init(t.Context()))
+	_, err = db.ExecContext(t.Context(), `
+		DROP TABLE capsule_store_index_records;
 		CREATE TABLE capsule_store_index_records (
 			seq INTEGER PRIMARY KEY AUTOINCREMENT,
 			namespace TEXT NOT NULL,
@@ -65,11 +70,6 @@ func TestSQLiteBackfillDoesNotDropConstraintRefusedRecord(t *testing.T) {
 			UNIQUE (namespace, capsule_id)
 		)`)
 	require.NoError(t, err)
-
-	rec, pub := testutil.Record(t, "sqlite-index-check")
-	store, err := sqlitestore.New(db, "index-check-ns", []ed25519.PublicKey{pub})
-	require.NoError(t, err)
-	require.NoError(t, store.Init(t.Context()))
 	require.NoError(t, store.Put(t.Context(), rec))
 
 	err = store.Reindex(t.Context(), []string{"operator"})

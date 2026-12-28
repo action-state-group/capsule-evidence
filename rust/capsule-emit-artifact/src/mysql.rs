@@ -20,6 +20,31 @@ use crate::store::{Store, TxStore};
 /// The v1 DDL, identical to `go/artifact/mysql/schema.sql`.
 pub const SCHEMA: &str = include_str!("mysql_schema.sql");
 
+/// The store's tables: the two record tables, then the three index tables.
+const TABLES: [&str; 5] = [
+    "capsule_store_capsules",
+    "capsule_store_artifacts",
+    "capsule_store_index_paths",
+    "capsule_store_index_records",
+    "capsule_store_index",
+];
+
+/// Accepts the layouts `init` may add to: no table, all of them, or the two
+/// record tables alone (the layout from before the index tables). Any other is
+/// a store that lost a table: making it again, empty, would hide what was in it.
+fn check_layout(present: &[String]) -> Result<()> {
+    let has = |name: &str| present.iter().any(|p| p.eq_ignore_ascii_case(name));
+    let missing: Vec<&str> = TABLES.iter().copied().filter(|t| !has(t)).collect();
+    let records_only = present.len() == 2 && has(TABLES[0]) && has(TABLES[1]);
+    if present.is_empty() || missing.is_empty() || records_only {
+        return Ok(());
+    }
+    Err(ArtifactError::Invalid(format!(
+        "the store has some artifact tables and is missing {}; restore it, or provision the tables explicitly",
+        missing.join(", ")
+    )))
+}
+
 static DIALECT: Dialect = Dialect {
     tables_exist: "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('capsule_store_index_paths','capsule_store_index_records','capsule_store_index')",
     lock_shared: " FOR SHARE",
@@ -294,13 +319,33 @@ impl Store for MysqlStore {
     }
 
     /// Creates the v1 tables, and the index extension's, if absent. Run during provisioning, never inside
-    /// an application transaction: MySQL DDL commits implicitly.
+    /// an application transaction: MySQL DDL commits implicitly. A store that
+    /// has some of the tables and is missing others is refused as invalid.
     fn init(&self) -> Result<()> {
+        const LOCK: &str = "CONCAT('capsule_store_init:', MD5(DATABASE()))";
         let mut conn = self.pool.get_conn().map_err(storage)?;
-        for statement in SCHEMA.split(';').filter(|s| !s.trim().is_empty()) {
-            conn.query_drop(statement).map_err(storage)?;
+        // An advisory lock holds other inits off between the look and the DDL.
+        let had: Option<Option<i64>> = conn
+            .query_first(format!("SELECT GET_LOCK({LOCK}, 60)"))
+            .map_err(storage)?;
+        if had.flatten() != Some(1) {
+            return Err(ArtifactError::Invalid(
+                "another init holds the store's layout".into(),
+            ));
         }
-        Ok(())
+        let done = (|| {
+            let present: Vec<String> = conn
+                .query("SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE' AND table_name IN ('capsule_store_capsules','capsule_store_artifacts','capsule_store_index_paths','capsule_store_index_records','capsule_store_index')")
+                .map_err(storage)?;
+            check_layout(&present)?;
+            for statement in SCHEMA.split(';').filter(|s| !s.trim().is_empty()) {
+                conn.query_drop(statement).map_err(storage)?;
+            }
+            Ok(())
+        })();
+        conn.query_drop(format!("DO RELEASE_LOCK({LOCK})"))
+            .map_err(storage)?;
+        done
     }
 
     /// Admits a record in its own transaction, retrying an InnoDB deadlock at

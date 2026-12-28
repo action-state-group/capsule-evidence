@@ -1051,6 +1051,24 @@ pub mod mysql {
         SqlLedgerError::Refused(what.to_string())
     }
 
+    /// A store table of another engine would not roll back with the log.
+    fn require_innodb(pool: &Pool) -> Result<(), SqlLedgerError> {
+        let mut conn = pool
+            .get_conn()
+            .map_err(|_| refused("cannot connect to the database"))?;
+        let not_innodb: Option<String> = conn
+            .query_first(
+                "SELECT table_name FROM information_schema.tables \
+                 WHERE table_schema = DATABASE() AND table_name LIKE 'capsule\\_store\\_%' \
+                 AND engine <> 'InnoDB' LIMIT 1",
+            )
+            .map_err(|_| refused("cannot query the database"))?;
+        match not_innodb {
+            Some(table) => Err(refused(format!("{table} is not an InnoDB table"))),
+            None => Ok(()),
+        }
+    }
+
     impl MysqlEngine {
         /// Opens the ledger `name` on the database at `url`, provisioning it
         /// with `create`. A store table that is not InnoDB is refused: the
@@ -1070,22 +1088,12 @@ pub mod mysql {
             let records =
                 MysqlStore::with_options(pool.clone(), name, Vec::<Vec<u8>>::new(), options)?;
             if create {
+                // Before anything is made beside a table that would not roll back.
+                require_innodb(&pool)?;
                 records.init()?;
                 records.migrate()?;
             }
-            let mut conn = pool
-                .get_conn()
-                .map_err(|_| refused("cannot connect to the database"))?;
-            let not_innodb: Option<String> = conn
-                .query_first(
-                    "SELECT table_name FROM information_schema.tables \
-                     WHERE table_schema = DATABASE() AND table_name LIKE 'capsule\\_store\\_%' \
-                     AND engine <> 'InnoDB' LIMIT 1",
-                )
-                .map_err(|_| refused("cannot query the database"))?;
-            if let Some(table) = not_innodb {
-                return Err(refused(format!("{table} is not an InnoDB table")));
-            }
+            require_innodb(&pool)?;
             Ok(Self { log, records })
         }
     }

@@ -97,6 +97,38 @@ describe.skipIf(!enabled)("mysql", () => {
     return store;
   }
 
+  it("refuses a lost table and upgrades the older layout (capsule-evidence#1415)", async () => {
+    const pool = await database();
+    const s = await open(undefined, pool);
+    const tables = [
+      "capsule_store_capsules",
+      "capsule_store_artifacts",
+      "capsule_store_index_paths",
+      "capsule_store_index_records",
+      "capsule_store_index",
+    ];
+    await pool.query(
+      "INSERT INTO capsule_store_capsules (namespace,capsule_id,capsule_bytes,producer_envelope,record_sha256) VALUES ('n','i','c','e','s')",
+    );
+    const rows = async () =>
+      (await pool.query("SELECT * FROM capsule_store_capsules"))[0];
+    const before = await rows();
+    for (const table of tables) {
+      await pool.query(`ALTER TABLE ${table} RENAME TO lost_${table}`);
+      await expect(s.init()).rejects.toThrow(table);
+      await expect(pool.query(`SELECT 1 FROM ${table}`)).rejects.toThrow();
+      await pool.query(`CREATE VIEW ${table} AS SELECT 1 AS x`);
+      await expect(s.init()).rejects.toThrow("missing");
+      await pool.query(`DROP VIEW ${table}`);
+      await pool.query(`ALTER TABLE lost_${table} RENAME TO ${table}`);
+    }
+    for (const table of tables.slice(2))
+      await pool.query(`DROP TABLE ${table}`);
+    await s.init();
+    for (const table of tables) await pool.query(`SELECT 1 FROM ${table}`);
+    expect(await rows()).toEqual(before);
+  });
+
   it("passes every conformance case", async () => {
     const pool = await database();
     const outcomes = await runArtifactConformance({

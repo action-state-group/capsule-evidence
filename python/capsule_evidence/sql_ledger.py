@@ -380,6 +380,19 @@ def _provision_postgres_store(records: Any) -> None:
         time.sleep((1 << attempt) * 0.01)
 
 
+def _provision_store(records: Any) -> None:
+    """Creates the artifact store a new ledger lacks. A store that lost a table
+    refuses the ledger, by the store's message: it names only tables."""
+    from .artifact.record import InvalidError
+
+    try:
+        records.init()
+    except InvalidError as exc:
+        raise RefusedError(str(exc)) from None
+    records.migrate()
+    _declare_default_index(records)
+
+
 def _require_innodb(connection: Any) -> None:
     """A table of another engine would not roll back with the log."""
     with connection.cursor() as cursor:
@@ -636,9 +649,7 @@ class SqlLedger:
             connection.execute("PRAGMA foreign_keys=ON")
             records = SqliteArtifactStore(connection, name, **options)
             if create:
-                records.init()
-                records.migrate()
-                _declare_default_index(records)
+                _provision_store(records)
             return cls._compose(
                 name,
                 log,
@@ -671,9 +682,9 @@ class SqlLedger:
             connection = connect()
             records = MysqlArtifactStore(connection, name, **options)
             if create:
-                records.init()
-                records.migrate()
-                _declare_default_index(records)
+                # Before anything is made beside a table that would not roll back.
+                _require_innodb(connection)
+                _provision_store(records)
             _require_innodb(connection)
             return cls._compose(
                 name,

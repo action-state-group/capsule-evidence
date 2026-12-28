@@ -47,18 +47,11 @@ fn server(name: &str) -> Option<String> {
     found
 }
 
-/// A file database: `setup` runs on a second connection, before or after init.
-fn sqlite(
-    setup_first: &str,
-    setup_after: &str,
-) -> (SqliteStore, Record, String, tempfile::TempDir) {
+/// A file database: `setup_after` runs on a second connection, after init.
+fn sqlite(setup_after: &str) -> (SqliteStore, Record, String, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("artifacts.db").to_str().unwrap().to_owned();
     let (item, key) = record();
-    Connection::open(&path)
-        .unwrap()
-        .execute_batch(setup_first)
-        .unwrap();
     let store = SqliteStore::new(Connection::open(&path).unwrap(), "zz", [key]).unwrap();
     store.init().unwrap();
     Connection::open(&path)
@@ -69,9 +62,7 @@ fn sqlite(
 }
 
 fn trigger(body: &str) {
-    let (store, item, _, _dir) = sqlite(
-        "",
-        &format!("CREATE TABLE audit(k TEXT UNIQUE); INSERT INTO audit VALUES('x'); CREATE TABLE other(n CHECK(n>0));
+    let (store, item, _, _dir) = sqlite(&format!("CREATE TABLE audit(k TEXT UNIQUE); INSERT INTO audit VALUES('x'); CREATE TABLE other(n CHECK(n>0));
          CREATE TRIGGER t BEFORE INSERT ON capsule_store_capsules BEGIN {body}; END;"),
     );
     let got = format!("{:?}", store.put(&item));
@@ -96,7 +87,7 @@ fn sqlite_trigger_check_is_not_a_duplicate() {
 
 #[test]
 fn sqlite_backfill_skips_non_text_class() {
-    let (store, item, path, _dir) = sqlite("", "");
+    let (store, item, path, _dir) = sqlite("");
     store.put(&item).unwrap();
     Connection::open(&path)
         .unwrap()
@@ -112,9 +103,9 @@ fn sqlite_backfill_skips_non_text_class() {
 #[test]
 fn sqlite_backfill_does_not_drop_a_refused_row() {
     let (store, item, _, _dir) = sqlite(
-        "CREATE TABLE capsule_store_index_records (seq INTEGER PRIMARY KEY AUTOINCREMENT, namespace TEXT NOT NULL,
+        "DROP TABLE capsule_store_index_records;
+         CREATE TABLE capsule_store_index_records (seq INTEGER PRIMARY KEY AUTOINCREMENT, namespace TEXT NOT NULL,
          capsule_id TEXT NOT NULL CHECK (length(capsule_id) < 8), ts TEXT, UNIQUE (namespace, capsule_id))",
-        "",
     );
     store.put(&item).unwrap();
     if store.reindex(&["operator"]).is_ok() {
