@@ -1248,6 +1248,7 @@ func checkNewCheckpointKeyAllowed(p Profile, logID string) error {
 	local := p.Type == "jsonl" || p.Type == "sqlite" || p.Type == "mysql"
 	// A jsonl profile has no owner until it is named, and a plugin may be;
 	// sqlite and mysql with none are the core's.
+	p.LogID = logID // the answer being checked: who owns the log depends on it
 	core := p.LogPlugin() == "" && (p.Type != "jsonl" || p.Log != "")
 	if local && core && logID != "" && p.Checkpoint.Signing == (Secret{}) && len(p.Checkpoint.TrustedKeys) > 0 {
 		return InputError("--checkpoint-trusted-key needs --checkpoint-signing-key-file: a new checkpoint key would not be on your list")

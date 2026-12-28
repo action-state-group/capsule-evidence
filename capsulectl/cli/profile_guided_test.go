@@ -376,3 +376,14 @@ func TestGuidedSetUpNeverReplacesACheckpointList(t *testing.T) {
 		})
 	}
 }
+
+// A plugin named by flag makes no checkpoint key, so its list stands.
+func TestGuidedSetUpOfAPluginNamedByFlagKeepsItsList(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	listed := strings.Repeat("a", 64)
+	out, err := invoke(t, "me\n"+t.TempDir()+"\nmy-log\nMy Org\n", "profile", "create", "--interactive", "--log", "ledger", "--checkpoint-trusted-key", listed)
+	require.NoError(t, err, out)
+	p, err := LoadProfile("me")
+	require.NoError(t, err)
+	assert.Equal(t, []string{listed}, p.Checkpoint.TrustedKeys)
+}
