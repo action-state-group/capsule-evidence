@@ -46,14 +46,14 @@ Sealing to, or reading, a PostgreSQL or MySQL ledger name nobody had created fai
 
 For a user of capsulectl 0.1.28: `--help` opens with four verbs, `ask` and `show` are commands, a plugin can add `check`, and `verify --profile` exits 3, not 1, for a record it could not check. The binary now builds on capsule-evidence `go/v0.16.0`; the fixes in go 0.17.0, below, are not in this release, the store fixes of #1414 and #1185 among them.
 
-**If you use plugins:** A plugin built for capsulectl 0.1.28 does not match this release. One that is already installed still runs, with a one-line warning; `plugin install` refuses one unless `--allow-version-mismatch` is given. Update the plugins when their release for 0.1.29 is out.
+**If you use plugins:** A plugin built for capsulectl 0.1.28, one that declares that `core_version`, does not match this release. One that is already installed still runs, with a one-line warning; `plugin install` refuses one unless `--allow-version-mismatch` is given. Update the plugins when their release for 0.1.29 is out.
 
 Also in this release, described under 0.27.0 and go 0.16.0 below:
 
 - `plugin install --release` says what failed, with new exit codes: a failed download of the Sigstore trusted root exits 1, not 8, and a start-up check that times out exits 1, not 2; a plugin now gets 15 seconds to start, not 3 ([#1366](https://github.com/action-state-group/capsule-evidence/pull/1366))
 - `bundle` and `disclose` say why an unlisted ML-DSA signature stops them ([#1362](https://github.com/action-state-group/capsule-evidence/pull/1362))
 - `presentation build` and `list` name a launcher they left out, for a presentation plugin rebuilt on this release ([#1371](https://github.com/action-state-group/capsule-evidence/pull/1371))
-- a step the rules refused says the rules did not allow it, not "Something went wrong on this device", and a failed `verify` gives the line it says as its reason ([#1377](https://github.com/action-state-group/capsule-evidence/pull/1377))
+- a step the rules refused says the rules did not allow it, not "Something went wrong on this device", and a failed `verify` gives the built-in wording behind its verdict as its reason ([#1377](https://github.com/action-state-group/capsule-evidence/pull/1377))
 - `verify` of a bundle with no history reports the signed time "as of" that time, not "since" ([#1378](https://github.com/action-state-group/capsule-evidence/pull/1378))
 - `verify --bundle` on a deal file says what it did not check ([#1403](https://github.com/action-state-group/capsule-evidence/pull/1403))
 - the unused z1 fragment codec is removed from the Go API ([#1390](https://github.com/action-state-group/capsule-evidence/pull/1390))
