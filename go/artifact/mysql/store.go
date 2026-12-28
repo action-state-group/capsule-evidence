@@ -9,13 +9,37 @@ import (
 	"database/sql"
 	_ "embed"
 	"errors"
-	"strings"
+	"fmt"
 
 	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/action-state-group/capsule-evidence/go/artifact/internal/index"
 	"github.com/action-state-group/capsule-evidence/go/artifact/internal/sqlclass"
 	driver "github.com/go-sql-driver/mysql"
 )
+
+// indexedRecord settles a 1062 from the index-record insert by reading the row,
+// never the message, whose wording follows the server's lc_messages. The row
+// this insert would write is "already indexed"; a different one under the same
+// (namespace, capsule_id) is an error; with none, the duplicate was another
+// key's and duplicate is returned. A locking read sees the committed row whatever
+// the transaction's snapshot.
+func indexedRecord(ctx context.Context, tx artifact.SQLHandle, namespace, id string, ts any, duplicate error) error {
+	var same bool
+	err := tx.QueryRowContext(ctx,
+		`SELECT ts <=> ? FROM capsule_store_index_records WHERE namespace=? AND capsule_id=? LOCK IN SHARE MODE`,
+		ts, namespace, id).Scan(&same)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return duplicate
+	case err != nil:
+		// Not wrapping duplicate: a deadlock here must be seen as one to retry.
+		return fmt.Errorf("reading the index record after %v: %w", duplicate, err)
+	case !same:
+		// Not ErrCorrupt, which a backfill skips.
+		return fmt.Errorf("%w: capsule %s is indexed with a timestamp that differs", artifact.ErrConflict, id)
+	}
+	return nil
+}
 
 //go:embed schema.sql
 var schema string
@@ -31,16 +55,15 @@ var backend = index.SQLBackend{
 		LockUpdate: ` FOR UPDATE`,
 		// Plain INSERT so CHECK constraints, triggers, and unrelated keys fail
 		// instead of being swallowed by INSERT IGNORE; ignore only a duplicate
-		// on capsule_store_index_records_id (namespace, capsule_id).
+		// of the row itself (indexedRecord).
 		InsertRecord: func(ctx context.Context, tx artifact.SQLHandle, namespace, id string, ts any) (int64, bool, error) {
 			result, err := tx.ExecContext(ctx,
 				`INSERT INTO capsule_store_index_records (namespace,capsule_id,ts) VALUES(?,?,?)`,
 				namespace, id, ts)
 			if err != nil {
 				var mysqlErr *driver.MySQLError
-				if errors.As(err, &mysqlErr) && mysqlErr.Number == 1062 &&
-					strings.Contains(mysqlErr.Message, "capsule_store_index_records_id") {
-					return 0, false, nil
+				if errors.As(err, &mysqlErr) && mysqlErr.Number == 1062 {
+					return 0, false, indexedRecord(ctx, tx, namespace, id, ts, err)
 				}
 				return 0, false, err
 			}
