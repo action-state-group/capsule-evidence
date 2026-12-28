@@ -20,7 +20,7 @@ imports no storage driver into the root; see [Artifact storage](#artifact-storag
 
 These revisions record the historical implementation baseline. Runtime record
 verification uses exact npm `@action-state-group/agent-action-capsule@0.28.0`,
-whose reviewed artifact comes from `d1e9a01c0847473b7e8e57c6bca319fdd83a6c07`
+whose reviewed artifact comes from `842b3cfefab5e3d774ce44ee3aa4c74ea9b4fbaf`
 (the ts 0.28.0 release). `AAC_COMMIT` in `test/aac-pin.ts` pins the same-commit authoritative
 corpus in tests, CI and publication checks. Other peer interoperability inputs
 continue to use their repositories' `main`.
