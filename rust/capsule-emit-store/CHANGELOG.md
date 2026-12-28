@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.0.8 (2026-12-28)
+
+- **A log keeps the draft -04 checkpoint form once it has it** ([#1450](https://github.com/action-state-group/capsule-evidence/pull/1450)). A book in the older format is still written in the -01 form, as before, until it holds a checkpoint in the -04 form; from then on it is written in -04, and its leaves stay as they are. This version never moves a book there itself. A log file whose nodes do not reach its last checkpoint is refused when that checkpoint is the only sign of the newer form.
+- **The answer to a request sent under another profile version is refused, not recorded as failed** ([#1367](https://github.com/action-state-group/capsule-evidence/pull/1367)). `record_response` returns `AskError::Invalid` that names the version, before the reply is read: nothing is recorded or noted, the reply is not kept, and the request stays open. Before, the genuine answer to a request sent under `evidence-interop/0`, `/1` or `/2` was recorded as `artifact_verification_failed`, the request's one outcome.
+- A request with an empty `profile` is no longer told that it names none ([#1327](https://github.com/action-state-group/capsule-evidence/pull/1327)). It is refused as before.
+- A subject bundle whose anchor is not authenticated is refused with the cause: its checkpoint did not verify ([#1373](https://github.com/action-state-group/capsule-evidence/pull/1373), [#1376](https://github.com/action-state-group/capsule-evidence/pull/1376)).
+- With the `shelf` feature it requires `capsule-evidence-artifact` 0.0.10. A program that passes its types to this crate needs the same version.
+
 ## 0.0.7 (2026-12-25)
 
 **This version asks and answers under `evidence-interop/3` only, and answers only from a log in the format that profile needs** ([#1167](https://github.com/action-state-group/capsule-evidence/issues/1167)). `CheckpointedLog::log_format` tells a book's format; a log an earlier version signed a checkpoint for is in the older one. Before you update a program that asks or answers:

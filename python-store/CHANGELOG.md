@@ -4,6 +4,13 @@ Entries before the move into capsule-emit (#537) are the distribution's history 
 
 ## Unreleased
 
+## 0.0.13 — 2026-12-28
+
+For a user of `capsule-evidence-store` 0.0.12.
+
+- Takes `capsule-evidence` 0.26, 0.27 or 0.28 (0.0.12: below 0.28).
+- **A log keeps the draft -04 checkpoint form once it has it.** A log in the older format is still written in the -01 form, as before, until it holds a checkpoint in the -04 form; from then on it is written in -04, and its leaves stay as they are. This version never moves a log there itself. ([#1450](https://github.com/action-state-group/capsule-evidence/pull/1450))
+
 ## 0.0.12 — 2026-12-28
 
 For a user of `capsule-evidence-store` 0.0.11.

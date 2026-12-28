@@ -6,6 +6,16 @@ this crate uses [Semantic Versioning](https://semver.org/) once it reaches 1.0.
 
 ## Unreleased
 
+## 0.0.10 — 2026-12-28
+
+[#1421](https://github.com/action-state-group/capsule-evidence/pull/1421), the SQL stores ([#1414](https://github.com/action-state-group/capsule-evidence/issues/1414)):
+
+- A constraint on `capsule_store_index_records` that refuses a record is now an error. It was ignored: `reindex` succeeded and left the record out. Only a record that is already indexed is skipped.
+- On MySQL under `READ COMMITTED`, concurrent `init_index` or `reindex` could fail with error 1062, or succeed and leave a record unfindable. The declaration row is now created and locked before the index changes.
+- SQLite `put` read any constraint violation, a trigger's or a `CHECK`'s included, as an existing record. The error now reaches the caller.
+- On MySQL and PostgreSQL, `purge` retries a deadlock, as `put` does.
+- SQLite's index backfill skips a row whose `record_class` is not text, which `get` reports as corrupt.
+
 ## 0.0.9 — 2026-12-25
 
 Every pull request merged since 0.0.8 that changed the crate:
