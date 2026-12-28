@@ -1194,7 +1194,7 @@ aac_export() {{ echo unused; }}
         (tests / "test_pure.py").write_text("")
         self._assert_waits_for_the_shared_lock(("python_test", "python_mysql_pytest"), "python_test 3.9",
                                                "python -m pytest -q tests/test_db.py tests/test_pg.py",
-                                               ("python -m pytest -q --ignore=tests/test_db.py --ignore=tests/test_pg.py",))
+                                               ("python -m pytest -q -n auto --ignore=tests/test_db.py --ignore=tests/test_pg.py",))
         self.assertIn("addresses 127.0.0.1:1111 127.0.0.1:4444", self._calls())
 
     def test_only_lanes_with_go_or_python_tests_make_a_ram_disk(self):

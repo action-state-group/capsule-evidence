@@ -1,3 +1,8 @@
 [workspace]
 resolver = "2"
 members = ["capsule-emit", "capsule-emit-artifact", "capsule-emit-store", "capsule-emit-store-interop"]
+
+# Tests hash and encode records of many MiB in these crates. Our own crates stay
+# unoptimized, with overflow checks and debug assertions.
+[profile.dev.package."*"]
+opt-level = 2

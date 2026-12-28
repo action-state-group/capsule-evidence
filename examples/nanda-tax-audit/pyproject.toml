@@ -6,7 +6,7 @@ description = "Cook the books, get caught — NANDA Town tax audit sim with caps
 requires-python = ">=3.12"
 license = "Apache-2.0"
 dependencies = [
-    "capsule-evidence>=0.1.1",
+    "capsule-evidence>=0.24.0",
     "agent-action-capsule>=0.0.3",
     "nest-core>=0.1.4",
     "nest-plugins-reference>=0.1.1",

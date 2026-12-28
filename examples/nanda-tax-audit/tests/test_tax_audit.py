@@ -24,6 +24,7 @@ from nanda_tax_audit.scenario import (
     BizCapsuleAgent,
     BizControlAgent,
     _digest,
+    _find_capsule,
     _tx_amount,
     tax_audit_factory,
 )
@@ -209,6 +210,17 @@ def test_capsule_ledger_has_capsules(scenario_trace) -> None:
     for cap in capsules[:5]:
         assert "capsule_id" in cap
         assert "model_attestation" in cap
+
+
+def test_the_auditor_reads_one_record_by_its_id(scenario_trace) -> None:
+    """The same record as in the whole ledger; an id it does not hold, or
+    a text that is no id, finds nothing."""
+    capsules = read_ledger_entries(CAPSULE_LEDGER)
+    for cap in (capsules[0], capsules[-1]):
+        found = _find_capsule(cap["capsule_id"])
+        assert found == {k: v for k, v in cap.items() if k not in ("signature", "key_id")}
+    assert _find_capsule("0" * 64) is None
+    assert _find_capsule("bad") is None
 
 
 def test_auditor_reasoning_capsules_emitted(scenario_trace) -> None:

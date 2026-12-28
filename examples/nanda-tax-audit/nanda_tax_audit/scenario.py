@@ -36,7 +36,8 @@ from nest_core.sim.agent import AgentContext, StateMachineAgent
 from nest_core.types import AgentId
 
 import capsule_evidence
-from capsule_evidence.ledger import read_ledger_entries
+from capsule_evidence.artifact import InvalidError, NotFoundError
+from capsule_evidence.sql_ledger import SqlLedger
 
 # Ledger written by biz_capsule (read by auditor for verification)
 CAPSULE_LEDGER = Path("tax-audit-capsule-ledger")
@@ -59,16 +60,15 @@ def _digest(value: Any) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
-def _load_capsule_ledger() -> list[dict]:
-    # A missing ledger reads as empty; corrupt lines are skipped.
-    return read_ledger_entries(CAPSULE_LEDGER)
-
-
 def _find_capsule(capsule_id: str) -> dict | None:
-    for cap in _load_capsule_ledger():
-        if cap.get("capsule_id") == capsule_id:
-            return cap
-    return None
+    """The one record, read and verified by its id: not the whole ledger."""
+    if not CAPSULE_LEDGER.exists():
+        return None
+    with SqlLedger.open(CAPSULE_LEDGER, create=False) as ledger:
+        try:
+            return json.loads(ledger.get(capsule_id).capsule)
+        except (NotFoundError, InvalidError):  # not held, or not an id at all
+            return None
 
 
 # ---------------------------------------------------------------------------

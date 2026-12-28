@@ -9,9 +9,15 @@ itself, and checks the warning explicitly.
 """
 from __future__ import annotations
 
+import socketserver
+
 import pytest
 
 from capsule_evidence import ledger_layout, signing
+
+# A test's HTTP server notices shutdown() at its next poll, 0.5 s apart by
+# default: a fixed wait at the end of every test that runs one.
+socketserver.BaseServer.serve_forever.__defaults__ = (0.01,)
 
 
 @pytest.fixture(autouse=True)
