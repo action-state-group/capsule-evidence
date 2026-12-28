@@ -45,6 +45,9 @@ existing storage-free behavior.
 - Namespace is a storage boundary, not a CLL log ID. Multiple logs can reference
   the same stored Capsule. Separate namespaces require separate reader policy.
 
+Supported: MySQL 8.4 (InnoDB), the version CI runs. MariaDB is not supported
+([#1444](https://github.com/action-state-group/capsule-evidence/issues/1444)).
+
 ## Record classes and options
 
 Every `New` takes options after the trusted keys
