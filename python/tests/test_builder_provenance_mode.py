@@ -27,6 +27,7 @@ Acceptance criteria:
 """
 import pytest
 from agent_action_capsule import contracts, verify, verify_store
+from agent_action_capsule.canonical import compute_capsule_id
 from agent_action_capsule.contracts import (
     PROVENANCE_MODES,
     TIME_RUNG_RANK,
@@ -275,16 +276,30 @@ def test_close_but_unequal_timestamps_are_not_laundering():
     assert not any(f.code == "provenance_time_laundering_shape" for f in r.findings)
 
 
+def _claimed_witnessed(**kwargs):
+    """A sealed record that claims "witnessed" whatever its references say, as
+    another producer could write it; the builder itself never does."""
+    c = emit(**_BASE, provenance_mode=_backfilled(), **kwargs)
+    c["provenance_mode"]["time_rung"] = "witnessed"
+    c["capsule_id"] = compute_capsule_id(c)
+    return c
+
+
 def test_time_rung_witnessed_without_reference_is_overclaim():
-    pm = _backfilled(time_rung="witnessed")
-    c = emit(**_BASE, provenance_mode=pm)
-    r = verify(c)
+    r = verify(_claimed_witnessed())
     assert not r.ok
     f = next(f for f in r.findings if f.code == "provenance_time_rung_overclaim")
     assert f.severity == "error"
     assert f.check == 9
     # the rederived cap, never the claim
     assert r.assurance["provenance_time_rung"] == "self_attested"
+
+
+def test_the_builder_seals_an_uncorroborated_witnessed_as_self_attested():
+    with pytest.warns(UserWarning, match="corroborates_source_time"):
+        c = emit(**_BASE, provenance_mode=_backfilled(time_rung="witnessed"))
+    assert c["provenance_mode"]["time_rung"] == "self_attested"
+    assert verify(c).ok
 
 
 def test_time_rung_witnessed_with_well_formed_reference_verifies_clean():
@@ -295,21 +310,23 @@ def test_time_rung_witnessed_with_well_formed_reference_verifies_clean():
     )
     c = emit(**_BASE, provenance_mode=pm, references=(witness_ref,))
     r = verify(c)
+    assert c["provenance_mode"]["time_rung"] == "witnessed"
     assert r.ok
     assert not any(f.code == "provenance_time_rung_overclaim" for f in r.findings)
     assert r.assurance["provenance_time_rung"] == "witnessed"
 
 
 def test_time_rung_witnessed_with_wrong_purpose_reference_still_overclaims():
-    pm = _backfilled(time_rung="witnessed")
     wrong_purpose_ref = ReferenceEntry(
         type="x-witnessed-timestamp", digest_alg="SHA-256", digest="7" * 64,
         citation_purpose="acted_on",
     )
-    c = emit(**_BASE, provenance_mode=pm, references=(wrong_purpose_ref,))
-    r = verify(c)
+    r = verify(_claimed_witnessed(references=(wrong_purpose_ref,)))
     assert not r.ok
     assert any(f.code == "provenance_time_rung_overclaim" for f in r.findings)
+    with pytest.warns(UserWarning, match="corroborates_source_time"):
+        c = emit(**_BASE, provenance_mode=_backfilled(time_rung="witnessed"), references=(wrong_purpose_ref,))
+    assert c["provenance_mode"]["time_rung"] == "self_attested"
 
 
 # ---------------------------------------------------------------------------
@@ -369,3 +386,4 @@ def test_parse_capsule_rejects_backfilled_missing_fields():
     c = _sealed_with_pm({"mode": "backfilled"})
     with pytest.raises(InvariantError):
         parse_capsule(c)
+

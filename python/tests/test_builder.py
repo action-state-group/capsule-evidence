@@ -237,7 +237,7 @@ def test_emit_simple_chaining():
         prior_capsule_id=parent_id,
     )
     assert capsule["chain"]["parent_capsule_id"] == parent_id
-    assert capsule["chain"]["relation"] == "sequence"
+    assert capsule["chain"]["relation"] == "follows"
 
 
 def test_emit_simple_no_chain_when_none():

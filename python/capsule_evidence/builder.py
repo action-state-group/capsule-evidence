@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import dataclasses
 import uuid
+import warnings
 from datetime import datetime, timezone
 from typing import Any
 
@@ -131,7 +132,8 @@ def build_capsule(
             or reasoning content that produced this action. Self-reported and
             unattested — committed to capsule_id so tampering is detectable,
             but faithfulness is not verified (§-02).
-        spec_version: Spec revision string (defaults to ``-05``).
+        spec_version: Kept for compatibility. The record is always built with the
+            ``-05`` value; another one is warned about and ignored.
         format_version: Serialization suite version (defaults to ``"4"``).
         tool_name: Name of the tool that was called. Used to build a readable
             ``action_id`` when one is not provided.
@@ -149,6 +151,16 @@ def build_capsule(
         action_id = f"{base}/{uuid.uuid4()}"
 
     ts = timestamp or _utc_now()
+
+    # A conforming producer emits the revision this library implements (draft -08).
+    # Warned, not refused, so a caller passing another value loses no record.
+    if spec_version != DEFAULT_SPEC_VERSION:
+        warnings.warn(
+            f"spec_version {spec_version!r} is ignored: the record is built as {DEFAULT_SPEC_VERSION!r}",
+            UserWarning,
+            stacklevel=2,
+        )
+        spec_version = DEFAULT_SPEC_VERSION
 
     if format_version != DEFAULT_FORMAT_VERSION:
         raise InvariantError(
@@ -179,15 +191,8 @@ def build_capsule(
 
     chain: Chain | None = None
     if prior_capsule_id is not None:
-        # Adapter tier (tool_name set) defaults to "sequence"; full API defaults to "follows".
-        # "follows" is the registered §6 bare next-link relation; "sequence" is a
-        # deployed legacy alias slated for migration to "follows" (spec/REGISTRY.md §6,
-        # "Deployed legacy alias"). Kept as-is here so deployed adapter streams stay
-        # byte-stable until the migration is cut.
-        if chain_relation is None:
-            rel = "sequence" if tool_name is not None else "follows"
-        else:
-            rel = chain_relation
+        # "follows" is the registered §6 bare next-link relation (draft -08).
+        rel = "follows" if chain_relation is None else chain_relation
         chain = Chain(parent_capsule_id=prior_capsule_id, relation=rel)
 
     if effect is not None and effect.effect_attestation is None:
@@ -238,6 +243,20 @@ def build_capsule(
         references=references,
     )
     sealed = capsule.seal()
+    # Draft -08: "witnessed" needs a references[] entry that corroborates the
+    # source's time. Without one the record is built with the rung it can claim,
+    # not refused, so it is not lost and it verifies.
+    if provenance_mode is not None and provenance_mode.time_rung == "witnessed":
+        if any(f.code == "provenance_time_rung_overclaim" for f in verify(sealed).findings):
+            warnings.warn(
+                "time_rung 'witnessed' needs a references[] entry with citation_purpose "
+                "'corroborates_source_time'; the record is built as 'self_attested'",
+                UserWarning,
+                stacklevel=2,
+            )
+            provenance_mode = dataclasses.replace(provenance_mode, time_rung="self_attested")
+            capsule = dataclasses.replace(capsule, provenance_mode=provenance_mode)
+            sealed = capsule.seal()
     # The status set is extensible, so another status can make a record that
     # verifies (with the caller's own effect_attestation). Ask the verifier:
     # without that check such a record could be written and then fail it.
