@@ -56,7 +56,7 @@ BOTH_REFUSE = (
 #: claims form, as base-first and base-second are, stays readable.
 BOTH_ACCEPT = ("claims-extra-items-at-budget", "unprotected-items-at-budget", "claims-extra-depth-16",
                "protected-cwt-iss-not-identifier", "base-first", "base-second", "base-04-first", "base-04-second",
-               "unprotected-depth-16")
+               "unprotected-depth-16", "first-claims-empty-log-04", "first-claims-empty-log-01")
 def go_items(value: object) -> int:
     """The array elements and map entries of a value, nested ones included, as
     Go's strictReader counts them against strictMaxItems."""
@@ -202,6 +202,10 @@ def mutations(label: str, cp, second) -> dict[str, bytes]:
                 raw_map([("kind", "cll-checkpoint"), *sorted(claims.items(), key=lambda kv: (len(kv[0]), kv[0]))]))
     claims_case("kind-other", dict(claims, kind="checkpoint"))
     claims_case("log-size-zero", dict(claims, log_size=0))
+    # The empty log's own checkpoint, in either claims form: both stores read it.
+    empty = {k: v for k, v in claims.items() if k != "consistency_proof"}
+    for form, commitment in (("04", b""), ("01", b"\x80")):
+        claims_case(f"empty-log-{form}", dict(empty, log_size=0, prev_size=0, prev_commitment=b"", commitment=commitment))
     claims_case("log-size-float", dict(claims, log_size=float(claims["log_size"])))
     claims_case("log-size-uint64-max", dict(claims, log_size=(1 << 64) - 1))
     claims_case("prev-size-above-log-size", dict(claims, prev_size=claims["log_size"] + 1))

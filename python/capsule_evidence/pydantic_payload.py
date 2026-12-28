@@ -9,6 +9,7 @@ model means the same thing everywhere. Pydantic is never imported here.
 from __future__ import annotations
 
 import dataclasses
+import json
 import sys
 import types
 from typing import Any
@@ -125,6 +126,14 @@ def plain_json(value: Any) -> Any:
     return value
 
 
+def _key_segment(key: str) -> str:
+    """A dict key as a path segment: an empty key, or one holding ``.``, ``[`` or ``]``, is bracket-quoted
+    (``["a.b"]``), so two payloads do not report one path (capsule-evidence#1285)."""
+    if key and not any(c in key for c in ".[]"):
+        return f".{key}"
+    return f"[{json.dumps(key, ensure_ascii=False)}]"
+
+
 def float_path(value: Any, path: str = "") -> str | None:
     """Path of the first float or complex in an already-dumped payload (``order.score``,
     ``[0].x``), or None; used only to make the float error actionable."""
@@ -132,7 +141,8 @@ def float_path(value: Any, path: str = "") -> str | None:
         return path or "<payload>"
     if isinstance(value, dict):
         for k, v in value.items():
-            found = float_path(v, f"{path}.{k}" if path else str(k))
+            segment = _key_segment(str(k))
+            found = float_path(v, path + segment if path else segment.removeprefix("."))
             if found:
                 return found
     elif isinstance(value, (list, tuple)):
@@ -219,7 +229,7 @@ def _label_path(nodes: list[tuple[int, str, Any]], idx: int) -> str:
             parts.append(f"[{payload}]")
         else:
             t = type(payload)
-            parts.append("." + (str(payload) if t is int else payload if t is str else "<key>"))
+            parts.append(_key_segment(str(payload) if t is int else payload) if t is int or t is str else ".<key>")
         idx = parent
     out = "".join(reversed(parts))
     return out[1:] if out.startswith(".") else out or "<payload>"
