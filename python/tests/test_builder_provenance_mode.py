@@ -28,7 +28,7 @@ Acceptance criteria:
 import warnings
 
 import pytest
-from agent_action_capsule import contracts, verify, verify_store
+from agent_action_capsule import verify, verify_store
 from agent_action_capsule.canonical import compute_capsule_id
 from agent_action_capsule.contracts import (
     PROVENANCE_MODES,
@@ -229,9 +229,6 @@ def test_verify_contemporaneous_orphan_field_is_error():
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.skipif(
-    not hasattr(contracts, "is_source_time"), reason="needs agent-action-capsule 0.29.0, which checks the times"
-)
 @pytest.mark.parametrize(
     ("member", "value"),
     [
