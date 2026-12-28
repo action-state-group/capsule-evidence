@@ -42,7 +42,8 @@ type SQLBackend struct {
 	IsDuplicate  func(error) bool
 	DupLock      string
 	GetTxLock    string
-	// DynamicTypes enables SQLite dynamic-typing scans and type checks in Read().
+	// DynamicTypes enables SQLite dynamic-typing scans and type checks in Read()
+	// and backfill().
 	DynamicTypes bool
 	PurgeLock    string
 	PurgeSQL     string
@@ -71,7 +72,7 @@ func (b *SQLBackend) New(db *sql.DB, namespace string, trusted []ed25519.PublicK
 	class := b.Class()
 	return SQLStore{
 		DB: db, Config: config, Namespace: namespace, Class: class,
-		Lookup: &SQL{Namespace: namespace, Dialect: b.Dialect, Class: class},
+		Lookup: &SQL{Namespace: namespace, Dialect: b.Dialect, Class: class, DynamicTypes: b.DynamicTypes},
 	}, nil
 }
 

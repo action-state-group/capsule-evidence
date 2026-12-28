@@ -42,7 +42,9 @@ type SQL struct {
 	Namespace string
 	// Class is the backend's record_class column.
 	Class *sqlclass.Column
-	exist atomic.Bool
+	// DynamicTypes enforces that record_class scanned during backfill is text.
+	DynamicTypes bool
+	exist        atomic.Bool
 }
 
 func (s *SQL) bind(q string) string {
@@ -191,7 +193,8 @@ func (s *SQL) Reindex(ctx context.Context, tx artifact.SQLHandle, paths []string
 }
 
 // backfill indexes the stored records in creation order. A record whose
-// Capsule bytes no longer decode is left out; Get reports it as corrupt.
+// Capsule bytes no longer decode, or whose record_class is not text on a
+// dynamically typed backend, is left out; Get reports it as corrupt.
 func (s *SQL) backfill(ctx context.Context, tx artifact.SQLHandle, paths []string) (err error) {
 	type stored struct {
 		id      string
@@ -209,7 +212,18 @@ func (s *SQL) backfill(ctx context.Context, tx artifact.SQLHandle, paths []strin
 	var all []stored
 	for rows.Next() {
 		var r stored
-		if err := rows.Scan(&r.id, &r.capsule, &r.class); err != nil {
+		if s.DynamicTypes {
+			var class any
+			if err := rows.Scan(&r.id, &r.capsule, &class); err != nil {
+				return errors.Join(err, rows.Close())
+			}
+			// Scanning into a string would accept a BLOB holding a class name.
+			name, ok := class.(string)
+			if !ok {
+				continue
+			}
+			r.class = name
+		} else if err := rows.Scan(&r.id, &r.capsule, &r.class); err != nil {
 			return errors.Join(err, rows.Close())
 		}
 		all = append(all, r)
