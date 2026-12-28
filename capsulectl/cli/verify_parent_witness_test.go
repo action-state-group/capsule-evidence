@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -66,7 +67,13 @@ func TestVerifyBundleReportsAParentLogWitnessChain(t *testing.T) {
 			require.NotNil(t, got)
 			assert.Equal(t, c.ParentWitness["status"], got["status"])
 			assert.Equal(t, c.ParentWitness["status"], entry["status"])
-			assert.ElementsMatch(t, c.ParentWitness["findings"], got["findings"])
+			// The cases' checkpoints are in the draft -01 form, which every
+			// result but a failed one is labelled with.
+			findings := c.ParentWitness["findings"].([]interface{})
+			if got["status"] != "fail" {
+				findings = append(findings, bundlecore.EarlierForm)
+			}
+			assert.ElementsMatch(t, findings, got["findings"])
 			if want, ok := c.ParentWitness["extent"].(map[string]interface{}); ok && want != nil {
 				extent := got["extent"].(map[string]interface{})
 				assert.EqualValues(t, want["entries"], extent["entries"])
@@ -212,7 +219,7 @@ func TestVerifyBundleParentWitnessCheckpointNoKeyCoversIsIncomplete(t *testing.T
 			assert.Equal(t, 3, ExitCode(err))
 			parent := result["extensions"].([]interface{})[0].(map[string]interface{})["parent_witness"].(map[string]interface{})
 			assert.Equal(t, "withheld", parent["status"])
-			assert.Equal(t, []interface{}{"checkpoint_unverified"}, parent["findings"])
+			assert.Equal(t, []interface{}{"checkpoint_unverified", bundlecore.EarlierForm}, parent["findings"], "the Bundle's own checkpoint is in the draft -01 form")
 		})
 	}
 }

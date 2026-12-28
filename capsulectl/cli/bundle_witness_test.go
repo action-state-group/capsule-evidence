@@ -503,7 +503,7 @@ func TestVerifyBundleChecksRekorAndES256ReceiptsFromTheAACVectors(t *testing.T) 
 		} else {
 			require.NoError(t, err, c.ID)
 			assert.Equal(t, "VALID", result["verdict"], c.ID)
-			assert.Empty(t, findings, c.ID)
+			assert.Equal(t, []interface{}{bundlecore.EarlierForm}, findings, "%s: the vectors' checkpoint is in the draft -01 form", c.ID)
 		}
 	}
 }

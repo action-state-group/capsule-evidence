@@ -479,8 +479,6 @@ func DisclosureOverlay(ctx context.Context, artifacts BundleArtifacts, ids []str
 	return result, nil
 }
 
-func cleanPass(c aacbundle.ClaimResult) bool { return c.Status == "pass" && len(c.Findings) == 0 }
-
 func findingsSuffix(c aacbundle.ClaimResult) string {
 	if len(c.Findings) == 0 {
 		return ""
@@ -497,7 +495,7 @@ func verifyProducedBundle(value map[string]interface{}, disclosuresRequired bool
 	// Coverage and membership must be a clean pass: an unsigned checkpoint
 	// reads pass with checkpoint_unverified, and a signed one no key covers
 	// reads withheld, so neither is produced evidence this tool would seal.
-	if result.GraphClosure.Status == "fail" || !cleanPass(result.IntervalCoverage) || !cleanPass(result.PerRecordMembership) {
+	if result.GraphClosure.Status == "fail" || !bundlecore.CleanPass(result.IntervalCoverage) || !bundlecore.CleanPass(result.PerRecordMembership) {
 		return fmt.Errorf("authoritative bundle verification rejected produced evidence: graph=%s interval=%s%s membership=%s%s", result.GraphClosure.Status, result.IntervalCoverage.Status, findingsSuffix(result.IntervalCoverage), result.PerRecordMembership.Status, findingsSuffix(result.PerRecordMembership))
 	}
 	if disclosuresRequired {

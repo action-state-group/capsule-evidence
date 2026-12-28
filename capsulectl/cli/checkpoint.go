@@ -25,6 +25,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	evidencestore "github.com/action-state-group/capsule-evidence/go/store"
 	"golang.org/x/net/publicsuffix"
 
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
@@ -54,7 +55,7 @@ func VerifyCheckpoint(p Profile, raw []byte) (checkpoint.Record, error) {
 		}
 		return r, ErrConflict
 	}
-	if e = r.VerifySignature(); e != nil {
+	if e = evidencestore.VerifyCheckpointSignature(raw); e != nil {
 		return r, e
 	}
 	if !CheckpointSignerTrusted(p, r.KeyID) {

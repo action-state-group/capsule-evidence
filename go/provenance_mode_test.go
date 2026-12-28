@@ -352,3 +352,27 @@ func TestBuildRejectsInvalidTimeRungValue(t *testing.T) {
 func TestChainDuplicatesIsAKnownRegistryValue(t *testing.T) {
 	assert.True(t, knownRegistries()["chain.relation"][string(ChainDuplicates)])
 }
+
+// A backfill time that is no RFC 3339 date-time is refused by check 9, so the
+// builder never seals one. A source time may leave out its zone.
+func TestBuildRefusesAMalformedBackfillTime(t *testing.T) {
+	build := func(source, imported string) (BuiltPayload, error) {
+		input := validInput()
+		input.ProvenanceMode = backfilledProvenanceMode()
+		input.ProvenanceMode.SourceAssertedAt, input.ProvenanceMode.ImportedAt = source, imported
+		return Build(input)
+	}
+	const source, imported = "2026-01-01T00:00:00Z", "2026-09-22T00:00:00Z"
+	for _, tc := range [][2]string{
+		{"2026-01-01", imported}, {"2026-01-01 00:00:00Z", imported}, {"2026-02-30T00:00:00Z", imported}, {"2026-01-01T23:59:60Z", imported},
+		{source, "2026-09-22"}, {source, "2026-09-22 00:00:00Z"}, {source, "2026-09-22T00:00:00"},
+	} {
+		_, err := build(tc[0], tc[1])
+		requireCheck9Refusal(t, err, "provenance_mode_time_malformed")
+	}
+	for _, given := range []string{source, "2026-01-01T00:00:00", "2026-01-01T00:00:00.5+08:00"} {
+		built, err := build(given, imported)
+		require.NoError(t, err, given)
+		assert.Equal(t, given, built.Value["provenance_mode"].(map[string]any)["source_asserted_at"], "sealed as the source gave it")
+	}
+}

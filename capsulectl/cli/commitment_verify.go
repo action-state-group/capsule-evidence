@@ -17,6 +17,7 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/ed25519strict"
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
+	evidencestore "github.com/action-state-group/capsule-evidence/go/store"
 )
 
 // The verifier rules of the carriers binding (ECC §6), applied to commitment
@@ -277,7 +278,7 @@ func chainOf(octets []byte) (cardChain, bool) {
 	}
 	c := cardChain{Derivation: reply.Envelope.Derivation, Stream: stream, Statements: statements}
 	for _, s := range statements {
-		p, err := witness.ParseSignedCheckpoint(s)
+		p, err := evidencestore.ParseSignedCheckpoint(s)
 		if err != nil {
 			return cardChain{}, false
 		}

@@ -45,6 +45,7 @@ import (
 	artifactpostgres "github.com/action-state-group/capsule-evidence/go/artifact/postgres"
 
 	artifactsqlite "github.com/action-state-group/capsule-evidence/go/artifact/sqlite"
+	evidencestore "github.com/action-state-group/capsule-evidence/go/store"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
 
@@ -795,7 +796,7 @@ func gradeStamp(line []byte, id string) lineVerdict {
 		// An ML-DSA statement names its key by thumbprint only.
 		return lineVerdict{unchecked: bundlecore.LedgerWords("finding.ledger.statement_key", nil)}
 	}
-	if err := signed.VerifySignature(); err != nil {
+	if err := evidencestore.VerifyCheckpointSignature(statement); err != nil {
 		return lineVerdict{failed: bundlecore.LedgerWords("finding.ledger.statement", nil)}
 	}
 	if !saysWhatWasSigned(body, signed) {

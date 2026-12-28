@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
-	"github.com/action-state-group/agent-action-capsule/go/witness"
+	evidencestore "github.com/action-state-group/capsule-evidence/go/store"
 )
 
 // card2Form checks the envelope-level form of a history_card/2 (ER -05
@@ -75,7 +75,7 @@ func card2Checks(row *cardRow, e *evidencerequest.Envelope, statements [][]byte,
 		key = statusNotChecked
 	}
 	for i, s := range statements {
-		signed, err := witness.ParseSignedCheckpoint(s)
+		signed, err := evidencestore.ParseSignedCheckpoint(s)
 		if err != nil {
 			continue
 		}

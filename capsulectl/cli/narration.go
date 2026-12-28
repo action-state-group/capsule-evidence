@@ -717,6 +717,11 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 	// so the line says it (#1324).
 	witnessed, _ := result["anchor_witnessed"].(map[string]any)
 	noWitness := result["verdict"] == "ACCEPTED" && witnessed["status"] == statusFail
+	// A file that was checked and rests on a checkpoint in the earlier form
+	// says so, in the words of the Python package's evidence-file check.
+	checkpoint, _ := result["checkpoint"].(map[string]any)
+	labels, _ := checkpoint["findings"].([]any)
+	earlierForm := result["verdict"] != "INVALID" && key != "say.verify.unable" && slices.Contains(labels, any(bundlecore.EarlierForm))
 	return NarrateWith(c, func(w Wording) Narration {
 		say := w.Line(key, vals)
 		if say == "" && key == "say.verify.store_changed" {
@@ -726,6 +731,11 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 			if more := w.Line("say.verify.receipt_no_witness", nil); more != "" {
 				say += " " + more
 			}
+		}
+		if earlierForm && say != "" {
+			// A pinned pack may be older than this line, so the built-in words stand in.
+			const key = "say.verify.earlier_form"
+			say += " " + cmp.Or(w.Line(key, nil), BuiltinWording().Line(key, nil))
 		}
 		switch {
 		case deal:

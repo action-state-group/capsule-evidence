@@ -21,6 +21,7 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
 	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
+	evidencestore "github.com/action-state-group/capsule-evidence/go/store"
 	"github.com/spf13/cobra"
 )
 
@@ -442,7 +443,7 @@ func checkpointChecks(row *cardRow, anchor string, statements, proofs [][]byte, 
 	parsed := make([]witness.SignedCheckpoint, len(statements))
 	readable := true
 	for i, s := range statements {
-		signed, err := witness.ParseSignedCheckpoint(s)
+		signed, err := evidencestore.ParseSignedCheckpoint(s)
 		parsed[i] = signed
 		if err != nil {
 			readable = false

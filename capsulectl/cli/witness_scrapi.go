@@ -15,6 +15,7 @@ import (
 	"time"
 
 	aacwitness "github.com/action-state-group/agent-action-capsule/go/witness"
+	evidencestore "github.com/action-state-group/capsule-evidence/go/store"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/action-state-group/checkpointed-local-log/go/witness"
 )
@@ -113,11 +114,7 @@ func newAnchorVerifier(endpoint string, key ed25519.PublicKey) (anchorVerifier, 
 }
 
 func (v anchorVerifier) Verify(statement []byte, r witness.Receipt) error {
-	record, e := checkpoint.ParseRecord(statement)
-	if e != nil {
-		return e
-	}
-	if e = record.VerifySignature(); e != nil {
+	if e := evidencestore.VerifyCheckpointSignature(statement); e != nil {
 		return e
 	}
 	registered, e := checkpoint.EntryStatement(statement)

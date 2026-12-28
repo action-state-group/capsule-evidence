@@ -850,7 +850,7 @@ func TestImportATIFRefuses(t *testing.T) {
 			assert.Empty(t, r.records())
 		})
 	}
-	for _, at := range []string{"10:60:00Z", "10:00:00+05:60", "10:00:00,5Z", "1:00:00Z", "10:00:00+24:00", "12:34:60Z", "10:00:00", "24:00:00Z"} {
+	for _, at := range []string{"10:60:00Z", "10:00:00+05:60", "10:00:00,5Z", "1:00:00Z", "10:00:00+24:00", "12:34:60Z", "10:00:00", "24:00:00Z", "23:59:60Z", "18:59:60-05:00"} {
 		_, err := parseATIF(strings.NewReader(strings.ReplaceAll(good, "10:00:00Z", at)), false)
 		require.Error(t, err, at)
 		assert.Contains(t, SafeError(err), "not an RFC 3339 time", at)
@@ -875,8 +875,8 @@ func TestImportATIFAccepts(t *testing.T) {
 		"an extension record":               good + `{"type":"extension","extension":{}}` + "\n",
 		"an unknown member":                 strings.Replace(good, `"name":"Bash"`, `"name":"Bash","new":1`, 1),
 		"lower case time":                   strings.ReplaceAll(good, "10:00:00Z", "10:00:00z"),
-		"a leap second":                     strings.ReplaceAll(good, "10:00:00Z", "23:59:60Z"),
-		"a leap second elsewhere":           strings.ReplaceAll(good, "10:00:00Z", "18:59:60.5-05:00"),
+		"a leap second":                     strings.ReplaceAll(good, "2026-12-01T10:00:00Z", "2026-12-31T23:59:60Z"),
+		"a leap second elsewhere":           strings.ReplaceAll(good, "2026-12-01T10:00:00Z", "2026-12-31T18:59:60.5-05:00"),
 		"a child before its parent's steps": strings.Replace(good, `{"type":"step"`, `{"type":"trajectory","trajectory_id":"t2","trajectory":{"parent_trajectory_id":"t1","parent_steps_excluded":true,"first_step_id":2}}`+"\n"+`{"type":"step","trajectory_id":"t2","step":{"step_id":2}}`+"\n"+`{"type":"step"`, 1),
 		"a child of an empty child":         good + `{"type":"trajectory","trajectory_id":"t2","trajectory":{"parent_trajectory_id":"t1","parent_steps_excluded":true,"step_count":0}}` + "\n" + `{"type":"trajectory","trajectory_id":"t3","trajectory":{"parent_trajectory_id":"t2","parent_steps_excluded":true,"first_step_id":2}}` + "\n" + `{"type":"step","trajectory_id":"t3","step":{"step_id":2}}`,
 		"v1 kept in a long header":          strings.Replace(good, `"document_type"`, `"extensions":{"x":{"schema_version":"ATIF-v1.7","y":"`+strings.Repeat("z", 2*atifHeadSize)+`"}},"document_type"`, 1),
@@ -899,9 +899,9 @@ func TestImportATIFAccepts(t *testing.T) {
 	report = r.must(writeATIF(t, strings.Replace(good, `"step_count":1,`, "", 1)))
 	assert.Contains(t, strings.Join(report.Notes, " "), "1 trajectories do not say how many steps")
 	// Odd times are sealed as the verifier takes them.
-	for _, at := range []string{"10:00:00z", "23:59:60Z"} {
+	for _, at := range []string{"2026-12-01T10:00:00z", "2026-12-31T23:59:60Z"} {
 		r := newATIFRig(t, "jsonl")
-		r.must(writeATIF(t, strings.ReplaceAll(good, "10:00:00Z", at)))
+		r.must(writeATIF(t, strings.ReplaceAll(good, "2026-12-01T10:00:00Z", at)))
 		assert.True(t, aacverify.Verify(r.records()[0].capsule, nil, nil).OK, at)
 	}
 }
