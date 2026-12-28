@@ -14,14 +14,18 @@ func openPTY() (ptm, tty *os.File, err error) {
 		return nil, nil, err
 	}
 	var name [128]byte
-	ioctl := func(request uintptr, argument uintptr) {
-		if _, _, errno := unix.Syscall(unix.SYS_IOCTL, ptm.Fd(), request, argument); errno != 0 && err == nil {
+	failed := func(errno unix.Errno) {
+		if errno != 0 && err == nil {
 			err = errno
 		}
 	}
-	ioctl(unix.TIOCPTYGRANT, 0)
-	ioctl(unix.TIOCPTYUNLK, 0)
-	ioctl(unix.TIOCPTYGNAME, uintptr(unsafe.Pointer(&name[0]))) // #nosec G103 -- the kernel fills the 128-byte name
+	_, _, errno := unix.Syscall(unix.SYS_IOCTL, ptm.Fd(), unix.TIOCPTYGRANT, 0)
+	failed(errno)
+	_, _, errno = unix.Syscall(unix.SYS_IOCTL, ptm.Fd(), unix.TIOCPTYUNLK, 0)
+	failed(errno)
+	// The pointer is converted in the call, so it cannot go stale.
+	_, _, errno = unix.Syscall(unix.SYS_IOCTL, ptm.Fd(), unix.TIOCPTYGNAME, uintptr(unsafe.Pointer(&name[0]))) // #nosec G103 -- the kernel fills the 128-byte name
+	failed(errno)
 	if err == nil {
 		end := bytes.IndexByte(name[:], 0)
 		tty, err = os.OpenFile(string(name[:end]), os.O_RDWR|unix.O_NOCTTY, 0)
