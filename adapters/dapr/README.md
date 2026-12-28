@@ -345,10 +345,8 @@ Run `go test ./... -v` to see every case by name.
 
 The Go standard library, plus one module, capsule-evidence's Go library
 (`emit`), which builds and verifies the format-4 capsule:
-
-```
-require github.com/action-state-group/capsule-evidence/go v0.8.0
-```
+`github.com/action-state-group/capsule-evidence/go`, at the version in
+[`go.mod`](go.mod).
 
 No protobuf dependency anywhere in this module — by design, see
 "LIMITATIONS" above.
