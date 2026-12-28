@@ -382,59 +382,111 @@ func signUnlisted(t *testing.T, id string) {
 }
 
 // A signature under an ML-DSA key the profile does not list was not checked:
-// it is neither an untrusted signer nor a record that does not match.
+// alone it is exit 3, never a failure. Whatever fails beside it is still exit 1
+// under its own line.
 func TestVerifyProfileStoreUnlistedMLDSAKey(t *testing.T) {
-	d := newDisclosureProfile(t)
-	id := d.publish("signed", `{"n":1}`)
-	signUnlisted(t, id)
-	v, err := verifyProfileStore(t)
-	require.Error(t, err)
-	assert.Equal(t, "Not checked: a record in this log is signed with an ML-DSA key this profile does not list, so its signature was not checked. If you trust the signer, get the key from them, add it to the profile and run this again.", v["say"])
-	assert.Contains(t, v["failed"].([]any)[0].(map[string]any)["reason"], "envelope_key_unresolved")
-
-	damageCheckpoint(t, d)
-	v, err = verifyProfileStore(t)
-	require.Error(t, err)
-	assert.Equal(t, "Failed: this log's checkpoint could not be used, so nothing was compared with it.", v["say"])
-}
-
-// The not-checked line stands only when nothing else failed.
-func TestVerifyProfileStoreUnlistedMLDSAKeyBesideOthers(t *testing.T) {
 	const unlisted = "Not checked: a record in this log is signed with an ML-DSA key this profile does not list, so its signature was not checked. If you trust the signer, get the key from them, add it to the profile and run this again."
+	edit := func(d *disclosureProfile, id string) {
+		_, err := openRep(d.t, UseArtifacts).db.ExecContext(d.t.Context(), `UPDATE capsule_store_artifacts SET content_bytes = CAST('{"n":3}' AS BLOB) WHERE capsule_id = ? AND name <> 'producer_public_key'`, id)
+		require.NoError(d.t, err)
+	}
+	trustAnother := func(d *disclosureProfile, flag string) {
+		other, _, err := ed25519.GenerateKey(rand.Reader)
+		require.NoError(d.t, err)
+		d.run("profile", "update", "--profile", "rep", flag, hex.EncodeToString(other))
+	}
 	for name, tc := range map[string]struct {
-		arrange func(d *disclosureProfile)
+		// arrange returns the id of the record under the unlisted key.
+		arrange func(d *disclosureProfile) string
 		want    string
+		// failed is the check of each failure; none means exit 3.
+		failed     []string
+		checkpoint string
 	}{
-		"after the checkpoint": {want: unlisted, arrange: func(d *disclosureProfile) {
+		"alone": {want: unlisted, checkpoint: noCheckpoint, arrange: func(d *disclosureProfile) string {
+			return d.publish("unlisted", `{"n":1}`)
+		}},
+		"before the checkpoint": {want: unlisted, checkpoint: wholeCheckpoint, arrange: func(d *disclosureProfile) string {
+			id := d.publish("unlisted", `{"n":1}`)
+			d.checkpoint()
+			return id
+		}},
+		"after the checkpoint": {want: unlisted, checkpoint: partCheckpoint, arrange: func(d *disclosureProfile) string {
 			d.publish("locked", `{"n":1}`)
 			d.checkpoint()
-			signUnlisted(d.t, d.publish("later", `{"n":2}`))
+			return d.publish("later", `{"n":2}`)
 		}},
-		"beside a changed record": {want: "Changed: a record does not match this log's store. This log has no checkpoint, so nothing was locked yet.", arrange: func(d *disclosureProfile) {
-			changed := d.publish("changed", `{"n":1}`)
-			signUnlisted(d.t, d.publish("unlisted", `{"n":2}`))
-			_, err := openRep(d.t, UseArtifacts).db.ExecContext(d.t.Context(), `UPDATE capsule_store_artifacts SET content_bytes = CAST('{"n":3}' AS BLOB) WHERE capsule_id = ? AND name <> 'producer_public_key'`, changed)
-			require.NoError(d.t, err)
+		"beside an original not kept": {want: unlisted, checkpoint: noCheckpoint, arrange: func(d *disclosureProfile) string {
+			require.NoError(d.t, openRep(d.t, UseArtifacts).Artifacts.Purge(d.t.Context(), d.publish("purged", `{"n":1}`)))
+			return d.publish("unlisted", `{"n":2}`)
 		}},
-		"beside an untrusted signer": {want: "Failed: a record in this log is signed by a key this profile does not trust. The record matches this log's store, so nothing shows it was changed.", arrange: func(d *disclosureProfile) {
+		"beside a checkpoint by an untrusted signer": {want: unlisted, checkpoint: unreadCheckpoint, arrange: func(d *disclosureProfile) string {
+			id := d.publish("unlisted", `{"n":1}`)
+			d.checkpoint()
+			trustAnother(d, "--checkpoint-trusted-key")
+			return id
+		}},
+		"beside a damaged checkpoint": {want: "Failed: this log's checkpoint could not be used, so nothing was compared with it.", failed: []string{"checkpoint"}, checkpoint: failedCheckpoint, arrange: func(d *disclosureProfile) string {
+			id := d.publish("unlisted", `{"n":1}`)
+			damageCheckpoint(d.t, d)
+			return id
+		}},
+		"beside a changed record": {want: "Changed: a record does not match this log's store. This log has no checkpoint, so nothing was locked yet.", failed: []string{"record"}, checkpoint: noCheckpoint, arrange: func(d *disclosureProfile) string {
+			edit(d, d.publish("changed", `{"n":1}`))
+			return d.publish("unlisted", `{"n":2}`)
+		}},
+		"beside an untrusted signer": {want: "Failed: a record in this log is signed by a key this profile does not trust. The record matches this log's store, so nothing shows it was changed.", failed: []string{"record"}, checkpoint: noCheckpoint, arrange: func(d *disclosureProfile) string {
 			d.publish("untrusted", `{"n":1}`)
-			signUnlisted(d.t, d.publish("unlisted", `{"n":2}`))
-			other, _, err := ed25519.GenerateKey(rand.Reader)
-			require.NoError(d.t, err)
-			d.run("profile", "update", "--profile", "rep", "--trusted-key", hex.EncodeToString(other))
+			id := d.publish("unlisted", `{"n":2}`)
+			trustAnother(d, "--trusted-key")
+			return id
+		}},
+		// Both records came after the checkpoint, so the failed one was not locked.
+		"after the checkpoint, beside a changed record": {want: "Changed: a record does not match this log's store. It was added after the last checkpoint, so it was not locked yet.", failed: []string{"record"}, checkpoint: lateCheckpoint, arrange: func(d *disclosureProfile) string {
+			d.publish("locked", `{"n":1}`)
+			d.checkpoint()
+			edit(d, d.publish("changed", `{"n":2}`))
+			return d.publish("unlisted", `{"n":4}`)
+		}},
+		"before the checkpoint, with a record changed after it": {want: "Changed: a record does not match this log's store. It was added after the last checkpoint, so it was not locked yet.", failed: []string{"record"}, checkpoint: lateCheckpoint, arrange: func(d *disclosureProfile) string {
+			id := d.publish("unlisted", `{"n":1}`)
+			d.checkpoint()
+			edit(d, d.publish("changed", `{"n":2}`))
+			return id
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			tc.arrange(newDisclosureProfile(t))
+			d := newDisclosureProfile(t)
+			id := tc.arrange(d)
+			signUnlisted(t, id)
 			v, err := verifyProfileStore(t)
 			require.Error(t, err)
-			assert.NotErrorIs(t, err, ErrPartial)
 			assert.Equal(t, tc.want, v["say"])
-			// The unlisted record's own finding stays, beside any other.
-			assert.Contains(t, fmt.Sprint(v["failed"]), "envelope_key_unresolved")
-			if strings.HasPrefix(name, "beside") {
-				assert.Len(t, v["failed"], 2)
+			assert.Equal(t, tc.checkpoint, v["checkpoint"])
+			assert.Equal(t, "incomplete", v["store_checks"])
+			failed, _ := v["failed"].([]any)
+			var checks []string
+			for _, f := range failed {
+				checks = append(checks, f.(map[string]any)["check"].(string))
+				assert.NotEqual(t, id, f.(map[string]any)["capsule_id"])
 			}
+			assert.Equal(t, tc.failed, checks)
+			assert.Equal(t, len(tc.failed) == 0, errors.Is(err, ErrPartial))
+			var record map[string]any
+			for _, item := range v["could_not_check"].([]any) {
+				if got := item.(map[string]any); got["check"] == "record" {
+					require.Nil(t, record, "one unchecked record")
+					record = got
+				}
+			}
+			assert.Equal(t, id, record["capsule_id"])
+			assert.Contains(t, record["reason"], "envelope_key_unresolved")
+			code, _, stderr := runCapsulectl(t, "verify", "--profile", "rep")
+			want := 1
+			if len(tc.failed) == 0 {
+				want = 3
+			}
+			assert.Equal(t, want, code, stderr)
 		})
 	}
 }

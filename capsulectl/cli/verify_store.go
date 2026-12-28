@@ -48,12 +48,15 @@ type errStoreFailure struct {
 	// record failed for its producer's key alone, and compared says each was
 	// read in full and matched.
 	mismatch, signerOnly, compared bool
-	// unlisted: what failed is only signatures under an ML-DSA key the profile
-	// does not list, which were not checked.
-	unlisted bool
 }
 
 func (e errStoreFailure) Unwrap() error { return e.error }
+
+// errUnlistedKey is a check in which nothing failed, but which left the signature of
+// a record unchecked: it is under an ML-DSA key the profile does not list.
+type errUnlistedKey struct{ error }
+
+func (e errUnlistedKey) Unwrap() error { return e.error }
 
 // matchesUnderAnySigner reads a record refused for its signer from a store
 // without that requirement: a read verifies the record and its originals, so
@@ -236,7 +239,6 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 	// reads them to say whether they match.
 	signerOnly := map[uint64]bool{}
 	recovered := map[int]any{}
-	unverified := map[uint64]bool{}
 	compared := true
 	var anySigner ArtifactStore
 	var values [][]byte
@@ -253,12 +255,13 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 			entries++
 			values = append(values, entry.Value)
 			at := storeCheck{Sequence: entry.Seq, CapsuleID: hex.EncodeToString(entry.Value)}
-			fail := func(check, reason string) {
+			unreadable := func(check, reason string, to *[]storeCheck) {
 				at.Check, at.Reason = check, reason
-				failed = append(failed, at)
+				*to = append(*to, at)
 				capsules, owners, read = append(capsules, at.CapsuleID), append(owners, at), append(read, false)
 				unread++
 			}
+			fail := func(check, reason string) { unreadable(check, reason, &failed) }
 			// The store authenticates a record as it reads it (artifact.Verify
 			// with the profile's trusted keys, the record's capsule_id against
 			// the one asked for), so a record it refuses is this entry's failure.
@@ -270,8 +273,7 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 			case unresolvedKey(err):
 				// No signature was checked, so this is neither a known signer
 				// nor a record found different.
-				fail("record", err.Error())
-				unverified[entry.Seq] = true
+				unreadable("record", err.Error(), &unchecked)
 				continue
 			case errors.Is(err, artifact.ErrUntrustedSigner):
 				fail("record", err.Error())
@@ -359,11 +361,12 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 	// The store checks add their findings last, so where the failures sit
 	// is read once all are in.
 	var found errStoreFailure
-	settle := func(failed, _ []storeCheck) {
+	var unlisted bool
+	settle := func(failed, unchecked []storeCheck) {
 		bySigner := func(f storeCheck) bool { return f.Check == "record" && signerOnly[f.Sequence] }
-		byRecord := func(f storeCheck) bool {
-			return f.Check != "checkpoint" && !bySigner(f) && (f.Check != "record" || !unverified[f.Sequence])
-		}
+		byRecord := func(f storeCheck) bool { return f.Check != "checkpoint" && !bySigner(f) }
+		// Only an unlisted key leaves a record itself unchecked.
+		unlisted = slices.ContainsFunc(unchecked, func(f storeCheck) bool { return f.Check == "record" })
 		found.mismatch = slices.ContainsFunc(failed, byRecord)
 		found.signerOnly = !found.mismatch && slices.ContainsFunc(failed, bySigner)
 		if found.signerOnly {
@@ -371,16 +374,18 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 			found.compared = compared && ran
 			found.mismatch, found.signerOnly = mismatch, !mismatch
 		}
-		found.unlisted = !found.mismatch && slices.ContainsFunc(failed, func(f storeCheck) bool { return f.Check == "record" && unverified[f.Sequence] })
 		early := func(f storeCheck) bool { return f.Sequence <= covered }
 		if held == partCheckpoint && len(failed) > 0 && !slices.ContainsFunc(failed, early) {
 			out["checkpoint"] = lateCheckpoint
 		}
 	}
 	err = reportStore(c, out, storeFindingsInput{failed: failed, unchecked: unchecked, capsules: capsules, owners: owners, read: read, incomplete: unread > 0, settle: settle})
-	if err != nil && (found.mismatch || found.signerOnly || found.unlisted) {
+	switch {
+	case err != nil && (found.mismatch || found.signerOnly):
 		found.error = err
 		return found
+	case errors.Is(err, ErrPartial) && unlisted:
+		return errUnlistedKey{err}
 	}
 	return err
 }

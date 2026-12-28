@@ -814,6 +814,8 @@ func verifyKey(result map[string]any, err error) (string, V) {
 		key = "say.verify.refused"
 	case errors.Is(err, ErrHistoryAnswersNoRequest):
 		key = "say.verify.history_answers_no_request"
+	case errors.As(err, &errUnlistedKey{}):
+		key = "say.verify.unlisted_key"
 	case errors.Is(err, ErrPartial):
 		key = "say.verify.unable"
 	case errors.Is(err, ErrHistoryNotAccepted):
@@ -825,9 +827,6 @@ func verifyKey(result map[string]any, err error) (string, V) {
 		// What a failed store check may say about a lock.
 		var store errStoreFailure
 		errors.As(err, &store)
-		if store.unlisted {
-			key = "say.verify.unlisted_key"
-		}
 		if store.signerOnly {
 			key = "say.verify.signer_uncompared"
 			if store.compared {
@@ -836,11 +835,11 @@ func verifyKey(result map[string]any, err error) (string, V) {
 		}
 		switch result["checkpoint"] {
 		case noCheckpoint:
-			if !store.signerOnly && !store.unlisted {
+			if !store.signerOnly {
 				key = "say.verify.changed_no_checkpoint"
 			}
 		case lateCheckpoint:
-			if !store.signerOnly && !store.unlisted {
+			if !store.signerOnly {
 				key = "say.verify.changed_after_checkpoint"
 			}
 		case mismatchCheckpoint:
