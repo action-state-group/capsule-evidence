@@ -15,6 +15,7 @@ import (
 	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
+	evidencestore "github.com/action-state-group/capsule-evidence/go/store"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/spf13/cobra"
 )
@@ -260,7 +261,7 @@ func verifyChainHead(response []byte, pin string) (chainHead, error) {
 	if e != nil {
 		return chainHead{}, errors.Join(ErrPartial, e)
 	}
-	if e = record.VerifySignature(); e != nil {
+	if e = evidencestore.VerifyCheckpointSignature(raw); e != nil {
 		return chainHead{}, errors.Join(ErrPartial, e)
 	}
 	cp := link.Checkpoint

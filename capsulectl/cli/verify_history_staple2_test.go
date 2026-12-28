@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
-	"github.com/action-state-group/agent-action-capsule/go/witness"
+	evidencestore "github.com/action-state-group/capsule-evidence/go/store"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -103,7 +103,7 @@ func card2LogKey(reply string) string {
 	if err != nil {
 		return ""
 	}
-	signed, err := witness.ParseSignedCheckpoint(statement)
+	signed, err := evidencestore.ParseSignedCheckpoint(statement)
 	if err != nil {
 		return ""
 	}

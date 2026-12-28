@@ -182,7 +182,7 @@ def test_crew_failed_verdict_errored(tmp_path):
     core.on_crew_kickoff(SimpleNamespace(crew_name="c", error="LLM down"), "failed")
     cap = core.last.capsule
     assert cap["disposition"]["verdict_class"] == "errored"
-    # An errored record without an effect claims that nothing was dispatched.
+    # A producer must state the effect of an errored record.
     assert (cap["effect"]["type"], cap["effect"]["status"]) == ("crew_kickoff_failed", "dispatched")
     assert cap["assurance"]["effect_mode"] == "dispatched_unconfirmed"
 

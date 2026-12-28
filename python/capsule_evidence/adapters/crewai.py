@@ -252,7 +252,7 @@ class CrewAIListenerCore(CapsuleEmitterBase):
             if value is not None:
                 payload[field] = str(value)
         # "errored" says the run was dispatched and threw, so the record carries
-        # that effect; without one it says nothing happened and does not verify.
+        # that effect, as the draft requires of a producer.
         action = f"crew_kickoff_{phase}"
         failed = phase == "failed"
         self._seal(

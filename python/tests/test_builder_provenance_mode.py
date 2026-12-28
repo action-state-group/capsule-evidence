@@ -25,21 +25,24 @@ Acceptance criteria:
   backfilled.
 - capsule_id commits provenance_mode (tamper = mismatch).
 """
+import dataclasses
 import warnings
 
 import pytest
-from agent_action_capsule import contracts, verify, verify_store
+from agent_action_capsule import verify, verify_store
 from agent_action_capsule.canonical import compute_capsule_id
 from agent_action_capsule.contracts import (
     PROVENANCE_MODES,
     TIME_RUNG_RANK,
     TIME_RUNGS,
+    ConstraintRecord,
     InvariantError,
     ProvenanceMode,
     ReferenceEntry,
 )
 from agent_action_capsule.parse import parse_capsule
 
+from capsule_evidence import read_ledger, seal
 from capsule_evidence.builder import build_capsule as emit
 
 # ---------------------------------------------------------------------------
@@ -229,9 +232,6 @@ def test_verify_contemporaneous_orphan_field_is_error():
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.skipif(
-    not hasattr(contracts, "is_source_time"), reason="needs agent-action-capsule 0.29.0, which checks the times"
-)
 @pytest.mark.parametrize(
     ("member", "value"),
     [
@@ -262,7 +262,11 @@ def test_a_source_time_is_sealed_as_the_source_gave_it(value):
 
 def test_laundering_shape_is_gating_error():
     pm = _backfilled(source_asserted_at="2026-09-22T00:00:00Z", imported_at="2026-09-22T00:00:00Z")
-    c = emit(**_BASE, provenance_mode=pm)
+    with pytest.raises(InvariantError, match="provenance_time_laundering_shape"):
+        emit(**_BASE, provenance_mode=pm)
+    c = emit(**_BASE, provenance_mode=_backfilled(source_asserted_at="2026-09-21T00:00:00Z", imported_at="2026-09-22T00:00:00Z"))
+    c["provenance_mode"]["source_asserted_at"] = "2026-09-22T00:00:00Z"
+    c["capsule_id"] = compute_capsule_id(c)
     r = verify(c)
     assert not r.ok
     f = next(f for f in r.findings if f.code == "provenance_time_laundering_shape")
@@ -302,6 +306,52 @@ def test_the_builder_seals_an_uncorroborated_witnessed_as_self_attested():
         c = emit(**_BASE, provenance_mode=_backfilled(time_rung="witnessed"))
     assert c["provenance_mode"]["time_rung"] == "self_attested"
     assert verify(c).ok
+
+
+def test_constraints_and_references_given_as_iterators_are_kept():
+    ref = ReferenceEntry(
+        type="x-witnessed-timestamp", digest_alg="SHA-256", digest="7" * 64,
+        citation_purpose="corroborates_source_time",
+    )
+    constraint = ConstraintRecord(id="spend_cap", result="fail")
+    given = dict(_BASE, provenance_mode=_backfilled(time_rung="witnessed"))
+    c = emit(**given, references=iter([ref]), constraints=iter([constraint]))
+    assert c["provenance_mode"]["time_rung"] == "witnessed"
+    assert [r["digest"] for r in c["references"]] == ["7" * 64]
+    assert [r["id"] for r in c["constraints"]] == ["spend_cap"]
+    assert verify(c).ok
+
+
+def test_a_malformed_corroborating_digest_seals_self_attested():
+    short = ReferenceEntry(
+        type="x-witnessed-timestamp", digest_alg="SHA-256", digest="abc",
+        citation_purpose="corroborates_source_time",
+    )
+    with pytest.warns(UserWarning, match="corroborates_source_time"):
+        c = emit(**_BASE, provenance_mode=_backfilled(time_rung="witnessed"), references=(short,))
+    assert c["provenance_mode"]["time_rung"] == "self_attested"
+    assert verify(c).ok
+
+
+_SHORT_REF = ReferenceEntry(type="agent-action-capsule-reanchor", digest_alg="SHA-256", digest="abc")
+
+
+@pytest.mark.parametrize("given", [
+    {"verdict": "errored", "effect": {"status": "planned"}},
+    {"references": (_SHORT_REF,)},
+    {"provenance_mode": _backfilled(source_ref=_SHORT_REF)},
+    # A corroborating entry that is itself malformed is refused, not downgraded.
+    {"provenance_mode": _backfilled(time_rung="witnessed"),
+     "references": (dataclasses.replace(_SHORT_REF, citation_purpose="corroborates_source_time"),)},
+    {"verdict": "errored", "payload_members": {"effect": {"type": "example", "status": "planned"}}},
+])
+def test_a_record_the_verifier_would_fail_is_not_written(given, tmp_path, monkeypatch):
+    monkeypatch.setenv("CAPSULE_WITNESS", "off")
+    ledger = tmp_path / "ledger"
+    seal({"n": 1}, ledger=ledger)
+    with pytest.raises(InvariantError):
+        seal(None, ledger=ledger, **given)
+    assert len(read_ledger(ledger)) == 1
 
 
 def test_time_rung_witnessed_with_well_formed_reference_verifies_clean():

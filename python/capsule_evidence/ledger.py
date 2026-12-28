@@ -780,6 +780,11 @@ def show(
     # Tier 2: nested blocks
     _block(out, "disposition", cap.get("disposition"))
     _block(out, "effect", cap.get("effect"))
+    if "effect" not in cap and shown["disposition"].get("verdict_class") == "errored":
+        # The record's own assurance block, below, can say not_applicable.
+        print(
+            "  No effect is stated. The action ended in an error; whether it took effect is not known.", file=out
+        )
     _block(out, "chain", cap.get("chain"))
 
     # A changed record may hold another type in any of these: show it as found.

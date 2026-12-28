@@ -3,25 +3,38 @@
 package bundlecore
 
 import (
+	"slices"
 	"time"
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
 )
 
+// EarlierForm is agent-action-capsule's label for a claim that rests on a
+// checkpoint in the draft -01 claims form, whose signature was verified.
+const EarlierForm = "checkpoint_earlier_form"
+
 // witnessClaim checks every receipt in checkpoint.witnesses against the
 // signed checkpoint statement (nil when it did not verify), under the keys
-// of directory's row for the receipt's witness.
+// of directory's row for the receipt's witness. As in AAC's strict check, a
+// pass over a checkpoint in the earlier form says so.
 func witnessClaim(value map[string]interface{}, statement []byte, directory *witness.Directory) (aacbundle.ClaimResult, []map[string]any) {
 	stated, _ := value["checkpoint"].(map[string]interface{})
-	return ReceiptsClaim(stated["witnesses"], statement, directory)
+	var signed *witness.SignedCheckpoint
+	var findings []string
+	if statement != nil {
+		// The library's reading, of either claims form; ParseSignedCheckpoint refuses the earlier one.
+		checkpoint, parsed, _ := aacbundle.VerifyCheckpoint(value)
+		signed, findings = parsed, checkpoint.Findings
+	}
+	claim, receipts := receiptsClaim(stated["witnesses"], signed, statement, directory)
+	if claim.Status == witness.StatusPass && slices.Contains(findings, EarlierForm) {
+		claim.Findings = append(slices.Clone(claim.Findings), EarlierForm)
+	}
+	return claim, receipts
 }
 
-// receiptsClaim is agent-action-capsule's witness.VerifyReceipts on one
-// checkpoint's receipts, in this CLI's report shape. statement is the
-// checkpoint's COSE statement, nil when it did not verify; trusted is the
-// witness directory, nil when none was given (no witness is trusted). The claim, its findings (malformed
-// entries first) and each receipt's status and reason are AAC's.
+// ReceiptsClaim is receiptsClaim on a statement alone, in the current claims form.
 func ReceiptsClaim(entries interface{}, statement []byte, trusted *witness.Directory) (aacbundle.ClaimResult, []map[string]any) {
 	var signed *witness.SignedCheckpoint
 	if statement != nil {
@@ -29,6 +42,15 @@ func ReceiptsClaim(entries interface{}, statement []byte, trusted *witness.Direc
 			signed = &parsed
 		}
 	}
+	return receiptsClaim(entries, signed, statement, trusted)
+}
+
+// receiptsClaim is agent-action-capsule's witness.VerifyReceipts on one
+// checkpoint's receipts, in this CLI's report shape. statement is the
+// checkpoint's COSE statement and signed its fields, both nil when it did not verify; trusted is the
+// witness directory, nil when none was given (no witness is trusted). The claim, its findings (malformed
+// entries first) and each receipt's status and reason are AAC's.
+func receiptsClaim(entries interface{}, signed *witness.SignedCheckpoint, statement []byte, trusted *witness.Directory) (aacbundle.ClaimResult, []map[string]any) {
 	var directory witness.Directory
 	if trusted != nil {
 		directory = *trusted

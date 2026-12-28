@@ -160,7 +160,7 @@ def test_chain_failed_verdict_errored(tmp_path):
     core.on_chain_lifecycle_core("failed", RuntimeError("nope"), uuid.uuid4(), None)
     caps = _ledger(tmp_path)
     assert caps[0]["disposition"]["verdict_class"] == "errored"
-    # An errored record without an effect claims that nothing was dispatched.
+    # A producer must state the effect of an errored record.
     assert (caps[0]["effect"]["type"], caps[0]["effect"]["status"]) == ("chain_failed", "dispatched")
     assert caps[0]["assurance"]["effect_mode"] == "dispatched_unconfirmed"
 

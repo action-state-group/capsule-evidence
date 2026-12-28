@@ -493,3 +493,37 @@ def test_view_points_to_a_later_record_and_scopes_the_general_line(tmp_path, cap
         f"{second}: {cannot} A later record with the same call id, {later}, says blocked, pending.",
         "dispatched_unconfirmed in the other rows: the call went out; whether it took effect is not known.",
     ]
+
+
+def test_an_errored_record_without_an_effect_does_not_read_as_nothing_happened(tmp_path, capsys, monkeypatch):
+    """The listeners' record of a failed run before 0.28.0. A null effect is another
+    record, which the verifier refuses, and gets no label here."""
+    record = {"capsule_id": "a" * 64, "action_id": "crew_kickoff_failed/1", "operator": "acme",
+              "disposition": {"decision": "accept", "verdict_class": "errored"}}
+    assert viewer._row(record)["effect_status"] == "dispatched_unconfirmed"
+    assert viewer._row({**record, "effect": None})["effect_status"] == ""
+    ran = {**record, "disposition": {"decision": "accept", "verdict_class": "executed"}}
+    assert viewer._row(ran)["effect_status"] == ""
+
+    from agent_action_capsule.canonical import compute_capsule_id
+    from agent_action_capsule.parse import Capsule
+
+    from capsule_evidence import seal
+    from capsule_evidence.cli import main
+
+    # As a library wrote it that did not yet refuse such a record.
+    monkeypatch.setattr(Capsule, "seal", lambda self: {**self.to_dict(), "capsule_id": compute_capsule_id(self.to_dict())})
+    ledger = tmp_path / "ledger"
+    failed = seal(None, action="crew_kickoff_failed", operator="acme", verdict="errored", anchor=False, ledger=ledger)
+    done = seal(None, action="crew_kickoff_completed", operator="acme", anchor=False, ledger=ledger)
+    capsys.readouterr()
+    main(["ledger", "view", str(ledger)])
+    lines = capsys.readouterr().out.strip().splitlines()
+    assert ["dispatched_unconfirmed" in line for line in lines[-4:-2]] == [True, False]
+    assert lines[-1] == "dispatched_unconfirmed: the call went out; whether it took effect is not known."
+
+    said = "No effect is stated. The action ended in an error; whether it took effect is not known."
+    main(["ledger", "show", str(ledger), failed.capsule["capsule_id"]])
+    assert said in capsys.readouterr().out
+    main(["ledger", "show", str(ledger), done.capsule["capsule_id"]])
+    assert said not in capsys.readouterr().out

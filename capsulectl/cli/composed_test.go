@@ -411,6 +411,10 @@ func TestComposedRefusalMemberPageByItsSignature(t *testing.T) {
 			}
 			// Every extension the verifier lists uninterpreted is named after it.
 			want := BuiltinWording().Entries[say]
+			if say == "say.verify.refused" {
+				// The sample's checkpoint is in the draft -01 form.
+				want += " " + BuiltinWording().Entries["say.verify.earlier_form"]
+			}
 			if kinds := uninterpretedKinds(result); len(kinds) > 0 {
 				want += " " + BuiltinWording().Line("say.verify.not_read", V{"kinds": strings.Join(kinds, ", ")})
 			}

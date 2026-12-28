@@ -16,6 +16,9 @@ from capsule_evidence.builder import build_capsule
 from capsule_evidence.canonicalization import compute_capsule_id
 
 ALLOWED = "confirmed, dispatched, failed, planned, reverted"
+# agent-action-capsule names the statuses itself from the release after 0.29.0
+# on, as a Python list.
+REFUSED = r"effect\.status .*'?confirmed'?, '?dispatched'?, '?failed'?, '?planned'?, '?reverted'?"
 
 
 @pytest.fixture(autouse=True)
@@ -36,7 +39,7 @@ def _seal(ledger, status):
 @pytest.mark.parametrize("status", ["approved", "Confirmed"])
 def test_unknown_status_is_refused_and_no_ledger_is_made(tmp_path, status):
     ledger = tmp_path / "ledger.jsonl"
-    with pytest.raises(ValueError, match=ALLOWED):
+    with pytest.raises(ValueError, match=REFUSED):
         _seal(ledger, status)
     assert not ledger.exists()
 
@@ -53,7 +56,7 @@ def test_unknown_status_leaves_an_existing_ledger_unchanged(tmp_path):
     ledger = tmp_path / "ledger.jsonl"
     _seal(ledger, "dispatched")
     before = ledger.read_bytes()
-    with pytest.raises(ValueError, match=ALLOWED):
+    with pytest.raises(ValueError, match=REFUSED):
         _seal(ledger, "approved")
     assert ledger.read_bytes() == before
 
@@ -129,7 +132,7 @@ def test_an_unlisted_status_that_would_fail_for_another_reason_is_refused(action
         disposition = Disposition(
             decision="reject", approver="policy", human_disposed=False, verdict_class=verdict_class
         )
-    with pytest.raises(ValueError, match=ALLOWED):
+    with pytest.raises(ValueError, match=REFUSED):
         build_capsule(
             action_type=action_type,
             operator="o",

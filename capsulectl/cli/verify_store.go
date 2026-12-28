@@ -136,7 +136,7 @@ func compareCheckpoint(p Profile, state cll.State, values [][]byte) (covered uin
 	if !CheckpointSignerTrusted(p, r.KeyID) {
 		return 0, true, nil
 	}
-	if err := r.VerifySignature(); err != nil {
+	if err := evidencestore.VerifyCheckpointSignature(state.Checkpoint.Bytes); err != nil {
 		return 0, false, err
 	}
 	if r.LogID != p.LogID {

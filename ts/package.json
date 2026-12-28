@@ -74,7 +74,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@action-state-group/agent-action-capsule": "0.14.0"
+    "@action-state-group/agent-action-capsule": "0.28.0"
   },
   "peerDependencies": {
     "@types/better-sqlite3": ">=7",

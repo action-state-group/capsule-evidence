@@ -380,7 +380,8 @@ func (r *atifReader) time(times []atifTime, o atifObject, of string, names ...st
 }
 
 // atifIsTime is stricter than time.Parse, which takes a one-digit hour and a
-// decimal comma, and takes the leap second, which time.Parse does not.
+// decimal comma, and takes the leap second, which time.Parse does not: at the
+// end of a month in UTC, as the Class 1 check of a sealed time does.
 func atifIsTime(at string) bool {
 	if !atifRFC3339.MatchString(at) {
 		return false
@@ -391,7 +392,8 @@ func atifIsTime(at string) bool {
 		at = at[:second] + "59" + at[second+2:]
 	}
 	t, err := time.Parse(time.RFC3339, at)
-	return err == nil && (!leap || (t.UTC().Hour() == 23 && t.UTC().Minute() == 59))
+	next := t.UTC().Add(time.Second)
+	return err == nil && (!leap || (next.Day() == 1 && next.Hour() == 0 && next.Minute() == 0))
 }
 
 func (r *atifReader) record(line []byte) error {

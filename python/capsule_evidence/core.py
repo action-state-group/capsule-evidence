@@ -91,6 +91,7 @@ from agent_action_capsule.contracts import (
 from . import signing as _signing
 from . import witness as _witness
 from .builder import build_capsule as _base_emit
+from .builder import refuse_failing
 from .canonicalization import compute_capsule_id
 from .numbers import CANONICALIZATION_ID
 from .pydantic_payload import (  # noqa: F401 (PydanticPayloadError and NonStringKeyError are re-exported)
@@ -1140,6 +1141,8 @@ def _emit_capsule_at(
 
     capsule["canonicalization_id"] = canonicalization_id
     capsule["capsule_id"] = compute_capsule_id(capsule)
+    if members:  # build_capsule checked the record without them
+        refuse_failing(capsule)
 
     signer_obj = _signing.resolve_signer(
         os.fspath(ledger), signer=signer, key_path=signing_key_path

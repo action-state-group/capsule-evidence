@@ -24,7 +24,7 @@ import warnings
 from datetime import datetime, timezone
 from typing import Any
 
-from agent_action_capsule.canonical import CANONICALIZATION_JCS
+from agent_action_capsule.canonical import CANONICALIZATION_JCS, compute_capsule_id
 from agent_action_capsule.contracts import (
     EFFECT_STATUSES,
     AssuranceBlock,
@@ -57,6 +57,14 @@ def _warn(message: str) -> None:
         warnings.warn(message, UserWarning, stacklevel=3)
     except UserWarning:
         logging.getLogger(__name__).warning(message)
+
+
+def refuse_failing(capsule: dict[str, Any]) -> None:
+    """Raise ``InvariantError`` for a record that fails Class 1, so that it is
+    not signed and written."""
+    for finding in verify(capsule).findings:
+        if finding.severity == "error":
+            raise InvariantError(f"{finding.code}: {finding.detail}")
 
 
 def build_capsule(
@@ -226,6 +234,11 @@ def build_capsule(
 
     srr = SelfReportedReasoning(digest=self_reported_reasoning_digest) if self_reported_reasoning_digest is not None else None
 
+    # Read once: the record is serialized more than once below, and an iterator
+    # given here would be empty the second time.
+    constraints = None if constraints is None else tuple(constraints)
+    references = None if references is None else tuple(references)
+
     capsule = Capsule(
         spec_version=spec_version,
         format_version=format_version,
@@ -247,19 +260,21 @@ def build_capsule(
         constraints=constraints,
         references=references,
     )
-    sealed = capsule.seal()
     # Draft -08: "witnessed" needs a references[] entry that corroborates the
     # source's time. Without one the record is built with the rung it can claim,
-    # not refused, so it is not lost and it verifies.
+    # not refused, so it is not lost and it verifies. Asked before seal(), which
+    # in a later agent-action-capsule refuses such a claim itself.
     if provenance_mode is not None and provenance_mode.time_rung == "witnessed":
-        if any(f.code == "provenance_time_rung_overclaim" for f in verify(sealed).findings):
+        body = capsule.to_dict()
+        body["capsule_id"] = compute_capsule_id(body)
+        if any(f.code == "provenance_time_rung_overclaim" for f in verify(body).findings):
             _warn(
                 "time_rung 'witnessed' needs a references[] entry with citation_purpose "
                 "'corroborates_source_time'; the record is built as 'self_attested'"
             )
             provenance_mode = dataclasses.replace(provenance_mode, time_rung="self_attested")
             capsule = dataclasses.replace(capsule, provenance_mode=provenance_mode)
-            sealed = capsule.seal()
+    sealed = capsule.seal()
     # The status set is extensible, so another status can make a record that
     # verifies (with the caller's own effect_attestation). Ask the verifier:
     # without that check such a record could be written and then fail it.
@@ -268,10 +283,5 @@ def build_capsule(
             f"effect.status {effect.status!r} is not an effect status; use one of "
             f"{', '.join(sorted(EFFECT_STATUSES))} (put your own business status in the sealed payload)"
         )
-    # The form of a backfilled record's two times is Class 1's rule, so ask the
-    # verifier here too (agent-action-capsule from 0.29.0 on reports it).
-    if provenance_mode is not None and provenance_mode.mode == "backfilled":
-        for finding in verify(sealed).findings:
-            if finding.code == "provenance_mode_time_malformed":
-                raise InvariantError(finding.detail)
+    refuse_failing(sealed)
     return sealed

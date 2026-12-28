@@ -1025,12 +1025,12 @@ func TestOnlyReceiptKindRefusesOtherFailures(t *testing.T) {
 
 // TestVerifyBundleReadsTheEarlierFormCheckpoint: the same bundle as
 // bundle-fractional-issued-at.json with its checkpoint as another
-// implementation signed it, in the draft -01 claims form. The Go library this
-// module requires reads it, so it is VALID here; a checkpointed-local-log that
-// names the form does not report it verified.
+// implementation signed it, in the draft -01 claims form: the label it gets
+// does not lower the verdict, and the say line words it.
 func TestVerifyBundleReadsTheEarlierFormCheckpoint(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	result, err := verifyBundleOutput(t, filepath.Join("testdata", "bundle-earlier-form-issued-at.json"))
 	require.NoError(t, err)
 	assert.Equal(t, "VALID", result["verdict"])
+	assert.Contains(t, result["say"], BuiltinWording().Entries["say.verify.earlier_form"])
 }

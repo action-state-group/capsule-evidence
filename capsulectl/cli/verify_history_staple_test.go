@@ -15,8 +15,8 @@ import (
 	"testing"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
-	"github.com/action-state-group/agent-action-capsule/go/witness"
 	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
+	evidencestore "github.com/action-state-group/capsule-evidence/go/store"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -123,7 +123,7 @@ func checkpointKeyOf(t *testing.T, path string) string {
 	require.NoError(t, json.Unmarshal(raw, &doc))
 	statement, err := base64.StdEncoding.DecodeString(doc.Checkpoint.Bytes)
 	require.NoError(t, err)
-	signed, err := witness.ParseSignedCheckpoint(statement)
+	signed, err := evidencestore.ParseSignedCheckpoint(statement)
 	require.NoError(t, err)
 	return signed.KeyID
 }
@@ -209,7 +209,7 @@ func lastCheckpointKey(t *testing.T, reply string) string {
 	require.NoError(t, err)
 	statements, _, _, why := cardForm(rep.Envelope)
 	require.Empty(t, why)
-	signed, err := witness.ParseSignedCheckpoint(statements[len(statements)-1])
+	signed, err := evidencestore.ParseSignedCheckpoint(statements[len(statements)-1])
 	require.NoError(t, err)
 	return signed.KeyID
 }
@@ -282,9 +282,9 @@ func TestChainFailureOnTheStapleVectorCard(t *testing.T) {
 		statements, proofs, _, why := cardForm(rep.Envelope)
 		require.Empty(t, why)
 		require.GreaterOrEqual(t, len(statements), 2)
-		prev, err := witness.ParseSignedCheckpoint(statements[0])
+		prev, err := evidencestore.ParseSignedCheckpoint(statements[0])
 		require.NoError(t, err)
-		next, err := witness.ParseSignedCheckpoint(statements[1])
+		next, err := evidencestore.ParseSignedCheckpoint(statements[1])
 		require.NoError(t, err)
 		assert.Empty(t, chainFailure(prev, next, statements[0], statements[1], proofs[1]))
 

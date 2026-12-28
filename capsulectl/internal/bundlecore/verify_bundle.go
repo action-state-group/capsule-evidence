@@ -92,12 +92,20 @@ func (ErrNoHistory) Error() string { return ErrPartial.Error() }
 
 func (ErrNoHistory) Unwrap() error { return ErrPartial }
 
+// CleanPass reports whether c passed with nothing held against it. The label
+// for a checkpoint in the draft -01 claims form is not: its signature was
+// verified, and AAC's strict verdict stays VALID with it. The report prints
+// the label and the say line words it.
+func CleanPass(c aacbundle.ClaimResult) bool {
+	return c.Status == "pass" && !slices.ContainsFunc(c.Findings, func(f string) bool { return f != EarlierForm })
+}
+
 // onlyEmptyHistoryShortfalls reports whether every claim is a clean pass or
 // withheld for the two findings an empty history always has: no_records and
 // checkpoint_signature_absent (an absent or cose-less checkpoint).
 func onlyEmptyHistoryShortfalls(claims []aacbundle.ClaimResult) bool {
 	for _, c := range claims {
-		if c.Status == "pass" && len(c.Findings) == 0 {
+		if CleanPass(c) {
 			continue
 		}
 		// A withheld claim with no finding is some other member's (a composed
@@ -435,7 +443,7 @@ func claimsVerdict(claims []aacbundle.ClaimResult) string {
 		if r.Status == "fail" {
 			return "INVALID"
 		}
-		if r.Status != "pass" || len(r.Findings) != 0 {
+		if !CleanPass(r) {
 			verdict = "INCOMPLETE"
 		}
 	}

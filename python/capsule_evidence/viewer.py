@@ -102,6 +102,7 @@ def _candidates(pairing: object) -> list[str]:
 
 def _row(cap: dict, verify_ok: bool | None = None) -> dict:
     """Flatten a capsule dict into display fields."""
+    states_effect = "effect" in cap
     cap = typed_view(cap)
     effect_d: dict = cap["effect"]
     disp_d: dict = cap["disposition"]
@@ -115,6 +116,10 @@ def _row(cap: dict, verify_ok: bool | None = None) -> dict:
     effect_type = effect_d.get("type", "")
     disp_decision = disp_d.get("decision", "")
     verdict = verdict_label(cap)
+    if disp_d.get("verdict_class") == "errored" and not states_effect:
+        # As the verifier derives it: the action ended in an error, and the record,
+        # such as one of a failed crew from before 0.28.0, does not state its effect.
+        effect_status = "dispatched"
     chain_relation = chain_d.get("relation")
     chain_parent = _id_text(chain_d.get("parent_capsule_id"))
 

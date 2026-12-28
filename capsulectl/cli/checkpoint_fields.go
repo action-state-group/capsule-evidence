@@ -5,6 +5,7 @@ package cli
 import (
 	"errors"
 
+	evidencestore "github.com/action-state-group/capsule-evidence/go/store"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/fxamacker/cbor/v2"
 )
@@ -20,7 +21,7 @@ func SignedCheckpoint(statement []byte) (map[string]interface{}, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := record.VerifySignature(); err != nil {
+	if err := evidencestore.VerifyCheckpointSignature(statement); err != nil {
 		return nil, err
 	}
 	projection, err := record.Payload().CanonicalJSON()

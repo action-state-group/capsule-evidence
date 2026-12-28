@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	emit "github.com/action-state-group/capsule-evidence/go"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
 
 	"github.com/action-state-group/agent-action-capsule/go/verify"
 	"github.com/stretchr/testify/assert"
@@ -289,4 +291,30 @@ func TestProvenanceModeTimingNegativesHaveExactlyTheirCheck9Finding(t *testing.T
 			assert.Equal(t, []string{expected.Findings[0].Code}, check9)
 		})
 	}
+}
+
+// The request's two backfill times are checked before anything is signed. A
+// source time may leave out its zone and is sealed as given.
+func TestSealRefusesAMalformedBackfillTime(t *testing.T) {
+	const source, imported = "2026-01-01T00:00:00Z", "2026-09-22T00:00:00Z"
+	_, key := profileFixture(t)
+	seal := func(sourceAt, importedAt string) (artifact.Record, error) {
+		body := strings.Replace(posBackfilledRequest(), source, sourceAt, 1)
+		body = strings.Replace(body, imported, importedAt, 1)
+		r, err := ParseRequest([]byte(body))
+		require.NoError(t, err)
+		return Seal(r, key)
+	}
+	for _, tc := range [][2]string{
+		{"2026-01-01", imported}, {"2026-01-01 00:00:00Z", imported}, {"2026-02-30T00:00:00Z", imported},
+		{source, "2026-09-22"}, {source, "2026-09-22T00:00:00"},
+	} {
+		record, err := seal(tc[0], tc[1])
+		require.ErrorIs(t, err, ErrInput, "%v", tc)
+		assert.ErrorContains(t, err, "provenance_mode_time_malformed", "%v", tc)
+		assert.Empty(t, record.Capsule)
+	}
+	record, err := seal("2026-01-01T00:00:00", imported)
+	require.NoError(t, err)
+	assert.Contains(t, string(record.Capsule), `"source_asserted_at":"2026-01-01T00:00:00"`)
 }
