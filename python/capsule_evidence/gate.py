@@ -57,6 +57,10 @@ class Constraint(Protocol):
         check: Return ``(passed: bool, reason: str | None)``.  When
             ``passed`` is ``True``, ``reason`` SHOULD be ``None``.
             When ``passed`` is ``False``, ``reason`` SHOULD explain why.
+
+    The reason goes to the caller, and is sealed in the record in plain text. A
+    constraint whose reason names an input value declares ``recorded_reason``, a
+    fixed text that is sealed in its place.
     """
 
     name: str
@@ -83,18 +87,22 @@ class CheckResult:
         name: The constraint's stable name.
         passed: Whether the constraint passed.
         reason: Failure explanation when ``passed`` is ``False``;
-            ``None`` when the constraint passed.
+            ``None`` when the constraint passed.  For the caller.
+        recorded_reason: What :meth:`to_dict` gives for the record in place of
+            ``reason``, when the constraint declares one.
     """
 
     name: str
     passed: bool
     reason: str | None = None
+    recorded_reason: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Serialise to a plain dict suitable for ``extra_compute``."""
         d: dict[str, Any] = {"name": self.name, "passed": self.passed}
-        if self.reason is not None:
-            d["reason"] = self.reason
+        reason = self.reason if self.recorded_reason is None else self.recorded_reason
+        if reason is not None:
+            d["reason"] = reason
         return d
 
 
@@ -174,7 +182,11 @@ def run_gate(
         except Exception as exc:  # noqa: BLE001
             passed = False
             reason = f"constraint raised: {exc}"
-        results.append(CheckResult(name=c.name, passed=passed, reason=reason))
+            # The message can hold an input value, so only its type is sealed.
+            recorded = f"constraint raised: {type(exc).__name__}"
+        else:
+            recorded = None if passed else getattr(c, "recorded_reason", None)
+        results.append(CheckResult(name=c.name, passed=passed, reason=reason, recorded_reason=recorded))
     return GateResult(results=results)
 
 

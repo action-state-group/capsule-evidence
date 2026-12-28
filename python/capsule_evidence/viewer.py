@@ -39,7 +39,7 @@ _STATUS: dict[str, str] = {
     # Sent, with no confirmation: the verifier's word for it, never "applied".
     "dispatched": "dispatched_unconfirmed",
     "planned": "pending",
-    "failed": "rejected",
+    "failed": "failed",
 }
 
 # ---------------------------------------------------------------------------
@@ -109,7 +109,7 @@ def _row(cap: dict, verify_ok: bool | None = None) -> dict:
     if disp_decision == "denied":
         status_display = "rejected"
 
-    is_refusal = disp_decision == "denied" or verdict in ("blocked", "denied")
+    is_refusal = disp_decision in ("denied", "reject") or verdict in ("blocked", "denied")
 
     action_id = _id_text(cap.get("action_id", "?"))
     if not isinstance(action_id, str):
@@ -229,11 +229,13 @@ def render_table(
     effects = [":".join(part for part in (row["effect_type"], row["effect_status"]) if part) for row in rows]
     # Wide enough for every effect: a cut status could hide "unconfirmed".
     col_effect = max([_COL_EFFECT, *map(len, effects)])
+    # And for the refusal of an action that ran; other verdicts are cut as before.
+    col_verdict = max([_COL_VERDICT, *(len(row["verdict"]) for row in rows if row["is_refusal"])])
 
     header = (
         f"  {'capsule_id':<{_COL_ID}}  "
         f"{'actor':<{_COL_ACTOR}}  "
-        f"{'verdict':<{_COL_VERDICT}}  "
+        f"{'verdict':<{col_verdict}}  "
         f"{'effect':<{col_effect}}  "
         f"chain  "
         f"  verify"
@@ -245,7 +247,7 @@ def render_table(
     for row, apart, effect_str in zip(rows, classes, effects):
         cid = row["capsule_id"][:_COL_ID]
         actor = row["actor"][:_COL_ACTOR]
-        verdict = row["verdict"][:_COL_VERDICT]
+        verdict = row["verdict"][:col_verdict]
         chain = row["chain_label"]
         vok = row["verify_ok"]
         v_str = "✓" if vok is True else ("✗" if vok is False else "—")
@@ -257,7 +259,7 @@ def render_table(
         print(
             f"{marker} {cid:<{_COL_ID}}  "
             f"{actor:<{_COL_ACTOR}}  "
-            f"{verdict:<{_COL_VERDICT}}  "
+            f"{verdict:<{col_verdict}}  "
             f"{effect_str:<{col_effect}}  "
             f"{chain:<10}  "
             f"{v_str}",

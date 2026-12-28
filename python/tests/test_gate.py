@@ -679,3 +679,61 @@ def test_a_sealing_failure_changes_no_control_flow(tmp_path, monkeypatch, throug
     # Without one: the sealing error is a warning, and the gate's error is raised.
     with pytest.warns(RuntimeWarning, match="disk full"), pytest.raises(GateBlockedError):
         call(None)
+
+
+# ---------------------------------------------------------------------------
+# What a check seals in plain text
+# ---------------------------------------------------------------------------
+
+
+class _Leaky:
+    """A user's own check, whose reason names an input value."""
+
+    name = "leaky"
+
+    def check(self, inputs, output):
+        return (False, f"refused {inputs['vendor']}")
+
+
+class _Declared(_Leaky):
+    recorded_reason = "refused by the vendor rule"
+
+
+class _RaisesWithInput:
+    name = "raises"
+
+    def check(self, inputs, output):
+        raise ValueError(f"bad vendor {inputs['vendor']}")
+
+
+@pytest.mark.parametrize("through", ["gate_and_emit", "mcp"])
+@pytest.mark.parametrize(
+    "constraint, sealed, told",
+    [
+        (AmountUnderCap(100), "amount not under the cap", "amount 98765 >= cap 100"),
+        (VendorKnown({"Acme"}), "vendor not in the approved set", "vendor 'EvilCorp' not in approved set"),
+        (_RaisesWithInput(), "constraint raised: ValueError", "constraint raised: bad vendor EvilCorp"),
+        (_Declared(), "refused by the vendor rule", "refused EvilCorp"),
+        (_Leaky(), "refused EvilCorp", "refused EvilCorp"),
+    ],
+)
+def test_sealed_reason_holds_no_input_value(tmp_path, through, constraint, sealed, told):
+    emitter = _emitter(tmp_path)
+    inputs = {"vendor": "EvilCorp", "amount": 98765}
+    if through == "gate_and_emit":
+        with pytest.raises(GateBlockedError) as caught:
+            gate_and_emit("pay", [constraint], inputs, None, emitter, ran=True)
+    else:
+
+        @emitter.tool(constraints=[constraint])
+        def pay(vendor: str, amount: int) -> None:
+            return None
+
+        with pytest.raises(GateBlockedError) as caught:
+            pay(**inputs)
+    assert [r.reason for r in caught.value.gate_result.results] == [told]
+    assert told in str(caught.value)
+    assert _ca(emitter)["gate_checks"] == [{"name": constraint.name, "passed": False, "reason": sealed}]
+    if not type(constraint) is _Leaky:
+        text = str(emitter.last.capsule)
+        assert "98765" not in text and "EvilCorp" not in text

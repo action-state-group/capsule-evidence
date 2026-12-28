@@ -15,6 +15,9 @@ they are labelled by record type instead:
   capsule.
 
 Any other capsule without a verdict_class falls back to its decision.
+
+An action that ran although the decision was ``"reject"`` shows both facts, as
+``"executed, policy refused"``.
 """
 from __future__ import annotations
 
@@ -26,6 +29,9 @@ __all__ = ["verdict_label"]
 
 ADJUDICATION_LABEL = "adjudication"
 LOG_ENTRY_LABEL = "logged"
+
+#: The verdict classes of an action that ran.
+_RAN = ("executed", "errored")
 
 
 _SCALARS = {
@@ -73,7 +79,12 @@ def _one_line(text: str) -> str:
 def verdict_label(capsule: dict[str, Any], default: str = "") -> str:
     disposition = capsule.get("disposition") or {}
     if disposition.get("verdict_class"):
-        return disposition["verdict_class"]
+        verdict = disposition["verdict_class"]
+        if verdict in _RAN and disposition.get("decision") == "reject":
+            approver = disposition.get("approver")
+            who = f"{approver} " if approver in ("policy", "human", "counterparty") else ""
+            return f"{verdict}, {who}refused"
+        return verdict
     compute = _compute(capsule)
     if is_adjudication(capsule):
         block = compute.get("adjudication")

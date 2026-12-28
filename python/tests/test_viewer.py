@@ -414,3 +414,26 @@ def test_ledger_show_keeps_an_empty_retyped_block_visible(tmp_path, monkeypatch,
     out = capsys.readouterr().out
     assert "compute_attestation:" in out
     assert (f"    {value}" if isinstance(value, str) else f"    {value!r}") in out
+
+
+def test_ledger_view_shows_a_refusal_beside_the_action_that_ran(tmp_path, capsys):
+    from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
+    from capsule_evidence.cli import main
+    from capsule_evidence.constraints.apache import AmountUnderCap
+
+    ledger = tmp_path / "ledger.jsonl"
+    emitter = MCPCapsuleEmitter(operator="acme", developer="agent@v1", ledger=ledger, anchor=False)
+
+    @emitter.tool(constraints=[AmountUnderCap(100)], on_block=lambda action, gate: None)
+    def pay(amount: int) -> dict:
+        return {"paid": amount}
+
+    pay(amount=50)
+    pay(amount=5000)
+    emitter.emit_capsule("send", verdict="errored", effect={"type": "send", "status": "failed"})
+    capsys.readouterr()
+    main(["ledger", "view", str(ledger)])
+    allowed, refused, failed = capsys.readouterr().out.strip().splitlines()[-3:]
+    assert "executed, policy refused  pay:dispatched_unconfirmed" in refused and refused.startswith("⊛")
+    assert "refused" not in allowed and not allowed.startswith("⊛")
+    assert "send:failed" in failed and "rejected" not in failed

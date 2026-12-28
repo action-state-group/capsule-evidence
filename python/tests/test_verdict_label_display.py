@@ -88,3 +88,20 @@ def test_adjudication_label_is_one_line_and_survives_a_malformed_block(records):
     # a record from an earlier release whose adjudication block is not a dict
     capsule["model_attestation"]["compute_attestation"]["adjudication"] = "corroborated"
     assert verdict_label(capsule) == "adjudication"
+
+
+@pytest.mark.parametrize(
+    "disposition, label",
+    [
+        ({"decision": "reject", "approver": "policy", "verdict_class": "executed"}, "executed, policy refused"),
+        ({"decision": "reject", "approver": "human", "verdict_class": "errored"}, "errored, human refused"),
+        ({"decision": "reject", "approver": ["policy"], "verdict_class": "executed"}, "executed, refused"),
+        ({"decision": "reject", "approver": "policy", "verdict_class": "blocked"}, "blocked"),
+        ({"decision": "accept", "approver": "policy", "verdict_class": "executed"}, "executed"),
+    ],
+)
+def test_a_refused_action_that_ran_shows_both_facts(disposition, label):
+    capsule = {"capsule_id": "ab" * 32, "action_id": "pay/1", "disposition": disposition}
+    assert verdict_label(capsule) == label
+    assert f"| {label} |" in comment_row(1, capsule)
+    assert label in summarize([capsule])
