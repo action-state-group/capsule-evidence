@@ -32,6 +32,15 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	os.Setenv("HOME", home)
+	// No test reads or writes the person's own profiles: the config folder
+	// every test starts with is a file, so one that uses it fails until it
+	// sets its own (t.Setenv("XDG_CONFIG_HOME", t.TempDir())).
+	config := filepath.Join(home, "no-config-folder")
+	if err := os.WriteFile(config, nil, 0o400); err != nil {
+		fmt.Fprintln(os.Stderr, "TestMain:", err)
+		os.Exit(1)
+	}
+	os.Setenv("XDG_CONFIG_HOME", config)
 	code := m.Run()
 	os.RemoveAll(home)
 	removePresentationBinary()
