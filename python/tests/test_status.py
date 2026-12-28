@@ -29,10 +29,8 @@ from __future__ import annotations
 import http.server
 import io
 import json
-import tempfile
 import threading
 import time
-from pathlib import Path
 
 import pytest
 from _stub_receipt import (
@@ -676,9 +674,8 @@ def test_listed_takes_public_keys_from_a_one_shot_iterator(tmp_path, monkeypatch
     assert [(position.apart, position.ok) for position in found] == [(None, True), (None, True)]
 
 
-def _signed(capsule):
+def _signed(capsule, signer):
     capsule = {**capsule, "capsule_id": compute_capsule_id(capsule)}
-    signer = signing.LocalKeypairSigner(Path(tempfile.mkdtemp()) / "key.pem")
     signature, key_id = signing.sign_producer_envelope(signer, capsule["capsule_id"])
     return {**capsule, "signature": signature, "key_id": key_id}
 
@@ -688,13 +685,14 @@ def test_status_counts_a_record_that_fails_verify_apart(tmp_path, capsys):
     bad = build_capsule(action_id="b", operator="acme", developer="agent@v1")
     bad["provenance_mode"] = "backfilled"
     ledger_path = tmp_path / "ledger.jsonl"
+    signer = signing.LocalKeypairSigner(tmp_path / "key.pem")
     for record in (
         build_capsule(action_id="a", operator="acme", developer="agent@v1"),
         bad,
         build_capsule(action_id="c", operator="acme", developer="agent@v1"),
     ):
         with ledger_path.open("a") as f:
-            f.write(json.dumps(_signed(record)) + "\n")
+            f.write(json.dumps(_signed(record, signer)) + "\n")
 
     result = status.compute_status(str(ledger_path), offline=True)
     assert result["failed_verify"] == 1
@@ -709,3 +707,21 @@ def test_status_counts_a_record_that_fails_verify_apart(tmp_path, capsys):
 
     assert cli.main(["verify", "--store", str(ledger_path)]) == 1
     assert "2/3 VALID  — 1 INVALID" in capsys.readouterr().out
+
+
+def test_status_does_not_count_a_failed_record_a_checkpoint_covers(tmp_path, stub_ts, monkeypatch):
+    monkeypatch.setenv("CAPSULE_WITNESS_CADENCE_ENTRIES", "2")
+    ts_url, received = stub_ts
+    bad = build_capsule(action_id="b", operator="acme", developer="agent@v1")
+    bad["provenance_mode"] = "backfilled"
+    ledger_path = tmp_path / "ledger.jsonl"
+    _append_line(ledger_path, _signed(bad, signing.LocalKeypairSigner(tmp_path / "key.pem")))
+    for i in range(2):
+        seal(None, action=f"action-{i}", operator="acme", anchor=False, ledger=ledger_path, witness_url=ts_url)
+    assert _wait_for(lambda: len(received) >= 1)
+    assert _wait_for(lambda: _has_stamp(ledger_path))
+
+    result = status.compute_status(str(ledger_path), offline=True)
+    assert result["checkpoint_count"] >= 1
+    assert (result["capsule_count"], result["failed_verify"]) == (2, 1)
+    assert result["records_awaiting_checkpoint"] <= result["capsule_count"]
