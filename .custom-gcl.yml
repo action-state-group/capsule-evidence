@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# golangci-lint with the anti-slop-go plugin (tag v1.4.1), both pinned; scripts/antislop.py builds it.
+version: v2.16.0
+name: custom-gcl
+destination: .
+plugins:
+  - module: github.com/JacobJNilsson/anti-slop-go
+    import: github.com/JacobJNilsson/anti-slop-go/plugin
+    version: 0de80803ebbf1c85c458a008bcb95c23c6cedd42

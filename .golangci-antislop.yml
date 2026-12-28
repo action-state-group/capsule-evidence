@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# The anti-slop-go floor (scripts/antislop.py): its 8 default rules on every Go module, tests included.
+# A finding already counted in scripts/antislop-baseline.json is allowed until it is removed; no new one is.
+version: "2"
+linters:
+  default: none
+  enable: [antislop]
+  settings:
+    custom:
+      antislop:
+        type: module
+        description: Rejects low-evidence Go patterns.
+        original-url: github.com/JacobJNilsson/anti-slop-go
+# Written exceptions, each with its reason: none yet.
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  uniq-by-line: false
