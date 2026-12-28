@@ -284,6 +284,7 @@ func TestCallerGroupsWinOverTheCoreMap(t *testing.T) {
 	sections := helpSections(t, out)
 	require.NotEmpty(t, sections)
 	assert.Contains(t, sections[len(sections)-1].Commands, "get")
+	assert.NotContains(t, runHelp(t, NewCommandWith(leaf("get", groupExpert, false)), "show"), "\n  get ")
 	assert.Equal(t, helpSection{"Record:", coreRootRecord}, sections[0])
 	assertEachOnce(t, sections)
 
@@ -312,7 +313,7 @@ func TestAPluginsHelpIsThePlugins(t *testing.T) {
 	}
 	out := runHelp(t, plugin())
 	assert.True(t, strings.HasPrefix(out, "The capsulectl deal plugin. The commands listed here are the plugin's own.\n"), out)
-	assert.Contains(t, out, "Core commands run here too; `capsulectl --help` lists them.")
+	assert.Contains(t, out, "Core commands run here too; `capsulectl help all` lists them.")
 	assert.Contains(t, out, "  capsulectl deal cll checkpoint cadence\n  capsulectl deal cll checkpoint other\n  capsulectl deal bundle --deal\n")
 	assert.Equal(t, 1, strings.Count(out, "capsulectl deal cll checkpoint cadence"), out)
 	assert.NotContains(t, out, "Seal, store and publish AAC Capsules")

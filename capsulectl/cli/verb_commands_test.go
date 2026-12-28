@@ -62,7 +62,7 @@ func TestAskAndShowListTheirVerb(t *testing.T) {
 			assert.Contains(t, bare, "\n  "+name+" ")
 		}
 		_, err = invoke(t, "", verb, "extra")
-		assert.Error(t, err)
+		assert.ErrorContains(t, err, "takes no positional arguments")
 	}
 }
 
@@ -110,4 +110,18 @@ func TestTheREADMEsVerbsMatchTheHelp(t *testing.T) {
 		want[v.id] = verbCommandNames(t, v.id)
 	}
 	assert.Equal(t, want, listed)
+}
+
+// `ask` and `show` are the core's names: a plugin's tree does not get them,
+// and no launcher takes them.
+func TestAskAndShowAreCoreNames(t *testing.T) {
+	oldRunning := runningPlugin
+	t.Cleanup(func() { runningPlugin = oldRunning })
+	root := NewPluginCommand(PluginMetadata{Name: "ledger", Vendor: "t"}, leaf("open", "", false))
+	for _, c := range root.Commands() {
+		assert.NotContains(t, []string{"ask", "show"}, c.Name())
+	}
+	reserved := reservedPluginNames()
+	assert.True(t, reserved["ask"])
+	assert.True(t, reserved["show"])
 }

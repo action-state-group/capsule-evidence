@@ -34,7 +34,7 @@ func showCommand() *cobra.Command {
 // argument, changes nothing and prints its help, which lists the verb's
 // commands.
 func verbCommand(verb, short string) *cobra.Command {
-	return &cobra.Command{Use: verb, Short: short, Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
+	return &cobra.Command{Use: verb, Short: short, Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		return c.Help()
 	}}
 }
@@ -51,7 +51,8 @@ func verbPaths(root *cobra.Command, verb string) []*cobra.Command {
 				continue
 			}
 			at := strings.TrimSpace(path + " " + child.Name())
-			of := cmp.Or(coreHelpGroup[at], inherited)
+			// GroupID carries coreHelpGroup, or what a caller set instead.
+			of := cmp.Or(child.GroupID, inherited)
 			// A verb's own name is not one of its commands.
 			if of == verb && at != "ask" && at != "show" && (child.Runnable() || !child.HasAvailableSubCommands()) {
 				found = append(found, child)

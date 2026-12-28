@@ -897,7 +897,9 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 	addCheckpointCommands(logs)
 	root.AddCommand(NarrateByOutcome(doctorCommand(), doctorNarration))
 	root.AddCommand(pluginGroup())
-	root.AddCommand(askCommand(), showCommand())
+	if buildingPlugin == nil {
+		root.AddCommand(askCommand(), showCommand())
+	}
 	managing := args
 	if managing == nil {
 		managing = os.Args[1:]

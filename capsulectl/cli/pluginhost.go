@@ -448,7 +448,7 @@ func pluginHelp(root *cobra.Command, meta PluginMetadata, grafted []string) stri
 	if meta.OwnCommandsOnly {
 		return text
 	}
-	text += "\nCore commands run here too; `capsulectl --help` lists them."
+	text += "\nCore commands run here too; `capsulectl help all` lists them."
 	var added []string
 	for _, line := range grafted {
 		added = append(added, "capsulectl "+meta.Name+" "+line)
