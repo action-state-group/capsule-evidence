@@ -8,7 +8,7 @@ Entries before the move into capsule-emit (#537) are the distribution's history 
 
 For a user of `capsule-evidence-store` 0.0.14.
 
-- Takes `capsule-evidence` up to 0.30.x (0.0.14: below 0.30). With 0.0.14 installed, pip keeps `capsule-evidence` at 0.29.1.
+- Takes `capsule-evidence` up to 0.30.x (0.0.14: below 0.30). Upgrade both in one command: `pip install --upgrade capsule-evidence-store capsule-evidence`.
 - **`agent-action-capsule` is capped: 0.29.x and nothing newer.** 0.0.14 had no upper limit, so a stricter release of that library could reach you before this package was tested with it.
 - Takes `checkpointed-local-log` up to 0.24.x (0.0.14: below 0.24).
 - **What passed and now fails:** the checks of a Capsule are the library's. [The notes of `capsule-evidence` 0.30.0](https://github.com/action-state-group/capsule-evidence/blob/main/CHANGELOG.md) say which records pass with `agent-action-capsule` 0.28 and fail with 0.29.

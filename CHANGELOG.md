@@ -24,17 +24,22 @@ It checks every record, log position and original, as `store verify` does, and s
 
 `capsule-evidence` 0.30.0 and `capsule-evidence-store` 0.0.15, for Python.
 
-**Upgrade from 0.29.1 if you have `agent-action-capsule` 0.29.0, which a fresh install of 0.29.1 gets.** With that pair, `seal()` and `build_capsule()` write two kinds of record without an error, and the record then fails verification:
+**Upgrade from 0.29.1 if you have `agent-action-capsule` 0.29.0, which a fresh install of 0.29.1 gets.** With that pair, `seal()` and `build_capsule()` write these records without an error, and the record then fails verification:
 
-1. **`errored` with an effect that was only `planned`.** Verification reports `verdict_effect_conflict`.
-2. **A malformed `references[]` entry**, for example a `SHA-256` digest of one of the draft's own artifact types that is not 64 lower-case hex characters. Verification reports `reference_malformed`.
+| Record | Verification reports |
+| --- | --- |
+| Verdict `errored` with an effect that is `planned` or `confirmed` | `verdict_effect_conflict` |
+| A `references[]` entry whose digest is not in the form its `digest_alg` fixes, for one of the draft's own artifact types: `SHA-256` not 64 lower-case hex characters, `SHA-384` not 96 | `reference_malformed` |
+| A backfilled record whose `source_ref` has such a digest | `provenance_mode_source_ref_malformed` |
+| A backfilled record whose `imported_at` equals its `source_asserted_at` | `provenance_time_laundering_shape` |
 
-0.30.0 refuses both with an `InvariantError` before it signs or writes anything. The framework adapters in this package do not write either kind; it takes a direct call with these values.
+0.30.0 refuses each of them with an `InvariantError`, and does not sign or write that record. With `seal(who(...), can(...), did(...))` the members made from raw payloads are records of their own: they are written before the composition, and stay when the composition is refused. The framework adapters in this package do not write these records; it takes a direct call with such values.
 
 **If you have such a record,** keep it: do not edit or delete it. The failure says that its form is wrong, not that somebody changed it. Seal a new record of the same action with the right values, and cite the old one with `confirms=<its capsule_id>, relation="follows"`:
 
-- For the first kind: if the call went out, or if you do not know, use effect status `dispatched`. If it did not go out, it is not `errored`; say what stopped it, for example `blocked`.
-- For the second kind: give the digest in the form its `digest_alg` fixes.
+- **`errored`:** if the call went out, or if you do not know, use effect status `dispatched`. If it did not go out, it is not `errored`; say what stopped it, for example `blocked`. If you have the confirmed result, the verdict is not `errored`.
+- **A digest:** give it in the form its `digest_alg` fixes.
+- **Equal times:** `imported_at` is when you imported the record, not the time the source states.
 
 The new record verifies. The old one stays in the log and keeps failing: `capsule-evidence verify --store` still counts it, and `ledger view` shows the new record as following it.
 
