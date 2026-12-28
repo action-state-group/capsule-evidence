@@ -897,6 +897,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 	addCheckpointCommands(logs)
 	root.AddCommand(NarrateByOutcome(doctorCommand(), doctorNarration))
 	root.AddCommand(pluginGroup())
+	root.AddCommand(askCommand(), showCommand())
 	managing := args
 	if managing == nil {
 		managing = os.Args[1:]
@@ -934,6 +935,9 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 		}
 	}
 	root.SetHelpCommand(&cobra.Command{Use: "help [command]", Short: "Help about any command", RunE: func(c *cobra.Command, args []string) error {
+		if len(args) == 1 && args[0] == helpAll {
+			return allCommandsHelp(root)
+		}
 		target, _, e := root.Find(args)
 		if e != nil {
 			return unknownCommandError(root, root.Name(), e)
@@ -942,6 +946,9 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 	}})
 	guardLedger(root)
 	applyHelpGroups(root)
+	if buildingPlugin == nil {
+		showVerbsFirst(root)
+	}
 	return root, grafted
 }
 

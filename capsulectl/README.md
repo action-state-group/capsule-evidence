@@ -4,6 +4,18 @@ The command line for an agent that records what it did, asks another party for
 their records, verifies what it gets and shows its own. Run the blocks below in
 order, in one shell, in an empty directory.
 
+## The four verbs
+
+`capsulectl --help` shows these four. `capsulectl <verb> --help` lists a verb's
+commands, and `capsulectl help all` lists everything else, plugins included.
+
+| Verb | Commands |
+|---|---|
+| record | `cll append`, `cll checkpoint create`, `emit`, `hook`, `import atif`, `publish`, `record action`, `record answer`, `seal` |
+| ask | `commitment find`, `countersign request`, `http ask`, `http poll`, `mailbox ask`, `mailbox inbox`, `mailbox poll`, `mailbox reply`, `request`, `respond` |
+| verify | `cll verify`, `countersign verify`, `verify`, `verify ucp-checkout` |
+| show | `bundle`, `cll list`, `disclose`, `get`, `permalink` |
+
 ## Install
 
 **If you use actionstate's plugins** (`capsulectl plugin ls` lists them), do not install the newest `capsulectl` on its own: take the `capsulectl` that the [actionstate release](https://github.com/action-state-group/actionstate/releases) of your plugins carries, and update both together.

@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package cli
+
+import (
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v3"
+)
+
+func verbCommandNames(t *testing.T, verb string) []string {
+	t.Helper()
+	root := newCommand(false, nil)
+	var names []string
+	for _, c := range verbPaths(root, verb) {
+		names = append(names, strings.TrimPrefix(c.CommandPath(), root.Name()+" "))
+	}
+	return names
+}
+
+// The first screen shows the verbs before anything else, names a command to
+// start with for each, and stays short with every company plugin installed.
+func TestTheFirstScreenShowsTheVerbs(t *testing.T) {
+	root := pluginRoot(t)
+	for _, name := range []string{"actionstate", "book", "calibration", "contract", "deal", "discover", "judge", "map", "presentation", "result", "settlement"} {
+		writeLauncher(t, root, "capsulectl-"+name, strings.Replace(fakePlugin, `"name":"guard"`, `"name":"`+name+`"`, 1), 0o755)
+	}
+	out, err := invoke(t, "", "--help")
+	require.NoError(t, err)
+	assert.LessOrEqual(t, strings.Count(out, "\n"), 24, out)
+
+	at := 0
+	for _, want := range []string{"Verbs:", "\n  record ", "first: capsulectl publish", "\n  ask ", "first: capsulectl request",
+		"\n  verify ", "first: capsulectl verify", "\n  show ", "first: capsulectl bundle", "Set up:", "capsulectl help all"} {
+		i := strings.Index(out[at:], want)
+		require.GreaterOrEqual(t, i, 0, "%q after what precedes it:\n%s", want, out)
+		at += i
+	}
+	// No plugin adds a verb, or is named, here.
+	for _, name := range []string{"check", "actionstate", "deal", "book"} {
+		assert.NotRegexp(t, `\b`+name+`\b`, out)
+	}
+	for _, v := range verbs {
+		assert.Contains(t, verbCommandNames(t, v.id), v.first)
+	}
+}
+
+func TestAskAndShowListTheirVerb(t *testing.T) {
+	pluginRoot(t)
+	for _, verb := range []string{groupAsk, groupShow} {
+		bare, err := invoke(t, "", verb)
+		require.NoError(t, err)
+		help, err := invoke(t, "", verb, "--help")
+		require.NoError(t, err)
+		assert.Equal(t, help, bare)
+		for _, name := range verbCommandNames(t, verb) {
+			assert.Contains(t, bare, "\n  "+name+" ")
+		}
+		_, err = invoke(t, "", verb, "extra")
+		assert.Error(t, err)
+	}
+}
+
+// `record` and `verify` keep what they did, and their help lists the verb.
+func TestRecordAndVerifyHelpListTheirVerb(t *testing.T) {
+	pluginRoot(t)
+	for _, verb := range []string{groupRecord, groupVerify} {
+		out, err := invoke(t, "", verb, "--help")
+		require.NoError(t, err)
+		for _, name := range verbCommandNames(t, verb) {
+			assert.Contains(t, out, "\n  "+name+" ")
+		}
+	}
+}
+
+// Every command the skill teaches as a verb's step is listed under that verb.
+func TestTheSkillsVerbsMatchTheHelp(t *testing.T) {
+	raw, err := os.ReadFile("../skills/capsulectl/spec.yaml")
+	require.NoError(t, err)
+	var spec struct {
+		Verbs []struct {
+			Name string `yaml:"name"`
+			Verb string `yaml:"five_verb"`
+		} `yaml:"verbs"`
+	}
+	require.NoError(t, yaml.Unmarshal(raw, &spec))
+	require.NotEmpty(t, spec.Verbs)
+	for _, v := range spec.Verbs {
+		assert.Contains(t, verbCommandNames(t, v.Verb), v.Name, "the skill teaches %q as %s", v.Name, v.Verb)
+	}
+}
+
+// The README's table is the help's lists.
+func TestTheREADMEsVerbsMatchTheHelp(t *testing.T) {
+	raw, err := os.ReadFile("../README.md")
+	require.NoError(t, err)
+	listed := map[string][]string{}
+	for _, row := range regexp.MustCompile("(?m)^\\| (record|ask|verify|show|check) \\| (.*) \\|$").FindAllStringSubmatch(string(raw), -1) {
+		for _, name := range strings.Split(row[2], ", ") {
+			listed[row[1]] = append(listed[row[1]], strings.Trim(name, "`"))
+		}
+	}
+	want := map[string][]string{}
+	for _, v := range verbs {
+		want[v.id] = verbCommandNames(t, v.id)
+	}
+	assert.Equal(t, want, listed)
+}

@@ -10,15 +10,12 @@
 # its `five_verb`; `expert_verbs` holds the setup and operator commands,
 # rendered with their instructions into references/expert.md.
 #
-# Verb surface note: the skill's scope names seven verbs as one flat list
-# (verify, contract validate, discover, plugin ls, cll, get, publish). `cll`
-# covers two distinct subcommands with different argument shapes and
-# different emission mechanics (`list` only reads; `append` itself creates
-# the durable record), so this spec documents them as two verb entries —
-# `cll list` and `cll append` — rather than force one entry to describe two
-# behaviors. Nothing here documents a verb capsulectl does not implement
-# today; the spec grows when the binary does, never by guessing ahead of
-# it.
+# Verb surface note: `cll` covers distinct subcommands with different argument
+# shapes and emission mechanics (`list` only reads; `append` itself creates
+# the durable record), so this spec documents them as separate entries rather
+# than force one entry to describe two behaviors. Nothing here documents a
+# verb capsulectl does not implement today; the spec grows when the binary
+# does, never by guessing ahead of it.
 #
 # Guardrails note: `may`/`must_never`/`approval_points`/`evidence_policy`
 # below are the ruling of 2026-09-22 (replaces an earlier placeholder),
@@ -378,7 +375,7 @@ five_verbs_elsewhere: |-
   them. Check is such an extension. Run a consequential action through
   `record action`: it runs the installed check if there is one and records the answer and the action.
 
-# Expert verbs: setup and operator commands outside the five verbs, kept
+# Expert verbs: setup and operator commands outside the four verbs, kept
 # with their instructions in a reference file (capsule-cli#650). Rendered
 # into references/expert.md, and by name into the skill file, which the
 # first `may` item ("call only the verbs listed in this file") needs.
