@@ -2,7 +2,7 @@ package cli
 
 import (
 	"context"
-	"io"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,16 +13,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// terminal makes every stdout count as a terminal, or none.
-func terminal(t *testing.T, on bool) {
-	t.Helper()
-	held := stdoutIsTerminal
-	t.Cleanup(func() { stdoutIsTerminal = held })
-	stdoutIsTerminal = func(io.Writer) bool { return on }
+// shell runs command lines as the binary does, with stdout read by a person
+// at a terminal or by a program.
+type shell struct{ terminal bool }
+
+func (sh *shell) context() context.Context {
+	return context.WithValue(context.Background(), terminalKey{}, sh.terminal)
 }
 
-// atRoot runs one command line as the binary does and returns its stdout.
-func atRoot(t *testing.T, args ...string) (string, int) {
+// run is one command line's stdout and exit code.
+func (sh *shell) run(t *testing.T, args ...string) (string, int) {
 	t.Helper()
 	old := os.Args
 	os.Args = append([]string{"capsulectl"}, args...)
@@ -33,29 +33,30 @@ func atRoot(t *testing.T, args ...string) (string, int) {
 	root := NewCommandFor(args)
 	root.SetArgs(args)
 	var stderr strings.Builder
-	code := runTo(context.Background(), root, "capsulectl", out, &stderr)
+	code := runTo(sh.context(), root, "capsulectl", out, &stderr)
 	text, err := os.ReadFile(out.Name())
 	require.NoError(t, err)
 	return string(text), code
 }
 
 func TestATerminalReadsPlainLinesAndAProgramReadsJSON(t *testing.T) {
+	var sh shell
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv(resultJSONEnv, "")
 	t.Chdir(t.TempDir())
-	terminal(t, false)
-	captured, code := atRoot(t, "key", "generate", "-o", "a.seed")
+	sh.terminal = false
+	captured, code := sh.run(t, "key", "generate", "-o", "a.seed")
 	require.Equal(t, 0, code)
 	require.True(t, strings.HasPrefix(captured, `{"public_key":"`), captured)
 	public := jsonString(t, captured, "public_key")
 	shown := []string{"key", "show-public", "a.seed"}
-	json := `{"public_key":"` + public + `","spec_version":"capsule-cli-result/v1","voice":"silent"}` + "\n"
+	printed := `{"public_key":"` + public + `","spec_version":"capsule-cli-result/v1","voice":"silent"}` + "\n"
 
-	out, _ := atRoot(t, shown...)
-	assert.Equal(t, json, out, "captured output is unchanged")
+	out, _ := sh.run(t, shown...)
+	assert.Equal(t, printed, out, "captured output is unchanged")
 
-	terminal(t, true)
-	out, code = atRoot(t, shown...)
+	sh.terminal = true
+	out, code = sh.run(t, shown...)
 	assert.Equal(t, 0, code)
 	assert.Equal(t, "Public key: "+public+"\n", out)
 
@@ -63,31 +64,32 @@ func TestATerminalReadsPlainLinesAndAProgramReadsJSON(t *testing.T) {
 		append([]string{"--result-json"}, shown...),
 		append(append([]string{}, shown...), "--result-json"),
 	} {
-		out, _ = atRoot(t, args...)
-		assert.Equal(t, json, out, "%v", args)
+		out, _ = sh.run(t, args...)
+		assert.Equal(t, printed, out, "%v", args)
 	}
 	t.Setenv(resultJSONEnv, "1")
-	out, _ = atRoot(t, shown...)
-	assert.Equal(t, json, out)
+	out, _ = sh.run(t, shown...)
+	assert.Equal(t, printed, out)
 }
 
 // Every step of a first record reads as lines, with the next command where
 // there is one.
 func TestAFirstRecordAtATerminal(t *testing.T) {
+	var sh shell
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv(resultJSONEnv, "")
 	dir := t.TempDir()
 	t.Chdir(dir)
-	terminal(t, false)
+	sh.terminal = false
 	keys := map[string]string{}
 	for _, name := range []string{"a", "b"} {
-		out, _ := atRoot(t, "key", "generate", "-o", name+".seed")
+		out, _ := sh.run(t, "key", "generate", "-o", name+".seed")
 		keys[name] = jsonString(t, out, "public_key")
 	}
 	require.NoError(t, os.WriteFile("r.json", []byte(`{"spec_version":"capsule-seal-request/v1","capsule":{"ActionID":"a","ActionType":"fyi","Operator":"o","Developer":"d","Timestamp":"2026-01-02T03:04:05Z"},"payload":{"n":1}}`), 0o600))
-	terminal(t, true)
+	sh.terminal = true
 	step := func(want string, args ...string) string {
-		out, code := atRoot(t, args...)
+		out, code := sh.run(t, args...)
 		require.Equal(t, 0, code, "%v: %s", args, out)
 		assert.Contains(t, out, want, "%v", args)
 		assert.NotContains(t, out, "{", "%v", args)
@@ -104,7 +106,7 @@ func TestAFirstRecordAtATerminal(t *testing.T) {
 	recorded := step("Next: capsulectl cll checkpoint create --profile p", "publish", "--profile", "p", "--request", "r.json")
 	id := strings.Fields(recorded)[1]
 	step("Next: capsulectl bundle --profile p", "cll", "checkpoint", "create", "--profile", "p")
-	atRoot(t, "bundle", "--profile", "p", "--root", id, "--out", "b.json")
+	sh.run(t, "bundle", "--profile", "p", "--root", id, "--out", "b.json")
 	step("unchanged since it was locked", "verify", "--bundle", "b.json")
 	step("capsule id: "+id, "cll", "list", "--profile", "p")
 	step("binary version", "doctor")
@@ -143,6 +145,7 @@ func TestPlainLinesKeepReasonsEscapeTextAndKeepNumbers(t *testing.T) {
 // A result already printed when the command fails keeps its exit code and
 // shows why, and the captured bytes are the ones written before.
 func TestAResultFollowedByAFailure(t *testing.T) {
+	var sh shell
 	t.Setenv(resultJSONEnv, "")
 	run := func() (string, int) {
 		out, err := os.CreateTemp(t.TempDir(), "stdout")
@@ -151,21 +154,23 @@ func TestAResultFollowedByAFailure(t *testing.T) {
 		root := &cobra.Command{Use: "capsulectl", SilenceErrors: true, SilenceUsage: true}
 		root.PersistentFlags().Bool(resultJSONFlag, false, "")
 		root.AddCommand(&cobra.Command{Use: "half", RunE: func(c *cobra.Command, _ []string) error {
-			require.NoError(t, Output(c, map[string]any{"done": 1}))
+			require.NoError(t, Output(c, struct {
+				Done int `json:"done"`
+			}{1}))
 			return ErrPartial
 		}})
 		root.SetArgs([]string{"half"})
 		var stderr strings.Builder
-		code := runTo(context.Background(), root, "capsulectl", out, &stderr)
+		code := runTo(sh.context(), root, "capsulectl", out, &stderr)
 		text, err := os.ReadFile(out.Name())
 		require.NoError(t, err)
 		return string(text), code
 	}
-	terminal(t, false)
+	sh.terminal = false
 	captured, code := run()
 	assert.Contains(t, captured, `"done":1`)
 	assert.Contains(t, captured, `"reason"`)
-	terminal(t, true)
+	sh.terminal = true
 	out, plainCode := run()
 	assert.Equal(t, code, plainCode)
 	assert.Contains(t, out, "done: 1")
@@ -187,21 +192,22 @@ func TestAWrittenBundleNamesTheNextStep(t *testing.T) {
 
 // With the switch a terminal gets the error object a pipe gets.
 func TestTheSwitchKeepsTheErrorObjectAtATerminal(t *testing.T) {
+	var sh shell
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv(resultJSONEnv, "")
 	args := []string{"profile", "show", "absent"}
-	terminal(t, false)
-	captured, code := atRoot(t, args...)
+	sh.terminal = false
+	captured, code := sh.run(t, args...)
 	require.NotEqual(t, 0, code)
 	require.Contains(t, captured, `"error_class"`)
-	terminal(t, true)
-	out, _ := atRoot(t, args...)
+	sh.terminal = true
+	out, _ := sh.run(t, args...)
 	assert.Empty(t, out)
-	out, again := atRoot(t, append([]string{"--result-json"}, args...)...)
+	out, again := sh.run(t, append([]string{"--result-json"}, args...)...)
 	assert.Equal(t, code, again)
 	assert.Equal(t, captured, out)
 	t.Setenv(resultJSONEnv, "1")
-	out, _ = atRoot(t, args...)
+	out, _ = sh.run(t, args...)
 	assert.Equal(t, captured, out)
 }
 
@@ -222,22 +228,29 @@ func TestPrintedNamesAreOneShellWordAndAnEarlyFailureKeepsTheSwitch(t *testing.T
 
 // "--result-json" given as another flag's value is that value.
 func TestAValueSpelledLikeTheSwitchIsNotTheSwitch(t *testing.T) {
+	var sh shell
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv(resultJSONEnv, "")
 	t.Chdir(t.TempDir())
-	terminal(t, true)
-	out, code := atRoot(t, "key", "generate", "--output", "--result-json")
+	sh.terminal = true
+	out, code := sh.run(t, "key", "generate", "--output", "--result-json")
 	require.Equal(t, 0, code, out)
 	assert.True(t, strings.HasPrefix(out, "Wrote a new key to --result-json"), out)
 	// Also when the command fails before it reads its flags.
-	out, code = atRoot(t, "bundle", "--profile", "absent", "--out", "--result-json")
+	out, code = sh.run(t, "bundle", "--profile", "absent", "--out", "--result-json")
 	require.NotEqual(t, 0, code)
 	assert.Empty(t, out)
 }
 
 func TestPlainFormRegisteredByACommand(t *testing.T) {
 	cmd := &cobra.Command{Use: "mine"}
-	PlainForm(cmd, func(r map[string]any) string { return "Mine: " + text(r, "name") })
+	PlainForm(cmd, func(result []byte) string {
+		var r struct {
+			Name string `json:"name"`
+		}
+		require.NoError(t, json.Unmarshal(result, &r))
+		return "Mine: " + r.Name
+	})
 	out, ok := plainResult(cmd, []byte(`{"spec_version":"capsule-cli-result/v1","name":"n","reason":"why"}`))
 	require.True(t, ok)
 	assert.Equal(t, "Mine: n\nreason: why\n", out)

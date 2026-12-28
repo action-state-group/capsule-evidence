@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -28,14 +30,25 @@ const (
 var resultCommand atomic.Pointer[cobra.Command]
 
 // plainForms holds the forms plugins and others register (PlainForm).
-var plainForms sync.Map // *cobra.Command -> func(map[string]any) string
+var (
+	plainFormsMu sync.RWMutex
+	plainForms   = map[*cobra.Command]func(result []byte) string{}
+)
 
 // PlainForm registers what a person at a terminal reads for cmd's result, in
-// place of the JSON. form gets the result's own fields, numbers as
-// json.Number, and every text in them already safe to print. It says nothing
-// the fields do not. An empty answer means the generic form.
-func PlainForm(cmd *cobra.Command, form func(result map[string]any) string) {
-	plainForms.Store(cmd, form)
+// place of the JSON. form gets the result's own fields as one JSON object,
+// every text in it already safe to print. It says nothing the fields do not.
+// An empty answer means the generic form.
+func PlainForm(cmd *cobra.Command, form func(result []byte) string) {
+	plainFormsMu.Lock()
+	defer plainFormsMu.Unlock()
+	plainForms[cmd] = form
+}
+
+func registeredForm(cmd *cobra.Command) func(result []byte) string {
+	plainFormsMu.RLock()
+	defer plainFormsMu.RUnlock()
+	return plainForms[cmd]
 }
 
 func wantsJSON(cmd *cobra.Command) bool {
@@ -70,25 +83,20 @@ func wantsJSON(cmd *cobra.Command) bool {
 // text is anything else, which is then written as it is.
 func plainResult(cmd *cobra.Command, text []byte) (string, bool) {
 	trimmed := bytes.TrimRight(text, "\n")
-	if bytes.ContainsRune(trimmed, '\n') {
+	if bytes.ContainsRune(trimmed, '\n') || !json.Valid(trimmed) {
 		return "", false
 	}
-	var result map[string]any
-	decoder := json.NewDecoder(bytes.NewReader(trimmed))
-	decoder.UseNumber()
-	if decoder.Decode(&result) != nil || result["spec_version"] != "capsule-cli-result/v1" {
+	fields := objectOf(trimmed)
+	if textOf(fields["spec_version"]) != "capsule-cli-result/v1" {
 		return "", false
 	}
-	if _, err := decoder.Token(); err != io.EOF {
-		return "", false
-	}
-	delete(result, "spec_version")
-	delete(result, "voice")
-	result = safeValue(result).(map[string]any)
+	delete(fields, "spec_version")
+	delete(fields, "voice")
+	result := safeObject(fields)
 
 	var out string
-	if form, ok := plainForms.Load(cmd); ok {
-		out = form.(func(map[string]any) string)(result)
+	if form := registeredForm(cmd); form != nil {
+		out = form(result)
 	} else if form := coreForms[strings.TrimPrefix(cmd.CommandPath(), cmd.Root().Name()+" ")]; form != nil {
 		out = form(cmd, result)
 	}
@@ -101,90 +109,133 @@ func plainResult(cmd *cobra.Command, text []byte) (string, bool) {
 	return strings.TrimRight(out, "\n") + "\n", true
 }
 
+// The result is walked as the JSON it is: a value's first byte says what it
+// is, and a number is printed with the digits it was written with.
+func isObject(v json.RawMessage) bool { return len(v) > 0 && v[0] == '{' }
+func isArray(v json.RawMessage) bool  { return len(v) > 0 && v[0] == '[' }
+
+// objectOf is v's fields, or none when v is not an object.
+func objectOf(v []byte) map[string]json.RawMessage {
+	var fields map[string]json.RawMessage
+	if !isObject(v) || json.Unmarshal(v, &fields) != nil {
+		return nil
+	}
+	return fields
+}
+
+func itemsOf(v json.RawMessage) []json.RawMessage {
+	var items []json.RawMessage
+	if !isArray(v) || json.Unmarshal(v, &items) != nil {
+		return nil
+	}
+	return items
+}
+
+// textOf is v's text, or "" when v is not a string.
+func textOf(v json.RawMessage) string {
+	var text string
+	if len(v) == 0 || v[0] != '"' || json.Unmarshal(v, &text) != nil {
+		return ""
+	}
+	return text
+}
+
+// shown is a value that is not an object, as a line prints it.
+func shown(v json.RawMessage) string {
+	if len(v) > 0 && v[0] == '"' {
+		return textOf(v)
+	}
+	return string(v)
+}
+
+// encode writes back what was read from valid JSON, which cannot fail.
+func encode[T string | []json.RawMessage | map[string]json.RawMessage](v T) json.RawMessage {
+	var b bytes.Buffer
+	encoder := json.NewEncoder(&b)
+	encoder.SetEscapeHTML(false)
+	if encoder.Encode(v) != nil {
+		return nil
+	}
+	return bytes.TrimRight(b.Bytes(), "\n")
+}
+
 // safeValue escapes what a terminal would act on in every text of v, keys
 // included. A new line inside a text is kept as an indented continuation, so
 // it cannot pass for a line of its own.
-func safeValue(v any) any {
-	switch v := v.(type) {
-	case string:
-		lines := strings.Split(v, "\n")
+func safeValue(v json.RawMessage) json.RawMessage {
+	switch {
+	case isObject(v):
+		return safeObject(objectOf(v))
+	case isArray(v):
+		items := itemsOf(v)
+		for i := range items {
+			items[i] = safeValue(items[i])
+		}
+		return encode(items)
+	case len(v) > 0 && v[0] == '"':
+		lines := strings.Split(textOf(v), "\n")
 		for i := range lines {
 			lines[i] = terminalSafe(lines[i])
 		}
-		return strings.Join(lines, "\n    ")
-	case []any:
-		for i := range v {
-			v[i] = safeValue(v[i])
-		}
-		return v
-	case map[string]any:
-		safe := make(map[string]any, len(v))
-		for k, item := range v {
-			safe[terminalSafe(k)] = safeValue(item)
-		}
-		return safe
-	default:
-		return v
+		return encode(strings.Join(lines, "\n    "))
 	}
+	return v
+}
+
+func safeObject(fields map[string]json.RawMessage) json.RawMessage {
+	safe := make(map[string]json.RawMessage, len(fields))
+	for k, v := range fields {
+		safe[terminalSafe(k)] = safeValue(v)
+	}
+	return encode(safe)
 }
 
 func label(key string) string { return strings.ReplaceAll(key, "_", " ") }
 
-func empty(v any) bool {
-	switch v := v.(type) {
-	case nil:
-		return true
-	case string:
-		return v == ""
-	case []any:
-		return len(v) == 0
-	case map[string]any:
-		for _, item := range v {
+func empty(v json.RawMessage) bool {
+	switch {
+	case isObject(v):
+		for _, item := range objectOf(v) {
 			if !empty(item) {
 				return false
 			}
 		}
 		return true
+	case isArray(v):
+		return len(itemsOf(v)) == 0
 	}
-	return false
+	return len(v) == 0 || string(v) == "null" || string(v) == `""`
 }
 
 // writeValue writes one field as indented "name: value" lines, all of it.
-func writeValue(b *strings.Builder, indent, name string, v any) {
+func writeValue(b *strings.Builder, indent, name string, v json.RawMessage) {
 	if empty(v) {
 		return
 	}
-	switch v := v.(type) {
-	case map[string]any:
+	switch {
+	case isObject(v):
 		fmt.Fprintf(b, "%s%s:\n", indent, name)
-		for _, k := range sortedKeys(v) {
-			writeValue(b, indent+"  ", label(k), v[k])
+		fields := objectOf(v)
+		for _, k := range slices.Sorted(maps.Keys(fields)) {
+			writeValue(b, indent+"  ", label(k), fields[k])
 		}
-	case []any:
-		if !slices.ContainsFunc(v, func(item any) bool { _, ok := item.(map[string]any); return ok }) {
-			texts := make([]string, len(v))
-			for i, item := range v {
-				texts[i] = fmt.Sprint(item)
+	case isArray(v):
+		items := itemsOf(v)
+		if !slices.ContainsFunc(items, isObject) {
+			texts := make([]string, len(items))
+			for i, item := range items {
+				texts[i] = shown(item)
 			}
 			fmt.Fprintf(b, "%s%s: %s\n", indent, name, strings.Join(texts, ", "))
 			return
 		}
 		fmt.Fprintf(b, "%s%s:\n", indent, name)
-		for i, item := range v {
-			writeValue(b, indent+"  ", fmt.Sprint(i+1), item)
+		for i, item := range items {
+			writeValue(b, indent+"  ", strconv.Itoa(i+1), item)
 		}
 	default:
-		fmt.Fprintf(b, "%s%s: %v\n", indent, name, v)
+		fmt.Fprintf(b, "%s%s: %s\n", indent, name, shown(v))
 	}
-}
-
-func sortedKeys(m map[string]any) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
 }
 
 // reasonKeys are the fields that say why something was refused, not checked or
@@ -192,24 +243,21 @@ func sortedKeys(m map[string]any) []string {
 var reasonKeys = []string{"error", "errors", "failed", "findings", "issue", "issues", "not_checked", "problems", "reason", "refused", "warning", "warnings"}
 
 // failureLines is every reason the result carries, at any depth.
-func failureLines(result map[string]any) string {
+func failureLines(result json.RawMessage) string {
 	var b strings.Builder
-	var walk func(path string, v any)
-	walk = func(path string, v any) {
-		switch v := v.(type) {
-		case map[string]any:
-			for _, k := range sortedKeys(v) {
-				name := strings.TrimSpace(path + " " + label(k))
-				if slices.Contains(reasonKeys, k) {
-					writeValue(&b, "", name, v[k])
-					continue
-				}
-				walk(name, v[k])
+	var walk func(path string, v json.RawMessage)
+	walk = func(path string, v json.RawMessage) {
+		fields := objectOf(v)
+		for _, k := range slices.Sorted(maps.Keys(fields)) {
+			name := strings.TrimSpace(path + " " + label(k))
+			if slices.Contains(reasonKeys, k) {
+				writeValue(&b, "", name, fields[k])
+				continue
 			}
-		case []any:
-			for _, item := range v {
-				walk(path, item)
-			}
+			walk(name, fields[k])
+		}
+		for _, item := range itemsOf(v) {
+			walk(path, item)
 		}
 	}
 	walk("", result)
@@ -218,16 +266,17 @@ func failureLines(result map[string]any) string {
 
 // genericForm is the form of a result with none of its own: what it says, with
 // every reason, or else every field.
-func genericForm(result map[string]any) string {
-	if say, _ := result["say"].(string); say != "" {
+func genericForm(result json.RawMessage) string {
+	fields := objectOf(result)
+	if say := textOf(fields["say"]); say != "" {
 		if failed := failureLines(result); failed != "" {
 			return say + "\n" + failed
 		}
 		return say
 	}
 	var b strings.Builder
-	for _, k := range sortedKeys(result) {
-		writeValue(&b, "", label(k), result[k])
+	for _, k := range slices.Sorted(maps.Keys(fields)) {
+		writeValue(&b, "", label(k), fields[k])
 	}
 	if b.Len() == 0 {
 		return "Done."

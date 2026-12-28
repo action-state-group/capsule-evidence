@@ -255,7 +255,7 @@ func (h *heldStdout) flush() error {
 		return nil
 	}
 	out := h.buf.Bytes()
-	if cmd != nil && stdoutIsTerminal(h.File) && !wantsJSON(cmd) {
+	if cmd != nil && personReads(cmd, h.File) && !wantsJSON(cmd) {
 		if plain, ok := plainResult(cmd, out); ok {
 			out = []byte(plain)
 		}

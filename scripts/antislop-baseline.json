@@ -10,7 +10,7 @@
   "noadhoctypeswitch": 9,
   "noanyreturn": 19,
   "noerrorassert": 3,
-  "nomonkeypatch": 94,
+  "nomonkeypatch": 90,
   "noreflect": 2,
   "nountypedmap": 531,
   "safetyassert": 689

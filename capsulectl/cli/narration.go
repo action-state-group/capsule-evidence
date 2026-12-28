@@ -455,7 +455,7 @@ func exitTo(stdout, stderr io.Writer, cmd *cobra.Command, err error, name string
 	}
 	// The error object is for a program reading stdout. A person at a
 	// terminal has the line above, unless the run asked for the JSON.
-	if msg != "" && stdoutIsTerminal(stdout) && !wantsJSON(cmd) {
+	if msg != "" && personReads(cmd, stdout) && !wantsJSON(cmd) {
 		return ExitCode(err)
 	}
 	if obj := errorObject(cmd, err); obj != nil && outputWritten.Load() == 0 {
@@ -464,8 +464,23 @@ func exitTo(stdout, stderr io.Writer, cmd *cobra.Command, err error, name string
 	return ExitCode(err)
 }
 
+// terminalKey is the context key under which a test says whether a person
+// reads stdout.
+type terminalKey struct{}
+
+// personReads is whether cmd's stdout, w, is read by a person: it is a
+// terminal, unless the command's context says.
+func personReads(cmd *cobra.Command, w io.Writer) bool {
+	if cmd != nil && cmd.Context() != nil {
+		if said, ok := cmd.Context().Value(terminalKey{}).(bool); ok {
+			return said
+		}
+	}
+	return stdoutIsTerminal(w)
+}
+
 // stdoutIsTerminal is whether w is a terminal (a character device).
-var stdoutIsTerminal = func(w io.Writer) bool {
+func stdoutIsTerminal(w io.Writer) bool {
 	var f *os.File
 	switch out := w.(type) {
 	case Stdout:
