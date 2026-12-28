@@ -19,6 +19,7 @@ from capsule_evidence.adapters import ext_mcp_pb2
 from capsule_evidence.adapters.agentgateway import (
     BACKENDS_KEY,
     PAIRING_KEY,
+    PLANNED_NOTE,
     UNCHAINED_REASON,
     CapsuleEmitServicer,
     _make_server,
@@ -253,6 +254,43 @@ def test_rejected_call_leaves_planned_record(server_and_stubs):
     assert _tool(records[0]) == "delete_everything"
     assert records[0]["effect"]["status"] == "planned"
     assert verify_capsule(records[0]).ok
+
+
+def _view(ledger, capsys) -> str:
+    from capsule_evidence.cli import main
+
+    capsys.readouterr()
+    main(["ledger", "view", str(ledger)])
+    return capsys.readouterr().out
+
+
+@pytest.mark.parametrize("cause", ["a lost upstream", "a server error", "a client that gives up"])
+def test_a_lost_call_does_not_read_as_one_that_never_went_out(server_and_stubs, capsys, cause):
+    """agentgateway v1.5.0 and v1.8.1 show the hook the same for each *cause*: no response."""
+    ledger, req, resp = server_and_stubs
+    _call(req, resp, tool_name="good", arguments={}, tool_result={"content": []})
+    _request(req, tool_name="pay", arguments={"for": cause})
+    good, _, lost = read_ledger(ledger)
+    assert lost["effect"]["status"] == "planned"
+    assert _compute(lost)["planned_note"] == PLANNED_NOTE
+    lines = [x for x in _view(ledger, capsys).splitlines() if "is not known" in x]
+    assert lines == [
+        f"{lost['capsule_id'][:14]}: written before agentgateway forwarded the call, and no outcome "
+        "is chained to it. Whether the call went out is not known."
+    ]
+    assert good["capsule_id"][:14] not in lines[0]
+
+
+def test_a_lost_call_names_the_outcome_that_may_be_its_own(server_and_stubs, capsys):
+    ledger, req, resp = server_and_stubs
+    _request(req, tool_name="pay", arguments={})
+    _request(req, tool_name="ship", arguments={})
+    _response(resp, tool_result={"content": []})
+    pay, ship, outcome = (r["capsule_id"][:14] for r in read_ledger(ledger))
+    lines = [x for x in _view(ledger, capsys).splitlines() if "is not known" in x]
+    assert [x.split(":")[0] for x in lines] == [f"{pay}, {ship}"]
+    for call in (pay, ship):
+        assert f"  {outcome} may be the outcome of {call}.\n" in _view(ledger, capsys)
 
 
 def test_orphaned_plan_does_not_shift_next_pairing(server_and_stubs):

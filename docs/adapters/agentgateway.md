@@ -74,7 +74,7 @@ CAPSULE_WITNESS=off python examples/agentgateway-capsule/demo.py
 
 You'll watch `tools/list` seal nothing, `submit_order` and `get_price` each
 seal `planned → confirmed` chained pairs, and a `delete_ledger` the upstream
-refused leave a `planned` record with no outcome — the refusal visible, never
+refused leave a `planned` record with no outcome — the attempt visible, never
 mispaired. Five records, every one `VALID` under the offline composed check (digest recompute and producer signature), then a tamper test: flip one byte in
 an output digest and verify fails. The demo seals to a throwaway ledger and
 checks it for you. The same behavior was re-executed against the released
@@ -188,12 +188,20 @@ for a normal result, `verdict="errored"` / `effect.status="failed"` when the res
 carries `isError: true`, the tool's own report that it failed; either way it
 `confirms`-chains to the planned capsule. agentgateway shows this hook results only (run on
 v1.5.0 and v1.8.1). A JSON-RPC error, the server's own or the one the gateway writes for a
-lost upstream, never reaches it, so the `planned` record stands alone. Such a call may have
-gone out; whether it took effect is not known. A result body that is empty or cannot be read
+lost upstream, never reaches it, so the `planned` record stands alone; the same when the client
+gives up. A result body that is empty or cannot be read
 is `dispatched`, marked `ext.agentgateway.result_unreadable`: the server answered, but not
 readably. A call that never produces a response — rejected by a guardrail processor listed
 after this one, an upstream transport error, a gateway restart — leaves its planned capsule
 as the record of the attempt instead of nothing. Same shape as the LangChain listener.
+
+**A `planned` record with no outcome means "not known", not "did not go out".** A call that a later
+processor refused never went out; one whose upstream was lost, or that the server answered with a
+JSON-RPC error, did. The gateway tells this hook nothing in either case. The hook does not write
+`dispatched` in advance: for a refused call that would be false. Each `planned` record carries this in
+`planned_note`, and `capsule-evidence ledger view` prints it under the table for every such record,
+older ones too. If a later outcome could not be paired and names the call as a candidate, it says
+which outcome that is.
 
 **Consequential vs. read-only filter** is handled at the gateway config layer: only `tools/call` is listed in `methods`, so `tools/list`, `resources/read`, and every other read-only MCP method bypass the hook entirely — they never reach capsule-evidence.
 
