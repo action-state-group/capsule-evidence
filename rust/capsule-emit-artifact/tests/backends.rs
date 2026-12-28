@@ -1086,5 +1086,7 @@ fn sqlite_init_sees_any_case_and_rolls_back_a_failed_commit() {
     let store = SqliteStore::new(conn, "ns", trusted(&v)).unwrap();
     assert!(store.init().is_err());
     reader.execute_batch("ROLLBACK").unwrap();
+    // The write lock is free: the failed init left no transaction behind.
+    reader.execute_batch("BEGIN IMMEDIATE; ROLLBACK").unwrap();
     store.init().unwrap();
 }
