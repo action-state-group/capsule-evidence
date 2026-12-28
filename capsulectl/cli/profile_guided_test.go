@@ -316,9 +316,10 @@ func TestGuidedSetUpAsksAgain(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{strings.ToUpper(key.Public)}, p.TrustedKeys)
 
-	out, err = invoke(t, "lite\n"+dir+"\n"+filepath.Join(dir, "r.db")+"\n\n\n", "profile", "create", "--interactive", "--type", "sqlite")
+	out, err = invoke(t, "lite\n"+dir+"\n"+filepath.Join(dir, "absent", "r.db")+"\n"+filepath.Join(dir, "r.db")+"\n\n\n", "profile", "create", "--interactive", "--type", "sqlite")
 	require.NoError(t, err, out)
 	assert.Contains(t, out, "cannot be a database file")
+	assert.Contains(t, out, "does not exist: make it first")
 
 	out, err = invoke(t, "books\nmysql://db.example/books\n"+t.TempDir()+"\n", "profile", "create", "--interactive", "--type", LedgerProfileType)
 	require.NoError(t, err, out)

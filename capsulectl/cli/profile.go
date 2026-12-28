@@ -790,7 +790,7 @@ func profileCommands() *cobra.Command {
 			if interactive {
 				// A key and a trust list that disagree would save a profile
 				// that cannot record: refused before the first question.
-				if !update {
+				if !update && (p.Type == "jsonl" || p.Type == "sqlite" || p.Type == "mysql") && p.LogPlugin() == "" {
 					if e := checkGivenKeysTrusted(p); e != nil {
 						return e
 					}
@@ -1125,6 +1125,10 @@ func checkDatabaseFile(path string) error {
 	if (e == nil && info.IsDir()) || (e != nil && !errors.Is(e, os.ErrNotExist)) {
 		return InputError("that path cannot be a database file (it is a directory, or it cannot be read): name a file for the SQLite database")
 	}
+	// The database file is made by store init; its directory is not.
+	if info, e := os.Stat(filepath.Dir(full)); e != nil || !info.IsDir() {
+		return InputError("the directory for that database file does not exist: make it first, or name a file in one that does")
+	}
 	return nil
 }
 
@@ -1316,12 +1320,16 @@ func guidedKeys(p *Profile, ask func(*string, func(string) error) error) ([]newK
 func saveWithKeys(p Profile, replace bool, keys []newKey) (err error) {
 	var written []string
 	defer func() {
-		// A save can fail after the profile is in place (the directory sync):
-		// its keys stay then.
-		if saved, e := LoadProfile(p.Name); e == nil && saved.Signing == p.Signing && saved.Checkpoint.Signing == p.Checkpoint.Signing {
-			return
-		}
 		if err != nil {
+			// A save can fail after the profile is in place (the directory
+			// sync). Its keys stay unless it surely is not there.
+			path, e := ProfilePath(p.Name)
+			if e != nil {
+				return
+			}
+			if _, e := os.Lstat(path); !errors.Is(e, os.ErrNotExist) {
+				return
+			}
 			for _, path := range written {
 				err = errors.Join(err, os.Remove(path))
 			}
