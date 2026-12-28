@@ -420,17 +420,20 @@ func TestTheGuidedSetUpsNextStepsVerify(t *testing.T) {
 				require.NoError(t, err, "%s\n%s", next, out)
 				assert.Contains(t, string(out), "unchanged since it was locked")
 
-				// A publish that fails stops the lines, though it may print an
-				// id first, and nothing of the person's is written over.
+				// A publish that prints an id and then fails stops the lines,
+				// and nothing of the person's is written over.
 				keep := filepath.Join(dir, "seal.json")
 				require.NoError(t, os.WriteFile(keep, []byte("keep"), 0o600))
-				failing := strings.Replace(next, "--request \"$FIRST/request.json\"", "--request \"$FIRST/absent.json\"", 1)
-				require.NotEqual(t, next, failing)
-				again := exec.Command(path, "-c", strings.Replace(failing, "capsulectl store init --profile me &&\n", "", 1))
-				again.Dir, again.Env = dir, env
+				fake := t.TempDir()
+				require.NoError(t, os.WriteFile(filepath.Join(fake, "capsulectl"), []byte("#!/bin/sh\necho \"ran $1 $2\" >&2\n[ \"$1\" = publish ] && { echo '{\"capsule_id\":\"ab12\"}'; exit 1; }\nexit 0\n"), 0o755))
+				again := exec.Command(path, "-c", next)
+				again.Dir, again.Env = dir, append(env, "PATH="+fake+string(os.PathListSeparator)+os.Getenv("PATH"))
 				out, err = again.CombinedOutput()
 				require.Error(t, err, string(out))
-				assert.NotContains(t, string(out), "unchanged since it was locked")
+				assert.Contains(t, string(out), "ran publish")
+				for _, after := range []string{"ran cll", "ran bundle", "ran verify"} {
+					assert.NotContains(t, string(out), after)
+				}
 				kept, err := os.ReadFile(keep)
 				require.NoError(t, err)
 				assert.Equal(t, "keep", string(kept))
