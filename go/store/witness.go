@@ -215,7 +215,7 @@ func receiptInt(raw json.RawMessage) (int64, error) {
 // emits is what every reader reads. The result is verified by
 // verifyCarriedReceipts like any carried receipt.
 func exactBundleReceipt(raw json.RawMessage) (json.RawMessage, error) {
-	value, err := decodeJSON(raw)
+	value, err := decodeStrictJSON(raw)
 	if err != nil {
 		return nil, fmt.Errorf("%w: witness receipt: %v", ErrInvalid, err)
 	}

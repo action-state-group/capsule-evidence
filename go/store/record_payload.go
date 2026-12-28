@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -256,7 +255,7 @@ func boundHeader(preimage, carried []byte) ([]byte, error) {
 		if carried == nil {
 			return nil, errors.New("the record only commits its header and the material does not carry it")
 		}
-		if header, err = canonicalJSON(json.RawMessage(carried)); err != nil {
+		if header, err = canonicalStrictJSON(carried); err != nil {
 			return nil, err
 		}
 	} else if carried != nil {
@@ -308,7 +307,7 @@ func VerifyRecordPayloadReply(request, reply Message, keys ResponderKeys, pin st
 	if len(header) == 0 {
 		return RecordPayloadReply{}, fmt.Errorf("%w: the record header is required", ErrInvalid)
 	}
-	canonicalHeader, err := canonicalJSON(json.RawMessage(header))
+	canonicalHeader, err := canonicalStrictJSON(header)
 	if err != nil {
 		return RecordPayloadReply{}, fmt.Errorf("%w: the record header: %v", ErrInvalid, err)
 	}

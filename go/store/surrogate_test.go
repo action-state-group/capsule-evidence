@@ -11,6 +11,7 @@ import (
 	"time"
 
 	emit "github.com/action-state-group/capsule-evidence/go"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
 )
 
 // escapeReplacement rewrites U+FFFD to a lone surrogate escape: the same value
@@ -99,5 +100,33 @@ func TestBookHoldingALoneSurrogateStillOpens(t *testing.T) {
 	}
 	if !bytes.Contains(read.Capsule, []byte(`\ud800`)) {
 		t.Fatalf("the read did not return the old record: %s", read.Capsule)
+	}
+}
+
+// capsule-evidence#1185: two texts that differ only in a lone surrogate are
+// never decoded to one value.
+func TestStoreDecodersRefuseALoneSurrogate(t *testing.T) {
+	lone := []byte(`{"a":"\ud800"}`)
+	if _, err := decodeStrictJSON(lone); err == nil || !strings.Contains(err.Error(), "surrogate") {
+		t.Errorf("decodeStrictJSON: err = %v", err)
+	}
+	if _, err := canonicalStrictJSON(lone); err == nil || !strings.Contains(err.Error(), "surrogate") {
+		t.Errorf("canonicalStrictJSON: err = %v", err)
+	}
+	opening := []byte(`{"value":"\ud800","nonce":"00"}`)
+	_, err := openingFrom(artifact.Artifact{Name: openingPrefix + "a", Content: opening}, "")
+	if !errors.Is(err, ErrCorrupt) || !strings.Contains(err.Error(), "surrogate") {
+		t.Errorf("openingFrom: err = %v", err)
+	}
+	// A paired surrogate is one character and still reads.
+	if _, err := decodeStrictJSON([]byte(`{"a":"😀"}`)); err != nil {
+		t.Errorf("paired surrogate: %v", err)
+	}
+}
+
+func TestVerifyBundleRefusesALoneSurrogate(t *testing.T) {
+	_, err := verifyBundle([]byte(`{"a":"\ud800"}`), nil)
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "surrogate") {
+		t.Errorf("err = %v, want ErrInvalid naming the surrogate", err)
 	}
 }

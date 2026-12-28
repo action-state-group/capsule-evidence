@@ -675,7 +675,7 @@ func strictDecode[T any](raw json.RawMessage) (T, error) {
 	if err := decodeStrict(raw, &out); err != nil {
 		return zero, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
-	disclosed, err := decodeJSON(raw)
+	disclosed, err := decodeStrictJSON(raw)
 	if err != nil {
 		return zero, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
@@ -952,7 +952,7 @@ func verifyBundle(data []byte, publicKeys [][]byte) (VerifiedBundle, error) {
 	if jsonValuesOver(data, MaxBundleValues) {
 		return VerifiedBundle{}, fmt.Errorf("%w: limit: bundle values: over %d", ErrInvalid, MaxBundleValues)
 	}
-	decoded, err := decodeJSON(data)
+	decoded, err := decodeStrictJSON(data)
 	if err != nil {
 		return VerifiedBundle{}, fmt.Errorf("%w: bundle JSON: %v", ErrInvalid, err)
 	}

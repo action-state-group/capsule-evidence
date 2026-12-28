@@ -69,7 +69,7 @@ func checkBundleRequest(req *BundleRequest) (map[string]any, error) {
 		case aacbundle.ComposedKind:
 			return nil, fmt.Errorf("%w: the %s extension is agent-action-capsule's own", ErrInvalid, kind)
 		}
-		value, err := decodeJSON(raw)
+		value, err := decodeStrictJSON(raw)
 		if err != nil {
 			return nil, fmt.Errorf("%w: extension %s is not JSON: %v", ErrInvalid, kind, err)
 		}
@@ -146,7 +146,7 @@ func (b *Book) produceLocked(ctx context.Context, snapshot *proofSnapshot, req B
 	for id, members := range wire.Disclosures {
 		disclosures[id] = make(map[string]any, len(members))
 		for member, raw := range members {
-			value, err := decodeJSON(raw)
+			value, err := decodeStrictJSON(raw)
 			if err != nil {
 				return nil, fmt.Errorf("%w: disclosed %s of %s: %v", ErrCorrupt, member, id, err)
 			}
@@ -162,7 +162,7 @@ func (b *Book) produceLocked(ctx context.Context, snapshot *proofSnapshot, req B
 			extensions[kind] = value
 			continue
 		}
-		value, err := decodeJSON(raw)
+		value, err := decodeStrictJSON(raw)
 		if err != nil {
 			return nil, err
 		}
@@ -201,7 +201,7 @@ func (b *Book) produceLocked(ctx context.Context, snapshot *proofSnapshot, req B
 		}
 		receipts := make([]any, len(req.Witnesses))
 		for i, raw := range req.Witnesses {
-			if receipts[i], err = decodeJSON(raw); err != nil {
+			if receipts[i], err = decodeStrictJSON(raw); err != nil {
 				return nil, fmt.Errorf("%w: witness receipt %d: %v", ErrInvalid, i, err)
 			}
 		}
