@@ -196,8 +196,9 @@ after this one, an upstream transport error, a gateway restart — leaves its pl
 as the record of the attempt instead of nothing. Same shape as the LangChain listener.
 
 **A `planned` record with no outcome means "not known", not "did not go out".** A call that a later
-processor refused never went out; one whose upstream was lost, or that the server answered with a
-JSON-RPC error, did. The gateway tells this hook nothing in either case. The hook does not write
+processor refused never went out. One whose upstream was lost, or that came back as a JSON-RPC
+error, may have gone out and may have taken effect. The gateway tells this hook nothing in any of
+these cases. A call still in flight looks the same until its outcome is written. The hook does not write
 `dispatched` in advance: for a refused call that would be false. Each `planned` record carries this in
 `planned_note`, and `capsule-evidence ledger view` prints it under the table for every such record,
 older ones too. If a later outcome could not be paired and names the call as a candidate, it says
@@ -292,10 +293,10 @@ Every `tools/call` routed through agentgateway now seals a planned capsule, and 
 capsule-evidence verify --store /var/log/capsule-ledger
 ```
 
-Or inspect the last 10 capsules:
+Or list the capsules:
 
 ```sh
-capsule-evidence ledger --store /var/log/capsule-ledger --limit 10
+capsule-evidence ledger view /var/log/capsule-ledger
 ```
 
 ## Environment variables

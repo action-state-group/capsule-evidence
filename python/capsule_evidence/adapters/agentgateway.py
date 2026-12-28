@@ -211,7 +211,7 @@ PAIRING_KEY = "ext.agentgateway.pairing"
 
 #: Sealed on every planned record under ``planned_note``.
 PLANNED_NOTE = (
-    "written before the gateway forwarded the call; while no outcome is recorded for it, "
+    "written before the gateway forwarded the call; unless an outcome is chained to this record, "
     "whether the call went out is not known"
 )
 

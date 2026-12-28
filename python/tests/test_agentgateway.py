@@ -277,7 +277,7 @@ def test_a_lost_call_does_not_read_as_one_that_never_went_out(server_and_stubs, 
     lines = [x for x in _view(ledger, capsys).splitlines() if "is not known" in x]
     assert lines == [
         f"{lost['capsule_id'][:14]}: written before agentgateway forwarded the call, and no outcome "
-        "is chained to it. Whether the call went out is not known."
+        "is chained to it in this ledger. Whether the call went out is not known."
     ]
     assert good["capsule_id"][:14] not in lines[0]
 

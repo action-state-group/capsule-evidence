@@ -311,12 +311,13 @@ def render_table(
             said = ", ".join(part for part in (later["verdict"], later["effect_status"]) if part)
             line += f" A later record {how}, {later['capsule_id'][:_COL_ID]}, says {said}."
         print(f"{line}\n", file=out)
+    # ``rows`` is the whole ledger: an option that shows fewer must still look here in all.
     has_outcome = {row["chain_parent"] for row in sound if row["gateway_outcome"]}
     failed = {r["chain_parent"]: r["capsule_id"] for r in rows if r["gateway_outcome"] and r["verify_ok"] is False}
     maybe = {cid: row["capsule_id"] for row in sound for cid in row["maybe_outcome_of"]}
     alone = [r["capsule_id"] for r in rows if r["gateway_plan"] and r["capsule_id"] not in has_outcome]
     if alone:
-        said = "written before agentgateway forwarded the call, and no outcome is chained to it"
+        said = "written before agentgateway forwarded the call, and no outcome is chained to it in this ledger"
         print(f"{', '.join(cid[:_COL_ID] for cid in alone)}: {said}. "
               "Whether the call went out is not known.", file=out)
         for cid in alone:
