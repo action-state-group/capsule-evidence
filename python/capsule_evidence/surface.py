@@ -102,6 +102,7 @@ from .core import (
     ReferenceEntry,
     _emit_capsule,
     _emit_log_entry,
+    _refuse_builder_members,
     check_decision_id,
 )
 
@@ -486,6 +487,9 @@ def _carry(
         "digest": carried_digest,
     }
     extra_compute = dict(kwargs.pop("extra_compute", None) or {})
+    _refuse_builder_members(
+        ("carried_artifact", "carried_input_digest"), extra_compute=extra_compute, model=kwargs.get("model")
+    )
     extra_compute["carried_artifact"] = carried_ref
     extra_compute["carried_input_digest"] = carried_digest
     return _emit_capsule(action, extra_compute=extra_compute, **kwargs)

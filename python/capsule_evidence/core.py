@@ -517,6 +517,17 @@ def _digest_plain(value: Any) -> str:
 #: Capsule registry, commitment marks).
 COMMITMENT_SALTED_PAIR = "salted-pair/1"
 _COMMITMENT_MEMBERS = ("agent_input_commitment", "agent_output_commitment")
+#: The compute_attestation members that say what was sealed. Only the builder
+#: writes them: a caller's ``extra_compute`` or ``model`` member of one of these
+#: names would replace the digest of the value sealed, or how it is read.
+_BUILDER_MEMBERS = ("agent_input_digest", "agent_output_digest", "digest_salt", *_COMMITMENT_MEMBERS)
+
+
+def _refuse_builder_members(reserved: tuple[str, ...], **sources: Any) -> None:
+    for source, members in sources.items():
+        for name in reserved:
+            if name in (members or {}):
+                raise ValueError(f"{name} is written by the builder, not passed in {source}")
 
 
 def _commit_salted(value: Any) -> tuple[dict[str, Any], str]:
@@ -1014,12 +1025,9 @@ def _emit_capsule_at(
     # capsule_evidence.witness.refuse_stub_in_production.
     _witness.refuse_stub_in_production(witness)
 
-    written = _COMMITMENT_MEMBERS
-    if salt_digests:
-        written += ("agent_input_digest", "agent_output_digest")
-    marked = [name for name in written if name in (extra_compute or {}) or name in (model or {})]
-    if marked:
-        raise ValueError(f"{marked[0]} is written by salt_digests, not passed in")
+    # As a dict first: update() also takes a list of pairs, which no name check reads.
+    extra_compute = dict(extra_compute or {})
+    _refuse_builder_members(_BUILDER_MEMBERS, extra_compute=extra_compute, model=model)
 
     compute_att: dict[str, Any] = {}
     pairs: dict[str, dict[str, Any]] = {}
@@ -1392,6 +1400,8 @@ def _emit_log_entry_at(
     """
     _witness.refuse_stub_in_production(witness)
 
+    extra_compute = dict(extra_compute or {})
+    _refuse_builder_members(("log_digest", "digest_alg", *_BUILDER_MEMBERS), extra_compute=extra_compute)
     compute_att: dict[str, Any] = {"log_digest": log_digest, "digest_alg": "SHA-256"}
     if extra_compute:
         compute_att.update(extra_compute)
