@@ -523,81 +523,11 @@ mod floats {
 }
 
 /// Strict JSON decoding as Go's `decodeStrictJSON`: UTF-8, one value, numbers
-/// kept as written, and no duplicate member names. Nesting is bounded at 128
-/// levels by the agent-action-capsule decoder.
+/// kept as written, no repeated member names, and at most 128 levels, all by
+/// the agent-action-capsule decoder. Every JSON text this module takes comes
+/// through here.
 pub(crate) fn decode_strict_json(data: &[u8]) -> Result<Value, String> {
-    let value =
-        agent_action_capsule::verify::decode_capsule_json(data).map_err(|e| e.to_string())?;
-    if let Some(key) = duplicate_key(data)? {
-        return Err(format!("duplicate object key {key:?}"));
-    }
-    Ok(value)
-}
-
-/// The first duplicated object member name in `data`, which the
-/// agent-action-capsule decoder has already accepted as JSON. That decoder
-/// keeps the last of two equal names; the Go producer refuses them, so this
-/// module does too. The scan is iterative, so it reaches every member at any
-/// depth the decoder accepts; anything it cannot read is an error, never "no
-/// duplicate".
-fn duplicate_key(data: &[u8]) -> Result<Option<String>, String> {
-    use std::collections::HashSet;
-
-    // One entry per open container: the names seen so far for an object,
-    // `None` for an array.
-    let mut open: Vec<Option<HashSet<String>>> = Vec::new();
-    let mut expect_name = false;
-    let mut at = 0;
-    while at < data.len() {
-        match data[at] {
-            b'{' => {
-                open.push(Some(HashSet::new()));
-                expect_name = true;
-            }
-            b'[' => {
-                open.push(None);
-                expect_name = false;
-            }
-            b'}' | b']' => {
-                open.pop()
-                    .ok_or("unbalanced JSON while scanning for duplicate names")?;
-                expect_name = false;
-            }
-            b',' => expect_name = matches!(open.last(), Some(Some(_))),
-            b'"' => {
-                let start = at;
-                at += 1;
-                loop {
-                    match data.get(at) {
-                        Some(b'\\') => at += 2,
-                        Some(b'"') => break,
-                        Some(_) => at += 1,
-                        None => {
-                            return Err(
-                                "unterminated string while scanning for duplicate names".into()
-                            )
-                        }
-                    }
-                }
-                if expect_name {
-                    let name: String = serde_json::from_slice(&data[start..=at])
-                        .map_err(|e| format!("member name while scanning for duplicates: {e}"))?;
-                    if let Some(Some(seen)) = open.last_mut() {
-                        if !seen.insert(name.clone()) {
-                            return Ok(Some(name));
-                        }
-                    }
-                    expect_name = false;
-                }
-            }
-            _ => {}
-        }
-        at += 1;
-    }
-    if !open.is_empty() {
-        return Err("unbalanced JSON while scanning for duplicate names".into());
-    }
-    Ok(None)
+    agent_action_capsule::verify::decode_capsule_json(data).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -605,45 +535,31 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// The decoder is the library's, so its refusal is held here: a version
+    /// that kept one of two equal names would seal what the text does not say.
     #[test]
-    fn duplicate_names_are_found_at_any_depth() {
-        assert_eq!(
-            duplicate_key(br#"{"a":1,"b":[{"c":1,"c":2}]}"#),
-            Ok(Some("c".to_string()))
-        );
-        assert_eq!(duplicate_key(br#"{"a":{"a":1},"b":{"a":2}}"#), Ok(None));
-        assert_eq!(duplicate_key(br#"[1,"x",null,true,-0,1.5]"#), Ok(None));
-        // Names compare decoded, and strings that look like structure do not
-        // open or close containers.
-        assert_eq!(
-            duplicate_key(br#"{"a":"}{,\"","a":2}"#),
-            Ok(Some("a".to_string()))
-        );
-        assert_eq!(duplicate_key(br#"{"a":"\\","b":"a"}"#), Ok(None));
-        assert!(decode_strict_json(br#"{"a":1,"a":2}"#)
-            .unwrap_err()
-            .contains("duplicate object key \"a\""));
-    }
-
-    /// A duplicate after a value at the decoder's 128-level limit is still
-    /// found: the scan has no recursion limit of its own.
-    #[test]
-    fn duplicates_after_the_deepest_accepted_value_are_found() {
+    fn repeated_names_are_refused_at_any_depth() {
         let deep = format!("{}0{}", "[".repeat(127), "]".repeat(127));
-        let text = format!("{{\"a\":{deep},\"a\":1}}");
-        assert_eq!(
-            decode_strict_json(text.as_bytes()).unwrap_err(),
-            "duplicate object key \"a\""
-        );
-        let unique = format!("{{\"a\":{deep},\"b\":1}}");
-        assert!(decode_strict_json(unique.as_bytes()).is_ok());
-    }
-
-    #[test]
-    fn scan_errors_are_refusals_not_absent_duplicates() {
-        assert!(duplicate_key(b"{\"a\":1").is_err());
-        assert!(duplicate_key(b"]").is_err());
-        assert!(duplicate_key(b"{\"a").is_err());
+        for twice in [
+            r#"{"a":1,"a":2}"#.to_string(),
+            r#"{"a":1,"b":[{"c":1,"c":2}]}"#.into(),
+            r#"{"a":1,"\u0061":2}"#.into(),
+            r#"{"a":"}{,\"","a":2}"#.into(),
+            format!("{{\"a\":{deep},\"a\":1}}"),
+        ] {
+            let refused = decode_strict_json(twice.as_bytes()).unwrap_err();
+            assert!(
+                refused.contains("repeated object member name"),
+                "{twice}: {refused}"
+            );
+        }
+        for once in [
+            r#"{"a":{"a":1},"b":{"a":2}}"#.to_string(),
+            r#"{"a":"\\","b":"a"}"#.into(),
+            format!("{{\"a\":{deep},\"b\":1}}"),
+        ] {
+            assert!(decode_strict_json(once.as_bytes()).is_ok(), "{once}");
+        }
     }
 
     /// Integral floats below 1e21 are written as Go's `encoding/json/v2`

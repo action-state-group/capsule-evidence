@@ -201,7 +201,7 @@ fn decode_payload_is_strict() {
         (&b"[1]"[..], "capsule payload is not an object"),
         (
             br#"{"a":1,"a":2}"#,
-            "decode capsule payload: duplicate object key \"a\"",
+            "decode capsule payload: repeated object member name at byte 12",
         ),
     ] {
         assert_eq!(decode_payload(data).unwrap_err().to_string(), want);
@@ -340,4 +340,72 @@ fn integral_floats_follow_their_representation() {
     .unwrap_err()
     .to_string()
     .starts_with("compute capsule id: "));
+}
+
+/// Check 9 refuses a backfill time that is no RFC 3339 date-time, so the
+/// builder never seals one. A source time may leave out its zone.
+#[test]
+fn a_malformed_backfill_time_is_refused() {
+    let at = |source: &str, imported: &str| {
+        build(Input {
+            provenance_mode: Some(ProvenanceMode {
+                mode: PROVENANCE_MODE_BACKFILLED.into(),
+                source_ref: Some(Reference {
+                    reference_type: "x-external-ledger-entry".into(),
+                    digest_alg: "SHA-256".into(),
+                    digest: "5".repeat(64),
+                    ..Reference::default()
+                }),
+                source_asserted_at: source.into(),
+                import_batch: "b1".into(),
+                imported_at: imported.into(),
+                time_rung: String::new(),
+            }),
+            ..input("backfill/1")
+        })
+    };
+    let (source, imported) = ("2026-01-01T00:00:00Z", "2026-09-22T00:00:00Z");
+    for (s, i) in [
+        ("2026-01-01", imported),
+        ("2026-01-01 00:00:00Z", imported),
+        ("2026-02-30T00:00:00Z", imported),
+        (source, "2026-09-22"),
+        (source, "2026-09-22T00:00:00"),
+    ] {
+        let refused = at(s, i).unwrap_err().to_string();
+        assert!(
+            refused.contains("provenance_mode_time_malformed"),
+            "{s} {i}: {refused}"
+        );
+    }
+    for given in [source, "2026-01-01T00:00:00", "2026-01-01T00:00:00.5+08:00"] {
+        let built = at(given, imported).unwrap();
+        assert_eq!(
+            built.value["provenance_mode"]["source_asserted_at"],
+            json!(given)
+        );
+    }
+}
+
+/// The producer signature covers a SHA-256 capsule_id, so it says nothing of a
+/// record that declares another digest algorithm.
+#[test]
+fn a_record_that_declares_a_digest_alg_has_no_valid_producer_signature() {
+    use capsule_evidence::cose::{verify_producer_envelope_with_keys, EnvelopeCheckError};
+    let sealed = produce::seal(seal_input(
+        input("d/1"),
+        SigningIdentity::from_ed25519(key(1)),
+    ))
+    .unwrap();
+    let mut record: serde_json::Value = serde_json::from_slice(&sealed.payload).unwrap();
+    record["signature"] = json!(hex::encode(&sealed.envelope));
+    record["key_id"] = json!(hex::encode(key(1).verifying_key().to_bytes()));
+    assert!(verify_producer_envelope_with_keys(&record, &[]).is_ok());
+    for declared in ["SHA-256", "SHA-384"] {
+        record["digest_alg"] = json!(declared);
+        assert!(matches!(
+            verify_producer_envelope_with_keys(&record, &[]),
+            Err(EnvelopeCheckError::Invalid(why)) if why.contains("digest_alg")
+        ));
+    }
 }

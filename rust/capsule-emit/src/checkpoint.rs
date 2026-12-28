@@ -2615,16 +2615,19 @@ mod tests {
                 CheckpointState::load(dir.path(), log_id, CheckpointCadenceConfig::default())
                     .unwrap();
             let record = state.reconnect(&signer(), &anchor).unwrap().unwrap();
-            let cose = state.substrate.last_checkpoint_cose().unwrap().to_vec();
-            (record, verify_checkpoint_cose_offline(&cose))
+            let cose = state.substrate.last_checkpoint_cose();
+            (record, cose.map(verify_checkpoint_cose_offline))
         };
-        let (first, _) = cut("", "a");
+        let (first, statement) = cut("", "a");
+        // The log library signs no statement with an empty issuer.
+        assert!(statement.is_none());
         let (second, _) = cut("", "b");
         // Empty-named ones still chain among themselves.
         assert_eq!(second.prev_size, first.mmr_size);
 
         let (named, verified) = cut("log-a", "c");
         assert_eq!((named.prev_size, named.prev_root.as_str()), (0, ""));
+        let verified = verified.unwrap();
         assert!(verified.ok, "{:?}", verified.errors);
         assert!(verified.decoded.unwrap().consistency_proof.is_none());
 

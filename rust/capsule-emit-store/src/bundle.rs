@@ -314,10 +314,7 @@ fn checkpoint_from_statement(
     statement: &[u8],
     trusted: Option<&[cll::checkpoint::TrustedKey]>,
 ) -> Result<StatementCheckpoint, BundleError> {
-    let verified = match trusted {
-        None => cll::checkpoint::verify_checkpoint_cose_offline(statement),
-        Some(keys) => cll::checkpoint::verify_checkpoint_cose_with_keys(statement, keys),
-    };
+    let verified = crate::substrate::verify_either_form(statement, trusted);
     let decoded = match verified.decoded {
         Some(d) if verified.ok => d,
         _ => {
