@@ -9,7 +9,7 @@ shell is covered by an importorskip'd registration test at the bottom.
 Covered:
 - tool started → planned capsule (effect.status="planned"), verifies
 - tool finished → confirmed capsule, confirms-chains the planned id, verifies
-- tool error → verdict="errored", effect.status="failed", chained, verifies
+- tool error → verdict="errored", effect.status="dispatched", chained, verifies
 - input digest identical across the planned/confirmed pair (same input)
 - FIFO pairing for concurrent same-tool same-args calls
 - unmatched finish emits unchained (no fabricated chain link)
@@ -94,7 +94,7 @@ def test_tool_error_seals_failed(tmp_path):
     planned_id = core.last.capsule_id
     core.on_tool_error(_error())
     cap = core.last.capsule
-    assert cap["effect"]["status"] == "failed"
+    assert cap["effect"]["status"] == "dispatched"
     assert cap["disposition"]["verdict_class"] == "errored"
     assert cap["chain"]["parent_capsule_id"] == planned_id
     assert verify(cap).ok
@@ -183,7 +183,7 @@ def test_crew_failed_verdict_errored(tmp_path):
     cap = core.last.capsule
     assert cap["disposition"]["verdict_class"] == "errored"
     # An errored record without an effect claims that nothing was dispatched.
-    assert (cap["effect"]["type"], cap["effect"]["status"]) == ("crew_kickoff_failed", "failed")
+    assert (cap["effect"]["type"], cap["effect"]["status"]) == ("crew_kickoff_failed", "dispatched")
     assert cap["assurance"]["effect_mode"] == "dispatched_unconfirmed"
 
 

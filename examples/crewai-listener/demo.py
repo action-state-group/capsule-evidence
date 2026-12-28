@@ -13,7 +13,7 @@ What this demo does, end to end, with no external service:
        tool started   (fetch_supplier)   → planned capsule
        tool finished  (fetch_supplier)   → confirmed capsule, chained
        tool started   (write_po)         → planned capsule
-       tool error     (write_po)         → errored/failed capsule, chained
+       tool error     (write_po)         → errored/dispatched capsule, chained
        crew kickoff completed
 
      (Events are emitted synthetically so the demo needs no LLM key; with a

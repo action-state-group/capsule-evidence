@@ -19,7 +19,7 @@ the binding to CrewAI's bus:
 
 - ``ToolUsageStartedEvent``  → planned capsule
 - ``ToolUsageFinishedEvent`` → confirmed capsule (chained to the planned one)
-- ``ToolUsageErrorEvent``    → errored/failed capsule (chained)
+- ``ToolUsageErrorEvent``    → errored/dispatched capsule (chained)
 - ``CrewKickoffStarted/Completed/FailedEvent`` → fyi capsules (config-gated)
 - LLM call events → off by default (``include_llm=True`` to enable)
 
