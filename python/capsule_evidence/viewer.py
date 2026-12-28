@@ -314,7 +314,10 @@ def render_table(
     # ``rows`` is the whole ledger: an option that shows fewer must still look here in all.
     has_outcome = {row["chain_parent"] for row in sound if row["gateway_outcome"]}
     failed = {r["chain_parent"]: r["capsule_id"] for r in rows if r["gateway_outcome"] and r["verify_ok"] is False}
-    maybe = {cid: row["capsule_id"] for row in sound for cid in row["maybe_outcome_of"]}
+    maybe: dict[str, list[str]] = {}
+    for row in sound:
+        for cid in dict.fromkeys(row["maybe_outcome_of"]):
+            maybe.setdefault(cid, []).append(row["capsule_id"])
     alone = [r["capsule_id"] for r in rows if r["gateway_plan"] and r["capsule_id"] not in has_outcome]
     if alone:
         said = "written before agentgateway forwarded the call, and no outcome is chained to it in this ledger"
@@ -323,8 +326,8 @@ def render_table(
         for cid in alone:
             if cid in failed:
                 print(f"  {failed[cid][:_COL_ID]} is chained to {cid[:_COL_ID]}, but fails verification.", file=out)
-            if cid in maybe:
-                print(f"  {maybe[cid][:_COL_ID]} may be the outcome of {cid[:_COL_ID]}.", file=out)
+            for outcome in maybe.get(cid, ()):
+                print(f"  {outcome[:_COL_ID]} may be the outcome of {cid[:_COL_ID]}.", file=out)
         print(file=out)
     if any(row["effect_status"] == "dispatched_unconfirmed" and not row["unseen"] for row in rows):
         which = "dispatched_unconfirmed" + (" in the other rows" if any(row["unseen"] for row in rows) else "")

@@ -199,7 +199,7 @@ as the record of the attempt instead of nothing. Same shape as the LangChain lis
 processor refused never went out. One whose upstream was lost, or that came back as a JSON-RPC
 error, may have gone out and may have taken effect. The gateway tells this hook nothing in any of
 these cases. A call still in flight looks the same until its outcome is written. The hook does not write
-`dispatched` in advance: for a refused call that would be false. Each `planned` record carries this in
+`dispatched` in advance: for a refused call that would be false. Each `planned` record written by 0.30.0 or newer carries this in
 `planned_note`, and `capsule-evidence ledger view` prints it under the table for every such record,
 older ones too. If a later outcome could not be paired and names the call as a candidate, it says
 which outcome that is.

@@ -294,6 +294,17 @@ def test_a_lost_call_names_the_outcome_that_may_be_its_own(server_and_stubs, cap
         assert f"  {outcome} may be the outcome of {call}.\n" in _view(ledger, capsys)
 
 
+def test_every_outcome_that_may_belong_to_a_call_is_named(tmp_path):
+    plan = _plan(tmp_path / "capsules.jsonl")
+    pairing = {"status": "unresolved", "candidates": [plan["capsule_id"]]}
+    outcomes = [_plan(tmp_path / f"{n}.jsonl", **{"ext.agentgateway.pairing": pairing}) for n in "ab"]
+    for outcome in outcomes:
+        outcome["effect"]["status"] = "dispatched"
+    out = _table([plan, *outcomes], [True] * 3)
+    for outcome in outcomes:
+        assert f"  {outcome['capsule_id'][:14]} may be the outcome of {plan['capsule_id'][:14]}.\n" in out
+
+
 def _plan(ledger, **extra) -> dict:
     """A planned record as the adapter wrote it before it had ``planned_note``."""
     from capsule_evidence.core import _emit_capsule
