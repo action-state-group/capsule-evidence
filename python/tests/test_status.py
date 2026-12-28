@@ -727,13 +727,22 @@ def test_status_does_not_count_a_failed_record_a_checkpoint_covers(tmp_path, stu
     bad = build_capsule(action_id="b", operator="acme", developer="agent@v1")
     bad["provenance_mode"] = "backfilled"
     ledger_path = tmp_path / "ledger.jsonl"
-    _append_line(ledger_path, _signed(bad, signing.LocalKeypairSigner(tmp_path / "key.pem")))
+    signer = signing.LocalKeypairSigner(tmp_path / "key.pem")
+    _append_line(ledger_path, _signed(bad, signer))
     for i in range(2):
         seal(None, action=f"action-{i}", operator="acme", anchor=False, ledger=ledger_path, witness_url=ts_url)
     assert _wait_for(lambda: len(received) >= 1)
     assert _wait_for(lambda: _has_stamp(ledger_path))
+    # After the checkpoint: one record that passes and one that fails.
+    seal(None, action="action-2", operator="acme", anchor=False, ledger=ledger_path, witness=False)
+    _append_line(ledger_path, _signed({**bad, "action_id": "c"}, signer))
 
-    result = status.compute_status(str(ledger_path), offline=True)
-    assert result["checkpoint_count"] >= 1
-    assert (result["capsule_count"], result["failed_verify"]) == (2, 1)
-    assert result["records_awaiting_checkpoint"] <= result["capsule_count"]
+    result = status.compute_status(str(ledger_path), offline=True, trust_anchor={ts_url: TEST_TS_PUBLIC_KEY_PEM})
+    assert result["checkpoint_count"] == 1
+    assert result["latest_checkpoint"]["grade"] == "witnessed"
+    assert (result["capsule_count"], result["failed_verify"]) == (3, 2)
+    assert result["records_awaiting_checkpoint"] == 1
+    out = io.StringIO()
+    status.render_status(result, out=out)
+    assert f"  {'witnessed':<30}2\n" in out.getvalue()
+    assert f"  {'awaiting witness':<30}1\n" in out.getvalue()
