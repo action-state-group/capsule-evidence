@@ -30,6 +30,11 @@ confirms it: a record keeps what it said when it was sealed. Only a confirmed
 effect reads `applied`. This output is from `main`; the 0.21.0 release on PyPI prints `applied` for a
 dispatched effect too.
 
+Under the table, `ledger view` adds a line where one record alone would mislead, such as a call
+that the application says it refused and that a later record shows running. `ledger view` names a
+later record of the same call for OpenAI Agents and ADK only; for other frameworks a refusal and a
+later run of the same call are not tied together.
+
 ## Get the raw data
 
 Need it for a script, a dashboard, or to pipe somewhere? Ask for JSON:
