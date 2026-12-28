@@ -7,6 +7,7 @@ The adapters seal one record per tool call. A report that asks whether the perso
 `conv.json` is the task's conversation, OpenAI-style: a list of messages with `role` (`system`, `user`, `assistant`, `tool`), `content`, an assistant's `tool_calls` (`id`, and `name` and `arguments`, or a `function` object) and a tool message's `tool_call_id`.
 
 ```sh
+export CAPSULECTL_JSON=1   # JSON at a terminal too
 capsule-evidence task-request --messages conv.json \
   --suite my-evals --domain po-agent --task-id t1 \
   --operator acme --developer po-agent@v1 -o req.json

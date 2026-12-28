@@ -8,6 +8,7 @@
 # `capsulectl` on PATH, and cargo. A step that CI covers elsewhere is skipped only
 # when LEDGER_INTEROP_SKIP names it (capsulectl, rust); nothing skips by default.
 set -euo pipefail
+export CAPSULECTL_JSON=1 # capsulectl prints JSON at a terminal too
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

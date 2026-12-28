@@ -334,6 +334,10 @@ verbs:
     emission_mode: primary-action
 
 five_verbs_elsewhere: |-
+  **Read the JSON.** Set `CAPSULECTL_JSON=1` before the first command: at a
+  terminal `capsulectl` prints plain lines for a person, and this keeps the JSON
+  object these instructions read. Captured output is JSON either way.
+
   **Signing keys.** `--signing-key-file`, `--checkpoint-signing-key-file` and
   `key show-public` read the hex seed `key generate` writes, or an existing
   unencrypted PEM Ed25519 private key (PKCS#8, as `openssl genpkey -algorithm
