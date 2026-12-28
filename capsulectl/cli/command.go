@@ -25,6 +25,19 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// publishLong is publish's help: what a first-time user needs before it.
+const publishLong = `Seal a record of one action, keep its files and add it to your log.
+
+Once per profile, first: capsulectl store init --profile NAME
+
+The --request file is JSON, such as (set Timestamp to the present time):
+  {"spec_version": "capsule-seal-request/v1",
+   "capsule": {"ActionID": "first-action", "ActionType": "fyi", "Operator": "My Org",
+               "Developer": "my-agent", "Timestamp": "2026-01-02T03:04:05Z"},
+   "payload": {"note": "hello"}}
+
+A first record from start to verified: capsulectl profile create --help`
+
 // writeSeedFile writes seed in the hex format `--signing-key-file` reads, to
 // a new file only.
 func writeSeedFile(path string, seed []byte) error {
@@ -726,6 +739,9 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 			return e
 		}
 		path, _ := c.Flags().GetString("request")
+		if path == "" {
+			return InputErrorActions("publish needs --request FILE, a JSON file as in the example of `capsulectl profile create --help`; run `capsulectl store init --profile "+p.Name+"` once first", actionHelp)
+		}
 		raw, e := ReadInput(path)
 		if e != nil {
 			return e
@@ -757,6 +773,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 		}
 		return e
 	}}
+	publish.Long = publishLong
 	publish.Flags().String("request", "", "capsule-seal-request/v1 JSON file")
 	publish.Flags().String("counterparty", "", "The other party to this record: their identity, exactly as you will pass it to respond --requester once you have authenticated them (their Ed25519 public key, 64 lowercase hex). `respond` gives the record only to them; leave this out and it gives the record to no one. The identity is written into the signed record as plain text and can't be changed later. Needs a --log store profile")
 	root.AddCommand(publish)
