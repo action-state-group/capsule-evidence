@@ -1253,3 +1253,11 @@ def test_a_sql_ascii_database_says_what_to_change():
     finally:
         with psycopg.connect(admin_url, autocommit=True) as admin:
             admin.execute(f"DROP DATABASE {name}")
+
+
+def test_a_ledger_that_lost_a_store_table_is_refused(tmp_path):
+    SqlLedger.open(tmp_path).close()
+    with contextlib.closing(sqlite3.connect(tmp_path / sql_ledger.DATABASE_FILE, isolation_level=None)) as c:
+        c.execute("DROP TABLE capsule_store_artifacts")
+    with pytest.raises(sql_ledger.RefusedError, match="missing capsule_store_artifacts"):
+        SqlLedger.open(tmp_path)
