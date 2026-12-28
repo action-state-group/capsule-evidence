@@ -209,12 +209,12 @@ def test_witness_off_is_zero_egress_across_all_three_paths(tmp_path, stub_ts, mo
     assert result["witnessing_enabled_now"] is False
     cp = result["latest_checkpoint"]
     assert cp is not None
-    assert cp["witnesses"][0]["confirmed"] is None
+    assert cp["witnesses"][0]["confirmed"] is False  # no key supplied
 
     out = io.StringIO()
     status.render_status(result, out=out)
     rendered = out.getvalue()
-    assert "not re-checked (witness disabled)" in rendered
+    assert "NOT confirmed (no key supplied for this witness)" in rendered
 
     # --- Assert: give any wrongly-dispatched worker thread a moment to land,
     # then confirm the stub -- the one shared endpoint for witness, legacy

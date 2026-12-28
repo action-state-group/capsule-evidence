@@ -795,19 +795,18 @@ def test_status_lists_the_real_receipt_and_counts_a_url_with_only_a_bad_one(
 
     path, _ = witnessed_ledger
     url = __import__("os").environ["CAPSULE_WITNESS_URL"]
-    real, directory = _with_later_bad_receipt(path, url, monkeypatch, tmp_path)
-    seen = []
-    monkeypatch.setattr(
-        checkpoint_mod, "verify_receipt_offline", lambda w, **_: (seen.append(w.receipt_b64) or True, [])
-    )
+    _, directory = _with_later_bad_receipt(path, url, monkeypatch, tmp_path)
+    def _no_fetch(*_a, **_k):
+        raise AssertionError("status fetches no witness key")
+
+    monkeypatch.setattr(checkpoint_mod, "verify_receipt_offline", _no_fetch)
     monkeypatch.setattr(status_mod, "_fetch_witness_identity", lambda _url: {})
 
     for explicit in (None, directory):  # the environment's directory, then the caller's
         if explicit is not None:
             monkeypatch.delenv("CAPSULE_WITNESS_DIRECTORY")
-        seen.clear()
         result = status_mod.compute_status(str(path), offline=False, witness_directory=explicit)
-        assert seen == [real]
+        assert [(w["ts_url"], w["confirmed"]) for w in result["latest_checkpoint"]["witnesses"]] == [(url, True)]
         assert result["witness_backlog"] == {url: 0}
 
     # A URL whose only receipt for the newest checkpoint is the bad one has no
@@ -955,24 +954,23 @@ def test_status_directory_precedence(witnessed_ledger, tmp_path, monkeypatch, lo
 
     path, _ = witnessed_ledger
     url = __import__("os").environ["CAPSULE_WITNESS_URL"]
-    real, directory = _with_later_bad_receipt(path, url, monkeypatch, tmp_path)
+    _, directory = _with_later_bad_receipt(path, url, monkeypatch, tmp_path)
     wrong = tmp_path / "other.json"  # a directory that holds another key for this URL
     wrong.write_text(json.dumps(_directory_for(url) | {"witnesses": [dict(_directory_for(url)["witnesses"][0], key_ids=["00" * 32])]}))
     monkeypatch.setenv("CAPSULE_WITNESS_DIRECTORY", str(wrong))
-    seen = []
-    monkeypatch.setattr(
-        checkpoint_mod, "verify_receipt_offline", lambda w, **_: (seen.append(w.receipt_b64) or True, [])
-    )
+    def _no_fetch(*_a, **_k):
+        raise AssertionError("status fetches no witness key")
+
+    monkeypatch.setattr(checkpoint_mod, "verify_receipt_offline", _no_fetch)
     monkeypatch.setattr(status_mod, "_fetch_witness_identity", lambda _url: {})
 
     explicit = status_mod.compute_status(str(path), offline=False, witness_directory=directory)
-    assert seen == [real]
+    assert [(w["ts_url"], w["confirmed"]) for w in explicit["latest_checkpoint"]["witnesses"]] == [(url, True)]
     assert explicit["latest_checkpoint"]["grade_keys"] == "witness directory"
     assert explicit["latest_checkpoint"]["grade"] == "witnessed"
     # The environment's directory alone holds no matching key: no receipt shows and none grades.
-    seen.clear()
     env_only = status_mod.compute_status(str(path), offline=False)
-    assert seen == [] and env_only["witness_backlog"] == {url: 2}
+    assert env_only["latest_checkpoint"]["witnesses"] == [] and env_only["witness_backlog"] == {url: 2}
     assert env_only["latest_checkpoint"]["grade_keys"] == "witness directory"
     assert env_only["latest_checkpoint"]["grade"] == "self-attested"
 

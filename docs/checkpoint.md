@@ -94,8 +94,8 @@ A SQL ledger also needs `CAPSULE_WITNESS_DIRECTORY`; see
 **`witness=False` / `CAPSULE_WITNESS=off` is ONE switch that zeroes ALL
 egress, not just the checkpoint stream.** It also gates:
 
-- **`status`'s stamp-fetch** — the read-only GET that re-checks a witness
-  receipt against the key the witness serves (see [Checking status](#checking-status--capsule-evidence-status)
+- **`status`'s identity read** — the read-only GET of each witness's identity
+  document (see [Checking status](#checking-status--capsule-evidence-status)
   below). It skips this network call whenever the kill switch is set, even
   if you didn't also pass `--offline` — `status ./capsule-ledger` on a process
   with `CAPSULE_WITNESS=off` never touches the network, full stop.
@@ -344,7 +344,7 @@ the reader holds.
 ## Checking status — `capsule-evidence status`
 
 ```bash
-capsule-evidence status ./capsule-ledger              # renders text, re-checks the latest witness receipt
+capsule-evidence status ./capsule-ledger              # renders text, reads each witness's identity
 capsule-evidence status ./capsule-ledger --offline    # local-only, no network call
 capsule-evidence status ./capsule-ledger --json       # machine-readable
 capsule-evidence status ./capsule-ledger --verbose    # text, plus the checkpoint detail
@@ -410,21 +410,19 @@ labels each record's line with the same two groups and splits its total by
 each.
 
 This is the CLI's read-verb family (`log`, `status`, `show`, `bundle`,
-`disclose`, `verify`): **reads never write.** Unless `--offline` is given,
-`status` makes exactly one kind of network call — a read-only GET of a
-Transparency Service's public key (`capsule_evidence.checkpoint
-.verify_receipt_offline`) to re-check a witness receipt the ledger *already*
-holds for its latest checkpoint against the key that witness serves. That key
-comes from the witness itself, so the check is not independent: pass
-`--witness-directory` to check the receipt against a key you chose. It never re-registers a
+`disclose`, `verify`): **reads never write.** Each witness line of
+`status` says `confirmed` when that witness's receipt covers the latest
+checkpoint under a key you supplied (`--witness-directory`, or the
+`trust_anchor` argument), the same judgment the grade makes; otherwise
+`NOT confirmed` with the reason. No key is fetched for it. Unless `--offline`
+is given, `status` makes one kind of network call, a read-only GET of each
+witness's identity document. It never re-registers a
 self-attested checkpoint to try to obtain a new stamp — that would create a
 new Transparency Service log entry, i.e. a write, and `push` (which forces
 a *new* checkpoint), not `status`, is where writes belong. `--offline`
-skips even the read-only re-check and reports only what the ledger already
-records. So does `CAPSULE_WITNESS=off` (the kill switch, see
-[Kill switch scope](#kill-switch-scope-o16-03) above) — a witness-disabled
-process reports each witness as `not re-checked (witness disabled)` and never
-attempts the GET, whether or not `--offline` was also given.
+skips the identity read, and so does `CAPSULE_WITNESS=off` (the kill switch,
+see [Kill switch scope](#kill-switch-scope-o16-03) above), whether or not
+`--offline` was also given.
 
 ## Witness outage: durable retry, not a drop
 

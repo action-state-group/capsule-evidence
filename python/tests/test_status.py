@@ -214,11 +214,11 @@ def test_status_self_attested_checkpoint_is_awaiting_stamp(tmp_path, dead_ts, mo
 
 
 # ---------------------------------------------------------------------------
-# (d) witnessed checkpoint: grade flips, not awaiting stamp, receipt re-checked
+# (d) witnessed checkpoint: grade flips, not awaiting stamp, line follows it
 # ---------------------------------------------------------------------------
 
 
-def test_status_witnessed_checkpoint_grades_witnessed_and_rechecks_online(
+def test_status_witnessed_checkpoint_grades_witnessed(
     tmp_path, stub_ts, monkeypatch
 ):
     monkeypatch.setenv("CAPSULE_WITNESS_CADENCE_ENTRIES", "2")
@@ -243,18 +243,16 @@ def test_status_witnessed_checkpoint_grades_witnessed_and_rechecks_online(
     assert result["checkpoints_awaiting_stamp"] == 0
     assert len(cp["witnesses"]) == 1
     assert cp["witnesses"][0]["ts_url"] == ts_url
-    # The stub's receipt is not a real COSE receipt, so the independent
-    # re-check must come back negative rather than crash -- proving the
-    # network call genuinely ran and was actually checked, not rubber-stamped.
-    assert cp["witnesses"][0]["confirmed"] is False
+    # The line says what the grade says.
+    assert cp["witnesses"][0]["confirmed"] is True
 
 
 # ---------------------------------------------------------------------------
-# (e) --offline skips the network re-check entirely
+# (e) the witness line follows the grade, with no network
 # ---------------------------------------------------------------------------
 
 
-def test_status_offline_skips_network_recheck(tmp_path, stub_ts, monkeypatch):
+def test_status_witness_line_follows_the_grade_and_needs_no_network(tmp_path, stub_ts, monkeypatch):
     monkeypatch.setenv("CAPSULE_WITNESS_CADENCE_ENTRIES", "2")
     ts_url, received = stub_ts
     ledger_path = tmp_path / "ledger.jsonl"
@@ -265,23 +263,57 @@ def test_status_offline_skips_network_recheck(tmp_path, stub_ts, monkeypatch):
     assert _wait_for(lambda: len(received) >= 1)
     assert _wait_for(lambda: _has_stamp(ledger_path))
 
-    called = []
-
     def _boom(*a, **k):
-        called.append(True)
-        raise AssertionError("verify_receipt_offline must not be called with offline=True")
+        raise AssertionError("no receipt check may fetch a key")
 
     monkeypatch.setattr("cll.checkpoint.verify_receipt_offline", _boom)
+    monkeypatch.setattr(status, "_fetch_witness_identity", _boom)
 
-    result = status.compute_status(str(ledger_path), offline=True)
-    assert not called
-    cp = result["latest_checkpoint"]
-    assert cp["witnesses"][0]["confirmed"] is None
+    for anchor, confirmed, grade, line in (
+        (None, False, "self-attested", "NOT confirmed (no key supplied for this witness)"),
+        ({ts_url: TEST_TS_PUBLIC_KEY_PEM}, True, "witnessed", "operated by: unknown     confirmed"),
+    ):
+        result = status.compute_status(str(ledger_path), offline=True, trust_anchor=anchor)
+        cp = result["latest_checkpoint"]
+        assert (cp["witnesses"][0]["confirmed"], cp["grade"]) == (confirmed, grade)
+        out = io.StringIO()
+        status.render_status(result, out=out)
+        assert line in out.getvalue()
 
+
+@pytest.mark.parametrize("stub_first", [False, True])
+def test_status_witness_line_ignores_a_stub_beside_a_real_receipt(tmp_path, stub_ts, monkeypatch, stub_first):
+    import dataclasses
+
+    monkeypatch.setenv("CAPSULE_WITNESS_CADENCE_ENTRIES", "2")
+    ts_url, received = stub_ts
+    ledger_path = tmp_path / "ledger.jsonl"
+    for i in range(2):
+        seal(None, action=f"action-{i}", operator="acme", anchor=False,
+             ledger=ledger_path, witness_url=ts_url)
+    assert _wait_for(lambda: len(received) >= 1)
+    assert _wait_for(lambda: _has_stamp(ledger_path))
+
+    read = witness.checkpoint_witness_states
+
+    def with_stub(*a, **k):
+        states = read(*a, **k)
+        real = states[-1].receipts[0]
+        stub = dataclasses.replace(real, is_stub=True)
+        receipts = (stub, real) if stub_first else (real, stub)
+        # The checkpoint's own registration is the stub in either order.
+        checkpoint = dataclasses.replace(states[-1].checkpoint, witnesses=[stub])
+        states[-1] = dataclasses.replace(states[-1], checkpoint=checkpoint, receipts=receipts)
+        return states
+
+    monkeypatch.setattr(witness, "checkpoint_witness_states", with_stub)
+    result = status.compute_status(str(ledger_path), offline=True, trust_anchor={ts_url: TEST_TS_PUBLIC_KEY_PEM})
+    [line] = result["latest_checkpoint"]["witnesses"]
+    assert (line["is_stub"], line["confirmed"]) == (False, True)
+    assert result["latest_checkpoint"]["stub_witness"] is False
     out = io.StringIO()
     status.render_status(result, out=out)
-    rendered = out.getvalue()
-    assert "not re-checked (--offline)" in rendered
+    assert "STUB" not in out.getvalue()
 
 
 # ---------------------------------------------------------------------------
