@@ -168,9 +168,9 @@ func TestStoreProfileRefusesAnIncompleteHistory(t *testing.T) {
 func TestStoreProfileRefusals(t *testing.T) {
 	r := newStoreRig(t)
 	for name, args := range map[string][]string{
-		"a witness is not delivered":  {"profile", "update", "--profile", "seller", "--checkpoint-endpoint", "https://witness.example", "--checkpoint-public-key", r.public},
-		"--operator":                  {"profile", "create", "--name", "x", "--type", "jsonl", "--jsonl-path", r.dir, "--log-id", "x", "--log", "store"},
-		"needs a jsonl profile":       {"profile", "create", "--name", "y", "--type", "sqlite", "--sqlite-path", filepath.Join(r.dir, "s.db"), "--log", "store"},
+		"a witness is not delivered": {"profile", "update", "--profile", "seller", "--checkpoint-endpoint", "https://witness.example", "--checkpoint-public-key", r.public},
+		"--operator":                 {"profile", "create", "--name", "x", "--type", "jsonl", "--jsonl-path", r.dir, "--log-id", "x", "--log", "store"},
+		"needs a jsonl profile":      {"profile", "create", "--name", "y", "--type", "sqlite", "--sqlite-path", filepath.Join(r.dir, "s.db"), "--log", "store"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			out, err := invoke(t, "", args...)
