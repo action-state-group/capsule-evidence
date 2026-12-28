@@ -401,9 +401,11 @@ fn a_record_that_declares_a_digest_alg_has_no_valid_producer_signature() {
     record["signature"] = json!(hex::encode(&sealed.envelope));
     record["key_id"] = json!(hex::encode(key(1).verifying_key().to_bytes()));
     assert!(verify_producer_envelope_with_keys(&record, &[]).is_ok());
-    record["digest_alg"] = json!("SHA-384");
-    assert!(matches!(
-        verify_producer_envelope_with_keys(&record, &[]),
-        Err(EnvelopeCheckError::Invalid(why)) if why.contains("digest_alg")
-    ));
+    for declared in ["SHA-256", "SHA-384"] {
+        record["digest_alg"] = json!(declared);
+        assert!(matches!(
+            verify_producer_envelope_with_keys(&record, &[]),
+            Err(EnvelopeCheckError::Invalid(why)) if why.contains("digest_alg")
+        ));
+    }
 }
