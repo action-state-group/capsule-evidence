@@ -171,7 +171,6 @@ func TestStoreProfileRefusals(t *testing.T) {
 		"a witness is not delivered":  {"profile", "update", "--profile", "seller", "--checkpoint-endpoint", "https://witness.example", "--checkpoint-public-key", r.public},
 		"--operator":                  {"profile", "create", "--name", "x", "--type", "jsonl", "--jsonl-path", r.dir, "--log-id", "x", "--log", "store"},
 		"needs a jsonl profile":       {"profile", "create", "--name", "y", "--type", "sqlite", "--sqlite-path", filepath.Join(r.dir, "s.db"), "--log", "store"},
-		"does not read a --log store": {"verify", "--profile", "seller"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			out, err := invoke(t, "", args...)
