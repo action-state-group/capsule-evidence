@@ -748,8 +748,9 @@ def test_sealed_reason_holds_no_input_value(tmp_path, through, constraint, seale
     assert told in str(caught.value)
     assert _ca(emitter)["gate_checks"] == [{"name": constraint.name, "passed": False, "reason": sealed}]
     if type(constraint) is not _Leaky:
-        # The digests, ids and signature are left out: hex can spell any number.
-        clear = {**emitter.last.capsule, "signature": "", "capsule_id": "", "key_id": "", "action_id": ""}
+        # Ids, digests, signature and time are left out: they can spell any number.
+        made = dict.fromkeys(("signature", "capsule_id", "key_id", "action_id", "timestamp"), "")
+        clear = {**emitter.last.capsule, **made}
         compute = clear["model_attestation"]["compute_attestation"]
         clear["model_attestation"] = {k: v for k, v in compute.items() if not k.endswith("_digest")}
         assert "98765" not in str(clear) and "EvilCorp" not in str(clear)
