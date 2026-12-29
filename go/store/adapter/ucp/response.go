@@ -8,7 +8,6 @@ import (
 
 	"github.com/action-state-group/capsule-evidence/go/httpsig"
 	"github.com/action-state-group/capsule-evidence/go/store/adapter"
-	"github.com/action-state-group/capsule-evidence/go/store/adapter/internal/ijson"
 )
 
 // PropResponseSignature is the RFC 9421 signature on an operation response
@@ -28,15 +27,12 @@ func checkResponse(raw []byte, policy adapter.TrustPolicy) []adapter.PropertyRes
 	}
 	object := CheckCheckout
 	var out []adapter.PropertyResult
-	v, perr := ijson.Parse(h.body)
-	if o, ok := v.(map[string]any); perr == nil && ok && o["checkout_id"] != nil {
+	obj, perr := parseUCPObject(h.body)
+	if perr == nil && obj.CheckoutID.nonNull() {
 		object = CheckOrder
-		out = asReports(object, checkOrderBody(o, policy))
+		out = asReports(object, checkOrderBody(obj, policy))
 	} else {
-		if perr == nil && !ok {
-			perr = errNotObject
-		}
-		out = asReports(object, checkCheckout(v, perr, policy))
+		out = asReports(object, checkCheckout(obj, perr, policy))
 	}
 	return append(out, responseSignature(h, object, policy))
 }

@@ -28,7 +28,6 @@ import (
 	"bytes"
 
 	"github.com/action-state-group/capsule-evidence/go/store/adapter"
-	"github.com/action-state-group/capsule-evidence/go/store/adapter/internal/ijson"
 )
 
 // Adapter is the UCP adapter.
@@ -79,19 +78,13 @@ func (Adapter) Check(raw []byte, policy adapter.TrustPolicy) []adapter.PropertyR
 		}
 		return out
 	}
-	v, err := ijson.Parse(raw)
-	if err == nil {
-		o, isObj := v.(map[string]any)
-		if !isObj {
-			return asReports(CheckCheckout, checkCheckout(nil, errNotObject, policy))
-		}
-		if _, isOrder := o["checkout_id"]; isOrder {
-			return append(asReports(CheckOrder, checkOrderBody(o, policy)), evidenceLinkReports(o, policy.Pin(PinKeysOrigin), policy, false)...)
-		}
+	obj, err := parseUCPObject(raw)
+	if err == nil && obj.CheckoutID.present() {
+		return append(asReports(CheckOrder, checkOrderBody(obj, policy)), evidenceLinkReports(obj, policy.Pin(PinKeysOrigin), policy, false)...)
 	}
-	out := asReports(CheckCheckout, checkCheckout(v, err, policy))
-	if o, ok := v.(map[string]any); err == nil && ok {
-		out = append(out, evidenceLinkReports(o, policy.Pin(PinKeysOrigin), policy, false)...)
+	out := asReports(CheckCheckout, checkCheckout(obj, err, policy))
+	if err == nil {
+		out = append(out, evidenceLinkReports(obj, policy.Pin(PinKeysOrigin), policy, false)...)
 	}
 	return out
 }
@@ -99,9 +92,8 @@ func (Adapter) Check(raw []byte, policy adapter.TrustPolicy) []adapter.PropertyR
 // bodyEvidenceLink reads the extension's member from a message body, which is
 // a checkout or an order.
 func bodyEvidenceLink(body []byte, origin string, policy adapter.TrustPolicy, response bool) []adapter.PropertyResult {
-	v, err := ijson.Parse(body)
-	if o, ok := v.(map[string]any); err == nil && ok {
-		return evidenceLinkReports(o, origin, policy, response)
+	if obj, err := parseUCPObject(body); err == nil {
+		return evidenceLinkReports(obj, origin, policy, response)
 	}
 	return nil
 }

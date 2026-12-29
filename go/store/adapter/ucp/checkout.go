@@ -13,7 +13,6 @@ import (
 	"regexp"
 
 	"github.com/action-state-group/capsule-evidence/go/store/adapter"
-	"github.com/action-state-group/capsule-evidence/go/store/adapter/internal/ijson"
 )
 
 // The §3(e) properties of the AP2-signed checkout, in declaration order.
@@ -66,7 +65,7 @@ func methodMASignature(alg string) string {
 }
 
 // checkCheckout reports §3(e) for a parsed checkout object.
-func checkCheckout(v any, parseErr error, policy adapter.TrustPolicy) []adapter.PropertyResult {
+func checkCheckout(co *ucpObject, parseErr error, policy adapter.TrustPolicy) []adapter.PropertyResult {
 	r := newRows()
 	if parseErr != nil {
 		r.add(PropCheckoutSchema, adapter.Fail, checkoutSchemaMethod(nil, policy), "not I-JSON: "+parseErr.Error())
@@ -76,11 +75,10 @@ func checkCheckout(v any, parseErr error, policy adapter.TrustPolicy) []adapter.
 		r.businessTrust(policy, policy.Pin(PinKeysOrigin))
 		return r.out
 	}
-	co := v.(map[string]any)
 	methodSchema := checkoutSchemaMethod(co, policy)
 
 	// ucp.checkout.schema
-	if ok, why, err := validate(false, co); err != nil {
+	if ok, why, err := validate(false, co.raw); err != nil {
 		r.add(PropCheckoutSchema, adapter.NotChecked, methodSchema, "schemas unavailable: "+err.Error())
 	} else if ok {
 		r.add(PropCheckoutSchema, adapter.Pass, methodSchema, "")
@@ -89,9 +87,7 @@ func checkCheckout(v any, parseErr error, policy adapter.TrustPolicy) []adapter.
 	}
 
 	// ucp.merchant_authorization.present
-	ap2, _ := co["ap2"].(map[string]any)
-	maVal, present := ap2["merchant_authorization"]
-	if !present {
+	if co.AP2.val == nil || !co.AP2.val.MerchantAuthorization.present() {
 		native, detail := methodMANative, "merchant_authorization_missing: AP2 was negotiated and the checkout omits ap2.merchant_authorization"
 		if !ap2Negotiated(co) {
 			native, detail = methodNoSignature, "the AP2 Mandates Extension is not in the checkout's ucp.capabilities, so the object carries no object signature; holding it proves possession of its octets only"
@@ -111,7 +107,7 @@ func checkCheckout(v any, parseErr error, policy adapter.TrustPolicy) []adapter.
 	r.add(PropMAPresent, adapter.Pass, methodMAPresent, "")
 
 	// ucp.merchant_authorization.form
-	hdr, encHeader, sig, formErr := parseDetachedJWS(maVal)
+	hdr, encHeader, sig, formErr := parseDetachedJWS(co.AP2.val.MerchantAuthorization)
 	if formErr != nil {
 		r.add(PropMAForm, adapter.Fail, methodMAForm, formErr.Error())
 		for _, p := range []string{PropMAAlg, PropMAKey, PropMASignature} {
@@ -121,7 +117,7 @@ func checkCheckout(v any, parseErr error, policy adapter.TrustPolicy) []adapter.
 		return r.out
 	}
 	r.add(PropMAForm, adapter.Pass, methodMAForm, "")
-	alg, kid := hdr["alg"].(string), hdr["kid"].(string)
+	alg, kid := hdr.Alg.val, hdr.Kid.val
 
 	// ucp.merchant_authorization.alg
 	algSpec, algOK := ap2Algs[alg]
@@ -143,13 +139,7 @@ func checkCheckout(v any, parseErr error, policy adapter.TrustPolicy) []adapter.
 	case keyRow.Status != adapter.Pass:
 		r.add(PropMASignature, adapter.NotChecked, sigMethod, "no usable key for kid "+quote(kid))
 	default:
-		payload := map[string]any{}
-		for k, val := range co {
-			if k != "ap2" {
-				payload[k] = val
-			}
-		}
-		canon, err := ijson.JCS(payload)
+		canon, err := jcsWithoutKey(co.raw, "ap2")
 		switch {
 		case err != nil:
 			r.add(PropMASignature, adapter.NotChecked, sigMethod, "RFC 8785: "+err.Error())
@@ -177,10 +167,14 @@ func checkCheckout(v any, parseErr error, policy adapter.TrustPolicy) []adapter.
 // read). The UCP schemas annotate only requests (ucp_request), so for a
 // response the operation does not change what is validated; it names the
 // response the object is taken to be.
-func checkoutSchemaMethod(co map[string]any, policy adapter.TrustPolicy) string {
+func checkoutSchemaMethod(co *ucpObject, policy adapter.TrustPolicy) string {
 	op := policy.Pin(PinOperation)
 	if op == "" {
-		switch co["status"] {
+		status := ""
+		if co != nil {
+			status = co.Status.val
+		}
+		switch status {
 		case "completed":
 			op = "complete"
 		case "canceled":
@@ -206,52 +200,48 @@ func methodFor(p, alg string) string {
 	return ""
 }
 
-func ap2Negotiated(co map[string]any) bool {
-	u, _ := co["ucp"].(map[string]any)
-	caps, _ := u["capabilities"].(map[string]any)
-	_, ok := caps[ap2Capability]
-	return ok
+func ap2Negotiated(co *ucpObject) bool {
+	return co != nil && co.UCP.val != nil && co.UCP.val.Capabilities.val != nil && bool(co.UCP.val.Capabilities.val.AP2Mandate)
 }
 
 // parseDetachedJWS checks §3(c) steps 1 and 2: the schema pattern, a
 // protected header that decodes to an I-JSON object with string alg and kid,
 // and no crit (this verifier understands no JWS extension, RFC 7515
 // §4.1.11).
-func parseDetachedJWS(v any) (hdr map[string]any, encHeader string, sig []byte, err error) {
-	s, ok := v.(string)
+func parseDetachedJWS(ma wireStr) (hdr jwsHeader, encHeader string, sig []byte, err error) {
+	s, ok := ma.str()
 	if !ok {
-		return nil, "", nil, errors.New("ap2.merchant_authorization is not a string")
+		return jwsHeader{}, "", nil, errors.New("ap2.merchant_authorization is not a string")
 	}
 	if !detachedJWS.MatchString(s) {
-		return nil, "", nil, errors.New(`not of the form <base64url-header>..<base64url-signature>`)
+		return jwsHeader{}, "", nil, errors.New(`not of the form <base64url-header>..<base64url-signature>`)
 	}
 	encHeader, encSig, _ := cutDetached(s)
 	hb, err := b64url.DecodeString(encHeader)
 	if err != nil {
-		return nil, "", nil, errors.New("protected header is not base64url without padding")
+		return jwsHeader{}, "", nil, errors.New("protected header is not base64url without padding")
 	}
-	hv, err := ijson.Parse(hb)
+	parsed, err := parseIJSONObject[jwsHeader](hb)
+	if errors.Is(err, errNotObject) {
+		return jwsHeader{}, "", nil, errors.New("protected header is not a JSON object")
+	}
 	if err != nil {
-		return nil, "", nil, fmt.Errorf("protected header is not I-JSON: %v", err)
+		return jwsHeader{}, "", nil, fmt.Errorf("protected header is not I-JSON: %v", err)
 	}
-	hdr, ok = hv.(map[string]any)
-	if !ok {
-		return nil, "", nil, errors.New("protected header is not a JSON object")
+	if !parsed.Alg.valid() {
+		return jwsHeader{}, "", nil, errors.New("protected header has no string alg")
 	}
-	if _, ok := hdr["alg"].(string); !ok {
-		return nil, "", nil, errors.New("protected header has no string alg")
+	if !parsed.Kid.valid() || parsed.Kid.val == "" {
+		return jwsHeader{}, "", nil, errors.New("protected header has no kid")
 	}
-	if kid, ok := hdr["kid"].(string); !ok || kid == "" {
-		return nil, "", nil, errors.New("protected header has no kid")
-	}
-	if _, ok := hdr["crit"]; ok {
-		return nil, "", nil, errors.New("protected header has crit, and no extension is understood")
+	if parsed.Crit {
+		return jwsHeader{}, "", nil, errors.New("protected header has crit, and no extension is understood")
 	}
 	sig, err = b64url.DecodeString(encSig)
 	if err != nil {
-		return nil, "", nil, errors.New("signature is not base64url without padding")
+		return jwsHeader{}, "", nil, errors.New("signature is not base64url without padding")
 	}
-	return hdr, encHeader, sig, nil
+	return *parsed, encHeader, sig, nil
 }
 
 func cutDetached(s string) (string, string, bool) {
