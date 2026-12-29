@@ -219,7 +219,8 @@ const EFFECT_STATUS: &str =
     "the effect status must be planned, dispatched, confirmed, failed or reverted";
 const EFFECT_CLASS: &str =
     "the effect needs its irreversibility_class: two_way, one_way_recoverable, \
-             one_way_consequential or one_way_terminal, or null if you do not know it";
+             one_way_consequential or one_way_terminal; if you do not know it, None in \
+             CapsuleInput, null in an effect you write yourself";
 
 /// A status outside the five, or an empty irreversibility class, is refused:
 /// nothing is filled in. `None` is a caller's "not known".

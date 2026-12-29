@@ -9,7 +9,7 @@
 //! `tests/fixtures/evidencebook_parity_inputs.json`, so the same ids also
 //! prove the generic seal reproduces that producer's members, but for the
 //! effect's `irreversibility_class`, which that producer did not write and
-//! the test takes out. The test seals the same capsules with a
+//! the test leaves not stated. The test seals the same capsules with a
 //! fixed key and fixed store nonces, appends them to a ledger, cuts two
 //! checkpoints, and asserts that every value the fixture pinned is produced
 //! again byte for byte: each `capsule_id`, each checkpoint's `mmr_size`,

@@ -2,23 +2,16 @@
 #![allow(dead_code)]
 
 use capsule_evidence::capsule::{seal, CapsuleInput, ChainLink};
-use capsule_evidence::jcs::compute_capsule_id;
 use serde_json::{json, Map, Value};
 
-/// [`seal`] without the effect's `irreversibility_class`: the stored samples
-/// were written before the crate wrote it, and keep their bytes.
+/// [`seal`] with the effect's `irreversibility_class` not stated: the stored
+/// samples were written before the crate wrote the member, and keep their bytes.
 pub fn seal_as_stored(input: &CapsuleInput) -> Value {
-    let mut capsule = seal(input).expect("seal");
-    let effect = capsule["effect"].as_object_mut().unwrap();
-    effect.shift_remove("irreversibility_class").unwrap();
-    let id = compute_capsule_id(&{
-        let mut body = capsule.clone();
-        body.as_object_mut().unwrap().remove("capsule_id");
-        body
-    });
-    // Assigned, not inserted again: the member keeps its place.
-    capsule["capsule_id"] = json!(id.unwrap());
-    capsule
+    seal(&CapsuleInput {
+        effect_irreversibility_class: None,
+        ..input.clone()
+    })
+    .expect("seal")
 }
 
 /// A well-formed capsule input: `label` and `n` make each one distinct, and
