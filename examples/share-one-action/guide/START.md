@@ -70,9 +70,9 @@ The check uses `lsof` without connecting. Every process listening at that addres
 python ../guide/ready.py
 ```
 
-Start your test from the setup shell too. A command or chat records only there, or in a shell where both `ONE_ACTION_HOME` and `PYTHONPATH` are set as [start.sh](start.sh) sets them. Started any other way, it records nothing and does not say so.
-
 Anything other than READY means not ready: do not run your test. This includes an error from the command itself. Fix the named problem and run the check again.
+
+**Command or chat** · Start your test from the setup shell too. A command or chat records only there, or in a shell where both `ONE_ACTION_HOME` and `PYTHONPATH` are set as [start.sh](start.sh) sets them. Started any other way, it records nothing and does not say so.
 
 ## 3 · Record and check
 
