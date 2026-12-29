@@ -181,24 +181,31 @@ PAGES = [ROOT / "README.md", ROOT / "python" / "README.md", *sorted((ROOT / "doc
 TRANSCRIPT = ROOT / "docs" / "adopt-transcript-2026-07-28.md"
 
 
-def _effects_without_a_class(page):
-    """The effects that *page*'s Python examples pass without saying their class."""
-    for block in re.findall(r"^ *```python\n(.*?)^ *```", page.read_text(encoding="utf-8"), re.M | re.S):
+def _effects_without_a_class(text):
+    """The effects that the Python examples in *text* pass without saying their class."""
+    for block in re.findall(r"^ *```python\n(.*?)^ *```", text, re.M | re.S):
         try:
             tree = ast.parse(textwrap.dedent(block))
         except SyntaxError:
             continue
-        for node in ast.walk(tree):
+        nodes = list(ast.walk(tree))
+        passed = [kw.value for node in nodes if isinstance(node, ast.Call) for kw in node.keywords if kw.arg == "effect"]
+        for node in nodes:
             if isinstance(node, ast.Dict):
                 keys = {getattr(key, "value", None) for key in node.keys}
             elif isinstance(node, ast.Call) and getattr(node.func, "id", "") in ("dict", "EffectRecord"):
                 keys = {keyword.arg for keyword in node.keywords}
             else:
                 continue
-            if {"type", "status"} <= keys and "irreversibility_class" not in keys:
+            if ({"type", "status"} <= keys or node in passed) and "irreversibility_class" not in keys:
                 yield ast.unparse(node)
 
 
 def test_every_effect_in_the_documentation_says_its_class():
-    missing = {str(p.relative_to(ROOT)): found for p in PAGES if p != TRANSCRIPT and (found := list(_effects_without_a_class(p)))}
+    missing = {str(p.relative_to(ROOT)): found for p in PAGES if p != TRANSCRIPT and (found := list(_effects_without_a_class(p.read_text("utf-8"))))}
     assert missing == {}
+
+
+@pytest.mark.parametrize("effect", ['{"status": "dispatched"}', 'dict(status="planned")', '{"type": "pay"}'])
+def test_the_documentation_check_sees_a_short_effect(effect):
+    assert list(_effects_without_a_class(f"```python\nseal(order, effect={effect})\n```\n"))

@@ -319,8 +319,9 @@ def gate_and_emit(
             when you check before acting.
         irreversibility_class: Whether the action can be undone, e.g.
             ``"two_way"`` or ``"one_way_consequential"``, written to the
-            effect. Left out, the emitter's ``irreversibility_classes`` decide;
-            a record that neither covers does not state it.
+            effect. Left out, an adapter's ``irreversibility_classes`` decide.
+            Pass it for an emitter of your own, also one that wraps an adapter:
+            without it the effect says that the class is not known, with a warning.
 
     Returns:
         *output* (the action output, unmodified).
