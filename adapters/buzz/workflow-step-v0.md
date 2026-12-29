@@ -3,7 +3,7 @@
 The fixture is [`examples/buzz-workflow-step-v0`](https://github.com/babyblueviper1/preaction-governance-conformance/tree/f942b19acbc11d3e4eea1034e63502a81f2e97d8/examples/buzz-workflow-step-v0)
 at commit `f942b19acbc11d3e4eea1034e63502a81f2e97d8`. The checker is
 [`scripts/workflow_step_check.py`](scripts/workflow_step_check.py), added in
-commit `420335a6`. It uses this adapter's NIP-01 verification and its own hashing,
+commit `f4370634` of the pull request that closes capsule-evidence#1203. It uses this adapter's NIP-01 verification and its own hashing,
 and none of the fixture's code.
 
 ## Run it
