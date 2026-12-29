@@ -21,11 +21,11 @@ func TestAMarkedAgentInputDigestCommitsNoHeader(t *testing.T) {
 		`{"agent_input_commitment":null}`:            false,
 		`{"agent_input_commitment":7}`:               false,
 	} {
-		wire, err := decodeCapsuleHeaderWire([]byte(`{"model_attestation":{"compute_attestation":` + compute + `}}`))
+		node, err := decodeCapsuleNode([]byte(`{"model_attestation":{"compute_attestation":` + compute + `}}`))
 		if err != nil {
 			t.Fatal(err)
 		}
-		err = checkCapsuleBinding(digestBytes(header), wire, header)
+		err = checkCapsuleBinding(digestBytes(header), node, header)
 		if (err == nil) != commits {
 			t.Errorf("%s: %v", compute, err)
 		}

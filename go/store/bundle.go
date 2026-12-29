@@ -254,7 +254,8 @@ func (b *Book) bundleLocked(ctx context.Context, req BundleRequest) (Bundle, err
 	if req.Payloads == PayloadsAll && len(req.Withhold) > 0 {
 		return Bundle{}, fmt.Errorf("%w: payloads=all cannot withhold payloads", ErrInvalid)
 	}
-	if err := checkBundleRequest(&req); err != nil {
+	callerExtensions, err := checkBundleRequest(&req)
+	if err != nil {
 		return Bundle{}, err
 	}
 	if err := checkConductPacks(req.ConductPacks); err != nil {
@@ -478,7 +479,7 @@ func (b *Book) bundleLocked(ctx context.Context, req BundleRequest) (Bundle, err
 	}
 	var data []byte
 	if viaProducer {
-		if data, err = b.produceLocked(ctx, snapshot, req, first, wire); err != nil {
+		if data, err = b.produceLocked(ctx, snapshot, req, first, wire, callerExtensions); err != nil {
 			return Bundle{}, err
 		}
 	} else {
