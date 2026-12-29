@@ -14,6 +14,7 @@ would pass without ever exercising the flock path.
 """
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import multiprocessing as mp
 import threading
@@ -83,31 +84,42 @@ def test_lock_released_after_append_lets_next_writer_through(tmp_ledger):
 # wait=True: opt-in blocking, bounded by an optional timeout
 # ---------------------------------------------------------------------------
 
-def test_wait_true_blocks_until_holder_releases(tmp_ledger):
+def test_wait_true_blocks_until_holder_releases(tmp_ledger, monkeypatch):
     release = threading.Event()
     entered = threading.Event()
+    contended = []
 
     def hold():
         with _writer_lock(tmp_ledger):
             entered.set()
-            release.wait(timeout=5)
+            release.wait()  # only the writer's contention, or the end of the test
 
-    holder = threading.Thread(target=hold)
+    holder = threading.Thread(target=hold, daemon=True)
     holder.start()
-    assert entered.wait(timeout=5), "holder thread never acquired the lock"
+    try:
+        assert entered.wait(timeout=5), "holder thread never acquired the lock"
 
-    def release_soon():
-        time.sleep(0.2)
+        # The holder lets go only once the writer has found the lock held, so the
+        # order does not depend on how loaded the host is.
+        flock = fcntl.flock
+
+        def observed(fd, operation):
+            if operation == fcntl.LOCK_EX:
+                try:
+                    flock(fd, operation | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    contended.append(True)
+                    release.set()
+                else:
+                    return
+            flock(fd, operation)
+
+        monkeypatch.setattr(fcntl, "flock", observed)
+        append_to_ledger({"capsule_id": _cid("c4")}, tmp_ledger, wait=True)
+    finally:
         release.set()
-
-    threading.Thread(target=release_soon).start()
-
-    start = time.monotonic()
-    append_to_ledger({"capsule_id": _cid("c4")}, tmp_ledger, wait=True)
-    elapsed = time.monotonic() - start
-
-    holder.join(timeout=5)
-    assert elapsed >= 0.15, "wait=True must actually wait for the holder, not race it"
+        holder.join(timeout=5)
+    assert contended, "wait=True must wait for the holder, not race it"
     assert read_ledger(tmp_ledger) == [{"capsule_id": _cid("c4")}]
 
 
