@@ -334,9 +334,11 @@ verbs:
     emission_mode: primary-action
 
 five_verbs_elsewhere: |-
-  **Read the JSON.** Set `CAPSULECTL_JSON=1` before the first command: at a
-  terminal `capsulectl` prints plain lines for a person, and this keeps the JSON
-  object these instructions read. Captured output is JSON either way.
+  **Read the JSON.** Run `export CAPSULECTL_JSON=1` before the first command. It
+  matters when your tool runs a command in a terminal: a `capsulectl` that prints
+  plain lines there prints its JSON object instead, and an older one ignores the
+  variable. Output that is piped or captured is the same with or without it. A
+  command that prints text unless given `--json` still needs `--json`.
 
   **Signing keys.** `--signing-key-file`, `--checkpoint-signing-key-file` and
   `key show-public` read the hex seed `key generate` writes, or an existing
