@@ -19,23 +19,27 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func refSerializeBare(v any) (string, error) {
-	switch t := v.(type) {
-	case int64:
-		return strconv.FormatInt(t, 10), nil
-	case string:
-		return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(t) + `"`, nil
-	case Token:
-		return string(t), nil
-	case []byte:
-		return ":" + base64.StdEncoding.EncodeToString(t) + ":", nil
-	case bool:
-		if t {
+func refSerializeBare(v BareValue) (string, error) {
+	switch v.Kind() {
+	case BareInt:
+		n, _ := v.AsInt()
+		return strconv.FormatInt(n, 10), nil
+	case BareString:
+		s, _ := v.AsString()
+		return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`, nil
+	case BareToken:
+		tok, _ := v.AsToken()
+		return string(tok), nil
+	case BareBytes:
+		b, _ := v.AsBytes()
+		return ":" + base64.StdEncoding.EncodeToString(b) + ":", nil
+	case BareBool:
+		if b, _ := v.AsBool(); b {
 			return "?1", nil
 		}
 		return "?0", nil
 	}
-	return "", fmt.Errorf("cannot serialize %T", v)
+	return "", fmt.Errorf("cannot serialize bare item kind %d", v.Kind())
 }
 
 func refSerializeInnerList(items []Item, params []Param) (string, error) {
@@ -44,7 +48,7 @@ func refSerializeInnerList(items []Item, params []Param) (string, error) {
 		for _, p := range ps {
 			b.WriteByte(';')
 			b.WriteString(p.Key)
-			if v, ok := p.Val.(bool); ok && v {
+			if v, ok := p.Val.AsBool(); ok && v {
 				continue
 			}
 			s, err := refSerializeBare(p.Val)
@@ -76,27 +80,27 @@ func refSerializeInnerList(items []Item, params []Param) (string, error) {
 }
 
 func TestSerializeMatchesReference(t *testing.T) {
-	bareCases := []any{
-		int64(0),
-		int64(-3),
-		int64(math.MaxInt64),
-		int64(math.MinInt64),
-		"",
-		"plain",
-		`"`,
-		`\`,
-		`a"b\c`,
-		`""\\""\\`,
-		strings.Repeat(`x"`, 80), // overflows 128-byte stack scratch buffer
-		"utf8-\u00e9-ok",
-		Token("ed25519"),
-		Token("tok:/x"),
-		[]byte{},
-		[]byte{0x01},
-		bytes.Repeat([]byte{0xab}, 32),
-		bytes.Repeat([]byte{0xcd}, 140), // overflows 128-byte stack scratch buffer
-		true,
-		false,
+	bareCases := []BareValue{
+		IntValue(0),
+		IntValue(-3),
+		IntValue(math.MaxInt64),
+		IntValue(math.MinInt64),
+		StringValue(""),
+		StringValue("plain"),
+		StringValue(`"`),
+		StringValue(`\`),
+		StringValue(`a"b\c`),
+		StringValue(`""\\""\\`),
+		StringValue(strings.Repeat(`x"`, 80)), // overflows 128-byte stack scratch buffer
+		StringValue("utf8-\u00e9-ok"),
+		TokenValue("ed25519"),
+		TokenValue("tok:/x"),
+		BytesValue([]byte{}),
+		BytesValue([]byte{0x01}),
+		BytesValue(bytes.Repeat([]byte{0xab}, 32)),
+		BytesValue(bytes.Repeat([]byte{0xcd}, 140)), // overflows 128-byte stack scratch buffer
+		BoolValue(true),
+		BoolValue(false),
 	}
 	for _, v := range bareCases {
 		want, wantErr := refSerializeBare(v)
@@ -106,18 +110,18 @@ func TestSerializeMatchesReference(t *testing.T) {
 	}
 
 	items := []Item{
-		{Val: "@method"},
-		{Val: "@target-uri", Params: []Param{{Key: "req", Val: true}, {Key: "esc", Val: `a"b\c`}}},
-		{Val: "content-digest", Params: []Param{{Key: "flag", Val: false}, {Key: "n", Val: int64(-42)}}},
-		{Val: bytes.Repeat([]byte{0xef}, 120)},
-		{Val: Token("tok")},
+		{Val: StringValue("@method")},
+		{Val: StringValue("@target-uri"), Params: []Param{{Key: "req", Val: BoolValue(true)}, {Key: "esc", Val: StringValue(`a"b\c`)}}},
+		{Val: StringValue("content-digest"), Params: []Param{{Key: "flag", Val: BoolValue(false)}, {Key: "n", Val: IntValue(-42)}}},
+		{Val: BytesValue(bytes.Repeat([]byte{0xef}, 120))},
+		{Val: TokenValue("tok")},
 	}
 	params := []Param{
-		{Key: "created", Val: int64(1760702400)},
-		{Key: "keyid", Val: strings.Repeat("ab", 32)},
-		{Key: "alg", Val: "ed25519"},
-		{Key: "long", Val: strings.Repeat(`z\`, 120)}, // overflows 256-byte stack scratch buffer
-		{Key: "flag", Val: true},
+		{Key: "created", Val: IntValue(1760702400)},
+		{Key: "keyid", Val: StringValue(strings.Repeat("ab", 32))},
+		{Key: "alg", Val: StringValue("ed25519")},
+		{Key: "long", Val: StringValue(strings.Repeat(`z\`, 120))}, // overflows 256-byte stack scratch buffer
+		{Key: "flag", Val: BoolValue(true)},
 	}
 	wantList, err := refSerializeInnerList(items, params)
 	require.NoError(t, err)
@@ -143,7 +147,7 @@ func TestStringUnescapeFastAndSlowPaths(t *testing.T) {
 		m, err := ParseDictionary(c.in)
 		require.NoError(t, err, c.in)
 		require.Len(t, m, 1)
-		assert.Equal(t, c.want, m[0].Item.Val, c.in)
+		assert.Equal(t, StringValue(c.want), m[0].Item.Val, c.in)
 	}
 	// Boundary printable ASCII characters 0x20 and 0x7e succeed on both paths.
 	for _, in := range []struct{ raw, want string }{
@@ -152,7 +156,7 @@ func TestStringUnescapeFastAndSlowPaths(t *testing.T) {
 	} {
 		m, err := ParseDictionary(in.raw)
 		require.NoError(t, err, in.raw)
-		assert.Equal(t, in.want, m[0].Item.Val)
+		assert.Equal(t, StringValue(in.want), m[0].Item.Val)
 	}
 
 	invalid := []struct {
@@ -231,7 +235,7 @@ func TestDuplicateKeyOrderAcrossThreshold(t *testing.T) {
 		require.Len(t, members, n, "n=%d", n)
 		for i, k := range keys {
 			assert.Equal(t, k, members[i].Key, "n=%d i=%d", n, i)
-			assert.Equal(t, want[k], members[i].Item.Val, "n=%d key=%s", n, k)
+			assert.Equal(t, IntValue(want[k]), members[i].Item.Val, "n=%d key=%s", n, k)
 		}
 
 		// Same check for parameter lists.
@@ -249,7 +253,7 @@ func TestDuplicateKeyOrderAcrossThreshold(t *testing.T) {
 		require.Len(t, ps, n, "params n=%d", n)
 		for i, k := range keys {
 			assert.Equal(t, k, ps[i].Key, "params n=%d i=%d", n, i)
-			assert.Equal(t, want[k], ps[i].Val, "params n=%d key=%s", n, k)
+			assert.Equal(t, IntValue(want[k]), ps[i].Val, "params n=%d key=%s", n, k)
 		}
 	}
 }
@@ -276,12 +280,12 @@ func TestParseLargeDictionaryAndParamsLinear(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, members, n)
 	assert.Equal(t, "k0", members[0].Key)
-	assert.Equal(t, int64(10000), members[0].Item.Val)
+	assert.Equal(t, IntValue(10000), members[0].Item.Val)
 	assert.Equal(t, "k8", members[8].Key)
-	assert.Equal(t, int64(10008), members[8].Item.Val)
+	assert.Equal(t, IntValue(10008), members[8].Item.Val)
 	assert.Equal(t, fmt.Sprintf("k%d", n-1), members[n-1].Key)
-	assert.Equal(t, int64(n-1+10000), members[n-1].Item.Val)
-	assert.Equal(t, int64(10), members[10].Item.Val)
+	assert.Equal(t, IntValue(int64(n-1+10000)), members[n-1].Item.Val)
+	assert.Equal(t, IntValue(10), members[10].Item.Val)
 
 	pm, err := ParseDictionary(params.String())
 	require.NoError(t, err)
@@ -289,12 +293,12 @@ func TestParseLargeDictionaryAndParamsLinear(t *testing.T) {
 	ps := pm[0].Item.Params
 	require.Len(t, ps, n)
 	assert.Equal(t, "p0", ps[0].Key)
-	assert.Equal(t, int64(10000), ps[0].Val)
+	assert.Equal(t, IntValue(10000), ps[0].Val)
 	assert.Equal(t, "p8", ps[8].Key)
-	assert.Equal(t, int64(10008), ps[8].Val)
+	assert.Equal(t, IntValue(10008), ps[8].Val)
 	assert.Equal(t, fmt.Sprintf("p%d", n-1), ps[n-1].Key)
-	assert.Equal(t, int64(n-1+10000), ps[n-1].Val)
-	assert.Equal(t, int64(10), ps[10].Val)
+	assert.Equal(t, IntValue(int64(n-1+10000)), ps[n-1].Val)
+	assert.Equal(t, IntValue(10), ps[10].Val)
 }
 
 func TestVerifyHeaderOWSAndNonOWSWhitespace(t *testing.T) {

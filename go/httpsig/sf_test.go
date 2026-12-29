@@ -25,13 +25,13 @@ func TestParseDictionaryMembers(t *testing.T) {
 	require.Len(t, members, 4)
 	// A repeated key keeps its last value in its first position.
 	assert.Equal(t, "a", members[0].Key)
-	assert.Equal(t, false, members[0].Item.Val)
+	assert.Equal(t, BoolValue(false), members[0].Item.Val)
 	p, ok := members[1].Param("p")
 	assert.True(t, ok)
-	assert.Equal(t, int64(2), p)
+	assert.Equal(t, IntValue(2), p)
 	_, ok = members[1].Param("q")
 	assert.False(t, ok)
-	assert.Equal(t, Token("tok:/x"), members[2].Item.Val)
+	assert.Equal(t, TokenValue("tok:/x"), members[2].Item.Val)
 }
 
 func TestParseDictionaryRefuses(t *testing.T) {
@@ -45,11 +45,11 @@ func TestParseDictionaryRefuses(t *testing.T) {
 }
 
 func TestSerializeRefusesAnUnknownType(t *testing.T) {
-	_, err := SerializeBare(1.5)
+	_, err := SerializeBare(BareValue{})
 	require.Error(t, err)
-	_, err = SerializeInnerList([]Item{{Val: 1.5}}, nil)
+	_, err = SerializeInnerList([]Item{{Val: BareValue{}}}, nil)
 	require.Error(t, err)
-	_, err = SerializeInnerList(nil, []Param{{Key: "p", Val: 1.5}})
+	_, err = SerializeInnerList(nil, []Param{{Key: "p", Val: BareValue{}}})
 	require.Error(t, err)
 }
 
