@@ -145,9 +145,8 @@ func checkSettlementOnchain(o *out, resp *response, pay *payment, policy adapter
 	}
 	if resp.tx == "" {
 		d := "transaction is empty"
-		if success, _ := resp.root.Bool("success"); !success {
-			reason, _ := resp.root.Str("errorReason")
-			d += fmt.Sprintf("; the response states success false, errorReason %q", reason)
+		if !resp.success {
+			d += fmt.Sprintf("; the response states success false, errorReason %q", resp.errorReason)
 		}
 		set(adapter.NotPresent, d)
 		return
@@ -180,8 +179,7 @@ func checkSettlementOnchain(o *out, resp *response, pay *payment, policy adapter
 		return
 	}
 	auth, missing, aerr := pay.authorization()
-	assetStr, _ := pay.accepted.Str("asset")
-	asset, perr := parseAddress(assetStr)
+	asset, perr := parseAddress(pay.wire.Accepted.val.Asset.val)
 	if missing != "" || aerr != nil || perr != nil {
 		set(adapter.Inconclusive, "the authorization or accepted.asset is not readable: the events cannot be matched")
 		return

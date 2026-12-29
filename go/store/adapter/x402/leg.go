@@ -11,7 +11,6 @@ import (
 	"regexp"
 
 	"github.com/action-state-group/capsule-evidence/go/store/adapter"
-	"github.com/action-state-group/capsule-evidence/go/store/adapter/internal/ijson"
 )
 
 // Properties reported only for a settlement-records leg. They are not
@@ -46,12 +45,11 @@ var errNeitherForm = errors.New("a JSON object that is neither a settlement-reco
 // checkJSON handles the two JSON input forms: a settlement-records leg (an
 // object with a settlement member) and the bare payment payload.
 func checkJSON(raw []byte, policy adapter.TrustPolicy) []adapter.PropertyResult {
-	v, err := ijson.Parse(raw)
-	root, ok := ijson.AsObj(v)
+	root, err := parseIJSONObject[legRootWire](raw)
 	switch {
-	case err == nil && ok && root.Has("settlement"):
-		return checkLeg(root, policy)
-	case err == nil && ok && !root.Has("x402Version"):
+	case err == nil && root.Settlement.present:
+		return checkLeg(root.Settlement.val, policy)
+	case err == nil && !bool(root.X402Version):
 		return checkSections(objects{payload: raw, payloadErr: errNeitherForm}, policy).all()
 	}
 	// The bare payment payload, or JSON that does not parse (reported by
@@ -61,14 +59,12 @@ func checkJSON(raw []byte, policy adapter.TrustPolicy) []adapter.PropertyResult 
 
 // unwrap finds the single wrapped entry of type typ, reports its content
 // check, and returns the content octets (nil when absent or unusable).
-func unwrap(o *out, wrapped []any, typ string) []byte {
+func unwrap(o *out, wrapped []wrappedEntryWire, typ string) []byte {
 	set := func(st adapter.Status, d string) { o.plain(PropWrappedContent, st, MethodWrappedContent, typ+": "+d) }
-	var entries []ijson.Obj
+	var entries []wrappedEntryWire
 	for _, e := range wrapped {
-		if eo, ok := ijson.AsObj(e); ok {
-			if t, _ := eo.Str("type"); t == typ {
-				entries = append(entries, eo)
-			}
+		if e.Type.valid && e.Type.val == typ {
+			entries = append(entries, e)
 		}
 	}
 	switch len(entries) {
@@ -81,25 +77,24 @@ func unwrap(o *out, wrapped []any, typ string) []byte {
 		return nil
 	}
 	e := entries[0]
-	if alg, _ := e.Str("digest_alg"); alg != "SHA-256" {
-		set(adapter.NotChecked, fmt.Sprintf("digest_alg %q is not SHA-256", alg))
+	if e.DigestAlg.val != "SHA-256" {
+		set(adapter.NotChecked, fmt.Sprintf("digest_alg %q is not SHA-256", e.DigestAlg.val))
 		return nil
 	}
-	digest, _ := e.Str("digest")
+	digest := e.Digest.val
 	if !digestRE.MatchString(digest) {
 		set(adapter.Fail, fmt.Sprintf("digest %q is not 64 lowercase hex digits", digest))
 		return nil
 	}
-	if !e.Has("content") {
+	if !e.Content.present {
 		set(adapter.NotPresent, "the entry carries the digest only: possession of a digest, nothing to check natively")
 		return nil
 	}
-	content, ok := e.Str("content")
-	if !ok {
+	if !e.Content.valid {
 		set(adapter.Fail, "content is not a string")
 		return nil
 	}
-	octets, err := base64.RawURLEncoding.Strict().DecodeString(content)
+	octets, err := base64.RawURLEncoding.Strict().DecodeString(e.Content.val)
 	if err != nil {
 		set(adapter.Fail, "content is not base64url without padding: "+err.Error())
 		return nil
@@ -115,18 +110,14 @@ func unwrap(o *out, wrapped []any, typ string) []byte {
 	return octets
 }
 
-func checkLeg(root ijson.Obj, policy adapter.TrustPolicy) []adapter.PropertyResult {
-	settlement, ok := root.Object("settlement")
-	var wrapped []any
-	if ok && settlement.Has("wrapped") {
-		wrapped, ok = settlement["wrapped"].([]any)
-	}
+func checkLeg(settlement *legSettlementWire, policy adapter.TrustPolicy) []adapter.PropertyResult {
+	ok := settlement != nil && (!settlement.Wrapped.present || settlement.Wrapped.valid)
 	var wPay, wResp, wRcpt out
 	var in objects
 	if ok {
-		in.payload = unwrap(&wPay, wrapped, wrappedPaymentPayload)
-		in.response = unwrap(&wResp, wrapped, wrappedSettleResponse)
-		in.receipt = unwrap(&wRcpt, wrapped, wrappedReceipt)
+		in.payload = unwrap(&wPay, settlement.Wrapped.items, wrappedPaymentPayload)
+		in.response = unwrap(&wResp, settlement.Wrapped.items, wrappedSettleResponse)
+		in.receipt = unwrap(&wRcpt, settlement.Wrapped.items, wrappedReceipt)
 	} else {
 		for t, w := range map[string]*out{wrappedPaymentPayload: &wPay, wrappedSettleResponse: &wResp, wrappedReceipt: &wRcpt} {
 			w.plain(PropWrappedContent, adapter.Fail, MethodWrappedContent, t+": settlement or settlement.wrapped is not of the draft's type")
@@ -148,38 +139,48 @@ func checkLeg(root ijson.Obj, policy adapter.TrustPolicy) []adapter.PropertyResu
 	return res
 }
 
-func checkLegCross(o *out, settlement ijson.Obj, pay *payment) {
-	var accepted ijson.Obj
+func checkLegCross(o *out, settlement *legSettlementWire, pay *payment) {
+	var accepted *paymentAccepted
 	if pay != nil && pay.inScope {
-		accepted = pay.accepted
+		accepted = pay.wire.Accepted.val
 	}
-	cross := func(prop, method, legPath, legVal string, legOK bool, member string) {
+	cross := func(prop, method, legPath, legVal string, legOK bool, member string, wantField jsonStr) {
 		switch {
 		case !legOK:
 			o.plain(prop, adapter.NotPresent, method, "the leg has no "+legPath)
 		case accepted == nil:
 			o.plain(prop, adapter.NotChecked, method, "no in-scope x402 v2 payment payload to compare with")
 		default:
-			want, ok := accepted.Str(member)
 			switch {
-			case !ok:
+			case !wantField.valid:
 				o.plain(prop, adapter.Fail, method, "accepted."+member+" is missing")
-			case want == legVal:
+			case wantField.val == legVal:
 				o.plain(prop, adapter.Pass, method, legPath+" "+legVal+" equals accepted."+member)
 			default:
-				o.plain(prop, adapter.Fail, method, fmt.Sprintf("%s %s, accepted.%s %s", legPath, legVal, member, want))
+				o.plain(prop, adapter.Fail, method, fmt.Sprintf("%s %s, accepted.%s %s", legPath, legVal, member, wantField.val))
 			}
 		}
 	}
-	amount, _ := settlement.Object("amount")
-	value, ok := amount.Str("value")
-	cross(PropLegAmount, MethodLegAmount, "settlement.amount.value", value, ok, "amount")
+	var value string
+	var valueOK bool
+	if settlement.Amount.val != nil {
+		value, valueOK = settlement.Amount.val.Value.str()
+	}
+	var accAmount, accNetwork jsonStr
+	if accepted != nil {
+		accAmount, accNetwork = accepted.Amount, accepted.Network
+	}
+	cross(PropLegAmount, MethodLegAmount, "settlement.amount.value", value, valueOK, "amount", accAmount)
 
-	ref, _ := settlement.Object("payment_ref")
-	network, ok := ref.Str("network")
-	if t, _ := ref.Str("type"); ok && t != "x402.transaction" {
-		o.plain(PropLegNetwork, adapter.NotChecked, MethodLegNetwork, fmt.Sprintf("payment_ref type %q is not x402.transaction", t))
+	var network, refType string
+	var networkOK bool
+	if settlement.PaymentRef.val != nil {
+		network, networkOK = settlement.PaymentRef.val.Network.str()
+		refType = settlement.PaymentRef.val.Type.val
+	}
+	if networkOK && refType != "x402.transaction" {
+		o.plain(PropLegNetwork, adapter.NotChecked, MethodLegNetwork, fmt.Sprintf("payment_ref type %q is not x402.transaction", refType))
 		return
 	}
-	cross(PropLegNetwork, MethodLegNetwork, "settlement.payment_ref.network", network, ok, "network")
+	cross(PropLegNetwork, MethodLegNetwork, "settlement.payment_ref.network", network, networkOK, "network", accNetwork)
 }
