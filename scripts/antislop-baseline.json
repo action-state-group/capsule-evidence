@@ -14,10 +14,8 @@
   "safetyassert": 9
  },
  "capsulectl/internal/bundlecore": {
-  "noanyreturn": 1,
   "noreflect": 1,
-  "nountypedmap": 43,
-  "safetyassert": 4
+  "nountypedmap": 42
  },
  "go": {
   "noadhoctypeswitch": 3,

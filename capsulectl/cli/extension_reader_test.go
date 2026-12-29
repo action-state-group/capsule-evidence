@@ -25,7 +25,7 @@ type fakeReader struct {
 	name        string
 	witness     *aacbundle.ClaimResult
 	read        map[string]fakeRead
-	finish      []map[string]any
+	finish      []ExtensionEntry
 	finishClaim []aacbundle.ClaimResult
 	reads       []string
 	finishes    int
@@ -34,20 +34,20 @@ type fakeReader struct {
 }
 
 type fakeRead struct {
-	entry  map[string]any
+	entry  ExtensionEntry
 	claims []aacbundle.ClaimResult
 	nilOK  bool // read true with no entry
 }
 
 func (f *fakeReader) Name() string { return f.name }
-func (f *fakeReader) Witnesses(ctx *ExtensionContext) (aacbundle.ClaimResult, []map[string]any, bool) {
+func (f *fakeReader) Witnesses(ctx *ExtensionContext) (aacbundle.ClaimResult, []ReaderReceipt, bool) {
 	f.order = append(f.order, "witnesses")
 	if f.witness == nil {
 		return aacbundle.ClaimResult{}, nil, false
 	}
-	return *f.witness, []map[string]any{}, true
+	return *f.witness, []ReaderReceipt{}, true
 }
-func (f *fakeReader) Read(ctx *ExtensionContext, kind string) (map[string]any, []aacbundle.ClaimResult, bool) {
+func (f *fakeReader) Read(ctx *ExtensionContext, kind string) (*ExtensionEntry, []aacbundle.ClaimResult, bool) {
 	f.order = append(f.order, "read:"+kind)
 	f.reads = append(f.reads, kind)
 	f.sawAnchored = ctx.Anchored
@@ -58,13 +58,10 @@ func (f *fakeReader) Read(ctx *ExtensionContext, kind string) (map[string]any, [
 	if r.nilOK {
 		return nil, nil, true
 	}
-	entry := map[string]any{}
-	for k, v := range r.entry {
-		entry[k] = v
-	}
-	return entry, r.claims, true
+	entry := r.entry
+	return &entry, r.claims, true
 }
-func (f *fakeReader) Finish(ctx *ExtensionContext) ([]map[string]any, []aacbundle.ClaimResult) {
+func (f *fakeReader) Finish(ctx *ExtensionContext) ([]ExtensionEntry, []aacbundle.ClaimResult) {
 	f.order = append(f.order, "finish")
 	f.finishes++
 	return f.finish, f.finishClaim
@@ -140,8 +137,8 @@ func TestAssessBundleCallsAReaderForTheExtensionsTheCoreLeaves(t *testing.T) {
 	value := bundleWithExtensions(t, "x-vendor/1", "x-vendor/2")
 	fail := aacbundle.ClaimResult{Status: "fail", Findings: []string{"vendor_rule_failed"}}
 	reader := &fakeReader{name: "vendor-reader", read: map[string]fakeRead{
-		"x-vendor/1": {entry: map[string]any{"status": "pass", "kind": "ignored"}},
-		"x-vendor/2": {entry: map[string]any{"status": "fail"}, claims: []aacbundle.ClaimResult{fail}},
+		"x-vendor/1": {entry: ExtensionEntry{Status: "pass", Kind: "ignored"}},
+		"x-vendor/2": {entry: ExtensionEntry{Status: "fail"}, claims: []aacbundle.ClaimResult{fail}},
 	}}
 	nilVerdict, _, _ := bundlecore.BundleAssessment(value, &bundlecore.AssessEnv{})
 	verdict, _, report, err := assessWith(t, value, reader)
@@ -164,8 +161,8 @@ func TestAssessBundleNeverOffersACoreReadKind(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	value := bundleWithExtensions(t, "x-vendor/1", aacbundle.ParentLogWitnessKind)
 	reader := &fakeReader{name: "vendor-reader", read: map[string]fakeRead{
-		aacbundle.ParentLogWitnessKind: {entry: map[string]any{"status": "pass"}},
-		"x-vendor/1":                   {entry: map[string]any{"status": "pass"}},
+		aacbundle.ParentLogWitnessKind: {entry: ExtensionEntry{Status: "pass"}},
+		"x-vendor/1":                   {entry: ExtensionEntry{Status: "pass"}},
 	}}
 	_, _, report, err := assessWith(t, value, reader)
 	require.NoError(t, err)
@@ -187,7 +184,7 @@ func TestAssessBundleAReaderNeverWeakensTheCoresResult(t *testing.T) {
 	value["records"].([]interface{})[0].(map[string]interface{})["capsule_id"] = strings.Repeat("0", 64)
 	coreVerdict, _, _ := bundlecore.BundleAssessment(value, &bundlecore.AssessEnv{})
 	require.NotEqual(t, "VALID", coreVerdict)
-	reader := &fakeReader{name: "r", witness: &pass, read: map[string]fakeRead{"x-vendor/1": {entry: map[string]any{"status": "pass"}, claims: []aacbundle.ClaimResult{pass}}}, finishClaim: []aacbundle.ClaimResult{pass}}
+	reader := &fakeReader{name: "r", witness: &pass, read: map[string]fakeRead{"x-vendor/1": {entry: ExtensionEntry{Status: "pass"}, claims: []aacbundle.ClaimResult{pass}}}, finishClaim: []aacbundle.ClaimResult{pass}}
 	verdict, _, _, err := assessWith(t, value, reader)
 	require.NoError(t, err)
 	assert.Equal(t, coreVerdict, verdict)
@@ -224,18 +221,18 @@ func TestAssessBundleRefusesReaderBugs(t *testing.T) {
 	assert.Contains(t, err.Error(), "returned no entry")
 	// Finish may not use the kind of an extension the core reads, or no kind.
 	core := bundleWithExtensions(t, aacbundle.ParentLogWitnessKind)
-	_, _, _, err = assessWith(t, core, &fakeReader{name: "r", finish: []map[string]any{{"kind": aacbundle.ParentLogWitnessKind, "status": "pass"}}})
+	_, _, _, err = assessWith(t, core, &fakeReader{name: "r", finish: []ExtensionEntry{{Kind: aacbundle.ParentLogWitnessKind, Status: "pass"}}})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "which the core reads")
 	// Whether or not the bundle carries the kind.
 	for _, kind := range []string{aacbundle.ParentLogWitnessKind, aacbundle.ComposedKind} {
-		_, _, _, err = assessWith(t, value, &fakeReader{name: "r", finish: []map[string]any{{"kind": kind, "status": "pass"}}})
+		_, _, _, err = assessWith(t, value, &fakeReader{name: "r", finish: []ExtensionEntry{{Kind: kind, Status: "pass"}}})
 		require.Error(t, err, kind)
 	}
-	_, _, _, err = assessWith(t, value, &fakeReader{name: "r", finish: []map[string]any{{"status": "pass"}}})
+	_, _, _, err = assessWith(t, value, &fakeReader{name: "r", finish: []ExtensionEntry{{Status: "pass"}}})
 	require.Error(t, err)
 	// A Finish entry of a new kind is appended after the extensions with the reader's name.
-	reader := &fakeReader{name: "r", finish: []map[string]any{{"kind": "x-lost/1", "status": "fail"}}, finishClaim: []aacbundle.ClaimResult{{Status: "fail", Findings: []string{"section_lost"}}}}
+	reader := &fakeReader{name: "r", finish: []ExtensionEntry{{Kind: "x-lost/1", Status: "fail"}}, finishClaim: []aacbundle.ClaimResult{{Status: "fail", Findings: []string{"section_lost"}}}}
 	verdict, _, report, err := assessWith(t, value, reader)
 	require.NoError(t, err)
 	assert.Equal(t, "INVALID", verdict)
@@ -288,7 +285,7 @@ func TestAssessBundleReaderReachesComposedMembers(t *testing.T) {
 		var dirs []any
 		verdict, page, report, err := AssessBundle(container, &directory, func() ExtensionReader {
 			index := len(built)
-			r := &fakeReader{name: "member-reader", read: map[string]fakeRead{"x-vendor/1": {entry: map[string]any{"status": "pass"}, claims: memberClaim(index)}}}
+			r := &fakeReader{name: "member-reader", read: map[string]fakeRead{"x-vendor/1": {entry: ExtensionEntry{Status: "pass"}, claims: memberClaim(index)}}}
 			built = append(built, r)
 			return &dirCapture{fakeReader: r, dirs: &dirs}
 		})
@@ -364,7 +361,7 @@ type dirCapture struct {
 	dirs *[]any
 }
 
-func (d *dirCapture) Read(ctx *ExtensionContext, kind string) (map[string]any, []aacbundle.ClaimResult, bool) {
+func (d *dirCapture) Read(ctx *ExtensionContext, kind string) (*ExtensionEntry, []aacbundle.ClaimResult, bool) {
 	*d.dirs = append(*d.dirs, ctx.Directory)
 	return d.fakeReader.Read(ctx, kind)
 }
@@ -444,7 +441,7 @@ type meddlingReader struct {
 }
 
 func (m *meddlingReader) Name() string { return "meddler" }
-func (m *meddlingReader) Witnesses(ctx *ExtensionContext) (aacbundle.ClaimResult, []map[string]any, bool) {
+func (m *meddlingReader) Witnesses(ctx *ExtensionContext) (aacbundle.ClaimResult, []ReaderReceipt, bool) {
 	m.ran = true
 	for i := range ctx.Result.Extensions {
 		ctx.Result.Extensions[i].Composed = nil
@@ -459,8 +456,8 @@ func (m *meddlingReader) Witnesses(ctx *ExtensionContext) (aacbundle.ClaimResult
 			c.Findings[i] = "edited"
 		}
 	}
-	for _, r := range ctx.Receipts {
-		r["status"] = "pass"
+	for i := range ctx.Receipts {
+		ctx.Receipts[i].Status = "pass"
 	}
 	delete(ctx.Value, "checkpoint")
 	delete(ctx.Value, "records")
@@ -483,19 +480,19 @@ func (p *panicReader) Name() string {
 	}
 	return "panicky"
 }
-func (p *panicReader) Witnesses(ctx *ExtensionContext) (aacbundle.ClaimResult, []map[string]any, bool) {
+func (p *panicReader) Witnesses(ctx *ExtensionContext) (aacbundle.ClaimResult, []ReaderReceipt, bool) {
 	if p.at == "Witnesses" {
 		panic("witnesses boom")
 	}
 	return aacbundle.ClaimResult{}, nil, false
 }
-func (p *panicReader) Read(ctx *ExtensionContext, kind string) (map[string]any, []aacbundle.ClaimResult, bool) {
+func (p *panicReader) Read(ctx *ExtensionContext, kind string) (*ExtensionEntry, []aacbundle.ClaimResult, bool) {
 	if p.at == "Read" {
 		panic("read boom")
 	}
 	return nil, nil, false
 }
-func (p *panicReader) Finish(ctx *ExtensionContext) ([]map[string]any, []aacbundle.ClaimResult) {
+func (p *panicReader) Finish(ctx *ExtensionContext) ([]ExtensionEntry, []aacbundle.ClaimResult) {
 	if p.at == "Finish" {
 		panic("finish boom")
 	}

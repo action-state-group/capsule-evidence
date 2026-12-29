@@ -14,11 +14,38 @@ import (
 // checkpoint in the draft -01 claims form, whose signature was verified.
 const EarlierForm = "checkpoint_earlier_form"
 
+// WitnessReceipt is one witness receipt in the core report shape.
+// Field order matches the JSON keys of the core witness receipt entries.
+type WitnessReceipt struct {
+	Binding                string  `json:"binding"`
+	KeyID                  *string `json:"key_id"`
+	Reason                 string  `json:"reason"`
+	RegistrationTime       *int64  `json:"registration_time"`
+	RegistrationTimeReason *string `json:"registration_time_reason"`
+	RegistrationTimeText   string  `json:"registration_time_text"`
+	Status                 string  `json:"status"`
+	TSURL                  string  `json:"ts_url"`
+}
+
+// NewWitnessReceipt converts an AAC witness receipt result into the report shape.
+func NewWitnessReceipt(r witness.ReceiptResult) WitnessReceipt {
+	return WitnessReceipt{
+		Binding:                r.Binding,
+		KeyID:                  r.KeyID,
+		Reason:                 r.Reason,
+		RegistrationTime:       r.RegistrationTime,
+		RegistrationTimeReason: r.RegistrationTimeReason,
+		RegistrationTimeText:   RegistrationTimeText(r),
+		Status:                 r.Status,
+		TSURL:                  r.TSURL,
+	}
+}
+
 // witnessClaim checks every receipt in checkpoint.witnesses against the
 // signed checkpoint statement (nil when it did not verify), under the keys
 // of directory's row for the receipt's witness. As in AAC's strict check, a
 // pass over a checkpoint in the earlier form says so.
-func witnessClaim(value map[string]interface{}, statement []byte, directory *witness.Directory) (aacbundle.ClaimResult, []map[string]any) {
+func witnessClaim(value map[string]interface{}, statement []byte, directory *witness.Directory) (aacbundle.ClaimResult, []WitnessReceipt, []map[string]any) {
 	stated, _ := value["checkpoint"].(map[string]interface{})
 	var signed *witness.SignedCheckpoint
 	var findings []string
@@ -27,11 +54,20 @@ func witnessClaim(value map[string]interface{}, statement []byte, directory *wit
 		checkpoint, parsed, _ := aacbundle.VerifyCheckpoint(value)
 		signed, findings = parsed, checkpoint.Findings
 	}
-	claim, receipts := receiptsClaim(stated["witnesses"], signed, statement, directory)
+	var trusted witness.Directory
+	if directory != nil {
+		trusted = *directory
+	}
+	status, receiptFindings, results := witness.VerifyReceipts(stated["witnesses"], signed, statement, trusted)
+	claim := aacbundle.ClaimResult{Status: status, Findings: receiptFindings}
 	if claim.Status == witness.StatusPass && slices.Contains(findings, EarlierForm) {
 		claim.Findings = append(slices.Clone(claim.Findings), EarlierForm)
 	}
-	return claim, receipts
+	typed := make([]WitnessReceipt, len(results))
+	for i, r := range results {
+		typed[i] = NewWitnessReceipt(r)
+	}
+	return claim, typed, receiptEntries(results)
 }
 
 // ReceiptsClaim is receiptsClaim on a statement alone, in the current claims form.

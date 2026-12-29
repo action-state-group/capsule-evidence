@@ -3,16 +3,99 @@
 package bundlecore
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
 	"slices"
+	"strconv"
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
 )
+
+// ExtensionField is one reader-defined JSON member on an ExtensionEntry or
+// ReaderReceipt. Value must be a single valid JSON value (construct with
+// StringField, BoolField, IntField, StringsField, or JSONField). When placed in
+// the report map returned by AssessBundleWithKeys, Value is decoded with
+// encoding/json (UseNumber), yielding string, bool, json.Number, []any,
+// map[string]any, or nil.
+type ExtensionField struct {
+	Name  string
+	Value json.RawMessage
+}
+
+func marshalPlainJSON[T any](value T) (json.RawMessage, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(value); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
+}
+
+// StringField returns an ExtensionField holding a JSON string value.
+func StringField(name, value string) ExtensionField {
+	raw, _ := marshalPlainJSON(value)
+	return ExtensionField{Name: name, Value: raw}
+}
+
+// BoolField returns an ExtensionField holding a JSON boolean value.
+func BoolField(name string, value bool) ExtensionField {
+	if value {
+		return ExtensionField{Name: name, Value: json.RawMessage("true")}
+	}
+	return ExtensionField{Name: name, Value: json.RawMessage("false")}
+}
+
+// IntField returns an ExtensionField holding a JSON integer value.
+func IntField(name string, value int64) ExtensionField {
+	return ExtensionField{Name: name, Value: json.RawMessage(strconv.FormatInt(value, 10))}
+}
+
+// StringsField returns an ExtensionField holding a JSON array of strings.
+// A nil slice encodes as [].
+func StringsField(name string, values []string) ExtensionField {
+	raw, _ := marshalPlainJSON(nonNilStrings(values))
+	return ExtensionField{Name: name, Value: raw}
+}
+
+// JSONField marshals value as JSON and returns it as an ExtensionField.
+func JSONField[T any](name string, value T) (ExtensionField, error) {
+	raw, err := marshalPlainJSON(value)
+	if err != nil {
+		return ExtensionField{}, err
+	}
+	return ExtensionField{Name: name, Value: raw}, nil
+}
+
+// ReaderReceipt is one witness receipt reported by ExtensionReader.Witnesses.
+// When Witness is non-nil, its eight standard witness receipt fields are
+// emitted alongside Via (when non-empty) and any Fields. Otherwise Status and
+// Via (when non-empty) and Fields are emitted.
+type ReaderReceipt struct {
+	Status  string
+	Via     string
+	Witness *WitnessReceipt
+	Fields  []ExtensionField
+}
+
+// ExtensionEntry is one extension report entry returned by an ExtensionReader.
+// On Read, Kind is ignored (the core sets the bundle's extension kind) and
+// returning a nil *ExtensionEntry with read true is reported as a reader bug.
+// On Finish, Kind is required and may not name a core-owned extension kind.
+// Status is emitted when non-empty. Fields carries reader-defined JSON object
+// members; the core sets "kind", "read_by", and "claims" on Read entries, and
+// "kind" and "read_by" on Finish entries.
+type ExtensionEntry struct {
+	Kind   string
+	Status string
+	Fields []ExtensionField
+}
 
 // ExtensionReader interprets, for a caller's own verb, the extensions this
 // package leaves uninterpreted (capsule-cli#428 step 5): a plugin that defines
@@ -35,16 +118,16 @@ type ExtensionReader interface {
 	// claim and receipts beside the core's witness claim (reader_witnesses):
 	// the core's claim and its gating stay as they are, and the reader's gates
 	// only when it fails. ExtensionContext.Anchored is true afterwards.
-	Witnesses(ctx *ExtensionContext) (claim aacbundle.ClaimResult, receipts []map[string]any, ok bool)
+	Witnesses(ctx *ExtensionContext) (claim aacbundle.ClaimResult, receipts []ReaderReceipt, ok bool)
 	// Read runs for each extension AAC lists uninterpreted that the core does
 	// not read itself, in report order. read false leaves the core's
 	// uninterpreted entry. read true needs a non-nil entry, which replaces it
 	// (the core sets its kind and read_by); the claims join the verdict.
-	Read(ctx *ExtensionContext, kind string) (entry map[string]any, claims []aacbundle.ClaimResult, read bool)
+	Read(ctx *ExtensionContext, kind string) (entry *ExtensionEntry, claims []aacbundle.ClaimResult, read bool)
 	// Finish runs once after the extensions, for what no extension triggers
 	// (a section a copy lost). Its entries are appended and its claims join the
 	// verdict; an entry may not use the kind of an extension the core reads.
-	Finish(ctx *ExtensionContext) (entries []map[string]any, claims []aacbundle.ClaimResult)
+	Finish(ctx *ExtensionContext) (entries []ExtensionEntry, claims []aacbundle.ClaimResult)
 }
 
 // ExtensionReaderFactory builds a reader for one assessed bundle: the
@@ -65,7 +148,7 @@ type ExtensionContext struct {
 	Statement []byte
 	// Witnesses and Receipts are the core's own witness claim and receipts.
 	Witnesses aacbundle.ClaimResult
-	Receipts  []map[string]any
+	Receipts  []WitnessReceipt
 	// Anchored is true after the reader's Witnesses returned ok.
 	Anchored bool
 }
@@ -233,35 +316,105 @@ func applyReader(env *AssessEnv, reader ExtensionReader, ctx *ExtensionContext, 
 	// The reader gets its own copy of everything the core reported or still
 	// reads (the member bundle a composed container checks after this call
 	// included), so nothing it does can change what the core found.
-	ctx.Value = deepCopy(ctx.Value).(map[string]interface{})
-	ctx.Result = deepCopy(ctx.Result).(aacbundle.VerificationResult)
-	ctx.Witnesses = deepCopy(ctx.Witnesses).(aacbundle.ClaimResult)
-	ctx.Receipts = deepCopy(ctx.Receipts).([]map[string]any)
-	ctx.SignatureStates = deepCopy(ctx.SignatureStates).(map[string]string)
+	ctx.Value = deepCopy(ctx.Value)
+	ctx.Result = deepCopy(ctx.Result)
+	ctx.Witnesses = deepCopy(ctx.Witnesses)
+	ctx.Receipts = deepCopy(ctx.Receipts)
+	ctx.SignatureStates = deepCopy(ctx.SignatureStates)
 	var reported []map[string]any
 	add := func(from []aacbundle.ClaimResult) []map[string]any {
 		out := readerClaims(name, from, &claims)
 		reported = append(reported, out...)
 		return out
 	}
+	copyFields := func(fields []ExtensionField, put func(string, any)) bool {
+		for _, f := range fields {
+			if f.Name == "" {
+				env.fail("%s returned a field with an empty name", name)
+				return false
+			}
+			if !json.Valid(f.Value) {
+				env.fail("%s returned invalid JSON for field %q", name, f.Name)
+				return false
+			}
+			dec := json.NewDecoder(bytes.NewReader(f.Value))
+			dec.UseNumber()
+			var decoded any
+			if err := dec.Decode(&decoded); err != nil {
+				env.fail("%s returned invalid JSON for field %q", name, f.Name)
+				return false
+			}
+			put(f.Name, decoded)
+		}
+		return true
+	}
 	var witnesses map[string]any
 	var witnessClaim aacbundle.ClaimResult
-	var receipts []map[string]any
+	var receipts []ReaderReceipt
 	var ok bool
 	if env.guard("Witnesses", func() { witnessClaim, receipts, ok = reader.Witnesses(ctx) }) && ok {
 		ctx.Anchored = true
-		witnesses = map[string]any{"read_by": name, "status": witnessClaim.Status, "findings": nonNilStrings(witnessClaim.Findings), "receipts": receipts}
+		var receiptMaps []map[string]any
+		if receipts != nil {
+			receiptMaps = make([]map[string]any, 0, len(receipts))
+			for _, r := range receipts {
+				m := map[string]any{}
+				if !copyFields(r.Fields, func(k string, v any) { m[k] = v }) {
+					continue
+				}
+				if r.Witness != nil {
+					w := *r.Witness
+					m["ts_url"] = w.TSURL
+					m["binding"] = w.Binding
+					m["status"] = w.Status
+					m["reason"] = w.Reason
+					m["key_id"] = clonePtr(w.KeyID)
+					m["registration_time"] = clonePtr(w.RegistrationTime)
+					m["registration_time_reason"] = clonePtr(w.RegistrationTimeReason)
+					m["registration_time_text"] = w.RegistrationTimeText
+				} else if r.Status != "" {
+					m["status"] = r.Status
+				}
+				if r.Via != "" {
+					m["via"] = r.Via
+				}
+				receiptMaps = append(receiptMaps, m)
+			}
+		}
+		witnesses = map[string]any{"read_by": name, "status": witnessClaim.Status, "findings": nonNilStrings(witnessClaim.Findings), "receipts": receiptMaps}
 		// As for the checkpoint's own receipts, only a failing claim changes the verdict.
 		if witnessClaim.Status == "fail" {
 			claims = append(claims, witnessClaim)
 			reported = append(reported, map[string]any{"read_by": name, "status": witnessClaim.Status, "findings": nonNilStrings(witnessClaim.Findings)})
 		}
 	}
+	recordEntry := func(entry ExtensionEntry, kind string, readClaims []aacbundle.ClaimResult, setClaims bool, replaceAt int) {
+		var reportedClaims []map[string]any
+		if setClaims {
+			reportedClaims = add(readClaims)
+		}
+		m := map[string]any{}
+		if !copyFields(entry.Fields, func(k string, v any) { m[k] = v }) {
+			return
+		}
+		if entry.Status != "" {
+			m["status"] = entry.Status
+		}
+		m["kind"], m["read_by"] = kind, name
+		if setClaims {
+			m["claims"] = reportedClaims
+		}
+		if replaceAt >= 0 {
+			entries[replaceAt] = m
+		} else {
+			entries = append(entries, m)
+		}
+	}
 	for i, x := range listed {
 		if !readsKind(x.Kind, x.Status) {
 			continue
 		}
-		var entry map[string]any
+		var entry *ExtensionEntry
 		var readClaims []aacbundle.ClaimResult
 		var read bool
 		if !env.guard("Read("+x.Kind+")", func() { entry, readClaims, read = reader.Read(ctx, x.Kind) }) || !read {
@@ -271,11 +424,9 @@ func applyReader(env *AssessEnv, reader ExtensionReader, ctx *ExtensionContext, 
 			env.fail("%s read %s and returned no entry", name, x.Kind)
 			continue
 		}
-		entry["kind"], entry["read_by"] = x.Kind, name
-		entry["claims"] = add(readClaims)
-		entries[i] = entry
+		recordEntry(*entry, x.Kind, readClaims, true, i)
 	}
-	var finished []map[string]any
+	var finished []ExtensionEntry
 	var finishClaims []aacbundle.ClaimResult
 	if env.guard("Finish", func() { finished, finishClaims = reader.Finish(ctx) }) {
 		present := map[string]bool{}
@@ -285,27 +436,39 @@ func applyReader(env *AssessEnv, reader ExtensionReader, ctx *ExtensionContext, 
 			}
 		}
 		for _, entry := range finished {
-			kind, _ := entry["kind"].(string)
+			kind := entry.Kind
 			if kind == "" || present[kind] || slices.Contains(coreOwnedKinds, kind) {
 				env.fail("%s finished with an entry for kind %q, which the core reads or no kind", name, kind)
 				continue
 			}
-			entry["read_by"] = name
-			entries = append(entries, entry)
+			recordEntry(entry, kind, nil, false, -1)
 		}
 		add(finishClaims)
 	}
 	return entries, claims, witnesses, reported
 }
 
+func clonePtr[T any](p *T) *T {
+	if p == nil {
+		return nil
+	}
+	v := *p
+	return &v
+}
+
 // deepCopy is v with every map, slice, pointer and interface value copied, so
 // the copy shares no memory with v (unexported struct fields keep their
 // shallow copy).
-func deepCopy(v any) any {
-	if v == nil {
-		return nil
+func deepCopy[T any](v T) T {
+	rv := reflect.ValueOf(v)
+	if !rv.IsValid() {
+		var zero T
+		return zero
 	}
-	return deepCopyValue(reflect.ValueOf(v)).Interface()
+	if out, ok := deepCopyValue(rv).Interface().(T); ok {
+		return out
+	}
+	return v
 }
 
 func deepCopyValue(v reflect.Value) reflect.Value {
