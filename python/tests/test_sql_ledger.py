@@ -1415,19 +1415,22 @@ def test_a_mysql_user_with_no_grant_on_the_id_table_does_not_sign_under_the_name
     admin = pymysql.connect(host=host, port=int(port), user="root", database="capsule_storage_test", autocommit=True)
     with admin, admin.cursor() as cursor:
         cursor.execute(f"CREATE USER {user}@'%'")
-        cursor.execute("SHOW TABLES")
-        for (table,) in cursor.fetchall():
-            if table != "capsule_ledger_id":
-                cursor.execute(f"GRANT SELECT, INSERT, UPDATE ON `{table}` TO {user}@'%'")
-    url = f"mysql://{user}@{MYSQL}/capsule_storage_test"
-    with SqlLedger.open(url, new, create=False) as ledger:
-        with pytest.raises(sql_ledger.RefusedError, match="capsule_ledger_id"):
-            _ = ledger.checkpoint_log_id
-    with SqlLedger.open(url, published, create=False) as ledger:
-        assert ledger.checkpoint_log_id == first.log_id
+        try:
+            cursor.execute("SHOW TABLES")
+            for (table,) in cursor.fetchall():
+                if table != "capsule_ledger_id":
+                    cursor.execute(f"GRANT SELECT, INSERT, UPDATE ON `{table}` TO {user}@'%'")
+            url = f"mysql://{user}@{MYSQL}/capsule_storage_test"
+            with SqlLedger.open(url, new, create=False) as ledger:
+                with pytest.raises(sql_ledger.RefusedError, match="capsule_ledger_id"):
+                    _ = ledger.checkpoint_log_id
+            with SqlLedger.open(url, published, create=False) as ledger:
+                assert ledger.checkpoint_log_id == first.log_id
+        finally:
+            cursor.execute(f"DROP USER {user}@'%'")
 
 
-def test_a_continued_import_drops_an_id_made_beforehand(place):
+def test_a_continued_import_drops_an_id_made_beforehand(place, monkeypatch):
     source = place.open(new_log_id=False)
     _published(source, place.signer, "a")
     state = source.checkpoint_state()
@@ -1437,6 +1440,16 @@ def test_a_continued_import_drops_an_id_made_beforehand(place):
         dest = SqlLedger.open(place.locator, f"t{uuid.uuid4().hex}")
     with dest:
         assert dest.checkpoint_log_id != dest._derived_log_id
-        with pytest.raises(sql_ledger.RefusedError):
-            dest.append_many([entry("x")], checkpoint=state)  # not from the start: nothing changes
-        assert dest.checkpoint_log_id != dest._derived_log_id
+        made = dest.checkpoint_log_id
+        records = [position.record for position in source.entries(0, 1000)]
+
+        def fail(*_args, **_kwargs):
+            raise ContentionError("lost")
+
+        with monkeypatch.context() as patch:
+            patch.setattr("cll.log.sql.Transaction.commit_cll", fail)
+            with pytest.raises(sql_ledger.RefusedError, match="checkpoint state"):
+                dest.append_many(records, from_start=True, checkpoint=state)
+        assert dest.checkpoint_log_id == made and dest.count() == 0
+        dest.append_many(records, from_start=True, checkpoint=state)
+        assert dest.checkpoint_log_id == dest._derived_log_id

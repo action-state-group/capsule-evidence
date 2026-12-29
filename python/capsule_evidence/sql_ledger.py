@@ -277,6 +277,10 @@ _ID_TABLE = (
 )
 _ID_SELECT = "SELECT log_id, made_at FROM capsule_ledger_id WHERE namespace=%s"
 _MYSQL_DENIED, _MYSQL_NO_TABLE = 1142, 1146
+_ID_DENIED = (
+    "this database user may not read capsule_ledger_id, which holds the ledger's log_id: "
+    "grant it SELECT on that table (MySQL allows the grant before the table exists)"
+)
 _ID_TABLE_PRESENT = {
     "sqlite": "SELECT 1 FROM sqlite_master WHERE type='table' AND name='capsule_ledger_id'",
     "mysql": "SELECT 1 FROM information_schema.tables"
@@ -300,11 +304,12 @@ def _run(connection: Any, query: str, arguments: tuple = ()) -> list:
         return list(cursor.fetchall()) if cursor.description else []
 
 
-def _mysql_errno(exc: BaseException | None) -> Any:
-    """The server's error number, through the errors that wrap the driver's."""
+def _wrapped_mysql_errno(exc: BaseException | None) -> Any:
+    """:func:`_mysql_errno`, through the errors that wrap the driver's."""
     while exc is not None:
-        if exc.args and isinstance(exc.args[0], int):
-            return exc.args[0]
+        errno = _mysql_errno(exc)
+        if errno is not None:
+            return errno
         exc = exc.__cause__
     return None
 
@@ -620,7 +625,7 @@ class SqlLedger:
         try:
             return self._transaction(lambda transaction: self._stored_log_id(transaction.connection))
         except Exception as exc:
-            if self._dialect != "mysql" or _mysql_errno(exc) != _MYSQL_DENIED:
+            if self._dialect != "mysql" or _wrapped_mysql_errno(exc) != _MYSQL_DENIED:
                 raise
         # MySQL does not say whether a table this user may not read exists. A
         # ledger that has published under its name has no id there.
@@ -628,22 +633,10 @@ class SqlLedger:
         if committed is not None:
             if verify_statement(committed.bytes, self.keys).decoded.log_id == self._derived_log_id:
                 return self._derived_log_id
-        raise RefusedError(
-            "this database user may not read capsule_ledger_id, which holds the ledger's log_id: "
-            "grant it SELECT on that table (MySQL allows the grant before the table exists)"
-        )
+        raise RefusedError(_ID_DENIED)
 
     def _stored_log_id(self, connection: Any) -> str:
-        # MySQL is asked for the row itself: its catalog hides a table from a
-        # user with no grant on it.
-        if self._dialect != "mysql" and not _run(connection, _ID_TABLE_PRESENT[self._dialect]):
-            return self._derived_log_id
-        try:
-            rows = _run(connection, _ID_SELECT, (self.name,))
-        except Exception as exc:
-            if self._dialect == "mysql" and _mysql_errno(exc) == _MYSQL_NO_TABLE:
-                return self._derived_log_id
-            raise
+        rows = self._id_rows(connection)
         if not rows:
             return self._derived_log_id
         log_id, made_at = rows[0]
@@ -655,6 +648,19 @@ class SqlLedger:
             (secrets.token_hex(32), self._derived_log_id, self.name, made_at),
         )
         return _run(connection, _ID_SELECT, (self.name,))[0][0]
+
+    def _id_rows(self, connection: Any) -> list:
+        """This ledger's stored id row, or none where there is no table. MySQL
+        is asked for the row itself: its catalog hides a table from a user with
+        no grant on it, and the error for that is left to the caller."""
+        if self._dialect != "mysql" and not _run(connection, _ID_TABLE_PRESENT[self._dialect]):
+            return []
+        try:
+            return _run(connection, _ID_SELECT, (self.name,))
+        except Exception as exc:
+            if self._dialect == "mysql" and _wrapped_mysql_errno(exc) == _MYSQL_NO_TABLE:
+                return []
+            raise
 
     def _assign_log_id(self) -> None:
         """Gives a ledger that holds nothing yet its own random ``log_id``."""
@@ -1021,9 +1027,14 @@ class SqlLedger:
                     # The continued chain goes on under the id the path or name gives, not under
                     # one a ledger made beforehand was given.
                     connection = transaction.connection
-                    if _run(connection, _ID_TABLE_PRESENT[self._dialect]):
-                        if _run(connection, _ID_SELECT, (self.name,)):
-                            _run(connection, "DELETE FROM capsule_ledger_id WHERE namespace=%s", (self.name,))
+                    try:
+                        stored = self._id_rows(connection)
+                    except Exception as exc:
+                        if self._dialect != "mysql" or _wrapped_mysql_errno(exc) != _MYSQL_DENIED:
+                            raise
+                        raise RefusedError(_ID_DENIED) from exc
+                    if stored:
+                        _run(connection, "DELETE FROM capsule_ledger_id WHERE namespace=%s", (self.name,))
                     transaction.commit_cll(0, None, checkpoint)
                 except ContentionError as exc:
                     raise RefusedError("the ledger already has a checkpoint state") from exc
