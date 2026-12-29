@@ -466,11 +466,12 @@ func countersignPlainCases(t *testing.T) string {
 	profile, _ := profileFixture(t)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	require.NoError(t, SaveProfile(profile, false))
-	var posted string
+	// The body of the request the stub got, handed back to the test's goroutine.
+	bodies := make(chan string, 1)
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, err := io.ReadAll(r.Body)
-		require.NoError(t, err)
-		posted = string(b)
+		assert.NoError(t, err)
+		bodies <- string(b)
 		http.Error(w, "no", http.StatusTeapot)
 	}))
 	defer server.Close()
@@ -492,14 +493,18 @@ func countersignPlainCases(t *testing.T) string {
 		require.NoError(t, err)
 		path := filepath.Join(t.TempDir(), "bundle.json")
 		require.NoError(t, os.WriteFile(path, b, 0o600))
-		posted = ""
 		_, err = invoke(t, "", "countersign", "request", "--profile", profile.Name, "--service", server.URL, "--window", "30d", "--bundle", path)
 		sent, requested := "not sent", strings.ReplaceAll(plainError(err), server.URL, "<service>")
+		var posted string
+		select {
+		case posted = <-bodies:
+		default:
+		}
 		if posted != "" {
 			// The words for the stub's HTTP 418 changed after v0.1.33; only
 			// the exit status is compared.
 			requested = fmt.Sprintf("exit %d", ExitCode(err))
-			sum := sha256.Sum256([]byte(countersignRequester.ReplaceAllString(posted, `"$1":"<$1>"`)))
+			sum := sha256.Sum256([]byte(countersignRequester.ReplaceAllString(posted, `$1<key>$2<signature>`)))
 			sent = "sent " + hex.EncodeToString(sum[:4])
 		}
 		verified, verifyErr := invoke(t, "", "countersign", "verify", path, "--profile", profile.Name, "--directory", directory)
@@ -585,7 +590,7 @@ func countersignPlainCases(t *testing.T) string {
 }
 
 // The requester's key and signature, new with every run.
-var countersignRequester = regexp.MustCompile(`"(key_id|requester_signature)":"[0-9a-f]+"`)
+var countersignRequester = regexp.MustCompile(`("requester":\{"id":"[^"]*","key_id":")[0-9a-f]+("\},"requester_signature":")[0-9a-f]+`)
 
 func TestFixedBytesSealedDisclosure(t *testing.T) {
 	pin(t, "sealed disclosure", sealedDisclosureBytes(t))
@@ -620,11 +625,11 @@ var disclosureNonce = regexp.MustCompile(`"nonce":"[0-9a-f]{64}"`)
 // Printed by capsulectl/v0.1.33 (fixed_bytes_plain_test.go).
 var plainPinned = map[string]string{
 	"sealed disclosure": `payload {"nonce":"<nonce>","payloads_mode":"all","revealed":{"00c9c3c55e8569fe8a197ac2dcd1a1275b1faa6a6b2587a12d067ae27165fb64":{"agent_input":"14b19a5b98794a7cf23f440794d168b7d76738aef68cccf5e4ee52b5d13625e1"}},"root":"00c9c3c55e8569fe8a197ac2dcd1a1275b1faa6a6b2587a12d067ae27165fb64","suppressed_fields":[],"type":"disclosure_record"}`,
-	"countersign members": `countersignatures empty list | sent 9df202e9 | exit 1 | verify b34b7aa5 exit 0
-countersignatures empty object | sent 01d01074 | exit 1 | verify e3b0c442 exit 2: bundle countersignatures member is not an array
-countersignatures list of junk | sent 33d21bd8 | exit 1 | verify e3b0c442 exit 1: countersignatures[0] is malformed: json: cannot unmarshal number into Go value of type cli.CountersignatureEntry
-countersignatures null | sent f16da955 | exit 1 | verify e3b0c442 exit 2: bundle countersignatures member is not an array
-countersignatures string | sent 1103a9d2 | exit 1 | verify e3b0c442 exit 2: bundle countersignatures member is not an array
+	"countersign members": `countersignatures empty list | sent b532510a | exit 1 | verify b34b7aa5 exit 0
+countersignatures empty object | sent 537e0b00 | exit 1 | verify e3b0c442 exit 2: bundle countersignatures member is not an array
+countersignatures list of junk | sent 73ec45ec | exit 1 | verify e3b0c442 exit 1: countersignatures[0] is malformed: json: cannot unmarshal number into Go value of type cli.CountersignatureEntry
+countersignatures null | sent 975bd228 | exit 1 | verify e3b0c442 exit 2: bundle countersignatures member is not an array
+countersignatures string | sent abc95276 | exit 1 | verify e3b0c442 exit 2: bundle countersignatures member is not an array
 disclosed header, committed none | not sent | exit 2: countersign request refuses this bundle: the header shown for capsule "a329e29bf10f8c8cb5939a689f8b4b1eb901670d27417edbd1c0a73d5473a646" does not match its agent_input_digest | verify ffabebd0 exit 0
 disclosed header, committed number | not sent | exit 2: countersign request refuses this bundle: a "message" record ("b"#3) was placed at a time the caller stated (its header carries placement), not read from a clock | verify 1a24b8a1 exit 0
 disclosed header, committed other | not sent | exit 2: countersign request refuses this bundle: the header shown for capsule "a329e29bf10f8c8cb5939a689f8b4b1eb901670d27417edbd1c0a73d5473a646" does not match its agent_input_digest | verify b3c72302 exit 0
@@ -638,60 +643,60 @@ disclosures empty object | not sent | exit 2: countersign request refuses a bund
 disclosures list of junk | not sent | exit 2: countersign request refuses a bundle carrying disclosures; submit a bundle with no disclosures member | verify 1d1c757c exit 0
 disclosures null | not sent | exit 2: countersign request refuses a bundle carrying disclosures; submit a bundle with no disclosures member | verify 1767c31c exit 0
 disclosures string | not sent | exit 2: countersign request refuses a bundle carrying disclosures; submit a bundle with no disclosures member | verify 8c51d8fa exit 0
-extensions empty list | sent f692d2ca | exit 1 | verify c74b51e5 exit 0
-extensions empty object | sent b83f3cb2 | exit 1 | verify 01f446aa exit 0
-extensions list of junk | sent c5d2a90b | exit 1 | verify 25a617fc exit 0
-extensions null | sent c1632720 | exit 1 | verify 7470ea36 exit 0
-extensions string | sent d16950f7 | exit 1 | verify d93d8e2c exit 0
-header count 0 | sent f6e6804b | exit 1 | verify 1cb0c609 exit 0
+extensions empty list | sent e7682591 | exit 1 | verify c74b51e5 exit 0
+extensions empty object | sent 22b6aa5b | exit 1 | verify 01f446aa exit 0
+extensions list of junk | sent de5f7e74 | exit 1 | verify 25a617fc exit 0
+extensions null | sent 4c2aa878 | exit 1 | verify 7470ea36 exit 0
+extensions string | sent 9ea1fefb | exit 1 | verify d93d8e2c exit 0
+header count 0 | sent 1ce9f9d6 | exit 1 | verify 1cb0c609 exit 0
 header count 0.0 | not sent | exit 1: float at $.records[0].evidence_record_header.placed_records: §5.1 forbids floating-point values in digest-bearing fields | verify e3b0c442 exit 1: float at $.records[0].evidence_record_header.placed_records: §5.1 forbids floating-point values in digest-bearing fields
 header count 2 | not sent | exit 2: countersign request refuses this bundle: a record closes records placed at times the caller stated (its header carries placed_records) | verify 57016930 exit 0
 header count null | not sent | exit 2: countersign request refuses this bundle: a record closes records placed at times the caller stated (its header carries placed_records) | verify 83d28e7b exit 0
 header count string | not sent | exit 2: countersign request refuses this bundle: a record closes records placed at times the caller stated (its header carries placed_records) | verify e87aabfc exit 0
-header empty | sent afd4cf9b | exit 1 | verify 58f3276f exit 0
+header empty | sent 027e8ea0 | exit 1 | verify 58f3276f exit 0
 header named | not sent | exit 2: countersign request refuses this bundle: a "close" record ("b é"#7) was placed at a time the caller stated (its header carries placement), not read from a clock | verify 2c5e0048 exit 0
-header null | sent 1b308da9 | exit 1 | verify adb16c54 exit 0
-header other case | sent fa1e0deb | exit 1 | verify 9b27881f exit 0
+header null | sent 8e67a10f | exit 1 | verify adb16c54 exit 0
+header other case | sent 42c28a1f | exit 1 | verify 9b27881f exit 0
 header placement null | not sent | exit 2: countersign request refuses this bundle: a record was placed at a time the caller stated (its header carries placement), not read from a clock | verify e8c0416e exit 0
 header reproduction null | not sent | exit 2: countersign request refuses this bundle: it comes from a reproduced scratch book (a record header carries reproduction), whose times were given by the caller | verify 16e2ad66 exit 0
 header seq string | not sent | exit 2: countersign request refuses this bundle: a record was placed at a time the caller stated (its header carries placement), not read from a clock | verify bf4520c4 exit 0
-header string | sent a5d5072f | exit 1 | verify e1e605c6 exit 0
-header, numeric id, count 0 | sent 0a035624 | exit 1 | verify dc237a2c exit 0
+header string | sent ac69cdf6 | exit 1 | verify e1e605c6 exit 0
+header, numeric id, count 0 | sent fe5ba931 | exit 1 | verify dc237a2c exit 0
 header, numeric id, count 0.0 | not sent | exit 1: float at $.records[0].evidence_record_header.placed_records: §5.1 forbids floating-point values in digest-bearing fields | verify e3b0c442 exit 1: float at $.records[0].evidence_record_header.placed_records: §5.1 forbids floating-point values in digest-bearing fields
 header, numeric id, count 2 | not sent | exit 2: countersign request refuses this bundle: a record closes records placed at times the caller stated (its header carries placed_records) | verify 2ccf7ea0 exit 0
 header, numeric id, count null | not sent | exit 2: countersign request refuses this bundle: a record closes records placed at times the caller stated (its header carries placed_records) | verify 8db3d2aa exit 0
 header, numeric id, count string | not sent | exit 2: countersign request refuses this bundle: a record closes records placed at times the caller stated (its header carries placed_records) | verify 6f15cfa1 exit 0
-header, numeric id, empty | sent 575813bd | exit 1 | verify 4ada1712 exit 0
+header, numeric id, empty | sent 629148f5 | exit 1 | verify 4ada1712 exit 0
 header, numeric id, named | not sent | exit 2: countersign request refuses this bundle: a "close" record ("b é"#7) was placed at a time the caller stated (its header carries placement), not read from a clock | verify 36225942 exit 0
-header, numeric id, null | sent c1f1b4b8 | exit 1 | verify c59ac480 exit 0
-header, numeric id, other case | sent 978a8ae0 | exit 1 | verify 8fe42160 exit 0
+header, numeric id, null | sent f3780f6f | exit 1 | verify c59ac480 exit 0
+header, numeric id, other case | sent ff957bb9 | exit 1 | verify 8fe42160 exit 0
 header, numeric id, placement null | not sent | exit 2: countersign request refuses this bundle: a record was placed at a time the caller stated (its header carries placement), not read from a clock | verify d85fc67d exit 0
 header, numeric id, reproduction null | not sent | exit 2: countersign request refuses this bundle: it comes from a reproduced scratch book (a record header carries reproduction), whose times were given by the caller | verify 8eb3188c exit 0
 header, numeric id, seq string | not sent | exit 2: countersign request refuses this bundle: a record was placed at a time the caller stated (its header carries placement), not read from a clock | verify 5e8db0a8 exit 0
-header, numeric id, string | sent 7f1fbad8 | exit 1 | verify 9b2c2ff8 exit 0
-no records | sent c8983017 | exit 1 | verify bf3d0b97 exit 0
+header, numeric id, string | sent 2307e148 | exit 1 | verify 9b2c2ff8 exit 0
+no records | sent 712d70af | exit 1 | verify bf3d0b97 exit 0
 original header, committed none | not sent | exit 2: countersign request refuses this bundle: the header shown for capsule "a329e29bf10f8c8cb5939a689f8b4b1eb901670d27417edbd1c0a73d5473a646" does not match its agent_input_digest | verify 6c49b26b exit 0
 original header, committed number | not sent | exit 2: countersign request refuses this bundle: a "message" record ("b"#3) was placed at a time the caller stated (its header carries placement), not read from a clock | verify e1a4018b exit 0
 original header, committed other | not sent | exit 2: countersign request refuses this bundle: the header shown for capsule "a329e29bf10f8c8cb5939a689f8b4b1eb901670d27417edbd1c0a73d5473a646" does not match its agent_input_digest | verify 211af462 exit 0
 original header, committed same | not sent | exit 2: countersign request refuses this bundle: a "message" record ("b"#3) was placed at a time the caller stated (its header carries placement), not read from a clock | verify af2ece7c exit 0
 original not base64, committed none | not sent | exit 2: countersign request refuses this bundle: the header shown for capsule "a329e29bf10f8c8cb5939a689f8b4b1eb901670d27417edbd1c0a73d5473a646" does not match its agent_input_digest | verify d9a09a4e exit 0
-original not base64, committed number | sent 09d584fc | exit 1 | verify ef149908 exit 0
+original not base64, committed number | sent b2f29f4d | exit 1 | verify ef149908 exit 0
 original not base64, committed other | not sent | exit 2: countersign request refuses this bundle: the header shown for capsule "a329e29bf10f8c8cb5939a689f8b4b1eb901670d27417edbd1c0a73d5473a646" does not match its agent_input_digest | verify 26b0e3ff exit 0
 original not base64, committed same | not sent | exit 2: countersign request refuses this bundle: the header shown for capsule "a329e29bf10f8c8cb5939a689f8b4b1eb901670d27417edbd1c0a73d5473a646" does not match its agent_input_digest | verify e3b5b80e exit 0
 original number, committed none | not sent | exit 2: countersign request refuses this bundle: the header shown for capsule "a329e29bf10f8c8cb5939a689f8b4b1eb901670d27417edbd1c0a73d5473a646" does not match its agent_input_digest | verify 389815f0 exit 0
-original number, committed number | sent 3f54bc71 | exit 1 | verify 8520172d exit 0
+original number, committed number | sent 6ebc214c | exit 1 | verify 8520172d exit 0
 original number, committed other | not sent | exit 2: countersign request refuses this bundle: the header shown for capsule "a329e29bf10f8c8cb5939a689f8b4b1eb901670d27417edbd1c0a73d5473a646" does not match its agent_input_digest | verify e5357201 exit 0
 original number, committed same | not sent | exit 2: countersign request refuses this bundle: the header shown for capsule "a329e29bf10f8c8cb5939a689f8b4b1eb901670d27417edbd1c0a73d5473a646" does not match its agent_input_digest | verify 789e8ed2 exit 0
 original trailing bytes, committed none | not sent | exit 2: countersign request refuses this bundle: the header shown for capsule "a329e29bf10f8c8cb5939a689f8b4b1eb901670d27417edbd1c0a73d5473a646" does not match its agent_input_digest | verify dc784bd5 exit 0
-original trailing bytes, committed number | sent 9f3d3541 | exit 1 | verify 455a7d7b exit 0
+original trailing bytes, committed number | sent 13d6fd68 | exit 1 | verify 455a7d7b exit 0
 original trailing bytes, committed other | not sent | exit 2: countersign request refuses this bundle: the header shown for capsule "a329e29bf10f8c8cb5939a689f8b4b1eb901670d27417edbd1c0a73d5473a646" does not match its agent_input_digest | verify 109485db exit 0
 original trailing bytes, committed same | not sent | exit 2: countersign request refuses this bundle: the header shown for capsule "a329e29bf10f8c8cb5939a689f8b4b1eb901670d27417edbd1c0a73d5473a646" does not match its agent_input_digest | verify 84e1cdf1 exit 0
-records empty | sent d1367387 | exit 1 | verify 6622d59e exit 0
-records non-object record | sent ec44a727 | exit 1 | verify 40db0c3e exit 0
-records null record | sent 492be885 | exit 1 | verify 3cd07203 exit 0
-records null | sent ae3d0ac9 | exit 1 | verify 10bb256f exit 0
-records string | sent 75398a91 | exit 1 | verify 17a6b288 exit 0
-unchanged | sent 63cc9b0c | exit 1 | verify b34b7aa5 exit 0`,
+records empty | sent 51a60f06 | exit 1 | verify 6622d59e exit 0
+records non-object record | sent 4c2d4959 | exit 1 | verify 40db0c3e exit 0
+records null record | sent 6bc32c44 | exit 1 | verify 3cd07203 exit 0
+records null | sent c319c2a2 | exit 1 | verify 10bb256f exit 0
+records string | sent 5661ed8f | exit 1 | verify 17a6b288 exit 0
+unchanged | sent 85061a82 | exit 1 | verify b34b7aa5 exit 0`,
 	"atif claude-code-compaction-cancel.atif.jsonl":   `c7f19d53536143b1ed3aef1ae0352b1df36468252ac468efd312a7018da3f6d9`,
 	"atif claude-code-minimal.atif.jsonl":             `9c821fa7a50e8c7545022ad9a15d3716cd10941febdecc9915fd23b74c06f5a4`,
 	"atif claude-code-streaming-parallel.atif.jsonl":  `5c1357c75acd7c2b31b590be92d1845e09c114ea04d1a936b2a9a497b9bc8a26`,

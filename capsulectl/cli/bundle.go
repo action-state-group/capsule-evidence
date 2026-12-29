@@ -516,8 +516,7 @@ func (s *bundleSource) padding(ctx context.Context, id string) (artifact.Record,
 // the capsule actually commits (under model_attestation.compute_attestation), so
 // payloads=all can require each of them to be disclosed.
 func committedEligibleMembers(capsule Capsule) []string {
-	membersOf, _ := capsule.value.(map[string]interface{})
-	attestation, _ := membersOf["model_attestation"].(map[string]interface{})
+	attestation, _ := capsule.members["model_attestation"].(map[string]interface{})
 	compute, _ := attestation["compute_attestation"].(map[string]interface{})
 	var members []string
 	for member, field := range map[string]string{"agent_input": "agent_input_digest", "agent_output": "agent_output_digest"} {
@@ -545,8 +544,7 @@ func GetCapsuleWithKeys(ctx context.Context, artifacts BundleArtifacts, id strin
 	if capsule.RecordType() == artifact.PaddingRecordType {
 		return nil, fmt.Errorf("record %s is a padding record, not a capsule", id)
 	}
-	members, _ := capsule.value.(map[string]interface{})
-	return members, nil
+	return capsule.members, nil
 }
 
 // getCapsule reads any stored record, padding included: a log's leaves hold
@@ -627,7 +625,7 @@ func VerifyProducedBundle(value map[string]interface{}, disclosuresRequired bool
 }
 
 func verifyProducedBundle(bundle Bundle, disclosuresRequired bool, keys []cosekey.Key) error {
-	value, _ := bundle.value.(map[string]interface{})
+	value := bundle.members
 	result := aacbundle.VerifyBundleWithOptions(value, aacbundle.Options{CandidateKeys: keys})
 	// Coverage and membership must be a clean pass: an unsigned checkpoint
 	// reads pass with checkpoint_unverified, and a signed one no key covers
@@ -651,21 +649,7 @@ func DisclosureRecord(bundle map[string]interface{}) (map[string]interface{}, er
 	if err != nil {
 		return nil, err
 	}
-	revealed := make(map[string]interface{}, len(record.Revealed))
-	for id, digests := range record.Revealed {
-		members := make(map[string]interface{}, len(digests))
-		for member, digest := range digests {
-			members[member] = digest
-		}
-		revealed[id] = members
-	}
-	return map[string]interface{}{
-		"type":              record.Type,
-		"root":              record.Root,
-		"payloads_mode":     record.PayloadsMode,
-		"suppressed_fields": record.SuppressedFields,
-		"revealed":          revealed,
-	}, nil
+	return record.asMap(), nil
 }
 
 // sealDisclosure puts a disclose act on the log: the disclosure record (ids,

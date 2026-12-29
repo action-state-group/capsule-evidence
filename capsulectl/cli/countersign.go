@@ -389,7 +389,7 @@ func refuseCallerTimedBundle(bundle Bundle, p Profile) error {
 // header or input original that is an Evidence Record header held to the
 // capsule's agent_input_digest).
 func checkCallerTimedBundle(bundle Bundle, p Profile) (map[string]bool, error) {
-	members, _ := bundle.value.(map[string]interface{})
+	members := bundle.members
 	records, _ := members["records"].([]interface{})
 	shown := map[string]bool{}
 	// The signed marker member comes first: it is read only from a capsule
@@ -612,7 +612,7 @@ func verifiedTimeMarkers(records []interface{}, p Profile) (map[string]timeMarke
 // checked by those refusals, so it is not counted. It returns "" when every
 // record is covered.
 func timeMarkerNote(bundle Bundle, p Profile) string {
-	members, _ := bundle.value.(map[string]interface{})
+	members := bundle.members
 	records, _ := members["records"].([]interface{})
 	shown, err := checkCallerTimedBundle(bundle, p)
 	if err != nil {
@@ -736,7 +736,7 @@ func buildCountersignSubmission(bundle Bundle, window, requesterID string, key e
 	if err := refuseCallerTimedBundle(bundle, p); err != nil {
 		return countersignSubmission{}, "", err
 	}
-	members, _ := bundle.value.(map[string]interface{})
+	members := bundle.members
 	digest, err := aacbundle.BundleDigest(members)
 	if err != nil {
 		return countersignSubmission{}, "", err
@@ -1046,7 +1046,7 @@ func VerifyCountersignatures(ctx context.Context, client *http.Client, directory
 // record's own key_id.
 func recordSignerKeys(bundle Bundle) map[string]bool {
 	keys := map[string]bool{}
-	members, _ := bundle.value.(map[string]interface{})
+	members := bundle.members
 	records, _ := members["records"].([]interface{})
 	for _, record := range records {
 		if signer, ok := envelope.RecordSigner(record, nil); ok && signer.Alg == envelope.COSEAlgorithmEdDSA {
