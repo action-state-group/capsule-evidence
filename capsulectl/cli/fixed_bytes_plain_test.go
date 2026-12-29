@@ -474,11 +474,7 @@ func countersignPlainCases(t *testing.T) string {
 		http.Error(w, "no", http.StatusTeapot)
 	}))
 	defer server.Close()
-	old := newCountersignClient
-	newCountersignClient = func() *http.Client {
-		return &http.Client{Transport: server.Client().Transport, Timeout: 5 * time.Second}
-	}
-	t.Cleanup(func() { newCountersignClient = old })
+	useCountersignClient(t, server)
 
 	raw, err := os.ReadFile(filepath.Join("testdata", "countersign", "time-marker", "legacy-record.json"))
 	require.NoError(t, err)

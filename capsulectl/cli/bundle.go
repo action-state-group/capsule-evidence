@@ -82,7 +82,7 @@ const ProducerKeyExtensionKind = "producer-key/v1"
 // declaredProducerKey reads a bundle's producer-key/v1 public_key, accepting
 // only the form the AAC viewer accepts (64 lowercase hex). Anything else is
 // treated as no declaration.
-func DeclaredProducerKey(bundle map[string]interface{}) (ed25519.PublicKey, bool) {
+func DeclaredProducerKey(bundle map[string]interface{}) (ed25519.PublicKey, bool) { //nolint:antislop // exported signature kept; typed form Bundle.ProducerKey
 	extensions, _ := bundle["extensions"].(map[string]interface{})
 	block, _ := extensions[ProducerKeyExtensionKind].(map[string]interface{})
 	value, _ := block["public_key"].(string)
@@ -134,7 +134,7 @@ func Integer(value uint64) json.Number { return json.Number(fmt.Sprintf("%d", va
 // interval, not merely the graph-closure records. What stays here is the CLI's
 // policy: which originals are disclosed, which records are withheld, and the
 // payloads mode the command claims.
-func AssembleBundle(ctx context.Context, artifacts BundleArtifacts, log cll.Backend, logID string, options BundleOptions) (map[string]interface{}, error) {
+func AssembleBundle(ctx context.Context, artifacts BundleArtifacts, log cll.Backend, logID string, options BundleOptions) (map[string]interface{}, error) { //nolint:antislop // exported signature kept; typed form BundleOf of the result
 	if len(options.Root) != 64 {
 		return nil, InputError("--root is required: the Capsule ID (64 hex) the bundle is built around")
 	}
@@ -195,7 +195,7 @@ func AssembleBundle(ctx context.Context, artifacts BundleArtifacts, log cll.Back
 	if certificate, _ := bundle["completeness_certificate"].(map[string]interface{}); certificate["log_id"] != logID {
 		return nil, fmt.Errorf("the log's checkpoint names log %v, not %s", certificate["log_id"], logID)
 	}
-	if err := verifyProducedBundle(bundle, options.WithDisclosure, options.CandidateKeys); err != nil {
+	if err := verifyProducedBundle(BundleOf(bundle), options.WithDisclosure, options.CandidateKeys); err != nil {
 		return nil, err
 	}
 	return bundle, nil
@@ -308,7 +308,7 @@ func unfollowedCitations(view citationView, root string, depth int) []string {
 // mode the bundle can honestly claim.
 func disclosures(ctx context.Context, artifacts BundleArtifacts, leaves [][]byte, payloads string, options BundleOptions) (string, map[string]map[string]interface{}, error) {
 	ids := make([]string, len(leaves))
-	records := make(map[string]map[string]interface{}, len(leaves))
+	records := make(map[string]Capsule, len(leaves))
 	for i, leaf := range leaves {
 		ids[i] = hex.EncodeToString(leaf)
 		record, err := getCapsule(ctx, artifacts, ids[i], options.CandidateKeys)
@@ -337,7 +337,7 @@ func disclosures(ctx context.Context, artifacts BundleArtifacts, leaves [][]byte
 		withhold[id] = v
 	}
 	for id, record := range records {
-		if record["action_id"] == disclosureActionID && record["action_type"] == "fyi" {
+		if record.ActionID() == disclosureActionID && record.ActionType() == "fyi" {
 			withhold[id] = true
 			if payloads == "all" {
 				payloads = "selected"
@@ -515,8 +515,9 @@ func (s *bundleSource) padding(ctx context.Context, id string) (artifact.Record,
 // committedEligibleMembers returns the disclosure-eligible members whose digest
 // the capsule actually commits (under model_attestation.compute_attestation), so
 // payloads=all can require each of them to be disclosed.
-func committedEligibleMembers(capsule map[string]interface{}) []string {
-	attestation, _ := capsule["model_attestation"].(map[string]interface{})
+func committedEligibleMembers(capsule Capsule) []string {
+	membersOf, _ := capsule.value.(map[string]interface{})
+	attestation, _ := membersOf["model_attestation"].(map[string]interface{})
 	compute, _ := attestation["compute_attestation"].(map[string]interface{})
 	var members []string
 	for member, field := range map[string]string{"agent_input": "agent_input_digest", "agent_output": "agent_output_digest"} {
@@ -530,37 +531,38 @@ func committedEligibleMembers(capsule map[string]interface{}) []string {
 
 // GetCapsule reads the Capsule stored under id. A padding record, which a
 // store holds beside Capsules, is refused.
-func GetCapsule(ctx context.Context, artifacts BundleArtifacts, id string) (map[string]interface{}, error) {
+func GetCapsule(ctx context.Context, artifacts BundleArtifacts, id string) (map[string]interface{}, error) { //nolint:antislop // exported signature kept; typed form CapsuleOf of the result
 	return GetCapsuleWithKeys(ctx, artifacts, id, nil)
 }
 
 // GetCapsuleWithKeys is GetCapsule for a record that may be signed with
 // ML-DSA: keys resolve the envelope's kid (see BundleOptions.CandidateKeys).
-func GetCapsuleWithKeys(ctx context.Context, artifacts BundleArtifacts, id string, keys []cosekey.Key) (map[string]interface{}, error) {
+func GetCapsuleWithKeys(ctx context.Context, artifacts BundleArtifacts, id string, keys []cosekey.Key) (map[string]interface{}, error) { //nolint:antislop // exported signature kept; typed form CapsuleOf of the result
 	capsule, err := getCapsule(ctx, artifacts, id, keys)
 	if err != nil {
 		return nil, err
 	}
-	if capsule["record_type"] == artifact.PaddingRecordType {
+	if capsule.RecordType() == artifact.PaddingRecordType {
 		return nil, fmt.Errorf("record %s is a padding record, not a capsule", id)
 	}
-	return capsule, nil
+	members, _ := capsule.value.(map[string]interface{})
+	return members, nil
 }
 
 // getCapsule reads any stored record, padding included: a log's leaves hold
 // both, and a bundle reads every leaf.
 
-func getCapsule(ctx context.Context, artifacts BundleArtifacts, id string, keys []cosekey.Key) (map[string]interface{}, error) {
+func getCapsule(ctx context.Context, artifacts BundleArtifacts, id string, keys []cosekey.Key) (Capsule, error) {
 	record, err := artifacts.Get(ctx, id)
 	if err != nil {
-		return nil, err
+		return Capsule{}, err
 	}
 	var capsule map[string]interface{}
 	if err := unmarshalNumbers(record.Capsule, &capsule); err != nil {
-		return nil, err
+		return Capsule{}, err
 	}
 	if capsule["capsule_id"] != id {
-		return nil, errors.New("artifact capsule identity does not match requested id")
+		return Capsule{}, errors.New("artifact capsule identity does not match requested id")
 	}
 	// The record carries its producer signature inline (signature: the hex
 	// COSE_Sign1 producer envelope; key_id: the signer's raw public key), the
@@ -568,15 +570,15 @@ func getCapsule(ctx context.Context, artifacts BundleArtifacts, id string, keys 
 	if len(record.ProducerEnvelope) != 0 {
 		signed := envelope.VerifyWithKeys(id, record.ProducerEnvelope, keys)
 		if !signed.OK {
-			return nil, fmt.Errorf("stored producer envelope for %s does not verify", id)
+			return Capsule{}, fmt.Errorf("stored producer envelope for %s does not verify", id)
 		}
 		capsule["signature"] = hex.EncodeToString(record.ProducerEnvelope)
 		capsule["key_id"] = hex.EncodeToString(envelope.ProtectedKID(record.ProducerEnvelope))
 	}
-	return capsule, nil
+	return Capsule{capsule}, nil
 }
 
-func DisclosureOverlay(ctx context.Context, artifacts BundleArtifacts, ids []string, suppress, withhold map[string]bool) (map[string]interface{}, error) {
+func DisclosureOverlay(ctx context.Context, artifacts BundleArtifacts, ids []string, suppress, withhold map[string]bool) (map[string]interface{}, error) { //nolint:antislop // exported signature kept; typed form DisclosureViewOf of the result
 	// Originals are looked up by the same names seal() persists. A missing or
 	// purged original is intentionally absent, which the verifier reports as WITHHELD.
 	result := make(map[string]interface{})
@@ -620,11 +622,12 @@ func findingsSuffix(c aacbundle.ClaimResult) string {
 	return "(" + strings.Join(c.Findings, ",") + ")"
 }
 
-func VerifyProducedBundle(value map[string]interface{}, disclosuresRequired bool) error {
-	return verifyProducedBundle(value, disclosuresRequired, nil)
+func VerifyProducedBundle(value map[string]interface{}, disclosuresRequired bool) error { //nolint:antislop // exported signature kept; typed form Bundle.VerifyProduced
+	return verifyProducedBundle(BundleOf(value), disclosuresRequired, nil)
 }
 
-func verifyProducedBundle(value map[string]interface{}, disclosuresRequired bool, keys []cosekey.Key) error {
+func verifyProducedBundle(bundle Bundle, disclosuresRequired bool, keys []cosekey.Key) error {
+	value, _ := bundle.value.(map[string]interface{})
 	result := aacbundle.VerifyBundleWithOptions(value, aacbundle.Options{CandidateKeys: keys})
 	// Coverage and membership must be a clean pass: an unsigned checkpoint
 	// reads pass with checkpoint_unverified, and a signed one no key covers
@@ -642,34 +645,25 @@ func verifyProducedBundle(value map[string]interface{}, disclosuresRequired bool
 	return nil
 }
 
-// disclosureRecord is the CLI-layer commitment for a disclose act: what root
-// was disclosed, in what payloads mode, which fields were suppressed, and —
-// for every member actually revealed — the digest DE-3 already binds it to,
-// not the content itself. AssembleBundle stays a pure builder; only this
-// command-layer helper (and sealDisclosure below) knows about the log.
-func DisclosureRecord(bundle map[string]interface{}) (map[string]interface{}, error) {
-	completeness, _ := bundle["completeness"].(map[string]interface{})
-	overlay, _ := bundle["disclosures"].(map[string]interface{})
-	ids := slices.Sorted(maps.Keys(overlay))
-	revealed := make(map[string]interface{}, len(ids))
-	for _, id := range ids {
-		members, _ := overlay[id].(map[string]interface{})
-		names := slices.Sorted(maps.Keys(members))
-		digestByMember := make(map[string]interface{}, len(names))
-		for _, member := range names {
-			digest, err := canonical.JSONDigest(members[member])
-			if err != nil {
-				return nil, fmt.Errorf("digest disclosed %s of %s: %w", member, id, err)
-			}
-			digestByMember[member] = digest
+// DisclosureRecord is Bundle.DisclosedRecord as a map.
+func DisclosureRecord(bundle map[string]interface{}) (map[string]interface{}, error) { //nolint:antislop // exported signature kept; typed form Bundle.DisclosedRecord
+	record, err := BundleOf(bundle).DisclosedRecord()
+	if err != nil {
+		return nil, err
+	}
+	revealed := make(map[string]interface{}, len(record.Revealed))
+	for id, digests := range record.Revealed {
+		members := make(map[string]interface{}, len(digests))
+		for member, digest := range digests {
+			members[member] = digest
 		}
-		revealed[id] = digestByMember
+		revealed[id] = members
 	}
 	return map[string]interface{}{
-		"type":              "disclosure_record",
-		"root":              bundle["root"],
-		"payloads_mode":     completeness["payloads_mode"],
-		"suppressed_fields": completeness["suppressed_fields"],
+		"type":              record.Type,
+		"root":              record.Root,
+		"payloads_mode":     record.PayloadsMode,
+		"suppressed_fields": record.SuppressedFields,
 		"revealed":          revealed,
 	}, nil
 }
@@ -678,8 +672,8 @@ func DisclosureRecord(bundle map[string]interface{}) (map[string]interface{}, er
 // digests and labels only) sealed as an fyi capsule with the profile's
 // signing key, stored, and appended like any record. A later bundle supplies
 // it as a record, so a checkpoint over it never stops another report.
-func sealDisclosure(ctx context.Context, t *Target, p Profile, bundle map[string]interface{}) (Publication, error) {
-	record, err := DisclosureRecord(bundle)
+func sealDisclosure(ctx context.Context, t *Target, p Profile, bundle Bundle) (Publication, error) {
+	record, err := bundle.DisclosedRecord()
 	if err != nil {
 		return Publication{}, err
 	}
@@ -691,7 +685,7 @@ func sealDisclosure(ctx context.Context, t *Target, p Profile, bundle map[string
 	if _, err = rand.Read(nonce); err != nil {
 		return Publication{}, err
 	}
-	record["nonce"] = hex.EncodeToString(nonce)
+	record.Nonce = hex.EncodeToString(nonce)
 	operator := p.Operator
 	operator = cmp.Or(operator, "capsulectl")
 	raw, err := json.Marshal(map[string]interface{}{
@@ -717,7 +711,7 @@ func sealDisclosure(ctx context.Context, t *Target, p Profile, bundle map[string
 }
 
 // appendRecordDigest appends a disclosure record's own digest as a log entry.
-func AppendRecordDigest(ctx context.Context, log cll.Backend, record map[string]interface{}) (cll.Entry, error) {
+func AppendRecordDigest(ctx context.Context, log cll.Backend, record map[string]interface{}) (cll.Entry, error) { //nolint:antislop // exported signature kept; typed form DisclosedRecord.AppendDigest
 	digest, err := canonical.JSONDigest(record)
 	if err != nil {
 		return cll.Entry{}, err
@@ -990,7 +984,7 @@ func bundleCommands() []*cobra.Command {
 			if use == "disclose" && target.Owned == nil {
 				// Every disclose act goes on record: sealed as a capsule and
 				// appended before the bundle is emitted, not merely alongside it.
-				if _, err := sealDisclosure(c.Context(), target, profile, value); err != nil {
+				if _, err := sealDisclosure(c.Context(), target, profile, BundleOf(value)); err != nil {
 					return err
 				}
 			}

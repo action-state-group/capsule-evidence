@@ -1357,6 +1357,16 @@ func firstRecord(t *testing.T, bundle map[string]interface{}) map[string]interfa
 	return record
 }
 
+// useCountersignClient makes `countersign request` trust the TLS stub server.
+func useCountersignClient(t *testing.T, server *httptest.Server) {
+	t.Helper()
+	old := newCountersignClient
+	newCountersignClient = func() *http.Client {
+		return &http.Client{Transport: server.Client().Transport, Timeout: 5 * time.Second}
+	}
+	t.Cleanup(func() { newCountersignClient = old })
+}
+
 // The command, run against a local TLS countersign stub, refuses each marked
 // fixture before anything is signed, sent or written (the stub sees no
 // request and the bundle file is byte for byte unchanged), and sends the
@@ -1378,11 +1388,7 @@ func TestCountersignRequestCommandReadsTheSignedTimeMarker(t *testing.T) {
 		require.NoError(t, json.NewEncoder(w).Encode(countersignSubmissionResponse{Countersignatures: []CountersignatureEntry{entry}}))
 	}))
 	defer server.Close()
-	old := newCountersignClient
-	newCountersignClient = func() *http.Client {
-		return &http.Client{Transport: server.Client().Transport, Timeout: 5 * time.Second}
-	}
-	t.Cleanup(func() { newCountersignClient = old })
+	useCountersignClient(t, server)
 
 	cases := []struct {
 		fixture string
@@ -1834,11 +1840,7 @@ func TestCountersignRequestCommandChecksMLDSAUnderTheProfileKeys(t *testing.T) {
 		require.NoError(t, json.NewEncoder(w).Encode(countersignSubmissionResponse{Countersignatures: []CountersignatureEntry{entry}}))
 	}))
 	defer server.Close()
-	old := newCountersignClient
-	newCountersignClient = func() *http.Client {
-		return &http.Client{Transport: server.Client().Transport, Timeout: 5 * time.Second}
-	}
-	t.Cleanup(func() { newCountersignClient = old })
+	useCountersignClient(t, server)
 
 	// A legacy bundle whose first record is marked and ML-DSA signed: a mixed
 	// bundle, whose other two records keep the unmarked note.
