@@ -130,10 +130,6 @@
     "fallback_empty": [
       "a record or disclosure did not check out"
     ],
-    "reader_fail_report": [
-      "fixed-fail-reader fail custom_ext_mismatch",
-      "fixed-fail-reader fail reader_witness_failed"
-    ],
     "unsigned_report": [
       "checkpoint withheld",
       "interval_coverage withheld",

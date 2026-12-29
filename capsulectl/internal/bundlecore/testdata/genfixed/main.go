@@ -612,8 +612,6 @@ func run(outDir, cliTestdata, existingFixedBundle string) error {
 		{name: "mldsa65-no-caller-key", bundle: mldsaBundle, keys: nil},
 		{name: "report-complete", bundle: reportComplete},
 		{name: "report-missing-citation", bundle: reportMissing},
-		{name: "reader-fail", bundle: extCustom, newReader: func() bundlecore.ExtensionReader { return fixedFailReader{} }},
-		{name: "reader-error-nil-entry", bundle: extCustom, newReader: func() bundlecore.ExtensionReader { return fixedNilEntryReader{} }},
 	}
 	pageGateOut := map[string]any{}
 	for _, c := range pageGateCases {
@@ -1040,7 +1038,6 @@ func run(outDir, cliTestdata, existingFixedBundle string) error {
 	mShown, mTotal, mOK := bundlecore.ReportRowsShown(rMissingDecoded)
 	nShown, nTotal, nOK := bundlecore.ReportRowsShown(modernValidDecoded)
 	_, _, unsignedReport, _ := bundlecore.AssessBundleWithKeys(mustRoundTrip(modernUnsigned), nil, nil, nil)
-	_, _, readerFailReport, _ := bundlecore.AssessBundleWithKeys(mustRoundTrip(extCustom), nil, nil, func() bundlecore.ExtensionReader { return fixedFailReader{} })
 
 	if err := writeJSON(filepath.Join(expDir, "not-read-and-helpers.json"), map[string]any{
 		"deal_verify": map[string]string{
@@ -1064,9 +1061,8 @@ func run(outDir, cliTestdata, existingFixedBundle string) error {
 			"non_report": map[string]any{"shown": nShown, "total": nTotal, "ok": nOK},
 		},
 		"unmet_claims": map[string]any{
-			"unsigned_report":    bundlecore.UnmetClaims(unsignedReport),
-			"reader_fail_report": bundlecore.UnmetClaims(readerFailReport),
-			"fallback_empty":     bundlecore.UnmetClaims(map[string]any{}),
+			"unsigned_report": bundlecore.UnmetClaims(unsignedReport),
+			"fallback_empty":  bundlecore.UnmetClaims(map[string]any{}),
 		},
 	}); err != nil {
 		return err

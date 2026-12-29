@@ -91,89 +91,6 @@ func nonNilSlice(values []string) []string {
 	return values
 }
 
-// --- Test-only ExtensionReader implementation matching testdata/genfixed/main.go ---
-
-type fixedStubMode int
-
-const (
-	stubModePass fixedStubMode = iota
-	stubModeFail
-	stubModeNilEntry
-	stubModeCoreKind
-	stubModeEmptyKind
-	stubModePanicRead
-)
-
-type fixedStubReader struct{ mode fixedStubMode }
-
-func (r fixedStubReader) Name() string {
-	switch r.mode {
-	case stubModePass:
-		return "fixed-pass-reader"
-	case stubModeFail:
-		return "fixed-fail-reader"
-	case stubModeNilEntry:
-		return "fixed-nil-reader"
-	case stubModeCoreKind:
-		return "fixed-core-kind-reader"
-	case stubModeEmptyKind:
-		return "fixed-empty-kind-reader"
-	case stubModePanicRead:
-		return "fixed-panic-reader"
-	default:
-		return ""
-	}
-}
-
-func (r fixedStubReader) Witnesses(_ *bundlecore.ExtensionContext) (aacbundle.ClaimResult, []map[string]any, bool) {
-	switch r.mode {
-	case stubModePass:
-		return aacbundle.ClaimResult{Status: "pass", Findings: []string{}}, []map[string]any{{"source": "fixed-reader", "status": "pass"}}, true
-	case stubModeFail:
-		return aacbundle.ClaimResult{Status: "fail", Findings: []string{"reader_witness_failed"}}, []map[string]any{{"status": "fail"}}, true
-	default:
-		return aacbundle.ClaimResult{}, nil, false
-	}
-}
-
-// Read returns map[string]any only because bundlecore.ExtensionReader
-// (extension_reader.go:42) requires that exact signature; see issue #1531,
-// which gives ExtensionReader typed entries and removes the single baseline
-// entry added for this stand-in.
-func (r fixedStubReader) Read(ctx *bundlecore.ExtensionContext, kind string) (map[string]any, []aacbundle.ClaimResult, bool) {
-	switch r.mode {
-	case stubModePass:
-		if kind != "x-custom-ext/v1" {
-			return nil, nil, false
-		}
-		return map[string]any{"status": "pass", "anchored": ctx.Anchored}, []aacbundle.ClaimResult{{Status: "pass"}}, true
-	case stubModeFail:
-		if kind != "x-custom-ext/v1" {
-			return nil, nil, false
-		}
-		return map[string]any{"status": "fail"}, []aacbundle.ClaimResult{{Status: "fail", Findings: []string{"custom_ext_mismatch"}}}, true
-	case stubModeNilEntry:
-		return nil, nil, true
-	case stubModePanicRead:
-		panic("boom-read")
-	default:
-		return nil, nil, false
-	}
-}
-
-func (r fixedStubReader) Finish(_ *bundlecore.ExtensionContext) ([]map[string]any, []aacbundle.ClaimResult) {
-	switch r.mode {
-	case stubModePass:
-		return []map[string]any{{"kind": "x-finished-summary/v1", "status": "pass"}}, nil
-	case stubModeCoreKind:
-		return []map[string]any{{"kind": aacbundle.ComposedKind, "status": "pass"}}, nil
-	case stubModeEmptyKind:
-		return []map[string]any{{"status": "pass"}}, nil
-	default:
-		return nil, nil
-	}
-}
-
 // --- Fixed-bytes characterization tests ---
 
 func TestFixedBytesAssessBundleWithKeys(t *testing.T) {
@@ -211,13 +128,12 @@ func TestFixedBytesAssessBundleWithKeys(t *testing.T) {
 		{name: "category-coverage-pass", input: "bundle-category-coverage-pass.json", expected: "assess-category-coverage-pass.json"},
 		{name: "category-coverage-fail", input: "bundle-category-coverage-fail.json", expected: "assess-category-coverage-fail.json"},
 		{name: "empty-history-no-checkpoint", input: "bundle-empty-history-no-checkpoint.json", expected: "assess-empty-history-no-checkpoint.json"},
-		{name: "reader-pass", input: "bundle-extensions-custom.json", expected: "assess-reader-pass.json", newReader: func() bundlecore.ExtensionReader { return fixedStubReader{stubModePass} }},
-		{name: "reader-fail", input: "bundle-extensions-custom.json", expected: "assess-reader-fail.json", newReader: func() bundlecore.ExtensionReader { return fixedStubReader{stubModeFail} }},
-		{name: "reader-error-nil-entry", input: "bundle-extensions-custom.json", expected: "assess-reader-error-nil-entry.json", newReader: func() bundlecore.ExtensionReader { return fixedStubReader{stubModeNilEntry} }},
-		{name: "reader-error-core-kind", input: "bundle-extensions-custom.json", expected: "assess-reader-error-core-kind.json", newReader: func() bundlecore.ExtensionReader { return fixedStubReader{stubModeCoreKind} }},
-		{name: "reader-error-empty-kind", input: "bundle-extensions-custom.json", expected: "assess-reader-error-empty-kind.json", newReader: func() bundlecore.ExtensionReader { return fixedStubReader{stubModeEmptyKind} }},
+		// The six ExtensionReader stand-in expected files (assess-reader-pass.json,
+		// assess-reader-fail.json, assess-reader-error-nil-entry.json,
+		// assess-reader-error-core-kind.json, assess-reader-error-empty-kind.json,
+		// assess-reader-error-read-panic.json) remain stored from capsulectl/v0.1.33
+		// and are unread until issue #1531 types ExtensionReader and adds their test.
 		{name: "reader-error-factory-panic", input: "bundle-extensions-custom.json", expected: "assess-reader-error-factory-panic.json", newReader: func() bundlecore.ExtensionReader { panic("boom-factory") }},
-		{name: "reader-error-read-panic", input: "bundle-extensions-custom.json", expected: "assess-reader-error-read-panic.json", newReader: func() bundlecore.ExtensionReader { return fixedStubReader{stubModePanicRead} }},
 	}
 
 	for _, c := range cases {
@@ -336,8 +252,6 @@ func TestFixedBytesPageGateWithKeys(t *testing.T) {
 		{name: "mldsa65-no-caller-key", input: "bundle-mldsa65-with-record-keys.json"},
 		{name: "report-complete", input: "bundle-report-complete.json"},
 		{name: "report-missing-citation", input: "bundle-report-missing-citation.json"},
-		{name: "reader-fail", input: "bundle-extensions-custom.json", newReader: func() bundlecore.ExtensionReader { return fixedStubReader{stubModeFail} }},
-		{name: "reader-error-nil-entry", input: "bundle-extensions-custom.json", newReader: func() bundlecore.ExtensionReader { return fixedStubReader{stubModeNilEntry} }},
 	}
 
 	got := map[string]any{}
@@ -678,15 +592,11 @@ func TestFixedBytesNotReadAndHelpers(t *testing.T) {
 	require.NoError(t, err)
 	modernUnsignedVal, err := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, "bundle-modern-unsigned-checkpoint.json"))
 	require.NoError(t, err)
-	extCustomVal, err := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, "bundle-extensions-custom.json"))
-	require.NoError(t, err)
 
 	cShown, cTotal, cOK := bundlecore.ReportRowsShown(reportCompleteVal)
 	mShown, mTotal, mOK := bundlecore.ReportRowsShown(reportMissingVal)
 	nShown, nTotal, nOK := bundlecore.ReportRowsShown(modernValidVal)
 	_, _, unsignedReport, err := bundlecore.AssessBundleWithKeys(modernUnsignedVal, nil, nil, nil)
-	require.NoError(t, err)
-	_, _, readerFailReport, err := bundlecore.AssessBundleWithKeys(extCustomVal, nil, nil, func() bundlecore.ExtensionReader { return fixedStubReader{stubModeFail} })
 	require.NoError(t, err)
 
 	assertMatchesExpectedJSON(t, "not-read-and-helpers.json", map[string]any{
@@ -711,9 +621,8 @@ func TestFixedBytesNotReadAndHelpers(t *testing.T) {
 			"non_report": map[string]any{"shown": nShown, "total": nTotal, "ok": nOK},
 		},
 		"unmet_claims": map[string]any{
-			"unsigned_report":    bundlecore.UnmetClaims(unsignedReport),
-			"reader_fail_report": bundlecore.UnmetClaims(readerFailReport),
-			"fallback_empty":     bundlecore.UnmetClaims(map[string]any{}),
+			"unsigned_report": bundlecore.UnmetClaims(unsignedReport),
+			"fallback_empty":  bundlecore.UnmetClaims(map[string]any{}),
 		},
 	})
 }

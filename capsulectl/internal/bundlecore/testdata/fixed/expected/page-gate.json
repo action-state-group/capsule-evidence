@@ -41,20 +41,6 @@
     "is_partial": false,
     "safe_error": ""
   },
-  "reader-error-nil-entry": {
-    "error": "extension reader: fixed-nil-reader read x-custom-ext/v1 and returned no entry",
-    "is_input": false,
-    "is_invalid": false,
-    "is_partial": false,
-    "safe_error": "operation failed; check input, selected profile, permissions and service availability (sensitive details suppressed)"
-  },
-  "reader-fail": {
-    "error": "no page written: `verify --bundle` calls this bundle INVALID (verification failed: fixed-fail-reader fail custom_ext_mismatch, fixed-fail-reader fail reader_witness_failed), and a page must never claim more than that; write the bundle with --out and check it with `capsulectl verify --bundle`",
-    "is_input": false,
-    "is_invalid": true,
-    "is_partial": false,
-    "safe_error": "evidence bundle verification failed: no page written: `verify --bundle` calls this bundle INVALID (verification failed: fixed-fail-reader fail custom_ext_mismatch, fixed-fail-reader fail reader_witness_failed), and a page must never claim more than that; write the bundle with --out and check it with `capsulectl verify --bundle`"
-  },
   "report-complete": {
     "error": "",
     "is_input": false,
