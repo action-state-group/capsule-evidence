@@ -5,6 +5,7 @@ package acp
 import (
 	"bytes"
 	_ "embed"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -12,6 +13,8 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"golang.org/x/text/language"
 	"golang.org/x/text/message"
+
+	"github.com/action-state-group/capsule-evidence/go/store/adapter/internal/ijson"
 )
 
 // ACP's published JSON Schema bundles, vendored unchanged (schema/NOTICE).
@@ -131,8 +134,12 @@ func schemas() (map[string]*jsonschema.Schema, error) {
 	return compiled, compileErr
 }
 
-// validate checks v, as decoded by ijson.Parse, against the schema for k.
-func validate(k kind, v any) error {
+// validate checks raw I-JSON octets against the schema for k.
+func validate(k kind, raw []byte) error {
+	v, err := ijson.Parse(raw)
+	if err != nil {
+		return err
+	}
 	s, err := schemas()
 	if err != nil {
 		return err
@@ -146,8 +153,8 @@ func validate(k kind, v any) error {
 // flatten turns a validation error into one line naming each failing
 // location, so it fits in a detail.
 func flatten(err error) string {
-	ve, ok := err.(*jsonschema.ValidationError)
-	if !ok {
+	var ve *jsonschema.ValidationError
+	if !errors.As(err, &ve) {
 		return err.Error()
 	}
 	p := message.NewPrinter(language.English)

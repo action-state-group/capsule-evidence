@@ -296,31 +296,3 @@ func jcsNumber(text string) (string, error) {
 	}
 	return sign + s, nil
 }
-
-// Obj is a decoded JSON object read by exact member name.
-type Obj map[string]any
-
-// AsObj returns v as an Obj when it is a decoded JSON object.
-func AsObj(v any) (Obj, bool) {
-	m, ok := v.(map[string]any)
-	return Obj(m), ok
-}
-
-func (o Obj) Has(k string) bool { _, ok := o[k]; return ok }
-
-func (o Obj) Str(k string) (string, bool) {
-	s, ok := o[k].(string)
-	return s, ok
-}
-
-func (o Obj) Object(k string) (Obj, bool) { return AsObj(o[k]) }
-
-func (o Obj) Num(k string) (json.Number, bool) {
-	n, ok := o[k].(json.Number)
-	return n, ok
-}
-
-func (o Obj) Bool(k string) (bool, bool) {
-	b, ok := o[k].(bool)
-	return b, ok
-}
