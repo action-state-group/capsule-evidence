@@ -179,7 +179,7 @@ func verifyBundleTwoCallOracle(data []byte, publicKeys [][]byte) (VerifiedBundle
 			if err == nil && peer.CapsuleOK {
 				peer.Header, peer.HeaderVerified = &parsed, true
 			}
-		} else if header := tree.get("disclosures").get(id).get(HeaderMember); header.present() && matched[id] {
+		} else if header := tree.get("disclosures").get(id).get(HeaderMember); header.present() && matched[id] && !record.get("model_attestation").get("compute_attestation").has("agent_input_commitment") {
 			raw, err := header.canonical()
 			if err != nil {
 				return out, fmt.Errorf("%w: disclosed header: %v", ErrInvalid, err)
