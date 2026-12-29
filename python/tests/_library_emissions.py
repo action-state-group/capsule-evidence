@@ -65,7 +65,7 @@ def library_emissions(tmp_path: Path) -> dict[str, dict[str, Any]]:
             operator="example-org",
             developer="agent@v1",
             verdict="blocked",
-            effect={"type": "write_order", "status": "planned"},
+            effect={"type": "write_order", "status": "planned", "irreversibility_class": "two_way"},
             **common,
         )
         out[f"seal_approval ({decision})"] = seal_approval(

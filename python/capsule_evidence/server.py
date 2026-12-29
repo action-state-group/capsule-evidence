@@ -76,6 +76,7 @@ except ImportError:  # mcp < 2
     from mcp.server.fastmcp import FastMCP
 
 from capsule_evidence import read_ledger, seal
+from capsule_evidence.gate import warn_class_not_stated
 from capsule_evidence.ledger_layout import DEFAULT_STORE, LEDGER_ENV, resolve_ledger
 from capsule_evidence.ledger_store import LedgerLayoutError
 
@@ -144,6 +145,8 @@ def capsule_record(
     except Exception:
         out = tool_output
 
+    if irreversibility_class is None:
+        warn_class_not_stated(action, "pass irreversibility_class to capsule_record if you know it")
     try:
         result = seal(
             inp,

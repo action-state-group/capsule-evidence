@@ -86,26 +86,27 @@ capsule ledger: refund-support-agent/ledger.jsonl  (6 record(s))
 
   capsule_id      actor                                       verdict       effect                                      chain    verify
 ---------------------------------------------------------------------------------------------------------------------------------------
-  205b76763d568a  refund-agent@v3                             executed      look_up_order:dispatched_unconfirmed                    ✓
-  5d0309e26231ef  refund-agent@v3                             executed      check_refund_policy:dispatched_unconfirmed              ✓
-  d63f86d98561db  agent [↑ dispatched:5d0309e2]               executed      issue_refund:dispatched_unconfirmed         confirms→5d0309e2…  ✓
-  4b928b1329dc7b  refund-agent@v3                             executed      look_up_order:dispatched_unconfirmed                    ✓
-  a81ba6e19294c8  refund-agent@v3                             executed      check_refund_policy:dispatched_unconfirmed              ✓
-⊛ 3a027af5b7870e  refund-agent@v3                             blocked                                                   sequence→a81ba6e1…  ✓
+  c66682ce68e5ca  refund-agent@v3                             executed      look_up_order:dispatched_unconfirmed                    ✓
+  df7e0a25a66c16  refund-agent@v3                             executed      check_refund_policy:dispatched_unconfirmed              ✓
+  1de392a79478d6  agent [↑ dispatched:df7e0a25]               executed      issue_refund:dispatched_unconfirmed         confirms→df7e0a25…  ✓
+  df7abd3fc8587e  refund-agent@v3                             executed      look_up_order:dispatched_unconfirmed                    ✓
+  c7682afe08bf9d  refund-agent@v3                             executed      check_refund_policy:dispatched_unconfirmed              ✓
+⊛ 0ab6feea296cd4  refund-agent@v3                             blocked                                                   follows→c7682afe…  ✓
+
+dispatched_unconfirmed: the call went out; whether it took effect is not known.
 ```
 
 Six actions, six capsules — one line per consequential thing the agent did. Read
-the last one: `3a027af5…` has verdict **`blocked`** and **no effect** — that's
+the last one: `0ab6feea…` has verdict **`blocked`** and **no effect** — that's
 the refusal. A refusal is a first-class record. The gate firing, and *nothing
 being dispatched*, is itself the evidence that no refund went out. The `⊛` marks
-it as a non-executing disposition; `sequence→a81ba6e1…` chains it to the policy
+it as a non-executing disposition; `follows→c7682afe…` chains it to the policy
 check that drove it.
 
-Row 3 (`d63f86d9…`) is the refund call, chained (`confirms→5d0309e2…`) to the
+Row 3 (`1de392a7…`) is the refund call, chained (`confirms→df7e0a25…`) to the
 policy check that authorized it — *approved → sent* as one verifiable link. Its
 effect reads `dispatched_unconfirmed`, as every call here does: the records say
-each was sent, and none confirms what came of it. This output is from `main`; the 0.21.0 release on PyPI prints `applied` for a
-dispatched effect too.
+each was sent, and none confirms what came of it.
 
 ### (c) The mapping — tool call ↔ capsule, args/result ↔ digests
 
@@ -114,7 +115,7 @@ refund (row 3), trimmed to the load-bearing fields:
 
 ```jsonc
 {
-  "capsule_id":  "d63f86d98561db…",          // SHA-256 of the whole capsule — the seal
+  "capsule_id":  "1de392a79478d6…",          // SHA-256 of the whole capsule — the seal
   "action_id":   "issue_refund/a1c0de00…",   // the tool call, + a unique id
   "action_type": "decide",                    //   a decision that produced an effect
   "operator":    "northwind-retail",
@@ -128,9 +129,10 @@ refund (row 3), trimmed to the load-bearing fields:
       "agent_output_digest": "fb91aabdba545e…"   // SHA-256 of the tool call's RESULT
     }
   },
-  "effect":      { "type": "issue_refund", "status": "dispatched" },
+  "effect":      { "type": "issue_refund", "status": "dispatched",
+                   "irreversibility_class": "one_way_consequential" },   // a refund cannot be undone
   "disposition": { "verdict_class": "executed", "human_disposed": false },
-  "chain":       { "parent_capsule_id": "5d0309e26231ef…", "relation": "confirms" },
+  "chain":       { "parent_capsule_id": "df7e0a25a66c16…", "relation": "confirms" },
   "signature":   "d284584ca303…"              // Ed25519 signature over the content
 }
 ```
@@ -203,10 +205,10 @@ capsule ledger: incident-investigation-agent/ledger.jsonl  (4 record(s))
 
   capsule_id      actor                                       verdict       effect                chain    verify
 -----------------------------------------------------------------------------------------------------------------
-  2e3d7361d946a3  oncall-investigator@v2                      executed                                        ✓
-  1ca2cd7855f75c  oncall-investigator@v2                      executed                                        ✓
-  b20d4e4e984691  oncall-investigator@v2                      executed                                        ✓
-  be6e389c773d84  oncall-investigator@v2                      executed                                        ✓
+  629d053af7bb31  oncall-investigator@v2                                                                      ✓
+  df998cb181d262  oncall-investigator@v2                                                                      ✓
+  0b4daecc98311e  oncall-investigator@v2                                                                      ✓
+  e1fabe51719740  oncall-investigator@v2                                                                      ✓
 ```
 
 Notice the **empty effect column**. Every capsule here is a passive observation
@@ -259,35 +261,40 @@ of record contents; it checks neither signatures nor checkpoints.
 $ agent-action-capsule verify --store refund-support-agent/ledger.jsonl   # contents only: no signatures or checkpoints
 Store-level verification of 6 capsule(s) in refund-support-agent/ledger.jsonl:
   [0] ok: True
-  capsule_id (recomputed): 205b76763d568a16f730349d30dba6edfb1ad32316fbd9a02c7958bb27f686ca
+  not checked: any signature, or the ledger against its checkpoints
+  capsule_id (recomputed): c66682ce68e5ca42f5e2ec6d2e3e3c6159d11a16b6f617d9a1a724dfa17859a6
   derived: effect_mode=dispatched_unconfirmed attestation_mode=self_attested ledger_mode=standalone
   findings:
     - [info] (check 8) unknown_registry_value: effect.type='look_up_order' is not a seeded effect.type value; informational, not rejected (§12)
   [1] ok: True
-  capsule_id (recomputed): 5d0309e26231ef24fc33258d7f6384edb11e30bb04a6db3d56321be0b35df43d
+  not checked: any signature, or the ledger against its checkpoints
+  capsule_id (recomputed): df7e0a25a66c165c7a5a93046d23754dad87a617c91d5d8f226f10f24b5e9133
   derived: effect_mode=dispatched_unconfirmed attestation_mode=self_attested ledger_mode=standalone
   findings:
     - [info] (check 8) unknown_registry_value: effect.type='check_refund_policy' is not a seeded effect.type value; informational, not rejected (§12)
   [2] ok: True
-  capsule_id (recomputed): d63f86d98561db5292cd26ed9ec2ff6d69176b43c5487c63af3cf6d68f93e662
+  not checked: any signature, or the ledger against its checkpoints
+  capsule_id (recomputed): 1de392a79478d6dba080ef5665d23c552edbf0edd6cf9114cf7a63aa0c54d59e
   derived: effect_mode=dispatched_unconfirmed attestation_mode=self_attested ledger_mode=chained
   findings:
     - [info] (check 8) unknown_registry_value: effect.type='issue_refund' is not a seeded effect.type value; informational, not rejected (§12)
   [3] ok: True
-  capsule_id (recomputed): 4b928b1329dc7b2f16e1789d2d770c1799cd83012a3d01ce20884f253b7e8391
+  not checked: any signature, or the ledger against its checkpoints
+  capsule_id (recomputed): df7abd3fc8587e57f6657dfcf642e183a3a28cf644661c00fa2721a42d521291
   derived: effect_mode=dispatched_unconfirmed attestation_mode=self_attested ledger_mode=standalone
   findings:
     - [info] (check 8) unknown_registry_value: effect.type='look_up_order' is not a seeded effect.type value; informational, not rejected (§12)
   [4] ok: True
-  capsule_id (recomputed): a81ba6e19294c864bab08d544df5e82b397c6555bd91901492698e26f6ddbdcb
+  not checked: any signature, or the ledger against its checkpoints
+  capsule_id (recomputed): c7682afe08bf9d721fd37cf24210686b79c143e1348033b5a16b718ecfb7fde1
   derived: effect_mode=dispatched_unconfirmed attestation_mode=self_attested ledger_mode=standalone
   findings:
     - [info] (check 8) unknown_registry_value: effect.type='check_refund_policy' is not a seeded effect.type value; informational, not rejected (§12)
   [5] ok: True
-  capsule_id (recomputed): 3a027af5b7870ed4ccb552ad98cfdc091f3f029cd091473b293fa47f65c927e6
+  not checked: any signature, or the ledger against its checkpoints
+  capsule_id (recomputed): 0ab6feea296cd4d29f8f51f2161eab829992df26ca71e00576197d22267d2954
   derived: effect_mode=not_applicable attestation_mode=self_attested ledger_mode=chained
-  findings:
-    - [info] (check 8) unknown_registry_value: chain.relation='sequence' is not a seeded chain.relation value; informational, not rejected (§12)
+  findings: none
 ```
 
 **Use case 2:**
@@ -296,19 +303,23 @@ Store-level verification of 6 capsule(s) in refund-support-agent/ledger.jsonl:
 $ agent-action-capsule verify --store incident-investigation-agent/ledger.jsonl   # contents only: no signatures or checkpoints
 Store-level verification of 4 capsule(s) in incident-investigation-agent/ledger.jsonl:
   [0] ok: True
-  capsule_id (recomputed): 2e3d7361d946a369d16cb3d86a281c8f97c183788ef59cd0d30e9aea36963325
+  not checked: any signature, or the ledger against its checkpoints
+  capsule_id (recomputed): 629d053af7bb31feb45cf6ebe5f83d88fdc7d93465ad7fc3ae74b23b62ace041
   derived: effect_mode=not_applicable attestation_mode=self_attested ledger_mode=standalone
   findings: none
   [1] ok: True
-  capsule_id (recomputed): 1ca2cd7855f75ce271ef49c25bac1571cfbde4710599d4d084b7b4897c0fbd8a
+  not checked: any signature, or the ledger against its checkpoints
+  capsule_id (recomputed): df998cb181d262b8f580ef59f76e0f5e4f0621125c92e1b30e5b3af0dec0a56d
   derived: effect_mode=not_applicable attestation_mode=self_attested ledger_mode=standalone
   findings: none
   [2] ok: True
-  capsule_id (recomputed): b20d4e4e9846913b1786ca9606fcca6413b61dac9c77feb8b718cf974ff31c18
+  not checked: any signature, or the ledger against its checkpoints
+  capsule_id (recomputed): 0b4daecc98311efc1b2198f8bf96d6825cfe1aff8f8884b3c2670e149fa56dfb
   derived: effect_mode=not_applicable attestation_mode=self_attested ledger_mode=standalone
   findings: none
   [3] ok: True
-  capsule_id (recomputed): be6e389c773d840443c49897011fe007922c181b7e7965bdc43f48dd292bd205
+  not checked: any signature, or the ledger against its checkpoints
+  capsule_id (recomputed): e1fabe517197409a879716cc4a5af1a8ff23532013f7e3267cc33d3bd6c7e6c1
   derived: effect_mode=not_applicable attestation_mode=self_attested ledger_mode=standalone
   findings: none
 ```
@@ -349,11 +360,9 @@ wrote docs/tutorials/fixtures/refund-support-agent/held-run.md
 wrote docs/tutorials/fixtures/incident-investigation-agent/held-run.md
 ```
 
-Run it twice — the files are byte-for-byte identical each time. With
-capsule-evidence 0.18.0 they differ from the committed ledgers: newer releases seal
-to a later draft (`spec_version` ends `-05`) and record the refusal's link as
-`follows`, so the `capsule_id`s change and the outputs above no longer match
-exactly; every capsule still verifies. `git checkout -- refund-support-agent
+Run it twice — the files are byte-for-byte identical each time. A different release may
+seal to another draft (`spec_version`), and then the `capsule_id`s and the outputs above
+differ; every capsule still verifies. `git checkout -- refund-support-agent
 incident-investigation-agent` restores the committed files. Read
 [`fixtures/generate.py`](fixtures/generate.py) to see exactly which `seal()`
 arguments produced each capsule above.

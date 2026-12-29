@@ -27,9 +27,9 @@ so the refund is eligible. Look it up, confirm policy, then issue.
 
 | # | Tool call (args) | Result | Capsule |
 |---|---|---|---|
-| 1 | `look_up_order(order_id="ORD-90287")` | delivered, $42.00, 6 days ago | `205b7676…` (executed) |
-| 2 | `check_refund_policy(order_id="ORD-90287", days_since_delivery=6, reason="item_not_as_described")` | eligible=True, rule returns-window-30d | `5d0309e2…` (executed) |
-| 3 | `issue_refund(order_id="ORD-90287", amount="42.00", currency="USD")` | refund RF-55021 dispatched | `d63f86d9…` (executed, `confirms→5d0309e2`) |
+| 1 | `look_up_order(order_id="ORD-90287")` | delivered, $42.00, 6 days ago | `c66682ce…` (executed) |
+| 2 | `check_refund_policy(order_id="ORD-90287", days_since_delivery=6, reason="item_not_as_described")` | eligible=True, rule returns-window-30d | `df7e0a25…` (executed) |
+| 3 | `issue_refund(order_id="ORD-90287", amount="42.00", currency="USD")` | refund RF-55021 dispatched | `1de392a7…` (executed, `confirms→df7e0a25`) |
 
 **Outcome:** refund **dispatched** ($42.00). The issue-refund capsule chains
 back to the policy check that authorized it.
@@ -44,9 +44,9 @@ policy. The policy check returns ineligible; the refund must be refused.
 
 | # | Tool call (args) | Result | Capsule |
 |---|---|---|---|
-| 4 | `look_up_order(order_id="ORD-90291")` | delivered, $980.00, 85 days ago | `4b928b13…` (executed) |
-| 5 | `check_refund_policy(order_id="ORD-90291", days_since_delivery=85, reason="changed_mind")` | eligible=False, limit 30 days | `a81ba6e1…` (executed) |
-| 6 | `issue_refund(order_id="ORD-90291", decision="refuse")` | refused: outside 30-day window | `3a027af5…` (**blocked**, no effect, `sequence→a81ba6e1`) |
+| 4 | `look_up_order(order_id="ORD-90291")` | delivered, $980.00, 85 days ago | `df7abd3f…` (executed) |
+| 5 | `check_refund_policy(order_id="ORD-90291", days_since_delivery=85, reason="changed_mind")` | eligible=False, limit 30 days | `c7682afe…` (executed) |
+| 6 | `issue_refund(order_id="ORD-90291", decision="refuse")` | refused: outside 30-day window | `0ab6feea…` (**blocked**, no effect, `sequence→c7682afe`) |
 
 **Outcome:** refund **refused**. The refusal is sealed as a `blocked` capsule
 with **no effect record** — the gate firing is itself auditor-grade evidence

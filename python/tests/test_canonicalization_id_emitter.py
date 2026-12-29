@@ -419,7 +419,7 @@ class TestWireTranscript:
             agent_input={"amount": 100},
             model={"provider": "anthropic", "model_id": "claude-sonnet-4-6"},
             verdict="executed",
-            effect={"type": "test_action", "status": "dispatched"},
+            effect={"type": "test_action", "status": "dispatched", "irreversibility_class": "two_way"},
         )
         capsule = r.capsule
 

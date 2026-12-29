@@ -32,10 +32,10 @@ def test_emit_returns_result_with_capsule_id(tmp_ledger):
         action="write_po",
         operator="acme-co",
         developer="po-agent@v1",
-        agent_output={"status": "dispatched"},
+        agent_output={"status": "dispatched", "irreversibility_class": "two_way"},
         model={"provider": "anthropic", "model_id": "claude-sonnet-4-6"},
         verdict="executed",
-        effect={"type": "write_po", "status": "dispatched"},
+        effect={"type": "write_po", "status": "dispatched", "irreversibility_class": "two_way"},
         anchor=False,
         ledger=tmp_ledger,
     )
@@ -155,7 +155,7 @@ def test_ledger_view_prints_table(tmp_ledger):
         operator="acme-co",
         developer="po-agent@v1",
         verdict="executed",
-        effect={"type": "write_po", "status": "dispatched"},
+        effect={"type": "write_po", "status": "dispatched", "irreversibility_class": "two_way"},
         anchor=False,
         ledger=tmp_ledger,
     )
@@ -213,7 +213,7 @@ def test_full_quickstart_chain(tmp_ledger):
         agent_output={"po_number": "PO-001"},
         model={"provider": "anthropic", "model_id": "claude-sonnet-4-6"},
         verdict="executed",
-        effect={"type": "write_po", "status": "dispatched"},
+        effect={"type": "write_po", "status": "dispatched", "irreversibility_class": "two_way"},
         anchor=False,
         ledger=tmp_ledger,
     )

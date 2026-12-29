@@ -173,7 +173,7 @@ def test_the_setting_is_copied(tmp_path):
     assert _class(emitter.emit_refused("pay", approver="policy").capsule) == "one_way_consequential"
 
 
-@pytest.mark.parametrize("bad", ["", None, 1])
+@pytest.mark.parametrize("bad", ["", 1])
 def test_a_class_that_is_not_a_string_is_refused_at_setup(tmp_path, bad):
     with pytest.raises(ValueError, match=r"irreversibility_classes\['pay'\]"):
         _make(CapsuleEmitterBase, tmp_path, irreversibility_classes={"pay": bad})

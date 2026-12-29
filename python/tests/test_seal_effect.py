@@ -42,8 +42,8 @@ def test_external_ref_and_record_fields_reach_the_capsule(tmp_path):
     assert verify(capsule.capsule).ok
 
 
-def test_keys_left_out_stay_absent(tmp_path):
-    capsule = _seal(tmp_path, {"type": "write_order", "status": "dispatched"})
+def test_keys_left_out_and_a_class_not_known_stay_absent(tmp_path):
+    capsule = _seal(tmp_path, {"type": "write_order", "status": "dispatched", "irreversibility_class": None})
     eff = capsule.capsule["effect"]
     # effect_attestation is not left out: the builder defaults it to runtime_claimed.
     for key in ("external_ref", "irreversibility_class"):
@@ -72,7 +72,7 @@ def test_non_string_value_is_refused(tmp_path, key):
 def test_confirmed_still_derives_a_response_digest(tmp_path):
     capsule = _seal(
         tmp_path,
-        {"type": "write_order", "status": "confirmed", "external_ref": "PO-42"},
+        {"type": "write_order", "status": "confirmed", "external_ref": "PO-42", "irreversibility_class": "two_way"},
         agent_output={"ok": True},
     )
     eff = capsule.capsule["effect"]
@@ -93,4 +93,4 @@ def test_accepted_keys_are_the_documented_set():
 
 def test_planned_effect_with_an_attestation_is_refused_through_seal(tmp_path):
     with pytest.raises(InvariantError, match="effect_attestation"):
-        _seal(tmp_path, {"type": "write_order", "status": "planned", "effect_attestation": "a"})
+        _seal(tmp_path, {"type": "write_order", "status": "planned", "effect_attestation": "a", "irreversibility_class": "two_way"})

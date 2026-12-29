@@ -80,7 +80,7 @@ def test_a_plain_decide_is_refused(tmp_path):
 
 def test_a_confirmation_that_states_nothing_has_no_disposition(tmp_path):
     first = _seal(tmp_path, verdict="executed")
-    capsule = _seal(tmp_path, confirms=first["capsule_id"], effect={"type": "write_po", "status": "confirmed"})
+    capsule = _seal(tmp_path, confirms=first["capsule_id"], effect={"type": "write_po", "status": "confirmed", "irreversibility_class": "two_way"})
     assert "disposition" not in capsule
     assert capsule["action_type"] == "fyi"
     assert verify(capsule).ok

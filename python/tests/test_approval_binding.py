@@ -42,6 +42,8 @@ def _ledger(tmp_path: Path) -> Path:
 def _emit(tmp_path: Path, **kw):
     kw.setdefault("operator", "test-org")
     kw.setdefault("developer", "agent@v1")
+    if kw.get("effect") is not None:
+        kw["effect"] = {"irreversibility_class": None, **kw["effect"]}
     return _emit_capsule(anchor=False, ledger=_ledger(tmp_path), **kw).capsule
 
 

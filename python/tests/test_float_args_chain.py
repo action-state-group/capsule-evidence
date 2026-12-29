@@ -52,14 +52,16 @@ def _compute(cap):
 def _lc(tmp_path, **kw):
     return LangChainListenerCore(
         operator="acme-co", developer="my-agent@v1",
-        ledger=tmp_path / "ledger.jsonl", anchor=False, **kw,
+        ledger=tmp_path / "ledger.jsonl", anchor=False,
+        irreversibility_classes={"set_threshold": "two_way"}, **kw,
     )
 
 
 def _agno_core(tmp_path, **kw):
     return AgnoListenerCore(
         operator="acme-co", developer="my-agent@v1",
-        ledger=tmp_path / "ledger.jsonl", anchor=False, **kw,
+        ledger=tmp_path / "ledger.jsonl", anchor=False,
+        irreversibility_classes={"set_threshold": "two_way"}, **kw,
     )
 
 
@@ -414,6 +416,7 @@ def test_shell_real_langchain_float_tool_e2e(tmp_path):
     listener = LangChainCapsuleListener(
         operator="acme-co", developer="my-agent@v1",
         ledger=tmp_path / "ledger.jsonl", anchor=False,
+        irreversibility_classes={"set_threshold": "two_way"},
     )
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")

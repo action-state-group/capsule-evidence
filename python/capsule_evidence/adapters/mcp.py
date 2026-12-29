@@ -373,7 +373,7 @@ class MCPCapsuleEmitter(CapsuleEmitterBase):
         seal_reads: bool = True,
         emit_manifest_artifact: bool = True,
         manifest_artifact_dir: str | os.PathLike | None = None,
-        irreversibility_classes: Mapping[str, str] | None = None,
+        irreversibility_classes: Mapping[str, str | None] | None = None,
     ) -> None:
         super().__init__(
             operator=operator,

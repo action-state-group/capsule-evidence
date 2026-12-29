@@ -77,7 +77,7 @@ def _emit_capsule(tmp_path, action: str = "multi_anchor_test") -> str:
         agent_output={"y": 2},
         model={"provider": "test", "model_id": "test-model"},
         verdict="executed",
-        effect={"type": action, "status": "dispatched"},
+        effect={"type": action, "status": "dispatched", "irreversibility_class": "two_way"},
         anchor=False,
         ledger=tmp_path / "ledger.jsonl",
     )

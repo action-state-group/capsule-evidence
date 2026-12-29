@@ -71,7 +71,8 @@ def run(ledger: pathlib.Path) -> None:
         ledger=str(ledger),
         anchor=False,
         # declare the effect ONCE for the consequential tool; read-only tools stay effect-free
-        effects={"write_order": {"type": "write_order", "status": "dispatched"}},
+        effects={"write_order": {"type": "write_order", "status": "dispatched",
+                                 "irreversibility_class": None}},
     )
     price_tool, order_tool = FunctionTool(get_price), FunctionTool(write_order)
 

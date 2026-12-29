@@ -142,7 +142,10 @@ capsule = seal(
     # executed | denied | blocked
     verdict="executed",
     effect={"type": "write_order",
-            "status": "dispatched"},
+            "status": "dispatched",
+            # can it be undone?
+            "irreversibility_class":
+                "two_way"},
 )
 # Sealed and signed; witnessed once you
 # name a witness (CAPSULE_WITNESS_URL)

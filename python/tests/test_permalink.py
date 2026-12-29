@@ -40,7 +40,7 @@ def three_capsule_chain(tmp_path):
         agent_output={"risk": "low"},
         model={"provider": "anthropic", "model_id": "claude-sonnet-4-6"},
         verdict="executed",
-        effect={"type": "check_invoice", "status": "dispatched"},
+        effect={"type": "check_invoice", "status": "dispatched", "irreversibility_class": "two_way"},
         anchor=False,
         ledger=ledger,
     )
@@ -77,7 +77,7 @@ def three_capsule_chain_with_io(tmp_path):
         action="write_order",
         operator="acme-co",
         developer="agent@v1",
-        agent_output={"status": "dispatched"},
+        agent_output={"status": "dispatched", "irreversibility_class": "two_way"},
         verdict="executed",
         anchor=False,
         ledger=ledger,

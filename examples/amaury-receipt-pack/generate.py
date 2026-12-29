@@ -80,7 +80,8 @@ cap1 = seal(
         "vendor_ref": "BSG-INV-3841",
     },
     verdict="executed",
-    effect={"type": "purchase_order", "status": "dispatched"},
+    effect={"type": "purchase_order", "status": "dispatched",
+            "irreversibility_class": None},  # the example does not say
     anchor=False,
     ledger=STORE,
     signing_key_path=SIGNING_KEY,
@@ -98,6 +99,7 @@ _c2_constraint = ConstraintRecord(
     id="transfer_limit_eur_check",
     result="fail",
     severity="blocking",
+    blocking=True,
     check_type="policy",
     method="rule_engine",
 )
@@ -110,6 +112,7 @@ _c2_disp = Disposition(
 _c2_effect = EffectRecord(
     type="fund_transfer",
     status="planned",
+    irreversibility_class="one_way_consequential",
 )
 _raw_c2 = base_emit(
     tool_name="transfer_funds",
@@ -141,6 +144,7 @@ _c3_constraints = (
         id="value_grounded",
         result="pass",
         severity="blocking",
+        blocking=True,
         check_type="semantic",
         method="nli_entailment",
     ),
@@ -148,6 +152,7 @@ _c3_constraints = (
         id="invoice_reconciles",
         result="pass",
         severity="blocking",
+        blocking=True,
         check_type="accounting",
         method="ledger_sum_match",
     ),
@@ -161,6 +166,7 @@ _c3_disp = Disposition(
 _c3_effect = EffectRecord(
     type="report_artifact",
     status="dispatched",
+    irreversibility_class="two_way",
 )
 _raw_c3 = base_emit(
     tool_name="generate_report",
@@ -200,7 +206,8 @@ cap4 = seal(
         "delivery_eta": "2026-07-14",
     },
     verdict="executed",
-    effect={"type": "purchase_order", "status": "confirmed"},
+    effect={"type": "purchase_order", "status": "confirmed",
+            "irreversibility_class": None},
     confirms=cap1.capsule_id,
     relation="confirms",
     anchor=False,

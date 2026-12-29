@@ -109,7 +109,8 @@ cap = seal(
 
     # ── disposition + effect: the may/did ─────────────────
     verdict="executed",                         # executed | denied | blocked
-    effect={"type": "write_order", "status": "dispatched"},
+    effect={"type": "write_order", "status": "dispatched",
+            "irreversibility_class": "two_way"},  # can it be undone? None if you do not know
 )
 ```
 
@@ -153,7 +154,7 @@ pass `relation="supersedes"` (terminal: resolution, expiry, escalation) or `rela
 ```python
 done = seal({"po_id": "PO-7781"}, action="write_order", operator="acme-co", developer="po-agent@v1",
             verdict="executed",
-            effect={"type": "write_order", "status": "confirmed"},
+            effect={"type": "write_order", "status": "confirmed", "irreversibility_class": "two_way"},
             confirms=cap.capsule_id)          # ← chain.parent_capsule_id
 ```
 

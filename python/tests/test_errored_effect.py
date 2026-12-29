@@ -15,7 +15,7 @@ from capsule_evidence.produce.build import Effect, Input, build
 from capsule_evidence.verification import verify_capsule
 
 # The call each message shows, with real values.
-_EFFECT = {"status": "dispatched"}
+_EFFECT = {"status": "dispatched", "irreversibility_class": "two_way"}
 _FULL = {"type": "pay", "status": "dispatched", "irreversibility_class": "reversible",
          "effect_attestation": "runtime_claimed"}
 
@@ -32,7 +32,7 @@ def test_seal_refuses_errored_without_an_effect(tmp_path, monkeypatch):
     monkeypatch.setenv("CAPSULE_WITNESS", "off")
     ledger = str(tmp_path / "ledger")
     for effect in (None, {}, {"type": "pay"}, MappingProxyType({}), UserDict({"type": "pay"})):
-        with pytest.raises(InvariantError, match='effect={"status": "dispatched"}'):
+        with pytest.raises(InvariantError, match='effect={"status": "dispatched", "irreversibility_class"'):
             capsule_evidence.seal({"n": 1}, ledger=ledger, verdict="errored", effect=effect)
     sealed = capsule_evidence.seal({"n": 1}, ledger=ledger, verdict="errored", effect=_EFFECT).capsule
     assert sealed["effect"]["status"] == "dispatched"
@@ -72,7 +72,7 @@ def test_errored_refuses_a_status_of_another_effect_mode(status, tmp_path, monke
     monkeypatch.setenv("CAPSULE_WITNESS", "off")
     extra = {"response_digest": "a" * 64, "effect_attestation": "runtime_claimed"} if status == "confirmed" else {}
     with pytest.raises(InvariantError, match="needs an effect"):
-        capsule_evidence.seal({"n": 1}, ledger=str(tmp_path / "l"), verdict="errored", effect={"status": status})
+        capsule_evidence.seal({"n": 1}, ledger=str(tmp_path / "l"), verdict="errored", effect={"status": status, "irreversibility_class": "two_way"})
     with pytest.raises(InvariantError, match="needs an effect"):
         _build_capsule(effect=EffectRecord(type="pay", status=status, irreversibility_class="reversible", **extra))
     with pytest.raises(ValueError, match="needs an effect"):
@@ -83,7 +83,7 @@ def test_errored_refuses_a_status_of_another_effect_mode(status, tmp_path, monke
 def test_errored_states_a_dispatched_status(status, tmp_path, monkeypatch):
     monkeypatch.setenv("CAPSULE_WITNESS", "off")
     sealed = capsule_evidence.seal(
-        {"n": 1}, ledger=str(tmp_path / "l"), verdict="errored", effect={"status": status},
+        {"n": 1}, ledger=str(tmp_path / "l"), verdict="errored", effect={"status": status, "irreversibility_class": "two_way"},
     ).capsule
     assert verify_capsule(sealed).ok
     full = dict(_FULL, status=status)

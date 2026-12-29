@@ -26,7 +26,8 @@ cap = seal(
     operator="acme-co",               # the company on the hook for it
     developer="po-agent@v1",          # which agent + version did it
     agent_output=result,              # what came out
-    effect={"type": "write_order", "status": "dispatched"},         # the real-world effect
+    effect={"type": "write_order", "status": "dispatched",   # the real-world effect
+            "irreversibility_class": "two_way"},              # can it be undone? None if you do not know
 )
 
 print("sealed:", cap.capsule_id)

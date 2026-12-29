@@ -106,7 +106,8 @@ def scenario_a() -> tuple[str, str]:
         agent_output=None,                       # output not yet known at dispatch
         model=None,
         verdict="executed",
-        effect={"type": "send_payment", "status": "dispatched"},
+        effect={"type": "send_payment", "status": "dispatched",
+                "irreversibility_class": "one_way_consequential"},
         ledger=LEDGER_PATH,
         salt_digests=False,                      # deterministic for demo reproducibility
     )
@@ -125,7 +126,8 @@ def scenario_a() -> tuple[str, str]:
         agent_output=result.as_dict(),           # payment outcome (the "did")
         model=None,
         verdict="executed",
-        effect={"type": "send_payment", "status": "confirmed"},
+        effect={"type": "send_payment", "status": "confirmed",
+                "irreversibility_class": "one_way_consequential"},
         confirms=dispatched.capsule_id,
         ledger=LEDGER_PATH,
         salt_digests=False,
@@ -179,7 +181,8 @@ def scenario_b() -> str:
         model=None,
         verdict="blocked",
         decision="reject",
-        effect={"type": "send_payment", "status": "planned"},
+        effect={"type": "send_payment", "status": "planned",
+                "irreversibility_class": "one_way_consequential"},
         ledger=LEDGER_PATH,
         salt_digests=False,
     )

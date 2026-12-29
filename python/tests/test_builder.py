@@ -105,7 +105,7 @@ def test_emit_dispatched_effect():
         effect=EffectRecord(
             status="dispatched",
             type="api_call",
-            request_digest=req_digest,
+            request_digest=req_digest, irreversibility_class="two_way",
         ),
     )
     result = verify(sealed)
@@ -122,7 +122,7 @@ def test_emit_confirmed_effect():
             status="confirmed",
             type="api_call",
             request_digest=req_digest,
-            response_digest=resp_digest,
+            response_digest=resp_digest, irreversibility_class="two_way",
         ),
     )
     result = verify(sealed)
@@ -153,7 +153,7 @@ def test_emit_dispatched_then_chained_confirmed():
         effect=EffectRecord(
             status="dispatched",
             type="stripe_charge",
-            request_digest=req_digest,
+            request_digest=req_digest, irreversibility_class="two_way",
         ),
         **kw,
     )
@@ -167,7 +167,7 @@ def test_emit_dispatched_then_chained_confirmed():
             status="confirmed",
             type="stripe_charge",
             request_digest=req_digest,
-            response_digest=resp_digest,
+            response_digest=resp_digest, irreversibility_class="two_way",
         ),
         prior_capsule_id=dispatched["capsule_id"],
         chain_relation="confirms",
@@ -299,5 +299,5 @@ def test_emit_tool_name_in_action_id():
 def test_emit_rejects_a_non_string_effect_attestation(status, attestation):
     # The release after agent-action-capsule 0.29.0 refuses the status first.
     with pytest.raises(InvariantError, match=r"effect_attestation must be a string|effect\.status MUST be one of"):
-        effect = EffectRecord(type="claim", status=status, effect_attestation=attestation)
+        effect = EffectRecord(type="claim", status=status, effect_attestation=attestation, irreversibility_class="two_way")
         emit(action_type="decide", operator="o", developer="d", effect=effect)

@@ -311,7 +311,8 @@ def _plan(ledger, **extra) -> dict:
 
     return _emit_capsule(
         action="pay", operator="o", developer="d", anchor=False, witness=False, ledger=str(ledger),
-        runtime="agentgateway", action_type="fyi", agent_input={}, effect={"type": "pay", "status": "planned"},
+        runtime="agentgateway", action_type="fyi", agent_input={}, effect={"type": "pay", "status": "planned",
+                                                                              "irreversibility_class": None},
         extra_compute={"ext.agentgateway.backends": ["b"], **extra},
     ).capsule
 

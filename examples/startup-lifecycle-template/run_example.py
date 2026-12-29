@@ -55,7 +55,8 @@ def main() -> None:
         operator=OPERATOR,
         developer=DEVELOPER,
         verdict="executed",
-        effect={"type": "register_lifecycle_template", "status": "dispatched"},
+        effect={"type": "register_lifecycle_template", "status": "dispatched",
+                "irreversibility_class": None},
         ledger=str(LEDGER_PATH),
     )
     c_digest = template_capsule.capsule_id
@@ -93,7 +94,7 @@ def main() -> None:
             developer=DEVELOPER,
             agent_output={"action_id": action_id, "result": "ok"},
             verdict="executed",
-            effect={"type": action_id, "status": "confirmed"},
+            effect={"type": action_id, "status": "confirmed", "irreversibility_class": None},
             ledger=str(LEDGER_PATH),
         )
         observed.append({"action_id": action_id, "capsule_id": member_capsule.capsule_id})

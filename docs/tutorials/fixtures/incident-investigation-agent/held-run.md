@@ -29,10 +29,10 @@ deploy and this one to explain it. Every step is a read — nothing is changed.
 
 | # | Tool call (args) | Result | Capsule |
 |---|---|---|---|
-| 1 | `fetch_repo(repo="northwind/checkout-svc", ref="main")` | head d4e9f10, last deploy deploy-4471 = failed | `2e3d7361…` (fyi) |
-| 2 | `search_logs(service="checkout-svc", deploy="deploy-4471", query="level=error", window="15m")` | 3 matches; first error `ECONNREFUSED redis:6379`; `logs/deploy-4471#L2210` | `1ca2cd78…` (fyi) |
-| 3 | `read_diff(repo="northwind/checkout-svc", from="deploy-4470", to="deploy-4471")` | 2 files changed; `config/redis.yaml` host `cache-redis` → `redis`; `compare/deploy-4470...deploy-4471` | `b20d4e4e…` (fyi) |
-| 4 | `summarize_findings(incident="deploy-4471-failed")` | root cause + evidence citations; write_performed=False | `be6e389c…` (fyi) |
+| 1 | `fetch_repo(repo="northwind/checkout-svc", ref="main")` | head d4e9f10, last deploy deploy-4471 = failed | `629d053a…` (fyi) |
+| 2 | `search_logs(service="checkout-svc", deploy="deploy-4471", query="level=error", window="15m")` | 3 matches; first error `ECONNREFUSED redis:6379`; `logs/deploy-4471#L2210` | `df998cb1…` (fyi) |
+| 3 | `read_diff(repo="northwind/checkout-svc", from="deploy-4470", to="deploy-4471")` | 2 files changed; `config/redis.yaml` host `cache-redis` → `redis`; `compare/deploy-4470...deploy-4471` | `0b4daecc…` (fyi) |
+| 4 | `summarize_findings(incident="deploy-4471-failed")` | root cause + evidence citations; write_performed=False | `e1fabe51…` (fyi) |
 
 ## Outcome (the advisory answer, held)
 

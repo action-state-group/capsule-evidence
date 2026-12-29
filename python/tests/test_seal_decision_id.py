@@ -47,7 +47,7 @@ def test_the_id_rides_with_an_effect_and_leaves_external_ref_alone():
         {"step": 2},
         anchor=False,
         decision_id="purchase-7f3a",
-        effect={"type": "payment", "status": "planned", "external_ref": "psp-991"},
+        effect={"type": "payment", "status": "planned", "external_ref": "psp-991", "irreversibility_class": "two_way"},
     ).capsule
     assert capsule["decision_id"] == "purchase-7f3a"
     assert capsule["effect"]["external_ref"] == "psp-991"

@@ -20,7 +20,7 @@ def _blocked(path, action):
         operator="test-org",
         developer="agent@v1",
         verdict="blocked",
-        effect={"type": action, "status": "planned"},
+        effect={"type": action, "status": "planned", "irreversibility_class": "two_way"},
         anchor=False,
         ledger=path,
     ).capsule
@@ -105,8 +105,8 @@ def _entry_line(path, **fields):
 def test_non_capsule_entries_are_filtered_as_the_full_scan_filters_them(ledger, monkeypatch):
     path, expected = ledger
     # A disclosure that carries a planned effect, and a padding-shaped line, are not capsules.
-    _entry_line(path, kind=DISCLOSURE_RECORD_KIND, effect={"status": "planned"}, developer="x")
-    _entry_line(path, record_type="padding", effect={"status": "planned"})
+    _entry_line(path, kind=DISCLOSURE_RECORD_KIND, effect={"status": "planned", "irreversibility_class": "two_way"}, developer="x")
+    _entry_line(path, record_type="padding", effect={"status": "planned", "irreversibility_class": "two_way"})
     narrow = list_pending(path)
     assert [c["capsule_id"] for c in narrow] == expected
     monkeypatch.setattr(approval, "_pending_inputs", lambda _: None)

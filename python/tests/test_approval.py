@@ -34,7 +34,7 @@ def _blocked_capsule(tmp_path: Path, action: str = "write_po") -> dict:
         operator="test-org",
         developer="agent@v1",
         verdict="blocked",
-        effect={"type": action, "status": "planned"},
+        effect={"type": action, "status": "planned", "irreversibility_class": "two_way"},
         anchor=False,
         ledger=tmp_path / "ledger.jsonl",
     )
@@ -171,7 +171,7 @@ def test_list_pending_executed_capsule_not_pending(tmp_path):
         operator="test-org",
         developer="agent@v1",
         verdict="executed",
-        effect={"type": "safe_action", "status": "dispatched"},
+        effect={"type": "safe_action", "status": "dispatched", "irreversibility_class": "two_way"},
         anchor=False,
         ledger=tmp_path / "ledger.jsonl",
     )
@@ -188,7 +188,7 @@ def test_list_pending_multiple_blocked_one_resolved(tmp_path):
         operator="test-org",
         developer="agent@v1",
         verdict="blocked",
-        effect={"type": "action_a", "status": "planned"},
+        effect={"type": "action_a", "status": "planned", "irreversibility_class": "two_way"},
         anchor=False,
         ledger=ledger,
     ).capsule
@@ -198,7 +198,7 @@ def test_list_pending_multiple_blocked_one_resolved(tmp_path):
         operator="test-org",
         developer="agent@v1",
         verdict="blocked",
-        effect={"type": "action_b", "status": "planned"},
+        effect={"type": "action_b", "status": "planned", "irreversibility_class": "two_way"},
         anchor=False,
         ledger=ledger,
     ).capsule
@@ -242,7 +242,7 @@ def test_list_pending_crash_resume(tmp_path):
         operator="payments-co",
         developer="payment-agent@v1",
         verdict="blocked",
-        effect={"type": "send_payment", "status": "planned"},
+        effect={"type": "send_payment", "status": "planned", "irreversibility_class": "two_way"},
         anchor=False,
         ledger=ledger,
     ).capsule
@@ -457,7 +457,7 @@ def test_a_non_resolving_relation_does_not_close_a_pending_item(tmp_path):
 def test_a_persons_rejection_is_not_pending_and_a_policy_block_is(tmp_path):
     ledger = tmp_path / "ledger"
     seal = {"operator": "o", "developer": "d", "ledger": ledger, "anchor": False, "action_type": "decide",
-            "verdict": "blocked", "effect": {"type": "pay", "status": "planned"}}
+            "verdict": "blocked", "effect": {"type": "pay", "status": "planned", "irreversibility_class": "two_way"}}
     policy = _emit_capsule(action="pay", **seal).capsule_id
     gate = _emit_capsule(action="ship", **seal).capsule_id
     refused = _emit_capsule(action="ship", decision="reject", approver="human", human_disposed=True, confirms=gate, **seal)

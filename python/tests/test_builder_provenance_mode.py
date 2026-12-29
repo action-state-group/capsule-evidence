@@ -313,7 +313,7 @@ def test_constraints_and_references_given_as_iterators_are_kept():
         type="x-witnessed-timestamp", digest_alg="SHA-256", digest="7" * 64,
         citation_purpose="corroborates_source_time",
     )
-    constraint = ConstraintRecord(id="spend_cap", result="fail")
+    constraint = ConstraintRecord(id="spend_cap", result="fail", blocking=True)
     given = dict(_BASE, provenance_mode=_backfilled(time_rung="witnessed"))
     c = emit(**given, references=iter([ref]), constraints=iter([constraint]))
     assert c["provenance_mode"]["time_rung"] == "witnessed"
@@ -337,13 +337,13 @@ _SHORT_REF = ReferenceEntry(type="agent-action-capsule-reanchor", digest_alg="SH
 
 
 @pytest.mark.parametrize("given", [
-    {"verdict": "errored", "effect": {"status": "planned"}},
+    {"verdict": "errored", "effect": {"status": "planned", "irreversibility_class": "two_way"}},
     {"references": (_SHORT_REF,)},
     {"provenance_mode": _backfilled(source_ref=_SHORT_REF)},
     # A corroborating entry that is itself malformed is refused, not downgraded.
     {"provenance_mode": _backfilled(time_rung="witnessed"),
      "references": (dataclasses.replace(_SHORT_REF, citation_purpose="corroborates_source_time"),)},
-    {"verdict": "errored", "payload_members": {"effect": {"type": "example", "status": "planned"}}},
+    {"verdict": "errored", "payload_members": {"effect": {"type": "example", "status": "planned", "irreversibility_class": "two_way"}}},
 ])
 def test_a_record_the_verifier_would_fail_is_not_written(given, tmp_path, monkeypatch):
     monkeypatch.setenv("CAPSULE_WITNESS", "off")

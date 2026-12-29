@@ -83,14 +83,14 @@ def test_actor_confirms_link_without_a_confirmed_effect():
 
 def test_a_confirmed_status_with_no_response_digest_is_not_applied():
     row = viewer._row(
-        {"capsule_id": "ab" * 32, "effect": {"type": "write_order", "status": "confirmed"}, "chain": {"relation": "confirms", "parent_capsule_id": "cd" * 32}}
+        {"capsule_id": "ab" * 32, "effect": {"type": "write_order", "status": "confirmed", "irreversibility_class": "two_way"}, "chain": {"relation": "confirms", "parent_capsule_id": "cd" * 32}}
     )
     assert row["effect_status"] == "dispatched_unconfirmed"
     assert "(confirmed)" not in row["actor"]
 
 
 def test_a_raw_status_of_applied_is_not_shown_as_applied():
-    row = viewer._row({"capsule_id": "ab" * 32, "effect": {"type": "write_order", "status": "applied", "response_digest": "cd" * 32}})
+    row = viewer._row({"capsule_id": "ab" * 32, "effect": {"type": "write_order", "status": "applied", "response_digest": "cd" * 32, "irreversibility_class": "two_way"}})
     assert row["effect_status"] == "dispatched_unconfirmed"
 
 
@@ -134,7 +134,7 @@ def _make_capsule(
         "operator": "acme-co",
         "developer": "agent@v1",
         "ts": "2026-07-06T00:00:00Z",
-        "effect": {"type": effect_type, "status": effect_status},
+        "effect": {"type": effect_type, "status": effect_status, "irreversibility_class": "two_way"},
         "disposition": {"decision": decision, "verdict_class": verdict},
     }
     if chain_relation or chain_parent:
@@ -310,7 +310,7 @@ def test_quickstart_view_never_calls_a_dispatched_effect_applied(tmp_path, capsy
     from capsule_evidence.cli import main
 
     ledger = str(tmp_path / "capsule-ledger")
-    sent = _quickstart_seal(ledger, verdict="executed", effect={"type": "write_order", "status": "dispatched"})
+    sent = _quickstart_seal(ledger, verdict="executed", effect={"type": "write_order", "status": "dispatched", "irreversibility_class": "two_way"})
     assert main(["ledger", "view", ledger]) == 0
     row = next(line for line in capsys.readouterr().out.splitlines() if sent.capsule_id[:14] in line)
     assert "write_order:dispatched_unconfirmed" in row
@@ -319,7 +319,7 @@ def test_quickstart_view_never_calls_a_dispatched_effect_applied(tmp_path, capsy
     confirmed = _quickstart_seal(
         ledger,
         verdict="confirmed",
-        effect={"type": "write_order", "status": "confirmed"},
+        effect={"type": "write_order", "status": "confirmed", "irreversibility_class": "two_way"},
         confirms=sent.capsule_id,
     )
     assert main(["ledger", "view", ledger]) == 0
@@ -343,7 +343,7 @@ _RETYPED = [
     ("action_id", 12),
     ("operator", {"a": 1}),
     ("developer", ["d"]),
-    ("effect", {"status": ["x"], "type": 7}),
+    ("effect", {"status": ["x"], "type": 7, "irreversibility_class": "two_way"}),
     ("disposition", {"verdict_class": 3, "decision": 4}),
     ("chain", {"relation": 5, "parent_capsule_id": 6}),
     ("model_attestation", {"compute_attestation": "not-an-object"}),
@@ -434,7 +434,7 @@ def test_ledger_view_shows_a_refusal_beside_what_became_of_the_action(tmp_path, 
     with pytest.raises(GateBlockedError):
         pay(amount=5000)
     gate_and_emit("ship", [AmountUnderCap(100)], {"amount": 5000}, None, emitter, on_block=lambda a, g: None, ran=True)
-    emitter.emit_capsule("send", verdict="errored", effect={"type": "send", "status": "failed"})
+    emitter.emit_capsule("send", verdict="errored", effect={"type": "send", "status": "failed", "irreversibility_class": "two_way"})
     capsys.readouterr()
     main(["ledger", "view", str(ledger)])
     lines = capsys.readouterr().out.strip().splitlines()
@@ -452,9 +452,9 @@ def test_a_later_record_that_fails_verification_is_not_quoted(tmp_path, link):
 
     e = CapsuleEmitterBase(operator="acme", developer="a@v1", ledger=tmp_path / "ledger.jsonl", anchor=False)
     call = {"openai_tool_call_id": "c1"} if link == "call id" else {}
-    first = e.emit_capsule("pay", effect={"type": "pay", "status": "dispatched"},
+    first = e.emit_capsule("pay", effect={"type": "pay", "status": "dispatched", "irreversibility_class": "two_way"},
                            extra_compute={"openai_span_no_output": True, **call}).capsule
-    later = e.emit_capsule("pay", verdict="blocked", effect={"type": "pay", "status": "planned"}, extra_compute=call,
+    later = e.emit_capsule("pay", verdict="blocked", effect={"type": "pay", "status": "planned", "irreversibility_class": "two_way"}, extra_compute=call,
                            prior_capsule_id=first["capsule_id"] if link == "chain" else None).capsule
     for ok in (True, False):
         out = io.StringIO()
@@ -472,7 +472,7 @@ def test_view_points_to_a_later_record_and_scopes_the_general_line(tmp_path, cap
 
     def seal(developer, status, verdict="executed", **notes):
         e = CapsuleEmitterBase(operator="acme", developer=developer, ledger=ledger, anchor=False)
-        return e.emit_capsule("pay", verdict=verdict, effect={"type": "pay", "status": status},
+        return e.emit_capsule("pay", verdict=verdict, effect={"type": "pay", "status": status, "irreversibility_class": "two_way"},
                               extra_compute=notes).capsule_id[:14]
 
     first = seal("a@v1", "dispatched", openai_span_no_output=True, openai_tool_call_id="c1")

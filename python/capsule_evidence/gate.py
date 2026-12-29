@@ -228,6 +228,17 @@ def _warn_ran_unstated() -> None:
         )
 
 
+_warned_class_not_stated: set[str] = set()
+
+
+def warn_class_not_stated(action: str, how: str) -> None:
+    """Once per action and process: its records do not say whether it can be
+    undone. *how* names the setting that says it."""
+    if action not in _warned_class_not_stated:
+        _warned_class_not_stated.add(action)
+        _warn(f"capsule-evidence: the records of '{action}' do not state whether it can be undone; {how}")
+
+
 def settle_failed_gate(
     action: str,
     gate_result: GateResult,
@@ -308,7 +319,8 @@ def gate_and_emit(
             when you check before acting.
         irreversibility_class: Whether the action can be undone, e.g.
             ``"two_way"`` or ``"one_way_consequential"``, written to the
-            effect. Left out, the record does not state it.
+            effect. Left out, the emitter's ``irreversibility_classes`` decide;
+            a record that neither covers does not state it.
 
     Returns:
         *output* (the action output, unmodified).

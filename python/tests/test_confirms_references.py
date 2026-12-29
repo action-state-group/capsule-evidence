@@ -32,7 +32,7 @@ def test_cross_stream_target_is_a_references_entry(tmp_path):
     ledger = tmp_path / "ours.jsonl"
     done = seal(
         {"po_id": "PO-7781"}, ledger=ledger, verdict="confirmed",
-        effect={"type": "write_po", "status": "confirmed"}, confirms=theirs, **KW,
+        effect={"type": "write_po", "status": "confirmed", "irreversibility_class": "two_way"}, confirms=theirs, **KW,
     )
 
     assert "chain" not in done.capsule

@@ -35,7 +35,7 @@ def main() -> int:
         agent_output=agent_output,
         model={"provider": "anthropic", "model_id": "claude-sonnet-4-6"},
         verdict="executed",
-        effect={"type": "write_po", "status": "dispatched"},
+        effect={"type": "write_po", "status": "dispatched", "irreversibility_class": "two_way"},
         ledger=LEDGER_PATH,
     )
     print(f"  capsule_id : {cap.capsule_id}")
@@ -51,7 +51,7 @@ def main() -> int:
         operator="acme-co",
         developer="po-agent@v1",
         confirms=cap.capsule_id,
-        effect={"type": "write_po", "status": "confirmed"},
+        effect={"type": "write_po", "status": "confirmed", "irreversibility_class": "two_way"},
         ledger=LEDGER_PATH,
     )
     print(f"  capsule_id : {confirm.capsule_id}")

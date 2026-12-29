@@ -32,7 +32,7 @@ from typing import Any
 from agent_action_capsule.contracts import ProvenanceMode
 
 from capsule_evidence.core import _UNSET, EmitResult, _emit_capsule
-from capsule_evidence.gate import warn_not_sealed
+from capsule_evidence.gate import warn_class_not_stated, warn_not_sealed
 from capsule_evidence.numbers import canonicalize_for_digest
 from capsule_evidence.pydantic_payload import _model_base, plain_json
 
@@ -162,28 +162,32 @@ APPLICATION_REFUSAL_NOTE = (
 )
 
 
-def check_irreversibility_classes(classes: Mapping[str, str] | None) -> dict[str, str]:
+def check_irreversibility_classes(classes: Mapping[str, str | None] | None) -> dict[str, str | None]:
     """A copy of an adapter's ``irreversibility_classes``. Raises on a class that
-    is not a non-empty string: at sealing time an adapter only warns."""
+    is neither ``None`` nor a non-empty string: at sealing time an adapter only warns."""
     checked = dict(classes or {})
     for name, value in checked.items():
-        if not isinstance(value, str) or not value:
-            raise ValueError(f"irreversibility_classes[{name!r}] must be a non-empty string, got {value!r}")
+        if value is not None and (not isinstance(value, str) or not value):
+            raise ValueError(f"irreversibility_classes[{name!r}] must be a non-empty string or None, got {value!r}")
     return checked
 
 
 def with_irreversibility_class(
-    effect: dict[str, Any] | None, action: str, classes: Mapping[str, str]
+    effect: dict[str, Any] | None, action: str, classes: Mapping[str, str | None]
 ) -> dict[str, Any] | None:
     """*effect* with the class that *classes* gives its type, unless it states one.
 
     An effect with no type has the action's name, as in the record. No class for
-    the type: *effect* is returned as it is, and the record states none.
+    the type: the effect says so with ``None`` and the record states none. A type
+    that neither *classes* nor the effect answers for is warned about once;
+    ``None`` in either is an answer.
     """
     if effect is None or effect.get("irreversibility_class") is not None:
         return effect
-    stated = classes.get(effect.get("type", action))
-    return effect if stated is None else {**effect, "irreversibility_class": stated}
+    kind = effect.get("type", action)
+    if kind not in classes and "irreversibility_class" not in effect:
+        warn_class_not_stated(str(kind), "name it in irreversibility_classes, with None if you do not know")
+    return {**effect, "irreversibility_class": classes.get(kind)}
 
 
 class CapsuleEmitterBase:
@@ -220,7 +224,8 @@ class CapsuleEmitterBase:
             "one_way_consequential"}``. Written to the effect of every record of
             that type that does not already state one. An adapter whose records of a
             finished call have no effect writes one, ``dispatched``, for a tool named
-            here. A type left out is not guessed: its records do not state it.
+            here. A type left out is not guessed: its records do not state it, and
+            a warning names it once. ``None`` says that you do not know, without a warning.
     """
 
     def __init__(
@@ -235,7 +240,7 @@ class CapsuleEmitterBase:
         witness: bool | None = None,
         model: dict[str, str] | None = None,
         max_results: int | None = None,
-        irreversibility_classes: Mapping[str, str] | None = None,
+        irreversibility_classes: Mapping[str, str | None] | None = None,
     ) -> None:
         self._irreversibility_classes = check_irreversibility_classes(irreversibility_classes)
         self._operator = operator
@@ -274,7 +279,7 @@ class CapsuleEmitterBase:
         """For an adapter whose record of a finished call has no effect: a tool named
         in ``irreversibility_classes`` gets one, ``dispatched``, to carry its class;
         any other tool is recorded without, as before."""
-        return {"type": action, "status": "dispatched"} if action in self._irreversibility_classes else None
+        return {"type": action, "status": "dispatched"} if self._irreversibility_classes.get(action) else None
 
     def emit_refused(
         self, action: str, tool_input: Any = None, *, approver: str, reason: str | None = None,

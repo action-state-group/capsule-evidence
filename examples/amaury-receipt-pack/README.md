@@ -50,7 +50,7 @@ by provenance mode:
 by declared provenance:
   not declared: 2/2 VALID
 2 record(s) carry no producer signature (producer_signature_unclaimed)
-key thumbprint 9989fe1753ba2758715b7c654a030775b727f78234b1a2791b9bbbb5f8089431: signature verifies against the key you supplied — this shows the bytes are unaltered since signing, not who signed them
+key thumbprint 08936a4f8764da7851bc5e73b7bc2c59585e459dbb4187984dab02c7f259cf0f: signature verifies against the key you supplied — this shows the bytes are unaltered since signing, not who signed them
 ledger: INCOMPLETE: no signed checkpoint; deletion and reordering were not checked; 4 record(s) are not covered
 ```
 

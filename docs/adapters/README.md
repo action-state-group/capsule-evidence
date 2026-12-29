@@ -85,7 +85,8 @@ The classes are `two_way`, `one_way_recoverable`, `one_way_consequential` and
 most adapters, or the `effect_type` you give the tool; LiteLLM's is `llm_call`, NeMo
 Guardrails' are `guardrail_input` and the like, and Inspect AI uses one,
 `inspect_tool_call`, for all tools. A tool you leave out is not guessed: its records do
-not state a class.
+not state a class, and a warning names the tool once. Give a tool `None` if you do not
+know, and there is no warning.
 
 A class that an effect already states is kept, such as one in the ADK adapter's
 `effects`. Some adapters write no effect for a finished call: `LangChainCapsuleEmitter`,
