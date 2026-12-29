@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
-	"encoding/json"
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"errors"
@@ -443,9 +442,6 @@ func (b *Book) project(ctx context.Context, view *bookView, leaves []uint64, def
 		if err != nil {
 			return nil, err
 		}
-		if _, err := evidencerequest.DecodeJSON(stored.Header); err != nil {
-			return nil, fmt.Errorf("%w: header of %s", ErrCorrupt, id)
-		}
 		projected, err := projectJSONFields(stored.Header, def.def.Fields)
 		if err != nil {
 			return nil, fmt.Errorf("%w: header of %s", ErrCorrupt, id)
@@ -461,26 +457,49 @@ func (b *Book) project(ctx context.Context, view *bookView, leaves []uint64, def
 	return records, nil
 }
 
-// lookupJSONPath reads the raw JSON value reached by names through nested
-// JSON objects, and reports false when a member is missing or a step is not
-// an object.
-func lookupJSONPath(raw jsontext.Value, names []string) (jsontext.Value, bool) {
-	cur := raw
-	for _, name := range names {
-		var found jsontext.Value
-		ok := false
-		if !walkJSONObject(cur, func(k string, v jsontext.Value) bool {
-			if k == name {
-				found = bytes.Clone(v)
-				ok = true
-			}
-			return true
-		}) || !ok {
+// jsonObj is a JSON object decoded once into raw member slices; nested objects
+// are decoded at most once, on demand, when a declared path descends into them.
+type jsonObj struct {
+	members map[string]jsontext.Value
+	nested  map[string]*jsonObj
+}
+
+func decodeJSONObject(raw jsontext.Value) (*jsonObj, bool) {
+	if raw.Kind() != '{' {
+		return nil, false
+	}
+	var members map[string]jsontext.Value
+	if err := jsonv2.Unmarshal(raw, &members); err != nil {
+		return nil, false
+	}
+	return &jsonObj{members: members}, true
+}
+
+func (o *jsonObj) lookup(names []string) (jsontext.Value, bool) {
+	cur := o
+	for i, name := range names {
+		val, ok := cur.members[name]
+		if !ok {
 			return nil, false
 		}
-		cur = found
+		if i == len(names)-1 {
+			return val, true
+		}
+		child, cached := cur.nested[name]
+		if !cached {
+			var isObj bool
+			child, isObj = decodeJSONObject(val)
+			if !isObj {
+				return nil, false
+			}
+			if cur.nested == nil {
+				cur.nested = map[string]*jsonObj{}
+			}
+			cur.nested[name] = child
+		}
+		cur = child
 	}
-	return cur, true
+	return nil, false
 }
 
 // projectedObj builds a nested JSON object from selected field paths.
@@ -511,28 +530,47 @@ func (o *projectedObj) set(names []string, value jsontext.Value) {
 	cur.children[names[len(names)-1]] = &projectedObj{leaf: value}
 }
 
-func (o *projectedObj) MarshalJSON() ([]byte, error) {
+func (o *projectedObj) appendJSON(dst []byte) ([]byte, error) {
 	if o.leaf != nil {
-		return o.leaf, nil
+		return append(dst, o.leaf...), nil
 	}
-	if o.children == nil {
-		return []byte("{}"), nil
+	dst = append(dst, '{')
+	if len(o.children) > 0 {
+		keys := make([]string, 0, len(o.children))
+		for k := range o.children {
+			keys = append(keys, k)
+		}
+		slices.Sort(keys)
+		for i, k := range keys {
+			if i > 0 {
+				dst = append(dst, ',')
+			}
+			var err error
+			if dst, err = jsontext.AppendQuote(dst, k); err != nil {
+				return nil, err
+			}
+			dst = append(dst, ':')
+			if dst, err = o.children[k].appendJSON(dst); err != nil {
+				return nil, err
+			}
+		}
 	}
-	return json.Marshal(o.children)
+	return append(dst, '}'), nil
 }
 
 func projectJSONFields(raw []byte, fields []string) ([]byte, error) {
-	if jsontext.Value(raw).Kind() != '{' {
+	root, ok := decodeJSONObject(raw)
+	if !ok {
 		return nil, fmt.Errorf("%w: header is not a JSON object", ErrCorrupt)
 	}
 	out := &projectedObj{}
 	for _, field := range fields {
 		names, _ := fieldPath(field)
-		if value, present := lookupJSONPath(raw, names); present {
+		if value, present := root.lookup(names); present {
 			out.set(names, value)
 		}
 	}
-	return json.Marshal(out)
+	return out.appendJSON(nil)
 }
 
 // withinPaths reports whether every member of a JSON object is declared: a
