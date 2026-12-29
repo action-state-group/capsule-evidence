@@ -19,9 +19,9 @@ imports no storage driver into the root; see [Artifact storage](#artifact-storag
 | `capsule-evidence`     | `40b592192e19622ff7a8c82674eb7caddb52e8db` | Released 0.7.0 Python byte-exact fixtures         |
 
 These revisions record the historical implementation baseline. Runtime record
-verification uses exact npm `@action-state-group/agent-action-capsule@0.28.0`,
-whose reviewed artifact comes from `842b3cfefab5e3d774ce44ee3aa4c74ea9b4fbaf`
-(the ts 0.28.0 release). `AAC_COMMIT` in `test/aac-pin.ts` pins the same-commit authoritative
+verification uses exact npm `@action-state-group/agent-action-capsule@0.29.0`,
+whose reviewed artifact comes from `8f857e33b7980691409c63ba78109acb931545fc`
+(the ts 0.29.0 release). `AAC_COMMIT` in `test/aac-pin.ts` pins the same-commit authoritative
 corpus in tests, CI and publication checks. Other peer interoperability inputs
 continue to use their repositories' `main`.
 
