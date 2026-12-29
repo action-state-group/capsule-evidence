@@ -40,10 +40,15 @@ __all__ = ["answer", "answering_public_key"]
 _log = logging.getLogger(__name__)
 
 
-def _key_path(ledger: str) -> Path:
+def _key_path(ledger: str, given: str | os.PathLike | None = None) -> Path:
+    if given is not None:
+        return Path(given)
     # Before any file is touched, and with no part of the address in the message.
     if is_url(ledger):
-        raise ValueError("answer() does not serve a database ledger yet: it has nowhere to keep the answering key")
+        raise ValueError(
+            "answer() on a database ledger needs answering_key_path=: the answering key is a file, "
+            "and no path is made from a URL"
+        )
     # One key for every spelling of one ledger, as the signing key has.
     return Path(f"{store_root(ledger)}.answering_key.pem")
 
@@ -83,9 +88,10 @@ def _now() -> str:
     return _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def answering_public_key(ledger: str | os.PathLike) -> str:
-    """The hex public key that signs this ledger's replies; give it to an asker."""
-    return _Signer(_load_key(_key_path(os.fspath(ledger)))).key_id
+def answering_public_key(ledger: str | os.PathLike, *, answering_key_path: str | os.PathLike | None = None) -> str:
+    """The hex public key that signs this ledger's replies; give it to an asker.
+    ``answering_key_path`` is as for :func:`answer`."""
+    return _Signer(_load_key(_key_path(os.fspath(ledger), answering_key_path))).key_id
 
 
 class _Store:
@@ -226,6 +232,7 @@ def answer(
     *,
     ledger: str | os.PathLike,
     allow: Callable[[str], bool],
+    answering_key_path: str | os.PathLike | None = None,
 ) -> bytes:
     """The reply octets (JSON) for one Evidence Request: the record it names,
     or a signed refusal.
@@ -250,11 +257,16 @@ def answer(
     key from the app; a refusal given before the key exists is signed with a key
     used once, which ties it to nobody.
 
+    ``answering_key_path`` names that key's file instead. A database ledger (a
+    ``mysql://`` or ``postgres://`` address with ``#name``) needs it, and cutting
+    a checkpoint on one also needs ``CAPSULE_SIGNING_KEY_PATH``.
+
     A request it cannot read is refused, not raised on. Raises ``ValueError``
-    when ``ledger`` is not a ledger ``seal()`` wrote, or is a database address.
+    when ``ledger`` is not a ledger ``seal()`` wrote, or is a database address
+    given without ``answering_key_path``.
     """
     text = os.fspath(ledger)
-    path = _key_path(text)
+    path = _key_path(text, answering_key_path)
     if not is_sql_ledger(text):
         raise ValueError(f"{text}: not a ledger seal() wrote")
     # A refused request writes nothing. Until the answering key exists nobody has

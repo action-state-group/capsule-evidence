@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 import re
 import secrets
 import sqlite3
@@ -253,7 +254,7 @@ def test_the_pages_route_serves_only_the_noted_requester(ledger, monkeypatch, re
 def test_a_database_ledger_is_refused_before_any_file_is_touched(tmp_path, monkeypatch, url):
     monkeypatch.chdir(tmp_path)
     for call in (lambda: answering_public_key(url), lambda: answer(_request("0" * 64), ledger=url, allow=bool)):
-        with pytest.raises(ValueError) as raised:
+        with pytest.raises(ValueError, match="answering_key_path=") as raised:
             call()
         assert not any(part in str(raised.value) for part in ("secret", "host", "orders"))
     assert list(tmp_path.iterdir()) == []
@@ -272,3 +273,50 @@ def test_an_allow_that_raises_refuses_like_any_other_no(ledger, caplog):
         assert reply.reason == er.parse_reply(answer(_request(record), ledger=path, allow=lambda d: False)).reason
     assert "allow raised" in caplog.text and "never issued" in caplog.text
     assert _everything(path) == before
+
+
+@pytest.mark.parametrize(
+    ("variable", "scheme"),
+    [("CAPSULE_STORAGE_TEST_MYSQL", "mysql://root"), ("CAPSULE_STORAGE_TEST_POSTGRES", "postgres://postgres")],
+)
+def test_a_server_ledger_answers_with_the_key_it_is_given(tmp_path, monkeypatch, variable, scheme):
+    if not os.environ.get(variable):
+        pytest.skip(f"set {variable}")
+    monkeypatch.setenv("CAPSULE_WITNESS", "off")
+    monkeypatch.chdir(tmp_path)
+    LocalKeypairSigner(tmp_path / "signing.pem")
+    monkeypatch.setenv("CAPSULE_SIGNING_KEY_PATH", str(tmp_path / "signing.pem"))
+    url = f"{scheme}@{os.environ[variable]}/capsule_storage_test#t{secrets.token_hex(16)}"
+    SqlLedger.open(*url.split("#")).close()
+    record = ce.seal({"order": "A-1"}, action="cancel", operator="o", developer="d", ledger=url).capsule_id
+    key = tmp_path / "answering.pem"
+    public = answering_public_key(url, answering_key_path=key)
+
+    def ask(digest):
+        return er.parse_reply(answer(_request(digest), ledger=url, allow=bool, answering_key_path=key))
+
+    served = ask(record)
+    assert isinstance(served, er.Envelope), served
+    assert served.responder == public
+    def written():
+        with SqlLedger.open(*url.split("#"), create=False) as sql:
+            return sql.count(), sql.checkpoint_state(), sorted(p.name for p in tmp_path.iterdir())
+
+    # A record past the last checkpoint: a refusal of it must not cut one.
+    late = ce.seal({"order": "A-2"}, action="cancel", operator="o", developer="d", ledger=url).capsule_id
+    before = written()
+    refused = ask("0" * 64)
+    assert isinstance(refused, er.Refusal) and refused.key_id == public
+    # A record held and not allowed is refused as one not held is.
+    denied = er.parse_reply(answer(_request(late), ledger=url, allow=lambda d: False, answering_key_path=key))
+    assert (denied.reason, denied.detail, denied.key_id) == (refused.reason, refused.detail, refused.key_id)
+    assert written() == before
+
+
+@pytest.mark.parametrize("url", ["postgres://u:hunter2@127.0.0.1:1/db#orders", "mysql://u:hunter2@127.0.0.1:1/db#orders"])
+def test_an_unreachable_database_is_not_echoed(tmp_path, monkeypatch, caplog, url):
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(Exception) as raised:
+        answer(_request("0" * 64), ledger=url, allow=bool, answering_key_path=tmp_path / "answering.pem")
+    assert "hunter2" not in f"{raised.value} {caplog.text}"
+    assert list(tmp_path.iterdir()) == []

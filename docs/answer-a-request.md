@@ -50,6 +50,11 @@ both public keys once:
 - `capsule_evidence.answering_public_key("capsule-ledger")`, a line of hex
 - the file `capsule-ledger.signing_key.pub.pem`, beside the ledger
 
+On a database ledger (a `mysql://` or `postgres://` address with `#name`), pass
+`answering_key_path=` to `answer` and `answering_public_key`: the answering key is
+a file, and no path is made from an address. Cutting a checkpoint there also needs
+`CAPSULE_SIGNING_KEY_PATH`.
+
 ## The asking side
 
 `pip install capsule-evidence`, then send an Evidence Request to the route and
