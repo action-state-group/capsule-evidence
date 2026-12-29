@@ -432,25 +432,6 @@ fn check_member_capsule(
     Ok(())
 }
 
-/// Whether a record of `header` can be sealed with `members`, and why not.
-pub(crate) fn check_record_members(
-    header: &Header,
-    members: &BTreeMap<String, Value>,
-    operator: &str,
-    developer: &str,
-) -> Result<(), SealRecordError> {
-    let marker = time_marker_for(header, true);
-    record_capsule(
-        header,
-        &canonical_header(header)?,
-        operator,
-        developer,
-        marker.as_ref(),
-        members,
-    )
-    .map(drop)
-}
-
 /// The Producer Envelope (tagged COSE_Sign1) over the raw 32-byte
 /// `capsule_id`, signed by `signer` and checked under its key id.
 fn producer_envelope(capsule_id: &str, signer: &dyn Signer) -> Result<Vec<u8>, SealRecordError> {
@@ -500,8 +481,25 @@ pub fn seal_record_with_members(
     members: &BTreeMap<String, Value>,
     producer: &Producer<'_>,
 ) -> Result<SealedRecord, SealRecordError> {
+    build_record(header, members, producer.operator, producer.developer)?.sign(producer.signer)
+}
+
+/// A record's capsule before it is signed, so a caller can tell what it
+/// cannot build (its input) from what it cannot sign.
+pub(crate) struct UnsignedRecord {
+    header: Vec<u8>,
+    body: Vec<u8>,
+    record_id: String,
+    capsule: Vec<u8>,
+}
+
+pub(crate) fn build_record(
+    header: &Header,
+    members: &BTreeMap<String, Value>,
+    operator: &str,
+    developer: &str,
+) -> Result<UnsignedRecord, SealRecordError> {
     let header_bytes = canonical_header(header)?;
-    public_key_of(producer.signer)?;
     // Every record is sealed with the Capsule member that states its time
     // markers (evidencebook#1330): `{"rule":1}` alone for an unmarked header,
     // so a record without the member is one sealed before the rule
@@ -510,19 +508,30 @@ pub fn seal_record_with_members(
     let (body, record_id, capsule) = record_capsule(
         header,
         &header_bytes,
-        producer.operator,
-        producer.developer,
+        operator,
+        developer,
         marker.as_ref(),
         members,
     )?;
-    let envelope = producer_envelope(&record_id, producer.signer)?;
-    Ok(SealedRecord {
-        record_id,
+    Ok(UnsignedRecord {
         header: header_bytes,
-        capsule,
         body,
-        envelope,
+        record_id,
+        capsule,
     })
+}
+
+impl UnsignedRecord {
+    pub(crate) fn sign(self, signer: &dyn Signer) -> Result<SealedRecord, SealRecordError> {
+        let envelope = producer_envelope(&self.record_id, signer)?;
+        Ok(SealedRecord {
+            record_id: self.record_id,
+            header: self.header,
+            capsule: self.capsule,
+            body: self.body,
+            envelope,
+        })
+    }
 }
 
 /// A standalone `fyi` Capsule that carries a payload (capsule-evidence Go

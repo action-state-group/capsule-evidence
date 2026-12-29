@@ -19,7 +19,7 @@ use crate::canonical;
 use crate::log_format::LogFormat;
 use crate::record::{record_types, EpistemicType, Link, LinkType};
 use crate::retention::RetentionState;
-use crate::seal::{self, Producer, DEFAULT_DEVELOPER};
+use crate::seal::{self, DEFAULT_DEVELOPER};
 use crate::store::{CheckpointedLog, ConsistencyParts, Record, RecordSource};
 use crate::subject::{
     correlation_ids, SubjectCloseStatement, SubjectRootStatement, Subjects,
@@ -720,20 +720,15 @@ impl BookCore {
             &self.shared.developer
         };
         // A member the Capsule cannot carry is the caller's input; a failure
-        // of the sealing itself stays one.
-        if !entry.members.is_empty() {
-            seal::check_record_members(&header, &entry.members, &self.shared.operator, developer)
-                .map_err(|e| ShelfError::Invalid(format!("seal the record: {e}")))?;
-        }
-        let sealed = seal::seal_record_with_members(
-            &header,
-            &entry.members,
-            &Producer {
-                operator: &self.shared.operator,
-                developer,
-                signer: self.shared.signer.as_ref(),
-            },
-        )?;
+        // of the signing is not.
+        let sealed = seal::build_record(&header, &entry.members, &self.shared.operator, developer)
+            .map_err(|e| match e {
+                seal::SealRecordError::Invalid(why) if !entry.members.is_empty() => {
+                    ShelfError::Invalid(format!("seal the record: {why}"))
+                }
+                other => ShelfError::Seal(other),
+            })?
+            .sign(self.shared.signer.as_ref())?;
         // Originals are written after sealing, with the record they belong
         // to, in one put: the artifact store never holds bytes no record
         // commits.
