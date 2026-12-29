@@ -109,9 +109,7 @@ it meets the binding, so one with another `action_id`, or an executed closure
 with a different effect type or digest, leaves the item pending. It also lists
 an `escalated` (or other open-item) capsule that no valid closure supersedes,
 even with no effect. Any other relation (a `confirms`, say) leaves an item
-pending. A record in which a person rejected the action (`approver: human`,
-`human_disposed`, decision `reject` or `deny`) is itself not pending: nothing is
-left to decide. A parent with no verdict class, such as a `hold.reserve`, is not bound
+pending. A parent with no verdict class, such as a `hold.reserve`, is not bound
 and is closed as before. A `supersedes` that an earlier release sealed with a
 fresh `action_id` no longer closes its blocked capsule here, because a verifier
 that checks the rule does not count it; sealing again with `seal_approval`
