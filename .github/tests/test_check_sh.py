@@ -980,6 +980,48 @@ class RamDiskCleanupTests(unittest.TestCase):
         self.assertEqual(self._reap("lsof() { return 1; }", hold_reap_lock=True), [])
 
 
+class UnitTestStepTests(unittest.TestCase):
+    """The repository's unit tests run one process per file, at the same time."""
+
+    def _run(self, failing: str = ""):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        tests = root / "repo/.github/tests"
+        tests.mkdir(parents=True)
+        for name in ("test_a.py", "test_b.py"):
+            (tests / name).write_text("")
+        python = root / "py/bin/python"
+        python.parent.mkdir(parents=True)
+        # A test run ends only once both have started, so a serial step fails.
+        python.write_text(
+            "#!/bin/bash\n"
+            '[[ "${2:-}" == unittest ]] || exit 0\n'
+            f': > "{root}/started-$7"\n'
+            "for _ in $(seq 1 200); do\n"
+            f'  [[ -e "{root}/started-test_a.py" && -e "{root}/started-test_b.py" ]] && break\n'
+            "  sleep 0.05\n"
+            "done\n"
+            f'[[ -e "{root}/started-test_a.py" && -e "{root}/started-test_b.py" ]] || exit 9\n'
+            'echo "ran $7"\n'
+            f'[[ "$7" != "{failing}" ]]\n'
+        )
+        python.chmod(0o755)
+        harness = (f'set -euo pipefail\ntmp="{root}" repo="{root}/repo"\nvenv() {{ echo "{root}/py"; }}\n'
+                   f'{_function(CHECK_SH.read_text(), "messaging_guard")}messaging_guard\n')
+        return subprocess.run([BASH, "-c", harness], capture_output=True, text=True, timeout=60)
+
+    def test_every_file_runs_at_the_same_time(self):
+        run = self._run()
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertEqual(run.stdout, "ran test_a.py\nran test_b.py\n")
+
+    def test_one_failing_file_fails_the_step_after_the_others_end(self):
+        for failing in ("test_a.py", "test_b.py"):
+            run = self._run(failing)
+            self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+            self.assertIn("ran test_b.py", run.stdout)
+
+
 class GoLaneDatabaseTests(unittest.TestCase):
     """The Go lane's own database servers (#627): its steps never wait for the
     lock the Python and Rust lanes share their MySQL under."""

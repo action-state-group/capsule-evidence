@@ -1116,7 +1116,18 @@ messaging_guard() {
   local py
   py=$(venv guard 3.12)
   cd "$repo"
-  "$py/bin/python" -m unittest discover -s .github/tests -v
+  # One process per test file: two of them are most of this step's time, and
+  # they share nothing. Each file's output is printed whole, in order.
+  local t i failed=0 waits=()
+  for t in .github/tests/test_*.py; do
+    "$py/bin/python" -m unittest discover -s .github/tests -p "${t##*/}" -v > "$tmp/unit-${#waits[@]}.log" 2>&1 &
+    waits+=("$!")
+  done
+  for i in "${!waits[@]}"; do
+    wait "${waits[$i]}" || failed=1
+    cat "$tmp/unit-$i.log"
+  done
+  ((failed == 0)) || return 1
   "$py/bin/python" .github/messaging_guard.py --self-test
   "$py/bin/python" .github/messaging_guard.py .
 }
