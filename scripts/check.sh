@@ -1116,20 +1116,31 @@ messaging_guard() {
   local py
   py=$(venv guard 3.12)
   cd "$repo"
-  # One process per test file: two of them are most of this step's time, and
-  # they share nothing. Each file's output is printed whole, in order.
-  local t i failed=0 waits=()
-  # unittest's own default pattern, at any depth, as CI's one discovery.
-  while IFS= read -r t; do
-    "$py/bin/python" -m unittest discover -s "${t%/*}" -t .github/tests -p "${t##*/}" -v > "$tmp/unit-${#waits[@]}.log" 2>&1 &
-    waits+=("$!")
-  done < <(find .github/tests -name 'test*.py' | sort)
-  ((${#waits[@]})) || return 1
-  for i in "${!waits[@]}"; do
-    wait "${waits[$i]}" || failed=1
-    cat "$tmp/unit-$i.log" || failed=1 # every process is waited for, log or not
-  done
-  ((failed == 0)) || return 1
+  # One process per test module: two of them are most of this step's time, and
+  # they share nothing. unittest's own discovery names the modules; what it
+  # cannot load runs as CI's one discovery, which reports it.
+  "$py/bin/python" - <<'PY'
+import subprocess, sys, tempfile, unittest
+
+def modules(suite):
+    for test in suite:
+        yield from modules(test) if isinstance(test, unittest.TestSuite) else [type(test).__module__]
+
+names = sorted(set(modules(unittest.defaultTestLoader.discover(".github/tests"))))
+if not names or "unittest.loader" in names:
+    sys.exit(subprocess.call([sys.executable, "-m", "unittest", "discover", "-s", ".github/tests", "-v"]))
+one = "import sys, unittest; sys.path.insert(0, '.github/tests'); unittest.main(module=None, argv=['unittest', '-v', sys.argv[1]])"
+runs = []
+for name in names:
+    log = tempfile.TemporaryFile("w+")
+    runs.append((subprocess.Popen([sys.executable, "-c", one, name], stdout=log, stderr=log), log))
+failed = 0
+for run, log in runs:
+    failed |= run.wait() != 0
+    log.seek(0)
+    sys.stdout.write(log.read())
+sys.exit(failed)
+PY
   "$py/bin/python" .github/messaging_guard.py --self-test
   "$py/bin/python" .github/messaging_guard.py .
 }
