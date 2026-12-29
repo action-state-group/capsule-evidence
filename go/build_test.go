@@ -4,6 +4,7 @@ package emit
 
 import (
 	"encoding/json"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -109,6 +110,49 @@ func TestBuildAllowsRegistryExtensions(t *testing.T) {
 	require.NoError(t, err)
 	payload := built.Value
 	assert.Equal(t, "com.example.amends", payload["chain"].(map[string]any)["relation"])
+}
+
+func TestBuildLeavesOutAClassThatIsNotStated(t *testing.T) {
+	stated, err := Build(validInput())
+	require.NoError(t, err)
+
+	input := validInput()
+	input.Effect.IrreversibilityClass = IrreversibilityNotStated
+	built, err := Build(input)
+	require.NoError(t, err)
+	assert.NotContains(t, string(built.JSON), "irreversibility_class")
+	result, err := VerifyCapsule(built.JSON)
+	require.NoError(t, err)
+	assert.True(t, result.OK, result.Findings)
+	for _, finding := range result.Findings {
+		assert.NotContains(t, finding.Detail, "irreversibility")
+	}
+
+	// The same record as one that never had the member.
+	want := maps.Clone(stated.Value)
+	delete(want, "capsule_id")
+	effect := maps.Clone(want["effect"].(map[string]any))
+	delete(effect, "irreversibility_class")
+	want["effect"] = effect
+	id, err := canonical.ComputeCapsuleID(want)
+	require.NoError(t, err)
+	assert.Equal(t, id, built.Value["capsule_id"])
+}
+
+func TestBuildWritesACallersOwnClassAsItIs(t *testing.T) {
+	for _, class := range []IrreversibilityClass{"not stated", "not_stated", "com.example.reversible"} {
+		input := validInput()
+		input.Effect.IrreversibilityClass = class
+		built, err := Build(input)
+		require.NoError(t, err)
+		assert.Equal(t, string(class), built.Value["effect"].(map[string]any)["irreversibility_class"])
+	}
+
+	// No class can equal IrreversibilityNotStated: text like it is refused.
+	input := validInput()
+	input.Effect.IrreversibilityClass = "other\xff"
+	_, err := Build(input)
+	require.ErrorContains(t, err, "UTF-8")
 }
 
 func TestBuildAllowsCounterpartyApprover(t *testing.T) {

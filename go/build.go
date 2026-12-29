@@ -512,9 +512,11 @@ func dispositionMap(disposition Disposition) map[string]any {
 
 func effectMap(effect Effect) map[string]any {
 	result := map[string]any{
-		"type":                  effect.Type,
-		"status":                string(effect.Status),
-		"irreversibility_class": string(effect.IrreversibilityClass),
+		"type":   effect.Type,
+		"status": string(effect.Status),
+	}
+	if effect.IrreversibilityClass != IrreversibilityNotStated {
+		result["irreversibility_class"] = string(effect.IrreversibilityClass)
 	}
 	if effect.EffectAttestation != "" {
 		result["effect_attestation"] = string(effect.EffectAttestation)

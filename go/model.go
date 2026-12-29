@@ -146,8 +146,10 @@ type Disposition struct {
 
 // Effect describes an external side effect and binds request and response JSON by digest.
 type Effect struct {
-	Type                 string
-	Status               EffectStatus
+	Type   string
+	Status EffectStatus
+	// IrreversibilityClass is required. Use IrreversibilityNotStated if you
+	// do not know it.
 	IrreversibilityClass IrreversibilityClass
 	EffectAttestation    EffectAttestation
 	RequestDigest        string
