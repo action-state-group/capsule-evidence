@@ -755,14 +755,15 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 		if deal { // may replace the line, so it comes before what is added to it
 			say = dealSay(w, result, kinds, key, vals, say, dealCommand(c, result))
 		}
-		var partly checkedInPart
-		if errors.As(err, &partly) && partly.next != "" && say != "" {
-			say += " " + partly.next
-		}
 		if earlierForm && say != "" {
 			// A pinned pack may be older than this line, so the built-in words stand in.
 			const key = "say.verify.earlier_form"
 			say += " " + cmp.Or(w.Line(key, nil), BuiltinWording().Line(key, nil))
+		}
+		// What to do next ends the line: it may end in a command.
+		var partly checkedInPart
+		if errors.As(err, &partly) && partly.next != "" && say != "" {
+			say += " " + partly.next
 		}
 		switch {
 		case deal:
