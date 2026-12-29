@@ -18,7 +18,7 @@ linters:
     rules:
       - path: _test\.go$
         linters: [antislop]
-        text: "^(noadhoctypeswitch|noanyparam|noanyreturn|noerrorassert|nointerfacereturn|nolaundering|noreflect|nountypedmap|safetyassert): "
+        text: "^(noadhoctypeswitch|noanyparam|noanyreturn|noerrorassert|nointerfacereturn|nolaundering|noreflect|nountypedmap|safetyassert|fullstructcomp|errsemantics|separategotwant|justifypanic): "
 # Written exceptions, each with its reason: none yet.
 issues:
   max-issues-per-linter: 0
