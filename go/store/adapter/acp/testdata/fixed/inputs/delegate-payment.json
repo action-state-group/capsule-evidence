@@ -1,0 +1,61 @@
+[
+  {
+    "name": "valid-with-digest-pin",
+    "raw_text": "{\n  \"id\": \"vt_fixed_001\",\n  \"created\": \"2026-10-17T12:00:00Z\",\n  \"metadata\": {\n    \"source\": \"agent_checkout\",\n    \"merchant_id\": \"test_merchant\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "acp.carried_digest": "1b9978ba68bad480ac31e0641dee40c5573d93ce65446761f8221b31742f0c56"
+      }
+    }
+  },
+  {
+    "name": "valid-without-digest-pin",
+    "raw_text": "{\n  \"id\": \"vt_fixed_001\",\n  \"created\": \"2026-10-17T12:00:00Z\",\n  \"metadata\": {\n    \"source\": \"agent_checkout\",\n    \"merchant_id\": \"test_merchant\"\n  }\n}",
+    "policy": {}
+  },
+  {
+    "name": "edge-missing-member",
+    "raw_text": "{\n  \"id\": \"vt_fixed_001\",\n  \"metadata\": {\n    \"source\": \"agent_checkout\",\n    \"merchant_id\": \"test_merchant\"\n  }\n}",
+    "policy": {}
+  },
+  {
+    "name": "edge-extra-member",
+    "raw_text": "{\n  \"id\": \"vt_fixed_001\", \"allowance\": {},\n  \"created\": \"2026-10-17T12:00:00Z\",\n  \"metadata\": {\n    \"source\": \"agent_checkout\",\n    \"merchant_id\": \"test_merchant\"\n  }\n}",
+    "policy": {}
+  },
+  {
+    "name": "edge-wrong-type-number-for-text-id",
+    "raw_text": "{\n  \"id\": 12345,\n  \"created\": \"2026-10-17T12:00:00Z\",\n  \"metadata\": {\n    \"source\": \"agent_checkout\",\n    \"merchant_id\": \"test_merchant\"\n  }\n}",
+    "policy": {}
+  },
+  {
+    "name": "edge-wrong-type-number-for-text-metadata-value",
+    "raw_text": "{\n  \"id\": \"vt_fixed_001\",\n  \"created\": \"2026-10-17T12:00:00Z\",\n  \"metadata\": {\n    \"source\": 42,\n    \"merchant_id\": \"test_merchant\"\n  }\n}",
+    "policy": {}
+  },
+  {
+    "name": "edge-wrong-type-text-for-object-metadata",
+    "raw_text": "{\n  \"id\": \"vt_fixed_001\",\n  \"created\": \"2026-10-17T12:00:00Z\",\n  \"metadata\": \"not-an-object\"\n}",
+    "policy": {}
+  },
+  {
+    "name": "edge-null-member-created",
+    "raw_text": "{\n  \"id\": \"vt_fixed_001\",\n  \"created\": null,\n  \"metadata\": {\n    \"source\": \"agent_checkout\",\n    \"merchant_id\": \"test_merchant\"\n  }\n}",
+    "policy": {}
+  },
+  {
+    "name": "edge-null-member-metadata",
+    "raw_text": "{\n  \"id\": \"vt_fixed_001\",\n  \"created\": \"2026-10-17T12:00:00Z\",\n  \"metadata\": null\n}",
+    "policy": {}
+  },
+  {
+    "name": "edge-case-variant-created",
+    "raw_text": "{\n  \"id\": \"vt_fixed_001\",\n  \"Created\": \"2026-10-17T12:00:00Z\",\n  \"metadata\": {\n    \"source\": \"agent_checkout\",\n    \"merchant_id\": \"test_merchant\"\n  }\n}",
+    "policy": {}
+  },
+  {
+    "name": "edge-case-variant-all-keys",
+    "raw_text": "{\"ID\":\"vt_fixed_001\",\"Created\":\"2026-10-17T12:00:00Z\",\"Metadata\":{}}",
+    "policy": {}
+  }
+]

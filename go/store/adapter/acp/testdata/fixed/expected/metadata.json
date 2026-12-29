@@ -1,0 +1,97 @@
+{
+  "name": "acp",
+  "native_object": {
+    "protocol": "Agentic Commerce Protocol (ACP) API version 2026-04-17, read at agentic-commerce-protocol commit 7fdd78df677a94dce04c770644b0fbbb1401272b (agent-action-capsule spec/adapters/acp-v0.md)",
+    "objects": [
+      {
+        "name": "acp checkout session",
+        "format": "JSON CheckoutSession, or CheckoutSessionWithOrder once completed (JS-CHK $defs): the response body of createCheckoutSession, updateCheckoutSession, getCheckoutSession, completeCheckoutSession or cancelCheckoutSession, or the JSON-RPC result of the same-named MCP tool",
+        "octets": "the response body as received, after any content coding is removed; over MCP, the octets of the result member's value as it appears in the JSON-RPC response. ACP fixes no byte sequence: two retrievals are different octets",
+        "issuer": "the merchant (the server of the checkout API)",
+        "issuer_resolution": "none: ACP gives the object no issuer identifier or key; the only attribution is the caller's TLS connection (to an MCP proxy, when one sits between), which a third party cannot re-check from the octets",
+        "method": "none: ACP 2026-04-17 defines no issuer signature over CheckoutSession",
+        "natively_signed": false
+      },
+      {
+        "name": "acp order",
+        "format": "JSON Order (JS-CHK $defs/Order). Path 1: the order member of the CheckoutSessionWithOrder that completeCheckoutSession returns. Path 2: the data member of an order event the merchant POSTs by postOrderEvents (OAS-WH)",
+        "octets": "path 1: the checkout session's octets, of which the order is a member; path 2: the request body as received (OAS-WH's raw_body)",
+        "issuer": "the merchant",
+        "issuer_resolution": "path 1: as the checkout session. Path 2: the Merchant-Signature HMAC key is a secret shared by the merchant and the receiving platform, so it identifies no single issuer to a third party, and ACP defines no way to publish or resolve it",
+        "method": "none: ACP 2026-04-17 defines no issuer signature over Order (path 1); not run: HMAC-SHA256 under a shared secret (OAS-WH Merchant-Signature) (path 2)",
+        "natively_signed": false
+      },
+      {
+        "name": "settlement-records leg (optional carrier)",
+        "format": "an Agent Action Capsule (JSON) with a settlement member whose wrapped[] carries one entry {type, digest_alg, digest, content} of type acp.checkout-session, acp.order-event or acp.delegate-payment-response (proposed by acp-v0 A-3, not registered)",
+        "octets": "the entry's content, base64url without padding, decoded",
+        "issuer": "the leg's sealer; the wrapped object keeps its own issuer",
+        "issuer_resolution": "not resolved here: the Capsule envelope is verified by the Capsule verifier. The entry's digest is the carried digest; it proves possession of the octets only",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)",
+        "natively_signed": false
+      },
+      {
+        "name": "acp delegated payment token",
+        "format": "JSON DelegatePaymentResponse {id, created, metadata} (JS-DP): the 201 body of delegatePayment; id is an opaque vault token identifier, and the Allowance it is limited to is in the request, not restated",
+        "octets": "the response body as received",
+        "issuer": "the server of the delegate payment API",
+        "issuer_resolution": "none: no issuer identifier or key; attribution is the caller's TLS connection",
+        "method": "none: ACP 2026-04-17 defines no issuer signature over DelegatePaymentResponse",
+        "natively_signed": false
+      }
+    ],
+    "predicate": "Possession only: the presenting party holds octets whose SHA-256 is D, and states they are the body ACP returned from operation O at time T (for an order event, the body postOrderEvents delivered). The digest binds the octets; the operation, the time and the merchant are the presenter's statement.",
+    "not_supported": [
+      "that the merchant produced the checkout session or the order",
+      "that the session's status, line_items, totals or order were the merchant's state",
+      "that a delegated payment token existed, was bound to a given Allowance, or was valid at any time",
+      "that the order event's Merchant-Signature is valid: the HMAC is under a shared secret and is not run; a receiver's statement that it verified it is the receiver's own",
+      "that two carried objects naming the same token or session identifier are related beyond naming the same string",
+      "anything about the caller's request Signature header (acp-v0 §3.1)"
+    ],
+    "properties": [
+      {
+        "name": "octets_digest",
+        "object": "any object above",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest",
+        "supports": "the octets held are the octets the carried digest names (possession only)"
+      },
+      {
+        "name": "object_form",
+        "object": "any object above",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "supports": "the octets are the named ACP object as ACP's published schema defines it; nothing about who produced them"
+      },
+      {
+        "name": "checkout_session_signature",
+        "object": "acp checkout session",
+        "method": "none: ACP 2026-04-17 defines no issuer signature over CheckoutSession",
+        "supports": "nothing: always NOT_PRESENT"
+      },
+      {
+        "name": "order_signature",
+        "object": "acp order (path 1)",
+        "method": "none: ACP 2026-04-17 defines no issuer signature over Order",
+        "supports": "nothing: always NOT_PRESENT"
+      },
+      {
+        "name": "order_event_hmac",
+        "object": "acp order (path 2)",
+        "method": "not run: HMAC-SHA256 under a shared secret (OAS-WH Merchant-Signature)",
+        "supports": "nothing: NOT_CHECKED when the Merchant-Signature header is received"
+      },
+      {
+        "name": "order_event_hmac",
+        "object": "acp order (path 2)",
+        "method": "none: no Merchant-Signature header was received with the order event body",
+        "supports": "nothing: NOT_PRESENT when the order event body arrives without the header"
+      },
+      {
+        "name": "delegate_payment_signature",
+        "object": "acp delegated payment token",
+        "method": "none: ACP 2026-04-17 defines no issuer signature over DelegatePaymentResponse",
+        "supports": "nothing: always NOT_PRESENT"
+      }
+    ]
+  }
+}
