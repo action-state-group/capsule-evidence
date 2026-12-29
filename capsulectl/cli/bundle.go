@@ -481,15 +481,27 @@ func committedEligibleMembers(capsule map[string]interface{}) []string {
 	return members
 }
 
+// GetCapsule reads the Capsule stored under id. A padding record, which a
+// store holds beside Capsules, is refused.
 func GetCapsule(ctx context.Context, artifacts BundleArtifacts, id string) (map[string]interface{}, error) {
-	return getCapsule(ctx, artifacts, id, nil)
+	return GetCapsuleWithKeys(ctx, artifacts, id, nil)
 }
 
 // GetCapsuleWithKeys is GetCapsule for a record that may be signed with
 // ML-DSA: keys resolve the envelope's kid (see BundleOptions.CandidateKeys).
 func GetCapsuleWithKeys(ctx context.Context, artifacts BundleArtifacts, id string, keys []cosekey.Key) (map[string]interface{}, error) {
-	return getCapsule(ctx, artifacts, id, keys)
+	capsule, err := getCapsule(ctx, artifacts, id, keys)
+	if err != nil {
+		return nil, err
+	}
+	if capsule["record_type"] == artifact.PaddingRecordType {
+		return nil, fmt.Errorf("record %s is a padding record, not a capsule", id)
+	}
+	return capsule, nil
 }
+
+// getCapsule reads any stored record, padding included: a log's leaves hold
+// both, and a bundle reads every leaf.
 
 func getCapsule(ctx context.Context, artifacts BundleArtifacts, id string, keys []cosekey.Key) (map[string]interface{}, error) {
 	record, err := artifacts.Get(ctx, id)
