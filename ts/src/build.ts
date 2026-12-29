@@ -106,6 +106,18 @@ function validate(input: Input): void {
       throw new TypeError(
         'compute attestation commitment must be "salted-pair/1" beside its digest',
       );
+  if (
+    (input.effect === undefined ||
+      input.effect.status === "planned" ||
+      input.effect.status === "confirmed") &&
+    input.disposition?.verdictClass === "errored"
+  ) {
+    throw new TypeError(
+      'an "errored" verdict needs an effect. For an action that threw and may have been sent, write ' +
+        'effect: { type: <your action\'s type>, status: "dispatched", ' +
+        'irreversibilityClass: <your action\'s class>, effectAttestation: "runtime_claimed" }',
+    );
+  }
   if (input.effect !== undefined) {
     requireText("effect type", input.effect.type);
     requireText(

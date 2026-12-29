@@ -266,6 +266,11 @@ pub fn seal(input: &CapsuleInput) -> Result<Value, SealError> {
 /// never by editing a sealed capsule. The body is a draft, with no
 /// `capsule_id`: [`finish_seal`] verifies it once it is sealed.
 pub fn seal_body(input: &CapsuleInput) -> Result<Map<String, Value>, SealError> {
+    if input.disposition_verdict_class == "errored"
+        && matches!(input.effect_status.as_str(), "" | "planned" | "confirmed")
+    {
+        return Err(SealError::EffectInvariant(ERRORED_NEEDS_EFFECT));
+    }
     check_effect(input)?;
     if !is_hex64(&input.store_nonce) {
         return Err(SealError::StoreNonce);
@@ -372,10 +377,39 @@ pub fn seal_body(input: &CapsuleInput) -> Result<Map<String, Value>, SealError> 
     Ok(body)
 }
 
+/// An errored action may have done something, so its record states an effect
+/// that derives `dispatched_unconfirmed`;
+/// nothing is filled in.
+const ERRORED_NEEDS_EFFECT: &str = "an \"errored\" verdict needs an effect. For an action that threw and may have been sent, add the \
+             member \"effect\": {\"type\": <your action's type>, \"status\": \"dispatched\", \
+             \"irreversibility_class\": <your action's class>, \"effect_attestation\": \"runtime_claimed\"}";
+
+fn require_errored_effect(body: &Map<String, Value>) -> Result<(), SealError> {
+    let errored = body
+        .get("disposition")
+        .and_then(|d| d.get("verdict_class"))
+        .and_then(Value::as_str)
+        == Some("errored");
+    let status = body
+        .get("effect")
+        .and_then(|e| e.get("status"))
+        .and_then(Value::as_str);
+    // A caller's own `assurance.effect_mode` says the same thing as the status.
+    let mode = body.get("assurance").and_then(|a| a.get("effect_mode"));
+    if errored
+        && (status.is_none_or(|s| s.is_empty() || s == "planned" || s == "confirmed")
+            || mode.is_some_and(|m| m != "dispatched_unconfirmed"))
+    {
+        return Err(SealError::EffectInvariant(ERRORED_NEEDS_EFFECT));
+    }
+    Ok(())
+}
+
 /// Compute `capsule_id` over a finished body and lay the sealed capsule out
 /// as [`seal`] does: version fields, then the id, then the body. A capsule
 /// that fails Class 1 verification is refused ([`SealError::Class1`]).
 pub fn finish_seal(body: Map<String, Value>) -> Result<Value, SealError> {
+    require_errored_effect(&body)?;
     let capsule_id = compute_capsule_id(&Value::Object(body.clone()))?;
     let mut sealed = Map::new();
     sealed.insert("spec_version".into(), json!(SPEC_VERSION));
@@ -660,6 +694,18 @@ pub fn seal_local_record_with_options<S: crate::cose::ProducerSigner + ?Sized>(
         body.insert(name, value);
     }
 
+    // An errored action's effect is stated, so the record does not also say
+    // that no effect applies.
+    if options.verdict_class == Some("errored") {
+        let mode = derive_effect_mode(
+            body.get("effect")
+                .and_then(|e| e["status"].as_str())
+                .unwrap_or_default(),
+            None,
+        );
+        body["assurance"]["effect_mode"] = json!(mode);
+    }
+    require_errored_effect(&body)?;
     let capsule_id = compute_capsule_id(&Value::Object(body.clone()))?;
     let mut sealed = Map::new();
     sealed.insert("capsule_id".into(), json!(capsule_id));
@@ -710,6 +756,16 @@ mod tests {
             chain: None,
             store_nonce: "e".repeat(64),
         }
+    }
+
+    #[test]
+    fn errored_refusal_comes_before_the_effects_own_checks() {
+        let mut errored = input();
+        errored.disposition_verdict_class = "errored".into();
+        errored.effect_status = "confirmed".into();
+        errored.effect_response_digest = None;
+        let refused = seal_body(&errored).unwrap_err().to_string();
+        assert!(refused.contains("needs an effect"), "{refused}");
     }
 
     #[test]

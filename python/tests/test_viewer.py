@@ -513,6 +513,8 @@ def test_an_errored_record_without_an_effect_does_not_read_as_nothing_happened(t
 
     # As a library wrote it that did not yet refuse such a record.
     monkeypatch.setattr(Capsule, "seal", lambda self: {**self.to_dict(), "capsule_id": compute_capsule_id(self.to_dict())})
+    monkeypatch.setattr("capsule_evidence.builder._require_errored_effect", lambda effect, disposition: None)
+    monkeypatch.setattr("capsule_evidence.core._require_errored_status", lambda verdict, effect: None)
     ledger = tmp_path / "ledger"
     failed = seal(None, action="crew_kickoff_failed", operator="acme", verdict="errored", anchor=False, ledger=ledger)
     done = seal(None, action="crew_kickoff_completed", operator="acme", anchor=False, ledger=ledger)

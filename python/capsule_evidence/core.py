@@ -661,6 +661,16 @@ class LogEntry:
         return f"LogEntry(capsule_id={self.capsule_id!r}) #logged @ leaf {self.seq}"
 
 
+def _require_errored_status(verdict: str | None, effect: Any) -> None:
+    """An errored action may have done something: the caller says it was sent,
+    and the status is never filled in for them."""
+    if verdict == "errored" and (effect is None or effect.get("status") in (None, "", "planned", "confirmed")):
+        raise InvariantError(
+            "an 'errored' verdict needs an effect with a status. For an action that threw and may have been "
+            'sent, write effect={"status": "dispatched"}'
+        )
+
+
 def _emit_capsule(
     *args: Any, ledger: str | os.PathLike | None = None, _ledger_env: tuple[str, ...] | None = None, **kwargs: Any
 ) -> EmitResult:
@@ -1052,6 +1062,8 @@ def _emit_capsule_at(
         extra_chip = {k: v for k, v in model.items() if k not in ("model_id", "provider")}
         if extra_chip:
             compute_att.update(extra_chip)
+
+    _require_errored_status(verdict, effect)
 
     effect_record: EffectRecord | None = None
     if effect is not None:
