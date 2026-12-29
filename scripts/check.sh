@@ -1254,12 +1254,13 @@ step() {
 # antislop.yml: no new anti-slop-go finding, compared with the merge base as CI
 # compares with the base branch. It runs in the real checkout (it reads git).
 # The linter is "installed" once ANTISLOP_BIN names one or scripts/antislop.py
-# has built its own; asking it with its build step refused tells which.
+# has built its own; asking it with its build step refused tells which. Exit 3
+# means not installed; any other failure of the question fails the check.
 antislop_built() {
   python3 -B -c 'import sys
 sys.path.insert(0, sys.argv[1])
 import antislop
-def refuse(*a, **k): raise SystemExit(1)
+def refuse(*a, **k): raise SystemExit(3)
 antislop.run = refuse
 antislop.binary()' "$repo/scripts"
 }
@@ -1275,11 +1276,13 @@ lane_lints() {
   step "dco" dco
   step "hostname lint" hostname_lint
   step "changelog fold" changelog_fold
-  if antislop_built; then
-    step "antislop" antislop_floor
-  else
-    echo "skip  antislop: the linter is not installed (run scripts/antislop.py check once to build it, or set ANTISLOP_BIN)" >> "$tmp/results/$lane"
-  fi
+  local built=0
+  antislop_built || built=$?
+  case $built in
+    0) step "antislop" antislop_floor ;;
+    3) echo "skip  antislop: the linter is not installed (run scripts/antislop.py check once to build it, or set ANTISLOP_BIN)" >> "$tmp/results/$lane" ;;
+    *) echo "FAIL  antislop (cannot tell whether the linter is installed, exit $built)" >> "$tmp/results/$lane" ;;
+  esac
   repo=$(lane_tree lints) || return 1
   step "neutrality dependencies" neutrality_deps "$checkout"
   step "messaging guard" messaging_guard
