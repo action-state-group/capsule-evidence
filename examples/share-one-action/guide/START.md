@@ -7,7 +7,7 @@ Operation names and agent IDs stay readable to anyone who holds the record, so k
 Place `guide/` beside your app. From the folder that holds your app’s folder:
 
 ```sh
-curl -fsSL https://github.com/action-state-group/capsule-evidence/archive/c839985587af406217c956edfa01f6b37307c218.tar.gz | tar -xz --strip-components=3 capsule-evidence-c839985587af406217c956edfa01f6b37307c218/examples/share-one-action/guide
+curl -fsSL https://github.com/action-state-group/capsule-evidence/archive/9c9d702e4ba1c4a902e9367068fcdfe94c755e85.tar.gz | tar -xz --strip-components=3 capsule-evidence-9c9d702e4ba1c4a902e9367068fcdfe94c755e85/examples/share-one-action/guide
 ```
 
 Leave [starter](one-action.zip) zipped.
