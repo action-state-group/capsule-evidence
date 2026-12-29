@@ -211,6 +211,20 @@ func TestDealLineSaysTheCarriedContentsWereNotChecked(t *testing.T) {
 	assert.Equal(t, "Not checked: the contents this file carries. If one of them was replaced, this tool does not notice. (2 parts this tool does not read: evidencebook/payloads, x-deal-v1.) For a deal file, run capsulectl deal verify --bundle "+shellPath(path)+", which checks the deal's records (needs capsulectl from actionstate 0.47.0 or newer). Checked: the 1 record this file lists is unchanged since locked.", result["say"])
 }
 
+// Any kind ending in "/payloads" carries contents; a name that only holds the
+// word does not.
+func TestDealLineMatchesAPayloadsKindByItsSuffix(t *testing.T) {
+	const carried = "Not checked: the contents this file carries."
+	for kind, want := range map[string]bool{"vendor/payloads": true, "vendor/payloads/v1": false, "vendor-payloads": false} {
+		result := map[string]any{"extensions": []any{
+			map[string]any{"kind": "x-deal-v1", "status": "uninterpreted"},
+			map[string]any{"kind": kind, "status": "uninterpreted"},
+		}}
+		say := verifyNarration(&cobra.Command{}, result, nil).Say
+		assert.Equal(t, want, strings.HasPrefix(say, carried), "%s: %s", kind, say)
+	}
+}
+
 // Every entry to the assessment returns the report `verify --bundle` prints, so
 // each carries not_read, and a kind a reader consumes is not in it.
 func TestAssessBundleListsWhatWasNotRead(t *testing.T) {
