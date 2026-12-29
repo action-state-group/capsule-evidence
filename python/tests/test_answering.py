@@ -298,12 +298,19 @@ def test_a_server_ledger_answers_with_the_key_it_is_given(tmp_path, monkeypatch,
     served = ask(record)
     assert isinstance(served, er.Envelope), served
     assert served.responder == public
+    def written():
+        with SqlLedger.open(*url.split("#"), create=False) as sql:
+            return sql.count(), sql.checkpoint_state(), sorted(p.name for p in tmp_path.iterdir())
+
+    # A record past the last checkpoint: a refusal of it must not cut one.
+    late = ce.seal({"order": "A-2"}, action="cancel", operator="o", developer="d", ledger=url).capsule_id
+    before = written()
     refused = ask("0" * 64)
     assert isinstance(refused, er.Refusal) and refused.key_id == public
     # A record held and not allowed is refused as one not held is.
-    denied = er.parse_reply(answer(_request(record), ledger=url, allow=lambda d: False, answering_key_path=key))
+    denied = er.parse_reply(answer(_request(late), ledger=url, allow=lambda d: False, answering_key_path=key))
     assert (denied.reason, denied.detail, denied.key_id) == (refused.reason, refused.detail, refused.key_id)
-    assert sorted(p.name for p in tmp_path.iterdir() if p.is_dir()) == []
+    assert written() == before
 
 
 @pytest.mark.parametrize("url", ["postgres://u:hunter2@127.0.0.1:1/db#orders", "mysql://u:hunter2@127.0.0.1:1/db#orders"])
