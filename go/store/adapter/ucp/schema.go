@@ -9,10 +9,12 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"slices"
 	"strings"
 	"sync"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
+	"github.com/santhosh-tekuri/jsonschema/v6/kind"
 	"golang.org/x/text/language"
 	"golang.org/x/text/message"
 )
@@ -145,10 +147,33 @@ func validate(order bool, v any) (ok bool, reason string, err error) {
 	return true, "", nil
 }
 
-// firstLeaf returns the deepest first cause, which names the member at fault.
+// firstLeaf returns the lexicographically first leaf error by instance
+// location and then localized message, sorting unknown property names within
+// an additionalProperties leaf so schema failure text is deterministic.
 func firstLeaf(ve *jsonschema.ValidationError) string {
-	for len(ve.Causes) > 0 {
-		ve = ve.Causes[0]
+	p := message.NewPrinter(language.English)
+	var bestLoc, bestMsg string
+	hasBest := false
+	var walk func(e *jsonschema.ValidationError)
+	walk = func(e *jsonschema.ValidationError) {
+		if len(e.Causes) == 0 {
+			loc := "/" + strings.Join(e.InstanceLocation, "/")
+			ek := e.ErrorKind
+			if ap, ok := ek.(*kind.AdditionalProperties); ok && len(ap.Properties) > 1 {
+				sorted := slices.Clone(ap.Properties)
+				slices.Sort(sorted)
+				ek = &kind.AdditionalProperties{Properties: sorted}
+			}
+			msg := ek.LocalizedString(p)
+			if !hasBest || loc < bestLoc || (loc == bestLoc && msg < bestMsg) {
+				bestLoc, bestMsg, hasBest = loc, msg, true
+			}
+			return
+		}
+		for _, c := range e.Causes {
+			walk(c)
+		}
 	}
-	return "/" + strings.Join(ve.InstanceLocation, "/") + ": " + ve.ErrorKind.LocalizedString(message.NewPrinter(language.English))
+	walk(ve)
+	return bestLoc + ": " + bestMsg
 }
