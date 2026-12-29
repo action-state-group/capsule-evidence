@@ -211,13 +211,41 @@ pub fn record_response(
 /// A refusal whose `detail` is not a text string, read as the refusal without
 /// it; `detail` is outside the signed members (profile §6.3).
 fn without_unread_detail(reply: &[u8], binding: Binding) -> Option<Reply> {
-    let Value::Object(mut members) = decoded_reply(reply, binding)? else {
-        return None;
-    };
-    if members.contains_key("artifact_digest") || members.get("detail")?.is_string() {
+    // Strictly first: no repeated member, nothing trailing.
+    clean_names(reply, binding)?;
+    let mut members = Map::new();
+    let mut detail = false;
+    // Every other member is text as carried: re-encoding would turn a CBOR
+    // byte string into text and so mend a reply that is wrong elsewhere.
+    match binding {
+        Binding::Json => {
+            for (name, value) in decode_syntax(reply).ok()?.as_object()? {
+                match value {
+                    _ if name == "detail" => detail = !value.is_string(),
+                    Value::String(_) => {
+                        members.insert(name.clone(), value.clone());
+                    }
+                    _ => return None,
+                }
+            }
+        }
+        Binding::Cbor => {
+            let ciborium::Value::Map(entries) = ciborium::from_reader(reply).ok()? else {
+                return None;
+            };
+            for (name, value) in entries {
+                let name = name.into_text().ok()?;
+                if name == "detail" {
+                    detail = !value.is_text();
+                } else {
+                    members.insert(name, Value::String(value.into_text().ok()?));
+                }
+            }
+        }
+    }
+    if !detail || members.contains_key("artifact_digest") {
         return None;
     }
-    members.remove("detail");
     let octets = serde_json::to_vec(&members).ok()?;
     match parse_reply(&octets, Binding::Json) {
         Ok(refusal @ Reply::Refusal(_)) => Some(refusal),

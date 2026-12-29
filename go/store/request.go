@@ -1071,6 +1071,13 @@ func withoutUnreadDetail(reply Message) (Reply, bool) {
 		return Reply{}, false
 	}
 	delete(members, "detail")
+	// Every other member is text, as decoded: re-encoding would turn a CBOR
+	// byte string into text and so mend a reply that is wrong elsewhere.
+	for _, member := range members {
+		if _, text := member.(string); !text {
+			return Reply{}, false
+		}
+	}
 	octets, err := evidencerequest.EncodeJCS(members)
 	if err != nil {
 		return Reply{}, false

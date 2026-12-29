@@ -1288,7 +1288,9 @@ class Book:
                 raise self._note_unverified(request_record_id, digest, why) from None
             else:
                 raise
-        carried = carried_receipts(_decoded(reply), parsed.envelope.anchor_digest if parsed.envelope else "")
+        # An unread detail may be a number too long to read plainly.
+        decoded = _decoded_or_none(reply) if unread else _decoded(reply)
+        carried = carried_receipts(decoded, parsed.envelope.anchor_digest if parsed.envelope else "")
         with self._lock:
             sent = self._sent(request_record_id)
             try:
@@ -2027,11 +2029,14 @@ def _without_unread_detail(reply: Message) -> Reply | None:
     value = _decoded_or_none(reply)
     if not isinstance(value, dict) or "artifact_digest" in value or "detail" not in value:
         return None
-    # That reading keeps a JSON number as text: the type is read off the octets.
-    given = json.loads(reply.octets) if reply.media_type == MEDIA_TYPE_JSON else value
-    if isinstance(given["detail"], str):
+    if reply.media_type == MEDIA_TYPE_JSON:
+        # That reading keeps a number as text: the types are read off the
+        # octets, a number as None (an integer of any length included).
+        value = json.loads(reply.octets, parse_int=lambda _: None, parse_float=lambda _: None)
+    detail = value.pop("detail")
+    # Every other member is text as carried: re-encoding would mend a reply that is wrong elsewhere.
+    if isinstance(detail, str) or not all(isinstance(member, str) for member in value.values()):
         return None
-    del value["detail"]
     try:
         parsed = parse_reply(Message(jcs(value)))
     except (InvalidError, TypeError, ValueError):

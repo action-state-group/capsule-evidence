@@ -1401,7 +1401,6 @@ fn a_refusal_outside_its_wire_form_records_nothing() {
     let upper = good["sig"].as_str().unwrap().to_ascii_uppercase();
     for (member, value) in [
         ("sig", json!(upper)),
-        ("detail", json!(5)),
         ("policy_digest", json!(5)),
         ("policy_digest", json!("")),
     ] {

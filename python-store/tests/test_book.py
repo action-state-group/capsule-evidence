@@ -1075,3 +1075,20 @@ def test_a_refusal_with_an_unreadable_detail_is_still_the_outcome(clock, respond
     statement = record.header.statement
     assert (statement["outcome"], statement["unread"]) == (eb.OUTCOME_REFUSAL, ["detail"])
     assert q.reply_octets(record.record_id) == octets
+
+
+@pytest.mark.parametrize("change", [{"detail": "long"}, {"detail": 7, "policy_digest": 7}])
+def test_a_refusal_wrong_elsewhere_or_oddly_is_not_mended(clock, responder, change):
+    r, _ = responder
+    q = book(clock, "requester")
+    sent, reply = ask(q, r, eb.Subject("record", "0" * 64))
+    text = json.dumps({**json.loads(reply.message.octets), **{k: 0 for k in change}})
+    for name, value in change.items():
+        text = text.replace(f'"{name}": 0', f'"{name}": {value if value == 7 else "1" + "0" * 4999}')
+    if "policy_digest" in change:
+        with pytest.raises(eb.InvalidError):
+            q.record_response(sent.record_id, eb.Message(text.encode()), keys_of(r))
+    else:
+        statement = q.record_response(sent.record_id, eb.Message(text.encode()), keys_of(r)).header.statement
+        assert statement["unread"] == ["detail"]
+
