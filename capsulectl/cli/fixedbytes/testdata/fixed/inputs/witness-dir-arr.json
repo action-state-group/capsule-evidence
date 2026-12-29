@@ -1,0 +1,9 @@
+[
+  {
+    "endpoint": "https://witness.test.invalid",
+    "key_ids": [
+      "d6a0eca1fa25a0a072666589f75aff9214bdacdea350ef7e7be72a143e1bf8f6"
+    ],
+    "name": "w1"
+  }
+]

@@ -1,0 +1,699 @@
+{
+  "attached_one": {
+    "bundle_kind": "evidence-bundle/v2",
+    "bundle_version": "2",
+    "checkpoint": {
+      "cose": "0oRYbqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCAssHImMSHG_Ob2DQR6sAb1CPQ80_UIAixtHc_s_c03nA-iAXBjbGktZml4ZWQtbG9nLTAxAnBjbGktZml4ZWQtbG9nLTAxoFiHpmRraW5kbmNsbC1jaGVja3BvaW50aGxvZ19zaXplA2lpc3N1ZWRfYXR0MjAyNi0wMS0wMVQwMDowMjowMFppcHJldl9zaXplAGpjb21taXRtZW50WCBryhnkzVg3j_HcrYIVEELT_2aXjHXMxckDIfVti20qjW9wcmV2X2NvbW1pdG1lbnRAWEAI_BMc31OFjUWYw0fW1ZG5r3B0JDbdXJxSNoQIF0hGidL-0m_5YbGxgtP9Z4wv9EkErQcNyfa_LfLO4tSN83UP",
+      "key_id": "2cb072263121c6fce6f60d047ab006f508f43cd3f508022c6d1dcfecfdcd379c",
+      "log_id": "cli-fixed-log-01",
+      "mmr_size": 3,
+      "prev_root": "",
+      "prev_size": 0,
+      "root": "6bca19e4cd58378ff1dcad82151042d3ff66978c75ccc5c90321f56d8b6d2a8d",
+      "timestamp": "2026-01-01T00:02:00Z"
+    },
+    "completeness": {
+      "closure_depth": 2,
+      "missing": [],
+      "payloads_mode": "selected",
+      "records_mode": "complete",
+      "suppressed_fields": []
+    },
+    "completeness_certificate": {
+      "body_digests": [
+        "a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c",
+        "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c"
+      ],
+      "first_seq": 1,
+      "last_seq": 2,
+      "log_id": "cli-fixed-log-01",
+      "memberships": {
+        "a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c": {
+          "inclusion_proof": {
+            "kind": "inclusion",
+            "leaf_index": 0,
+            "peaks_left": [],
+            "peaks_right": [],
+            "size": 3,
+            "v": 1,
+            "witness": [
+              "1451bbce4ad180e8438e971477de6fa97d53979ed1c6c9866199289c3c2236a7"
+            ]
+          },
+          "log_coordinates": {
+            "leaf_index": 0,
+            "log_id": "cli-fixed-log-01",
+            "seq": 1
+          }
+        },
+        "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c": {
+          "inclusion_proof": {
+            "kind": "inclusion",
+            "leaf_index": 1,
+            "peaks_left": [],
+            "peaks_right": [],
+            "size": 3,
+            "v": 1,
+            "witness": [
+              "76798bf88af152d0169fd862f0201aaac48a1281ddd9309a68208a65e6af7ee2"
+            ]
+          },
+          "log_coordinates": {
+            "leaf_index": 1,
+            "log_id": "cli-fixed-log-01",
+            "seq": 2
+          }
+        }
+      },
+      "range_proof": {
+        "from_index": 0,
+        "from_seq": 1,
+        "size": 3,
+        "to_index": 1,
+        "to_seq": 2,
+        "witness": []
+      },
+      "range_root": "6bca19e4cd58378ff1dcad82151042d3ff66978c75ccc5c90321f56d8b6d2a8d"
+    },
+    "countersignatures": [
+      {
+        "over": "469b7348cc708a14f7294174d30ec4a6cf805e2e08c775bd907c535196003798",
+        "signature": "663b7a3b8d6cfc86bf543ce31889f0e212b35a11c069828f8839177c95ee102e07ad735f2ce1274e8ee2e11f34d5072687f82a5787f43428433f808ea84a7105",
+        "signer": {
+          "id": "cs-indep",
+          "key_id": "679f9f92eefd7856b7472ee8b0ad7342ce0ea3bbe1a59c1311b5db9a9a5b43a2"
+        },
+        "statement": {
+          "checks": [
+            {
+              "name": "graph_closure",
+              "result": "pass"
+            },
+            {
+              "name": "per_record_membership",
+              "result": "pass"
+            }
+          ],
+          "recomputed_at": "2026-01-01T00:05:00Z",
+          "scope": {
+            "closure_depth": 2,
+            "ledger_id": "cli-fixed-log-01",
+            "period": "2026-01"
+          }
+        },
+        "type": "countersign/v1"
+      }
+    ],
+    "records": [
+      {
+        "action_id": "cli-fixed-act-0001",
+        "action_type": "fyi",
+        "assurance": {
+          "attestation_mode": "self_attested",
+          "effect_mode": "not_applicable",
+          "ledger_mode": "standalone"
+        },
+        "canonicalization_id": "jcs",
+        "capsule_id": "a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c",
+        "developer": "test-only-developer",
+        "format_version": "4",
+        "key_id": "41f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b588",
+        "model_attestation": {
+          "compute_attestation": {
+            "agent_input_digest": "4ba43cc60eafba5fc597cf64c87841c57dbfd40417fc1cdfa8c59a7cde563e79"
+          }
+        },
+        "operator": "test-only-operator",
+        "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582041f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b5880127a05820a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c5840060d9e57c63b61820b1d4bcbe95508a71495912461cb5b255582398b6161a63f150297f856200d1758b487c1dec6061a514db483848be2c875eae451b3143c0f",
+        "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+        "timestamp": "2026-01-01T00:00:00Z"
+      },
+      {
+        "action_id": "cli-fixed-act-0002",
+        "action_type": "fyi",
+        "assurance": {
+          "attestation_mode": "self_attested",
+          "effect_mode": "not_applicable",
+          "ledger_mode": "standalone"
+        },
+        "canonicalization_id": "jcs",
+        "capsule_id": "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c",
+        "decision_id": "dec-fixed-0001",
+        "developer": "test-only-developer",
+        "format_version": "4",
+        "key_id": "41f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b588",
+        "model_attestation": {
+          "compute_attestation": {
+            "agent_input_digest": "f21271497b1259336af64290aa8bf0f6964d80b1a83ef8cdfe8eba81c5fa30a5",
+            "agent_output_digest": "3d378d2165b6bdd03b38eec377f6351b5c67f754191952706f7fb9fa55ad40ee"
+          }
+        },
+        "operator": "test-only-operator",
+        "references": [
+          {
+            "citation_purpose": "acted_on",
+            "digest": "a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c",
+            "digest_alg": "sha256",
+            "type": "agent-action-capsule"
+          }
+        ],
+        "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582041f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b5880127a05820f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c5840e6243a389f313a504b20e09bd307a3aa7029a3c6a7876bbe3e6a863afdc8a24a06434a3cf8d418e0d581e3a3ed2f8af0747ed6a75335f65aad3f791833a6940b",
+        "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+        "timestamp": "2026-01-01T00:01:00Z"
+      }
+    ],
+    "root": "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c",
+    "verification": {
+      "checks": [
+        "graph_closure",
+        "interval_coverage",
+        "per_record_membership"
+      ],
+      "producer": "capsulectl"
+    }
+  },
+  "attached_two": {
+    "bundle_kind": "evidence-bundle/v2",
+    "bundle_version": "2",
+    "checkpoint": {
+      "cose": "0oRYbqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCAssHImMSHG_Ob2DQR6sAb1CPQ80_UIAixtHc_s_c03nA-iAXBjbGktZml4ZWQtbG9nLTAxAnBjbGktZml4ZWQtbG9nLTAxoFiHpmRraW5kbmNsbC1jaGVja3BvaW50aGxvZ19zaXplA2lpc3N1ZWRfYXR0MjAyNi0wMS0wMVQwMDowMjowMFppcHJldl9zaXplAGpjb21taXRtZW50WCBryhnkzVg3j_HcrYIVEELT_2aXjHXMxckDIfVti20qjW9wcmV2X2NvbW1pdG1lbnRAWEAI_BMc31OFjUWYw0fW1ZG5r3B0JDbdXJxSNoQIF0hGidL-0m_5YbGxgtP9Z4wv9EkErQcNyfa_LfLO4tSN83UP",
+      "key_id": "2cb072263121c6fce6f60d047ab006f508f43cd3f508022c6d1dcfecfdcd379c",
+      "log_id": "cli-fixed-log-01",
+      "mmr_size": 3,
+      "prev_root": "",
+      "prev_size": 0,
+      "root": "6bca19e4cd58378ff1dcad82151042d3ff66978c75ccc5c90321f56d8b6d2a8d",
+      "timestamp": "2026-01-01T00:02:00Z"
+    },
+    "completeness": {
+      "closure_depth": 2,
+      "missing": [],
+      "payloads_mode": "selected",
+      "records_mode": "complete",
+      "suppressed_fields": []
+    },
+    "completeness_certificate": {
+      "body_digests": [
+        "a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c",
+        "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c"
+      ],
+      "first_seq": 1,
+      "last_seq": 2,
+      "log_id": "cli-fixed-log-01",
+      "memberships": {
+        "a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c": {
+          "inclusion_proof": {
+            "kind": "inclusion",
+            "leaf_index": 0,
+            "peaks_left": [],
+            "peaks_right": [],
+            "size": 3,
+            "v": 1,
+            "witness": [
+              "1451bbce4ad180e8438e971477de6fa97d53979ed1c6c9866199289c3c2236a7"
+            ]
+          },
+          "log_coordinates": {
+            "leaf_index": 0,
+            "log_id": "cli-fixed-log-01",
+            "seq": 1
+          }
+        },
+        "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c": {
+          "inclusion_proof": {
+            "kind": "inclusion",
+            "leaf_index": 1,
+            "peaks_left": [],
+            "peaks_right": [],
+            "size": 3,
+            "v": 1,
+            "witness": [
+              "76798bf88af152d0169fd862f0201aaac48a1281ddd9309a68208a65e6af7ee2"
+            ]
+          },
+          "log_coordinates": {
+            "leaf_index": 1,
+            "log_id": "cli-fixed-log-01",
+            "seq": 2
+          }
+        }
+      },
+      "range_proof": {
+        "from_index": 0,
+        "from_seq": 1,
+        "size": 3,
+        "to_index": 1,
+        "to_seq": 2,
+        "witness": []
+      },
+      "range_root": "6bca19e4cd58378ff1dcad82151042d3ff66978c75ccc5c90321f56d8b6d2a8d"
+    },
+    "countersignatures": [
+      {
+        "over": "469b7348cc708a14f7294174d30ec4a6cf805e2e08c775bd907c535196003798",
+        "signature": "663b7a3b8d6cfc86bf543ce31889f0e212b35a11c069828f8839177c95ee102e07ad735f2ce1274e8ee2e11f34d5072687f82a5787f43428433f808ea84a7105",
+        "signer": {
+          "id": "cs-indep",
+          "key_id": "679f9f92eefd7856b7472ee8b0ad7342ce0ea3bbe1a59c1311b5db9a9a5b43a2"
+        },
+        "statement": {
+          "checks": [
+            {
+              "name": "graph_closure",
+              "result": "pass"
+            },
+            {
+              "name": "per_record_membership",
+              "result": "pass"
+            }
+          ],
+          "recomputed_at": "2026-01-01T00:05:00Z",
+          "scope": {
+            "closure_depth": 2,
+            "ledger_id": "cli-fixed-log-01",
+            "period": "2026-01"
+          }
+        },
+        "type": "countersign/v1"
+      },
+      {
+        "over": "469b7348cc708a14f7294174d30ec4a6cf805e2e08c775bd907c535196003798",
+        "signature": "3a9304ef2e8071802977f7cb84755d54427081833ebf3a3cc0652ed057ef513ee3d0dfc1c38c7ff6ce053c632a47a49d287adc4ef27ff2aab5c1dd5a92c3b302",
+        "signer": {
+          "id": "cs-self",
+          "key_id": "41f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b588"
+        },
+        "statement": {
+          "checks": [
+            {
+              "name": "graph_closure",
+              "result": "pass"
+            },
+            {
+              "name": "per_record_membership",
+              "result": "pass"
+            }
+          ],
+          "recomputed_at": "2026-01-01T00:05:00Z",
+          "scope": {
+            "closure_depth": 2,
+            "ledger_id": "cli-fixed-log-01",
+            "period": "2026-01"
+          }
+        },
+        "type": "countersign/v1"
+      }
+    ],
+    "records": [
+      {
+        "action_id": "cli-fixed-act-0001",
+        "action_type": "fyi",
+        "assurance": {
+          "attestation_mode": "self_attested",
+          "effect_mode": "not_applicable",
+          "ledger_mode": "standalone"
+        },
+        "canonicalization_id": "jcs",
+        "capsule_id": "a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c",
+        "developer": "test-only-developer",
+        "format_version": "4",
+        "key_id": "41f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b588",
+        "model_attestation": {
+          "compute_attestation": {
+            "agent_input_digest": "4ba43cc60eafba5fc597cf64c87841c57dbfd40417fc1cdfa8c59a7cde563e79"
+          }
+        },
+        "operator": "test-only-operator",
+        "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582041f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b5880127a05820a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c5840060d9e57c63b61820b1d4bcbe95508a71495912461cb5b255582398b6161a63f150297f856200d1758b487c1dec6061a514db483848be2c875eae451b3143c0f",
+        "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+        "timestamp": "2026-01-01T00:00:00Z"
+      },
+      {
+        "action_id": "cli-fixed-act-0002",
+        "action_type": "fyi",
+        "assurance": {
+          "attestation_mode": "self_attested",
+          "effect_mode": "not_applicable",
+          "ledger_mode": "standalone"
+        },
+        "canonicalization_id": "jcs",
+        "capsule_id": "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c",
+        "decision_id": "dec-fixed-0001",
+        "developer": "test-only-developer",
+        "format_version": "4",
+        "key_id": "41f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b588",
+        "model_attestation": {
+          "compute_attestation": {
+            "agent_input_digest": "f21271497b1259336af64290aa8bf0f6964d80b1a83ef8cdfe8eba81c5fa30a5",
+            "agent_output_digest": "3d378d2165b6bdd03b38eec377f6351b5c67f754191952706f7fb9fa55ad40ee"
+          }
+        },
+        "operator": "test-only-operator",
+        "references": [
+          {
+            "citation_purpose": "acted_on",
+            "digest": "a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c",
+            "digest_alg": "sha256",
+            "type": "agent-action-capsule"
+          }
+        ],
+        "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582041f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b5880127a05820f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c5840e6243a389f313a504b20e09bd307a3aa7029a3c6a7876bbe3e6a863afdc8a24a06434a3cf8d418e0d581e3a3ed2f8af0747ed6a75335f65aad3f791833a6940b",
+        "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+        "timestamp": "2026-01-01T00:01:00Z"
+      }
+    ],
+    "root": "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c",
+    "verification": {
+      "checks": [
+        "graph_closure",
+        "interval_coverage",
+        "per_record_membership"
+      ],
+      "producer": "capsulectl"
+    }
+  },
+  "signing_input_default": "{\"over\":\"469b7348cc708a14f7294174d30ec4a6cf805e2e08c775bd907c535196003798\",\"signer\":{\"id\":\"cs-indep\",\"key_id\":\"679f9f92eefd7856b7472ee8b0ad7342ce0ea3bbe1a59c1311b5db9a9a5b43a2\"},\"statement\":{\"checks\":[{\"name\":\"graph_closure\",\"result\":\"pass\"},{\"name\":\"per_record_membership\",\"result\":\"pass\"}],\"recomputed_at\":\"2026-01-01T00:05:00Z\",\"scope\":{\"closure_depth\":2,\"ledger_id\":\"cli-fixed-log-01\",\"period\":\"2026-01\"}},\"type\":\"countersign/v1\"}",
+  "signing_input_explicit": "{\"over\":\"469b7348cc708a14f7294174d30ec4a6cf805e2e08c775bd907c535196003798\",\"signer\":{\"id\":\"cs-indep\",\"key_id\":\"679f9f92eefd7856b7472ee8b0ad7342ce0ea3bbe1a59c1311b5db9a9a5b43a2\"},\"statement\":{\"checks\":[{\"name\":\"graph_closure\",\"result\":\"pass\"},{\"name\":\"per_record_membership\",\"result\":\"pass\"}],\"recomputed_at\":\"2026-01-01T00:05:00Z\",\"scope\":{\"closure_depth\":2,\"ledger_id\":\"cli-fixed-log-01\",\"period\":\"2026-01\"}},\"type\":\"countersign/v1\"}",
+  "signing_input_extra": "{\"over\":\"469b7348cc708a14f7294174d30ec4a6cf805e2e08c775bd907c535196003798\",\"signer\":{\"id\":\"cs-indep\",\"key_id\":\"679f9f92eefd7856b7472ee8b0ad7342ce0ea3bbe1a59c1311b5db9a9a5b43a2\"},\"statement\":{\"checks\":[{\"name\":\"graph_closure\",\"result\":\"pass\"},{\"name\":\"per_record_membership\",\"result\":\"pass\"}],\"extra_wire_member\":\"preserved\",\"recomputed_at\":\"2026-01-01T00:05:00Z\",\"scope\":{\"closure_depth\":2,\"ledger_id\":\"cli-fixed-log-01\",\"period\":\"2026-01\"}},\"type\":\"countersign/v1\"}",
+  "verify": {
+    "invalid_bad_sig": {
+      "digest": "469b7348cc708a14f7294174d30ec4a6cf805e2e08c775bd907c535196003798",
+      "error": {
+        "error": "",
+        "exit_code": 0,
+        "safe_error": ""
+      },
+      "invalid_err": {
+        "error": "countersignatures[0] is invalid: signature does not verify over the bundle digest, signer and statement",
+        "exit_code": 1,
+        "safe_error": "operation failed; check input, selected profile, permissions and service availability (sensitive details suppressed)"
+      },
+      "reports": [
+        {
+          "state": "invalid",
+          "detail": "signature does not verify over the bundle digest, signer and statement",
+          "signer": {
+            "id": "cs-indep",
+            "key_id": "679f9f92eefd7856b7472ee8b0ad7342ce0ea3bbe1a59c1311b5db9a9a5b43a2"
+          }
+        }
+      ],
+      "summary": "invalid"
+    },
+    "invalid_wrong_over": {
+      "digest": "469b7348cc708a14f7294174d30ec4a6cf805e2e08c775bd907c535196003798",
+      "error": {
+        "error": "",
+        "exit_code": 0,
+        "safe_error": ""
+      },
+      "invalid_err": {
+        "error": "countersignatures[0] is invalid: signs a different bundle digest",
+        "exit_code": 1,
+        "safe_error": "operation failed; check input, selected profile, permissions and service availability (sensitive details suppressed)"
+      },
+      "reports": [
+        {
+          "state": "invalid",
+          "detail": "signs a different bundle digest",
+          "signer": {
+            "id": "cs-wrong-over",
+            "key_id": "679f9f92eefd7856b7472ee8b0ad7342ce0ea3bbe1a59c1311b5db9a9a5b43a2"
+          }
+        }
+      ],
+      "summary": "invalid"
+    },
+    "mixed_resolved_wins": {
+      "digest": "469b7348cc708a14f7294174d30ec4a6cf805e2e08c775bd907c535196003798",
+      "error": {
+        "error": "",
+        "exit_code": 0,
+        "safe_error": ""
+      },
+      "invalid_err": {
+        "error": "",
+        "exit_code": 0,
+        "safe_error": ""
+      },
+      "reports": [
+        {
+          "state": "not_independent",
+          "receipt": "absent",
+          "signer": {
+            "id": "cs-self",
+            "key_id": "41f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b588"
+          },
+          "independent": false,
+          "checks": [
+            {
+              "name": "graph_closure",
+              "result": "pass"
+            },
+            {
+              "name": "per_record_membership",
+              "result": "pass"
+            }
+          ],
+          "recomputed_at": "2026-01-01T00:05:00Z"
+        },
+        {
+          "state": "unresolved_signer",
+          "detail": "signed by a key not tied to any record key in this Bundle",
+          "receipt": "absent",
+          "signer": {
+            "id": "cs-unknown",
+            "key_id": "b3f0e46486e055e0b42da4be0504bb0e47c02e8039189636c68c7a391faef655"
+          },
+          "checks": [
+            {
+              "name": "graph_closure",
+              "result": "pass"
+            },
+            {
+              "name": "per_record_membership",
+              "result": "pass"
+            }
+          ],
+          "recomputed_at": "2026-01-01T00:05:00Z"
+        },
+        {
+          "state": "resolved",
+          "detail": "signed by a key not tied to any record key in this Bundle",
+          "receipt": "absent",
+          "signer": {
+            "id": "cs-indep",
+            "key_id": "679f9f92eefd7856b7472ee8b0ad7342ce0ea3bbe1a59c1311b5db9a9a5b43a2"
+          },
+          "signer_name": "Fixed Test Countersigner",
+          "signer_independent_of": [
+            "test-only-operator"
+          ],
+          "checks": [
+            {
+              "name": "graph_closure",
+              "result": "pass"
+            },
+            {
+              "name": "per_record_membership",
+              "result": "pass"
+            }
+          ],
+          "recomputed_at": "2026-01-01T00:05:00Z"
+        }
+      ],
+      "summary": "resolved"
+    },
+    "none": {
+      "digest": "469b7348cc708a14f7294174d30ec4a6cf805e2e08c775bd907c535196003798",
+      "error": {
+        "error": "",
+        "exit_code": 0,
+        "safe_error": ""
+      },
+      "invalid_err": {
+        "error": "",
+        "exit_code": 0,
+        "safe_error": ""
+      },
+      "reports": null,
+      "summary": "none"
+    },
+    "not_independent_record": {
+      "digest": "469b7348cc708a14f7294174d30ec4a6cf805e2e08c775bd907c535196003798",
+      "error": {
+        "error": "",
+        "exit_code": 0,
+        "safe_error": ""
+      },
+      "invalid_err": {
+        "error": "",
+        "exit_code": 0,
+        "safe_error": ""
+      },
+      "reports": [
+        {
+          "state": "not_independent",
+          "receipt": "absent",
+          "signer": {
+            "id": "cs-self",
+            "key_id": "41f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b588"
+          },
+          "independent": false,
+          "checks": [
+            {
+              "name": "graph_closure",
+              "result": "pass"
+            },
+            {
+              "name": "per_record_membership",
+              "result": "pass"
+            }
+          ],
+          "recomputed_at": "2026-01-01T00:05:00Z"
+        }
+      ],
+      "summary": "not_independent"
+    },
+    "not_independent_trusted": {
+      "digest": "469b7348cc708a14f7294174d30ec4a6cf805e2e08c775bd907c535196003798",
+      "error": {
+        "error": "",
+        "exit_code": 0,
+        "safe_error": ""
+      },
+      "invalid_err": {
+        "error": "",
+        "exit_code": 0,
+        "safe_error": ""
+      },
+      "reports": [
+        {
+          "state": "not_independent",
+          "receipt": "absent",
+          "signer": {
+            "id": "cs-trusted-prod",
+            "key_id": "776b6fad0cdde3fde73eb3fd3ba811c000e7ccae788e7f34e8fbbf639709bca6"
+          },
+          "independent": false,
+          "checks": [
+            {
+              "name": "graph_closure",
+              "result": "pass"
+            },
+            {
+              "name": "per_record_membership",
+              "result": "pass"
+            }
+          ],
+          "recomputed_at": "2026-01-01T00:05:00Z"
+        }
+      ],
+      "summary": "not_independent"
+    },
+    "resolved": {
+      "digest": "469b7348cc708a14f7294174d30ec4a6cf805e2e08c775bd907c535196003798",
+      "error": {
+        "error": "",
+        "exit_code": 0,
+        "safe_error": ""
+      },
+      "invalid_err": {
+        "error": "",
+        "exit_code": 0,
+        "safe_error": ""
+      },
+      "reports": [
+        {
+          "state": "resolved",
+          "detail": "signed by a key not tied to any record key in this Bundle",
+          "receipt": "absent",
+          "signer": {
+            "id": "cs-indep",
+            "key_id": "679f9f92eefd7856b7472ee8b0ad7342ce0ea3bbe1a59c1311b5db9a9a5b43a2"
+          },
+          "signer_name": "Fixed Test Countersigner",
+          "signer_independent_of": [
+            "test-only-operator"
+          ],
+          "checks": [
+            {
+              "name": "graph_closure",
+              "result": "pass"
+            },
+            {
+              "name": "per_record_membership",
+              "result": "pass"
+            }
+          ],
+          "recomputed_at": "2026-01-01T00:05:00Z"
+        }
+      ],
+      "summary": "resolved"
+    },
+    "unresolved": {
+      "digest": "469b7348cc708a14f7294174d30ec4a6cf805e2e08c775bd907c535196003798",
+      "error": {
+        "error": "",
+        "exit_code": 0,
+        "safe_error": ""
+      },
+      "invalid_err": {
+        "error": "",
+        "exit_code": 0,
+        "safe_error": ""
+      },
+      "reports": [
+        {
+          "state": "unresolved_signer",
+          "detail": "signed by a key not tied to any record key in this Bundle",
+          "receipt": "absent",
+          "signer": {
+            "id": "cs-unknown",
+            "key_id": "b3f0e46486e055e0b42da4be0504bb0e47c02e8039189636c68c7a391faef655"
+          },
+          "checks": [
+            {
+              "name": "graph_closure",
+              "result": "pass"
+            },
+            {
+              "name": "per_record_membership",
+              "result": "pass"
+            }
+          ],
+          "recomputed_at": "2026-01-01T00:05:00Z"
+        }
+      ],
+      "summary": "unresolved_signer"
+    },
+    "unverified": {
+      "digest": "469b7348cc708a14f7294174d30ec4a6cf805e2e08c775bd907c535196003798",
+      "error": {
+        "error": "",
+        "exit_code": 0,
+        "safe_error": ""
+      },
+      "invalid_err": {
+        "error": "",
+        "exit_code": 0,
+        "safe_error": ""
+      },
+      "reports": [
+        {
+          "state": "unverified",
+          "signer": {
+            "id": "cs-cose",
+            "key_id": "679f9f92eefd7856b7472ee8b0ad7342ce0ea3bbe1a59c1311b5db9a9a5b43a2"
+          }
+        }
+      ],
+      "summary": "unverified"
+    }
+  },
+  "verify_not_array_refusal": {
+    "error": "bundle countersignatures member is not an array",
+    "exit_code": 2,
+    "safe_error": "bundle countersignatures member is not an array"
+  }
+}

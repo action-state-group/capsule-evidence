@@ -1,0 +1,139 @@
+{
+  "checkpoint_signer_trusted": {
+    "trusted": true,
+    "untrusted": false
+  },
+  "cut_checkpoint_at": {
+    "bytes_hex": "d284586ea4012703781f6170706c69636174696f6e2f636c6c2d636865636b706f696e742b63626f720458202cb072263121c6fce6f60d047ab006f508f43cd3f508022c6d1dcfecfdcd379c0fa20170636c692d66697865642d6c6f672d30310270636c692d66697865642d6c6f672d3031a05887a6646b696e646e636c6c2d636865636b706f696e74686c6f675f73697a6503696973737565645f617474323032362d30312d30315430303a30323a30305a69707265765f73697a65006a636f6d6d69746d656e7458206bca19e4cd58378ff1dcad82151042d3ff66978c75ccc5c90321f56d8b6d2a8d6f707265765f636f6d6d69746d656e7440584008fc131cdf53858d4598c347d6d591b9af70742436dd5c9c5236840817484689d2fed26ff961b1b182d3fd678c2ff44904ad070dc9f6bf2df2cee2d48df3750f",
+    "size": 3
+  },
+  "cut_checkpoint_refusals": {
+    "empty_log": {
+      "error": "the log has no checkpoint yet, so there is nothing to publish: cut one with `capsulectl cll checkpoint create`",
+      "exit_code": 2,
+      "safe_error": "the log has no checkpoint yet, so there is nothing to publish: cut one with `capsulectl cll checkpoint create`"
+    },
+    "no_key": {
+      "error": "profile fixed-test has no checkpoint signing key: set one with `capsulectl profile update --profile fixed-test --checkpoint-signing-key-file FILE` (a key from `capsulectl key generate`) and trust its public key with --checkpoint-trusted-key",
+      "exit_code": 2,
+      "safe_error": "profile fixed-test has no checkpoint signing key: set one with `capsulectl profile update --profile fixed-test --checkpoint-signing-key-file FILE` (a key from `capsulectl key generate`) and trust its public key with --checkpoint-trusted-key"
+    },
+    "read_only": {
+      "error": "operation requires writes; profile is read-only",
+      "exit_code": 1,
+      "safe_error": "operation requires writes; profile is read-only"
+    },
+    "untrusted": {
+      "error": "the checkpoint signing key is not in checkpoint.trusted_keys: add its public key with `capsulectl profile update --profile fixed-test --checkpoint-trusted-key \u003c64-hex key\u003e`",
+      "exit_code": 2,
+      "safe_error": "the checkpoint signing key is not in checkpoint.trusted_keys: add its public key with `capsulectl profile update --profile fixed-test --checkpoint-trusted-key \u003c64-hex key\u003e`"
+    }
+  },
+  "signed_checkpoint": {
+    "key_id": "2cb072263121c6fce6f60d047ab006f508f43cd3f508022c6d1dcfecfdcd379c",
+    "kind": "mmr_checkpoint",
+    "log_id": "cli-fixed-log-01",
+    "mmr_size": 3,
+    "prev_root": "",
+    "prev_size": 0,
+    "root": "6bca19e4cd58378ff1dcad82151042d3ff66978c75ccc5c90321f56d8b6d2a8d",
+    "timestamp": "2026-01-01T00:02:00Z",
+    "v": 1
+  },
+  "signed_checkpoint_bad_cbor": {
+    "error": "decode signed checkpoint COSE: not a tagged COSE_Sign1",
+    "exit_code": 1,
+    "safe_error": "operation failed; check input, selected profile, permissions and service availability (sensitive details suppressed)"
+  },
+  "signed_checkpoint_tampered": {
+    "error": "verify checkpoint signature: verification error",
+    "exit_code": 1,
+    "safe_error": "operation failed; check input, selected profile, permissions and service availability (sensitive details suppressed)"
+  },
+  "verify_checkpoint_refusals": {
+    "tampered": {
+      "error": "verify checkpoint signature: verification error",
+      "exit_code": 1,
+      "safe_error": "operation failed; check input, selected profile, permissions and service availability (sensitive details suppressed)"
+    },
+    "untrusted": {
+      "error": "checkpoint signer not trusted",
+      "exit_code": 1,
+      "safe_error": "operation failed; check input, selected profile, permissions and service availability (sensitive details suppressed)"
+    },
+    "wrong_log": {
+      "error": "stored state conflicts with the selected target or identity",
+      "exit_code": 5,
+      "safe_error": "stored state conflicts with the selected target or identity"
+    }
+  },
+  "verify_checkpoint_valid": {
+    "key_id": "2cb072263121c6fce6f60d047ab006f508f43cd3f508022c6d1dcfecfdcd379c",
+    "log_id": "cli-fixed-log-01",
+    "mmr_size": 3
+  },
+  "verify_witness": {
+    "forged": {
+      "error": "receipt signature did not verify over any reconstructed root",
+      "exit_code": 1,
+      "safe_error": "operation failed; check input, selected profile, permissions and service availability (sensitive details suppressed)"
+    },
+    "incomplete": {
+      "error": "incomplete stored receipt",
+      "exit_code": 1,
+      "safe_error": "operation failed; check input, selected profile, permissions and service availability (sensitive details suppressed)"
+    },
+    "nil_receipt": {
+      "error": "",
+      "exit_code": 0,
+      "safe_error": ""
+    },
+    "valid": {
+      "error": "",
+      "exit_code": 0,
+      "safe_error": ""
+    }
+  },
+  "witness_diagnostics": {
+    "generic_failure": {
+      "answered_status": 0,
+      "failure_kind": "witness_error",
+      "failure_text": "pending: the witness answered with an error; it is tried again on a later capsulectl run, after a wait that grows up to an hour.",
+      "not_retried": false,
+      "pending_reason": "witness_error",
+      "pending_text": "pending: the witness answered with an error; it is tried again on a later capsulectl run, after a wait that grows up to an hour."
+    },
+    "not_tried": {
+      "answered_status": 0,
+      "failure_kind": "",
+      "failure_text": "",
+      "not_retried": false,
+      "pending_reason": "not_attempted",
+      "pending_text": "pending: not sent yet; it goes at the next tick."
+    },
+    "permanent_400": {
+      "answered_status": 400,
+      "failure_kind": "witness_error",
+      "failure_text": "not delivered: the witness answered with an error (HTTP 400); this delivery is not retried.",
+      "not_retried": true,
+      "pending_reason": "witness_error",
+      "pending_text": "not delivered: the witness answered with an error (HTTP 400); this delivery is not retried."
+    },
+    "refused_409": {
+      "answered_status": 409,
+      "failure_kind": "witness_error",
+      "failure_text": "pending: the witness refused it as not continuing the checkpoint it last accepted (HTTP 409); it is sent once more at a later capsulectl run, a minute or more after the refusal.",
+      "not_retried": false,
+      "pending_reason": "witness_error",
+      "pending_text": "pending: the witness refused it as not continuing the checkpoint it last accepted (HTTP 409); it is sent once more at a later capsulectl run, a minute or more after the refusal."
+    },
+    "retryable_429": {
+      "answered_status": 429,
+      "failure_kind": "witness_error",
+      "failure_text": "pending: the witness answered with an error (HTTP 429); it is tried again on a later capsulectl run, after a wait that grows up to an hour.",
+      "not_retried": false,
+      "pending_reason": "witness_error",
+      "pending_text": "pending: the witness answered with an error (HTTP 429); it is tried again on a later capsulectl run, after a wait that grows up to an hour."
+    }
+  }
+}

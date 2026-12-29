@@ -1,0 +1,182 @@
+{
+  "bad_key_refusal": {
+    "error": "--counterparty-key and --checkpoint-key are 64 lowercase hex characters",
+    "exit_code": 2,
+    "safe_error": "--counterparty-key and --checkpoint-key are 64 lowercase hex characters"
+  },
+  "no_checkpoint_key": {
+    "counterparty_key": "8c0c0699a2514ab17971f9596d05cd2ef121f4b21f5aadef34d42edb5a018088",
+    "derivations": [
+      "history_card/1"
+    ],
+    "error": {
+      "error": "",
+      "exit_code": 0,
+      "safe_error": ""
+    },
+    "not_run": [
+      "checkpoint_key"
+    ],
+    "outcome": {
+      "error": "verification incomplete",
+      "exit_code": 3,
+      "safe_error": "history checks could not run: a key was not given"
+    },
+    "outcome_exit": 3,
+    "report": {
+      "kind": "history_card/1",
+      "verdict": "NOT_ACCEPTED",
+      "anchor_witnessed": {
+        "status": "NOT_PRESENT",
+        "reason": "no --receipt was given"
+      },
+      "findings": [],
+      "staples": [
+        {
+          "stream": "goose/node",
+          "properties": {
+            "caller_invariance": "NOT_CHECKED",
+            "card_digest": "PASS",
+            "card_form": "PASS",
+            "checkpoint_anchor": "PASS",
+            "checkpoint_consistency": "PASS",
+            "checkpoint_key": "NOT_CHECKED",
+            "checkpoint_signature": "PASS",
+            "commitment_checkpoint_digest": "PASS",
+            "commitment_signature": "PASS",
+            "envelope_signature": "PASS",
+            "request_binding": "NOT_PRESENT",
+            "responder_trust": "PASS",
+            "stream_match": "PASS",
+            "subject_scope": "PASS"
+          },
+          "findings": []
+        }
+      ],
+      "not_run": [
+        "the staple's nonce and freshness (min_freshness) are the reader's policy",
+        "no History property and no count: a history card carries neither",
+        "request_binding: a commitment staples the reply octets only, with no request or nonce"
+      ]
+    }
+  },
+  "not_staple_refusal": {
+    "error": "--history is not a stapled history card: want an evidence-commitment/1 or {history: \"history_card/1\" or \"history_card/2\", request, reply}",
+    "exit_code": 2,
+    "safe_error": "--history is not a stapled history card: want an evidence-commitment/1 or {history: \"history_card/1\" or \"history_card/2\", request, reply}"
+  },
+  "with_both_keys": {
+    "counterparty_key": "8c0c0699a2514ab17971f9596d05cd2ef121f4b21f5aadef34d42edb5a018088",
+    "derivations": [
+      "history_card/1"
+    ],
+    "error": {
+      "error": "",
+      "exit_code": 0,
+      "safe_error": ""
+    },
+    "not_run": null,
+    "outcome": {
+      "error": "verification incomplete\nhistory answers no request",
+      "exit_code": 3,
+      "safe_error": "history checks out but answers no request"
+    },
+    "outcome_exit": 3,
+    "report": {
+      "kind": "history_card/1",
+      "verdict": "NOT_ACCEPTED",
+      "anchor_witnessed": {
+        "status": "NOT_PRESENT",
+        "reason": "no --receipt was given"
+      },
+      "findings": [],
+      "staples": [
+        {
+          "stream": "goose/node",
+          "properties": {
+            "caller_invariance": "NOT_CHECKED",
+            "card_digest": "PASS",
+            "card_form": "PASS",
+            "checkpoint_anchor": "PASS",
+            "checkpoint_consistency": "PASS",
+            "checkpoint_key": "PASS",
+            "checkpoint_signature": "PASS",
+            "commitment_checkpoint_digest": "PASS",
+            "commitment_signature": "PASS",
+            "envelope_signature": "PASS",
+            "request_binding": "NOT_PRESENT",
+            "responder_trust": "PASS",
+            "stream_match": "PASS",
+            "subject_scope": "PASS"
+          },
+          "findings": []
+        }
+      ],
+      "not_run": [
+        "the staple's nonce and freshness (min_freshness) are the reader's policy",
+        "no History property and no count: a history card carries neither",
+        "request_binding: a commitment staples the reply octets only, with no request or nonce"
+      ]
+    }
+  },
+  "wrong_key": {
+    "counterparty_key": "0000000000000000000000000000000000000000000000000000000000000000",
+    "derivations": [
+      "history_card/1"
+    ],
+    "error": {
+      "error": "",
+      "exit_code": 0,
+      "safe_error": ""
+    },
+    "not_run": null,
+    "outcome": {
+      "error": "history not accepted",
+      "exit_code": 1,
+      "safe_error": "history not accepted"
+    },
+    "outcome_exit": 1,
+    "report": {
+      "kind": "history_card/1",
+      "verdict": "NOT_ACCEPTED",
+      "anchor_witnessed": {
+        "status": "NOT_PRESENT",
+        "reason": "no --receipt was given"
+      },
+      "findings": [
+        "staples[0]: responder_trust FAIL: the staple's responder is not the counterparty key you hold",
+        "staples[0]: commitment_signature FAIL: the commitment's key_id is not the counterparty key you hold"
+      ],
+      "staples": [
+        {
+          "stream": "goose/node",
+          "properties": {
+            "caller_invariance": "NOT_CHECKED",
+            "card_digest": "PASS",
+            "card_form": "PASS",
+            "checkpoint_anchor": "PASS",
+            "checkpoint_consistency": "PASS",
+            "checkpoint_key": "PASS",
+            "checkpoint_signature": "PASS",
+            "commitment_checkpoint_digest": "PASS",
+            "commitment_signature": "FAIL",
+            "envelope_signature": "PASS",
+            "request_binding": "NOT_PRESENT",
+            "responder_trust": "FAIL",
+            "stream_match": "PASS",
+            "subject_scope": "PASS"
+          },
+          "findings": [
+            "responder_trust FAIL: the staple's responder is not the counterparty key you hold",
+            "commitment_signature FAIL: the commitment's key_id is not the counterparty key you hold"
+          ]
+        }
+      ],
+      "not_run": [
+        "the staple's nonce and freshness (min_freshness) are the reader's policy",
+        "no History property and no count: a history card carries neither",
+        "request_binding: a commitment staples the reply octets only, with no request or nonce"
+      ]
+    }
+  }
+}

@@ -1,0 +1,362 @@
+{
+  "pinned": {
+    "error": {
+      "error": "",
+      "exit_code": 0,
+      "safe_error": ""
+    },
+    "report": {
+      "kind": "personal_history_basic/1",
+      "verdict": "ACCEPTED",
+      "not_established": [
+        "any outcome: sale, payment, delivery, receipt or return",
+        "that the selection is all of the holder's deals (completeness not asserted)",
+        "that anything happened at a claimed event time",
+        "who holds the holder key"
+      ],
+      "coverage": "holder_selected",
+      "completeness": "not_asserted",
+      "selected_deals": 3,
+      "deal_states": {
+        "with a recorded failed step": 1,
+        "with no recorded step": 0,
+        "with recorded completed steps only": 2
+      },
+      "deals": [
+        {
+          "deal": "50c896dcc67b046d2e960466df3d7ce4",
+          "evidence_stream": "holder-stream-1",
+          "state": "with a recorded failed step",
+          "records": [
+            {
+              "digest": "94a82e746e512e5061170f5c039aa660e3f75f58c09d1dbfb051ed11b677f68c",
+              "leaf_index": "1",
+              "committed_at": "2026-10-15T00:00:02Z",
+              "event_time_claim": "2026-10-14T23:25:02Z",
+              "record_type": "step_completed",
+              "epistemic_type": "producer_claim"
+            },
+            {
+              "digest": "9006747944816f26cff891509297e96b8a3464c6e0a803373cc320550616c28c",
+              "leaf_index": "8",
+              "committed_at": "2026-10-15T00:00:10Z",
+              "event_time_claim": "2026-10-14T23:50:10Z",
+              "record_type": "step_failed",
+              "epistemic_type": "producer_claim"
+            }
+          ]
+        },
+        {
+          "deal": "6d443544e41e7d4878ff95318777cc05",
+          "evidence_stream": "holder-stream-1",
+          "state": "with recorded completed steps only",
+          "records": [
+            {
+              "digest": "83fbde5cafe222d3052ed7763b8806f49347cf09934813be77bd5057fd514e76",
+              "leaf_index": "4",
+              "committed_at": "2026-10-15T00:00:05Z",
+              "event_time_claim": "2026-10-14T23:40:05Z",
+              "record_type": "step_completed",
+              "epistemic_type": "producer_claim"
+            }
+          ]
+        },
+        {
+          "deal": "a34e091973f2480c793ad9b9bc5aa118",
+          "evidence_stream": "holder-stream-1",
+          "state": "with recorded completed steps only",
+          "records": [
+            {
+              "digest": "052470707a4b0679c1b99e9c053f277cfd5122a47003262580cdaa7d11234ea6",
+              "leaf_index": "0",
+              "committed_at": "2026-10-15T00:00:01Z",
+              "event_time_claim": "2026-10-14T23:20:01Z",
+              "record_type": "step_completed",
+              "epistemic_type": "producer_claim"
+            },
+            {
+              "digest": "35e98ad798dfea97e1b52075df6c78cf1c426ec21ac1ebf06a61d01700690249",
+              "leaf_index": "3",
+              "committed_at": "2026-10-15T00:00:04Z",
+              "event_time_claim": "2026-10-14T23:35:04Z",
+              "record_type": "step_completed",
+              "epistemic_type": "producer_claim"
+            }
+          ]
+        }
+      ],
+      "history_properties": {
+        "artifact_form": "PASS",
+        "definition_binding": "PASS",
+        "definition_form": "PASS",
+        "record_kinds": "PASS",
+        "selection_coverage": "PASS",
+        "single_anchor": "PASS",
+        "single_signer": "PASS"
+      },
+      "exchanges": [
+        {
+          "subject": {
+            "correlation": "50c896dcc67b046d2e960466df3d7ce4"
+          },
+          "accepted": true,
+          "message_type": "envelope",
+          "responder": "27cb07b534232cb4f4b7b269a8436fafb17c19be41fbab20ac948d1c81b0a034",
+          "properties": {
+            "anchor_inclusion": "NOT_CHECKED",
+            "anchor_match": "PASS",
+            "artifact_digest": "PASS",
+            "envelope_signature": "PASS",
+            "issued_at_form": "PASS",
+            "profile_version": "PASS",
+            "request_binding": "PASS",
+            "responder_key_current": "NOT_CHECKED",
+            "responder_trust": "PASS",
+            "subject_binding": "PASS",
+            "verification_binding": "NOT_PRESENT"
+          }
+        },
+        {
+          "subject": {
+            "correlation": "6d443544e41e7d4878ff95318777cc05"
+          },
+          "accepted": true,
+          "message_type": "envelope",
+          "responder": "27cb07b534232cb4f4b7b269a8436fafb17c19be41fbab20ac948d1c81b0a034",
+          "properties": {
+            "anchor_inclusion": "NOT_CHECKED",
+            "anchor_match": "PASS",
+            "artifact_digest": "PASS",
+            "envelope_signature": "PASS",
+            "issued_at_form": "PASS",
+            "profile_version": "PASS",
+            "request_binding": "PASS",
+            "responder_key_current": "NOT_CHECKED",
+            "responder_trust": "PASS",
+            "subject_binding": "PASS",
+            "verification_binding": "NOT_PRESENT"
+          }
+        },
+        {
+          "subject": {
+            "correlation": "a34e091973f2480c793ad9b9bc5aa118"
+          },
+          "accepted": true,
+          "message_type": "envelope",
+          "responder": "27cb07b534232cb4f4b7b269a8436fafb17c19be41fbab20ac948d1c81b0a034",
+          "properties": {
+            "anchor_inclusion": "NOT_CHECKED",
+            "anchor_match": "PASS",
+            "artifact_digest": "PASS",
+            "envelope_signature": "PASS",
+            "issued_at_form": "PASS",
+            "profile_version": "PASS",
+            "request_binding": "PASS",
+            "responder_key_current": "NOT_CHECKED",
+            "responder_trust": "PASS",
+            "subject_binding": "PASS",
+            "verification_binding": "NOT_PRESENT"
+          }
+        }
+      ],
+      "findings": [],
+      "not_run": [
+        "anchor_inclusion: no verification material kind exists for a derivation's artifact (PA-13)",
+        "that the anchor is a witnessed checkpoint tick committing to each stream an artifact names (PA-14)",
+        "responder_key_current: this verifier is offline"
+      ],
+      "signing_keys": [
+        "27cb07b534232cb4f4b7b269a8436fafb17c19be41fbab20ac948d1c81b0a034"
+      ],
+      "recipient": "recipient-1",
+      "mode": "handed_over",
+      "mode_note": "the holder formed the requests (PH §8.2): request_binding shows only that each answer matches the request octets in the file, not that the recipient asked",
+      "limits": [
+        "one holder key answered for every deal; a record's signature is outside what the Basic level reveals, so that is not evidence the key's holder made the deals",
+        "deal references and record digests are the same in every History that includes the deal, so two recipients can tell they received the same deal, and the deal's other party knows its reference",
+        "a record digest can confirm a guessed record when the record's content is enumerable",
+        "gaps in leaf_index show how many records a stream holds beside the deal's steps, and where",
+        "committed_at is the time the holder's stream assigned; event_time_claim is the holder's agent's claim; neither is a witnessed time",
+        "a recipient can forward what it received",
+        "a deal reference is chosen by whichever party opened the deal, and the file does not say which",
+        "epistemic_type is the holder's own label for each record, never a corroboration by anyone else"
+      ]
+    }
+  },
+  "unpinned": {
+    "error": {
+      "error": "",
+      "exit_code": 0,
+      "safe_error": ""
+    },
+    "report": {
+      "kind": "personal_history_basic/1",
+      "verdict": "NOT_ACCEPTED",
+      "not_established": [
+        "any outcome: sale, payment, delivery, receipt or return",
+        "that the selection is all of the holder's deals (completeness not asserted)",
+        "that anything happened at a claimed event time",
+        "who holds the holder key"
+      ],
+      "coverage": "holder_selected",
+      "completeness": "not_asserted",
+      "deals": [
+        {
+          "deal": "50c896dcc67b046d2e960466df3d7ce4",
+          "evidence_stream": "holder-stream-1",
+          "records": [
+            {
+              "digest": "94a82e746e512e5061170f5c039aa660e3f75f58c09d1dbfb051ed11b677f68c",
+              "leaf_index": "1",
+              "committed_at": "2026-10-15T00:00:02Z",
+              "event_time_claim": "2026-10-14T23:25:02Z",
+              "record_type": "step_completed",
+              "epistemic_type": "producer_claim"
+            },
+            {
+              "digest": "9006747944816f26cff891509297e96b8a3464c6e0a803373cc320550616c28c",
+              "leaf_index": "8",
+              "committed_at": "2026-10-15T00:00:10Z",
+              "event_time_claim": "2026-10-14T23:50:10Z",
+              "record_type": "step_failed",
+              "epistemic_type": "producer_claim"
+            }
+          ]
+        },
+        {
+          "deal": "6d443544e41e7d4878ff95318777cc05",
+          "evidence_stream": "holder-stream-1",
+          "records": [
+            {
+              "digest": "83fbde5cafe222d3052ed7763b8806f49347cf09934813be77bd5057fd514e76",
+              "leaf_index": "4",
+              "committed_at": "2026-10-15T00:00:05Z",
+              "event_time_claim": "2026-10-14T23:40:05Z",
+              "record_type": "step_completed",
+              "epistemic_type": "producer_claim"
+            }
+          ]
+        },
+        {
+          "deal": "a34e091973f2480c793ad9b9bc5aa118",
+          "evidence_stream": "holder-stream-1",
+          "records": [
+            {
+              "digest": "052470707a4b0679c1b99e9c053f277cfd5122a47003262580cdaa7d11234ea6",
+              "leaf_index": "0",
+              "committed_at": "2026-10-15T00:00:01Z",
+              "event_time_claim": "2026-10-14T23:20:01Z",
+              "record_type": "step_completed",
+              "epistemic_type": "producer_claim"
+            },
+            {
+              "digest": "35e98ad798dfea97e1b52075df6c78cf1c426ec21ac1ebf06a61d01700690249",
+              "leaf_index": "3",
+              "committed_at": "2026-10-15T00:00:04Z",
+              "event_time_claim": "2026-10-14T23:35:04Z",
+              "record_type": "step_completed",
+              "epistemic_type": "producer_claim"
+            }
+          ]
+        }
+      ],
+      "history_properties": {
+        "artifact_form": "PASS",
+        "definition_binding": "PASS",
+        "definition_form": "PASS",
+        "record_kinds": "PASS",
+        "selection_coverage": "PASS",
+        "single_anchor": "PASS",
+        "single_signer": "PASS"
+      },
+      "exchanges": [
+        {
+          "subject": {
+            "correlation": "50c896dcc67b046d2e960466df3d7ce4"
+          },
+          "accepted": false,
+          "message_type": "envelope",
+          "responder": "27cb07b534232cb4f4b7b269a8436fafb17c19be41fbab20ac948d1c81b0a034",
+          "properties": {
+            "anchor_inclusion": "NOT_CHECKED",
+            "anchor_match": "PASS",
+            "artifact_digest": "PASS",
+            "envelope_signature": "PASS",
+            "issued_at_form": "PASS",
+            "profile_version": "PASS",
+            "request_binding": "PASS",
+            "responder_key_current": "NOT_CHECKED",
+            "responder_trust": "FAIL",
+            "subject_binding": "PASS",
+            "verification_binding": "NOT_PRESENT"
+          }
+        },
+        {
+          "subject": {
+            "correlation": "6d443544e41e7d4878ff95318777cc05"
+          },
+          "accepted": false,
+          "message_type": "envelope",
+          "responder": "27cb07b534232cb4f4b7b269a8436fafb17c19be41fbab20ac948d1c81b0a034",
+          "properties": {
+            "anchor_inclusion": "NOT_CHECKED",
+            "anchor_match": "PASS",
+            "artifact_digest": "PASS",
+            "envelope_signature": "PASS",
+            "issued_at_form": "PASS",
+            "profile_version": "PASS",
+            "request_binding": "PASS",
+            "responder_key_current": "NOT_CHECKED",
+            "responder_trust": "FAIL",
+            "subject_binding": "PASS",
+            "verification_binding": "NOT_PRESENT"
+          }
+        },
+        {
+          "subject": {
+            "correlation": "a34e091973f2480c793ad9b9bc5aa118"
+          },
+          "accepted": false,
+          "message_type": "envelope",
+          "responder": "27cb07b534232cb4f4b7b269a8436fafb17c19be41fbab20ac948d1c81b0a034",
+          "properties": {
+            "anchor_inclusion": "NOT_CHECKED",
+            "anchor_match": "PASS",
+            "artifact_digest": "PASS",
+            "envelope_signature": "PASS",
+            "issued_at_form": "PASS",
+            "profile_version": "PASS",
+            "request_binding": "PASS",
+            "responder_key_current": "NOT_CHECKED",
+            "responder_trust": "FAIL",
+            "subject_binding": "PASS",
+            "verification_binding": "NOT_PRESENT"
+          }
+        }
+      ],
+      "findings": [],
+      "not_run": [
+        "anchor_inclusion: no verification material kind exists for a derivation's artifact (PA-13)",
+        "that the anchor is a witnessed checkpoint tick committing to each stream an artifact names (PA-14)",
+        "responder_key_current: this verifier is offline"
+      ],
+      "trust_note": "no --holder-key was given, so responder_trust cannot pass and no envelope is accepted (IP §7.2). The other checks were run as if the keys in signing_keys were trusted. Obtain the holder's key by another channel, pin it with --holder-key, and run again",
+      "signing_keys": [
+        "27cb07b534232cb4f4b7b269a8436fafb17c19be41fbab20ac948d1c81b0a034"
+      ],
+      "recipient": "recipient-1",
+      "mode": "handed_over",
+      "mode_note": "the holder formed the requests (PH §8.2): request_binding shows only that each answer matches the request octets in the file, not that the recipient asked",
+      "limits": [
+        "one holder key answered for every deal; a record's signature is outside what the Basic level reveals, so that is not evidence the key's holder made the deals",
+        "deal references and record digests are the same in every History that includes the deal, so two recipients can tell they received the same deal, and the deal's other party knows its reference",
+        "a record digest can confirm a guessed record when the record's content is enumerable",
+        "gaps in leaf_index show how many records a stream holds beside the deal's steps, and where",
+        "committed_at is the time the holder's stream assigned; event_time_claim is the holder's agent's claim; neither is a witnessed time",
+        "a recipient can forward what it received",
+        "a deal reference is chosen by whichever party opened the deal, and the file does not say which",
+        "epistemic_type is the holder's own label for each record, never a corroboration by anyone else"
+      ]
+    }
+  }
+}

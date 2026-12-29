@@ -1,0 +1,181 @@
+{
+  "bad_sig": {
+    "type": "countersign/v1",
+    "signer": {
+      "id": "cs-indep",
+      "key_id": "679f9f92eefd7856b7472ee8b0ad7342ce0ea3bbe1a59c1311b5db9a9a5b43a2"
+    },
+    "over": "469b7348cc708a14f7294174d30ec4a6cf805e2e08c775bd907c535196003798",
+    "statement": {
+      "checks": [
+        {
+          "name": "graph_closure",
+          "result": "pass"
+        },
+        {
+          "name": "per_record_membership",
+          "result": "pass"
+        }
+      ],
+      "recomputed_at": "2026-01-01T00:05:00Z",
+      "scope": {
+        "ledger_id": "cli-fixed-log-01",
+        "period": "2026-01",
+        "closure_depth": 2
+      }
+    },
+    "signature": "063b7a3b8d6cfc86bf543ce31889f0e212b35a11c069828f8839177c95ee102e07ad735f2ce1274e8ee2e11f34d5072687f82a5787f43428433f808ea84a7105"
+  },
+  "resolved": {
+    "type": "countersign/v1",
+    "signer": {
+      "id": "cs-indep",
+      "key_id": "679f9f92eefd7856b7472ee8b0ad7342ce0ea3bbe1a59c1311b5db9a9a5b43a2"
+    },
+    "over": "469b7348cc708a14f7294174d30ec4a6cf805e2e08c775bd907c535196003798",
+    "statement": {
+      "checks": [
+        {
+          "name": "graph_closure",
+          "result": "pass"
+        },
+        {
+          "name": "per_record_membership",
+          "result": "pass"
+        }
+      ],
+      "recomputed_at": "2026-01-01T00:05:00Z",
+      "scope": {
+        "ledger_id": "cli-fixed-log-01",
+        "period": "2026-01",
+        "closure_depth": 2
+      }
+    },
+    "signature": "663b7a3b8d6cfc86bf543ce31889f0e212b35a11c069828f8839177c95ee102e07ad735f2ce1274e8ee2e11f34d5072687f82a5787f43428433f808ea84a7105"
+  },
+  "self": {
+    "type": "countersign/v1",
+    "signer": {
+      "id": "cs-self",
+      "key_id": "41f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b588"
+    },
+    "over": "469b7348cc708a14f7294174d30ec4a6cf805e2e08c775bd907c535196003798",
+    "statement": {
+      "checks": [
+        {
+          "name": "graph_closure",
+          "result": "pass"
+        },
+        {
+          "name": "per_record_membership",
+          "result": "pass"
+        }
+      ],
+      "recomputed_at": "2026-01-01T00:05:00Z",
+      "scope": {
+        "ledger_id": "cli-fixed-log-01",
+        "period": "2026-01",
+        "closure_depth": 2
+      }
+    },
+    "signature": "3a9304ef2e8071802977f7cb84755d54427081833ebf3a3cc0652ed057ef513ee3d0dfc1c38c7ff6ce053c632a47a49d287adc4ef27ff2aab5c1dd5a92c3b302"
+  },
+  "trusted_prod_hex": "776b6fad0cdde3fde73eb3fd3ba811c000e7ccae788e7f34e8fbbf639709bca6",
+  "trusted_producer": {
+    "type": "countersign/v1",
+    "signer": {
+      "id": "cs-trusted-prod",
+      "key_id": "776b6fad0cdde3fde73eb3fd3ba811c000e7ccae788e7f34e8fbbf639709bca6"
+    },
+    "over": "469b7348cc708a14f7294174d30ec4a6cf805e2e08c775bd907c535196003798",
+    "statement": {
+      "checks": [
+        {
+          "name": "graph_closure",
+          "result": "pass"
+        },
+        {
+          "name": "per_record_membership",
+          "result": "pass"
+        }
+      ],
+      "recomputed_at": "2026-01-01T00:05:00Z",
+      "scope": {
+        "ledger_id": "cli-fixed-log-01",
+        "period": "2026-01",
+        "closure_depth": 2
+      }
+    },
+    "signature": "e03045b9cd2a174a6981309ee52944b7b0563f2045bc5326a59e4030989f290382e847c8349c0f6a0e1ce8423478a82a0a8701d325dc59132849bf2274222e0d"
+  },
+  "unresolved": {
+    "type": "countersign/v1",
+    "signer": {
+      "id": "cs-unknown",
+      "key_id": "b3f0e46486e055e0b42da4be0504bb0e47c02e8039189636c68c7a391faef655"
+    },
+    "over": "469b7348cc708a14f7294174d30ec4a6cf805e2e08c775bd907c535196003798",
+    "statement": {
+      "checks": [
+        {
+          "name": "graph_closure",
+          "result": "pass"
+        },
+        {
+          "name": "per_record_membership",
+          "result": "pass"
+        }
+      ],
+      "recomputed_at": "2026-01-01T00:05:00Z",
+      "scope": {
+        "ledger_id": "cli-fixed-log-01",
+        "period": "2026-01",
+        "closure_depth": 2
+      }
+    },
+    "signature": "5b01211063b786ba1a9af9e7c140d746ed9d6fe00657a84f4f4375520eb1c941f86e87482f6b817bf19f4218b16c625a75c4827eb88648f6e57ce4cd7d3c5904"
+  },
+  "unverified": {
+    "type": "cose-sign1",
+    "signer": {
+      "id": "cs-cose",
+      "key_id": "679f9f92eefd7856b7472ee8b0ad7342ce0ea3bbe1a59c1311b5db9a9a5b43a2"
+    },
+    "over": "469b7348cc708a14f7294174d30ec4a6cf805e2e08c775bd907c535196003798",
+    "statement": {
+      "checks": null,
+      "recomputed_at": "",
+      "scope": {
+        "ledger_id": ""
+      }
+    },
+    "signature": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "wrong_over": {
+    "type": "countersign/v1",
+    "signer": {
+      "id": "cs-wrong-over",
+      "key_id": "679f9f92eefd7856b7472ee8b0ad7342ce0ea3bbe1a59c1311b5db9a9a5b43a2"
+    },
+    "over": "0000000000000000000000000000000000000000000000000000000000000000",
+    "statement": {
+      "checks": [
+        {
+          "name": "graph_closure",
+          "result": "pass"
+        },
+        {
+          "name": "per_record_membership",
+          "result": "pass"
+        }
+      ],
+      "recomputed_at": "2026-01-01T00:05:00Z",
+      "scope": {
+        "ledger_id": "cli-fixed-log-01",
+        "period": "2026-01",
+        "closure_depth": 2
+      }
+    },
+    "signature": "bb0b19b1d62625f1f21ab754382940eb7e1226fa0961825907fe285385aa433a1a91ebf347c55ad6dee6d1206a29c71123a119286be40d85b495c0e0a979d509"
+  }
+}
