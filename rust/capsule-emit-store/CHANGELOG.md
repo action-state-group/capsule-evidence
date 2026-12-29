@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.0.10 (2026-12-29)
+
+- **Breaking:** takes `agent-action-capsule` 0.26.0, `evidence-request` 0.15.0 and `checkpointed-local-log` 0.19.0 ([#1420](https://github.com/action-state-group/capsule-evidence/issues/1420)). A program that passes their types to this crate needs the same versions.
+- The documentation says that `pad_bucket` does not pad a log of book facts ([#1551](https://github.com/action-state-group/capsule-evidence/pull/1551)).
+- With the `shelf` feature it requires `capsule-evidence-artifact` 0.0.11. A program that passes its types to this crate needs the same version.
+
 ## 0.0.9 (2026-12-28)
 
 - **Breaking: every checkpoint is signed in the draft -04 claims form, also on a book in the older format** ([#1465](https://github.com/action-state-group/capsule-evidence/pull/1465)). The leaves of such a book stay as they are, and checkpoints already signed in the -01 form stay readable. A reader on `checkpointed-local-log` older than Python 0.18, Go 0.10, Rust 0.12 or TypeScript 0.11 finds the new checkpoints malformed; the book is intact, so update the reader first. After this version, do not go back past 0.0.8 on the same book: the file store of 0.0.7 refuses to open it.

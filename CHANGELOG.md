@@ -6,6 +6,39 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+## capsule-evidence 0.0.24, capsule-evidence-store 0.0.10, capsule-evidence-artifact 0.0.11 — 2026-12-29
+
+### Changed
+
+- **Break:** a record with verdict `errored` and no effect, or a `planned` or `confirmed` effect (draft -07 5.5.2 pairs `errored` with `dispatched_unconfirmed`, which neither derives), is now refused, in Python (`seal`, `build_capsule`, `produce.build`), Go (`Build`), TypeScript (`build`) and Rust (`produce::build`). Nothing is filled in. `seal` also refuses an errored effect with no `status`. An `errored` record may state `dispatched`, `failed` or `reverted`. Records already written read as before.
+
+  Before: `seal(payload, verdict="errored")`
+
+  After: `seal(payload, verdict="errored", effect={"status": "dispatched"})`
+
+  The other calls take the action's own `type` and irreversibility class with `status="dispatched"` and `effect_attestation="runtime_claimed"`; each refusal message shows the call.
+- Rust: `assurance.effect_mode` of an `errored` record sealed by `seal_local_record_with_options` (and the calls that pass `verdict_class` to it) now follows the effect member, `dispatched_unconfirmed` for a `dispatched` one; it was always `not_applicable`. Only new `errored` records change; records already written verify unchanged.
+
+### Changed (examples): the share-one-action guide covers five places where a first run stopped or guessed
+
+It now says what an app with no sign-in of its own does, when a command or chat records nothing, what a refused ask reads, and which witness directory the viewer needs for a witnessed record. The guide and the starter install 0.31.0 or later and say that the public log ID of a new ledger is random. ([#1564](https://github.com/action-state-group/capsule-evidence/issues/1564))
+
+### Docs: `pad_bucket` does not pad a log of book facts
+
+The descriptions of `cadence.pad_bucket` (`PadBucket`) now say that it pads only the ticks of a shelf that is not yet a log of book facts. A stamp is never padded, so on a shelf whose cadence log records book facts the setting does nothing. No behaviour changes.
+
+### Fixed: `GetCapsule` refuses a padding record
+
+`cli.GetCapsule` and `cli.GetCapsuleWithKeys` returned whatever the artifact store held under an id, including a padding record, which is not a Capsule. They now return an error for one.
+
+### Fixed: a bundle over a log with a padding record verifies
+
+`cli.AssembleBundle` over a log that held a stored padding record failed with `record_identity_invalid`. The bundle now carries such a leaf in `completeness_certificate.non_record_leaves`. A bundle over a log without one is unchanged.
+
+### Fixed: the capsulectl skill exports the JSON switch
+
+The skill now says `export CAPSULECTL_JSON=1`: a variable set without `export` does not reach capsulectl.
+
 ### Changed (rust): agent-action-capsule 0.26, evidence-request 0.15 and checkpointed-local-log 0.19
 
 The three Rust crates take `agent-action-capsule` 0.26.0, `evidence-request` 0.15.0 and `checkpointed-local-log` 0.19.0, so an application that passes types of these crates to them must take the same versions. A record that declares `digest_alg` has no valid signature in these crates, and a backfilled record whose times are not RFC 3339 date-times fails verification ([#1452](https://github.com/action-state-group/capsule-evidence/issues/1452)). A checkpoint of an older book, in the draft -01 claims form, is still read and verifies. A repeated member name is still refused, but the error text is now `repeated object member name`. A checkpoint whose log id is empty gets no signed COSE statement: the log library signs none without an issuer. ([#1420](https://github.com/action-state-group/capsule-evidence/issues/1420))

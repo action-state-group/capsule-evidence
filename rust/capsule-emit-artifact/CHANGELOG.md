@@ -6,6 +6,11 @@ this crate uses [Semantic Versioning](https://semver.org/) once it reaches 1.0.
 
 ## Unreleased
 
+## 0.0.11 — 2026-12-29
+
+- **Breaking:** Takes `agent-action-capsule` 0.26.0 and `checkpointed-local-log` 0.19.0 ([#1420](https://github.com/action-state-group/capsule-evidence/issues/1420)). A program that passes their types to this crate needs the same versions.
+- `init` refuses a SQLite or MySQL store that lost a table, naming the missing tables, instead of making them again, empty ([#1415](https://github.com/action-state-group/capsule-evidence/issues/1415)). A Python or Rust ledger opened to provision refuses such a store too. The order `find` returns records put inside one transaction is now said to be undefined.
+
 ## 0.0.10 — 2026-12-28
 
 [#1421](https://github.com/action-state-group/capsule-evidence/pull/1421), the SQL stores ([#1414](https://github.com/action-state-group/capsule-evidence/issues/1414)):
