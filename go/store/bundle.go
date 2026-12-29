@@ -577,7 +577,7 @@ func conductPackCited(id string, h Header, packs []string) (string, error) {
 			return "", fmt.Errorf("%w: %s %s: statement is not JSON: %v", ErrCorrupt, h.RecordType, id, err)
 		}
 		var err error
-		if refs, err = appendContractRefs(refs, statement); err != nil {
+		if refs, err = appendContractRefs(refs, jsonNode{value: statement}); err != nil {
 			return "", fmt.Errorf("%w: %s %s", err, h.RecordType, id)
 		}
 	}
@@ -594,12 +594,12 @@ func conductPackCited(id string, h Header, packs []string) (string, error) {
 // (matched without regard to case, as a typed decode would), at any depth of
 // a decoded statement. A contract_ref that is not a string cannot be
 // classified, so it is an error and the caller fails closed.
-func appendContractRefs(refs []string, value any) ([]string, error) {
-	switch v := value.(type) {
-	case map[string]any:
-		for key, member := range v {
+func appendContractRefs(refs []string, n jsonNode) ([]string, error) {
+	if n.isObject() {
+		for _, key := range n.keys() {
+			member := n.get(key)
 			if strings.EqualFold(key, "contract_ref") {
-				text, ok := member.(string)
+				text, ok := member.str()
 				if !ok {
 					return nil, fmt.Errorf("%w: contract_ref is not a string", ErrCorrupt)
 				}
@@ -611,12 +611,12 @@ func appendContractRefs(refs []string, value any) ([]string, error) {
 				return nil, err
 			}
 		}
-	case []any:
-		for _, member := range v {
-			var err error
-			if refs, err = appendContractRefs(refs, member); err != nil {
-				return nil, err
-			}
+		return refs, nil
+	}
+	for _, member := range n.items() {
+		var err error
+		if refs, err = appendContractRefs(refs, member); err != nil {
+			return nil, err
 		}
 	}
 	return refs, nil
@@ -686,7 +686,7 @@ func strictDecode[T any](raw json.RawMessage) (T, error) {
 	if err != nil {
 		return zero, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
-	want, err := canonical.JCS(disclosed)
+	want, err := canonical.JCS(disclosed.value)
 	if err != nil {
 		return zero, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
@@ -959,11 +959,10 @@ func verifyBundle(data []byte, publicKeys [][]byte) (VerifiedBundle, error) {
 	if jsonValuesOver(data, MaxBundleValues) {
 		return VerifiedBundle{}, fmt.Errorf("%w: limit: bundle values: over %d", ErrInvalid, MaxBundleValues)
 	}
-	decoded, err := decodeStrictJSON(data)
+	tree, err := decodeStrictJSON(data)
 	if err != nil {
 		return VerifiedBundle{}, fmt.Errorf("%w: bundle JSON: %v", ErrInvalid, err)
 	}
-	tree := jsonNode{value: decoded}
 	if !tree.isObject() {
 		return VerifiedBundle{}, fmt.Errorf("%w: bundle is not a JSON object", ErrInvalid)
 	}
@@ -992,14 +991,14 @@ func verifyBundle(data []byte, publicKeys [][]byte) (VerifiedBundle, error) {
 	// beside a passing checkpoint. Reuse its embedded VerificationResult when
 	// strict mode left the plain proof claims untouched, and call the plain
 	// verifier only when strict mode rewrote them.
-	strict := aacbundle.VerifyStrict(decoded, aacbundle.StrictOptions{Options: options})
+	strict := aacbundle.VerifyStrict(tree.value, aacbundle.StrictOptions{Options: options})
 	signatures := strict.Claim("signatures")
 	if signatures != nil && signatures.Status == "fail" {
 		return VerifiedBundle{}, fmt.Errorf("%w: bundle record signatures: %v", ErrInvalid, signatures.Findings)
 	}
 	result := strict.VerificationResult
 	if strictProofsRewritten(tree, strict) {
-		result = aacbundle.VerifyBundleWithOptions(decoded, options)
+		result = aacbundle.VerifyBundleWithOptions(tree.value, options)
 	}
 	out := VerifiedBundle{
 		Bytes:      bytes.Clone(data),

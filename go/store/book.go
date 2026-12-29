@@ -422,31 +422,38 @@ type capsuleBinding struct {
 // agent_input_digest instead, and carries no such member.
 const RecordHeaderMember = "evidence_record_header"
 
-func inlineHeaderFrom(fields map[string]any) ([]byte, bool, error) {
-	member, ok := fields[RecordHeaderMember]
-	if !ok {
+func decodeCapsuleNode(capsule []byte) (jsonNode, error) {
+	decoded, err := decodeJSON(capsule)
+	if err != nil {
+		return jsonNode{}, err
+	}
+	node := jsonNode{value: decoded}
+	if !node.isObject() {
+		return jsonNode{}, fmt.Errorf("capsule is not a JSON object")
+	}
+	return node, nil
+}
+
+func inlineHeaderFrom(capsule jsonNode) ([]byte, bool, error) {
+	if !capsule.has(RecordHeaderMember) {
 		return nil, false, nil
 	}
-	header, err := canonical.JCS(member)
+	header, err := canonical.JCS(capsule.get(RecordHeaderMember).value)
 	return header, true, err
 }
 
 // inlineHeader returns the header a caller-sealed capsule carries in
 // RecordHeaderMember, in its canonical form, and whether it carries one.
 func inlineHeader(capsule []byte) ([]byte, bool, error) {
-	decoded, err := decodeJSON(capsule)
+	node, err := decodeCapsuleNode(capsule)
 	if err != nil {
 		return nil, false, err
 	}
-	fields, ok := decoded.(map[string]any)
-	if !ok {
-		return nil, false, fmt.Errorf("capsule is not a JSON object")
-	}
-	return inlineHeaderFrom(fields)
+	return inlineHeaderFrom(node)
 }
 
-func checkCapsuleBinding(agentInputDigest string, fields map[string]any, header []byte) error {
-	carried, inline, err := inlineHeaderFrom(fields)
+func checkCapsuleBinding(agentInputDigest string, capsule jsonNode, header []byte) error {
+	carried, inline, err := inlineHeaderFrom(capsule)
 	if err != nil {
 		return err
 	}
@@ -454,9 +461,7 @@ func checkCapsuleBinding(agentInputDigest string, fields map[string]any, header 
 	// salted pair, and a mark unknown here says nothing), so it commits none.
 	// The mark is looked up by its exact name, which decoding into a struct
 	// would not do.
-	attestation, _ := fields["model_attestation"].(map[string]any)
-	compute, _ := attestation["compute_attestation"].(map[string]any)
-	_, marked := compute["agent_input_commitment"]
+	marked := capsule.get("model_attestation").get("compute_attestation").has("agent_input_commitment")
 	committed := !marked && agentInputDigest == digestBytes(header)
 	switch {
 	case inline && committed:
@@ -479,15 +484,11 @@ func capsuleBindsHeader(capsule, header []byte) error {
 	if err := json.Unmarshal(capsule, &binding); err != nil {
 		return err
 	}
-	decoded, err := decodeJSON(capsule)
+	node, err := decodeCapsuleNode(capsule)
 	if err != nil {
 		return err
 	}
-	fields, ok := decoded.(map[string]any)
-	if !ok {
-		return fmt.Errorf("capsule is not a JSON object")
-	}
-	return checkCapsuleBinding(binding.ModelAttestation.ComputeAttestation.AgentInputDigest, fields, header)
+	return checkCapsuleBinding(binding.ModelAttestation.ComputeAttestation.AgentInputDigest, node, header)
 }
 
 // checkCapsuleCommitsHeader requires the capsule to verify as recordID and to
@@ -513,20 +514,16 @@ func checkCapsuleCommitsHeaderWith(recordID string, capsule, header []byte, cano
 	if err := json.Unmarshal(capsule, &binding); err != nil {
 		return fmt.Errorf("%w: capsule %s: %v", ErrCorrupt, recordID, err)
 	}
-	decoded, err := decodeJSON(capsule)
+	node, err := decodeCapsuleNode(capsule)
 	if err != nil {
 		return fmt.Errorf("%w: capsule %s: %v", ErrCorrupt, recordID, err)
 	}
-	fields, ok := decoded.(map[string]any)
-	if !ok {
-		return fmt.Errorf("%w: capsule %s: capsule is not a JSON object", ErrCorrupt, recordID)
-	}
-	if err := checkCapsuleBinding(binding.ModelAttestation.ComputeAttestation.AgentInputDigest, fields, header); err != nil {
+	if err := checkCapsuleBinding(binding.ModelAttestation.ComputeAttestation.AgentInputDigest, node, header); err != nil {
 		return fmt.Errorf("%w: capsule %s: %v", ErrCorrupt, recordID, err)
 	}
 	var marker TimeMarker
-	if member, ok := fields[TimeMarkerMember]; ok {
-		marker, err = parseTimeMarker(member)
+	if node.has(TimeMarkerMember) {
+		marker, err = parseTimeMarker(node.get(TimeMarkerMember).value)
 		if err != nil {
 			return fmt.Errorf("%w: capsule %s: %v", ErrCorrupt, recordID, err)
 		}

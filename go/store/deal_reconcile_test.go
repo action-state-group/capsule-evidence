@@ -363,16 +363,17 @@ func TestDealReconcileRefusesMalformedInput(t *testing.T) {
 }
 
 func TestResolvePointer(t *testing.T) {
-	doc, err := decodeJSON([]byte(`{"a/b":{"c~d":[10,{"e":null}]},"":1}`))
+	rawDoc, err := decodeJSON([]byte(`{"a/b":{"c~d":[10,{"e":null}]},"":1}`))
 	if err != nil {
 		t.Fatal(err)
 	}
+	doc := jsonNode{value: rawDoc}
 	for pointer, want := range map[string]string{"/a~1b/c~0d/0": "10", "/a~1b/c~0d/1/e": "<nil>", "/": "1"} {
 		got, found, err := resolvePointer(doc, pointer)
 		if err != nil || !found {
 			t.Fatalf("%s: found %v, err %v", pointer, found, err)
 		}
-		if s := strings.TrimSpace(jsonText(got)); s != want {
+		if s := strings.TrimSpace(jsonText(got.value)); s != want {
 			t.Fatalf("%s: got %s, want %s", pointer, s, want)
 		}
 	}

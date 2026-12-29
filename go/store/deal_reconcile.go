@@ -339,12 +339,13 @@ func mapHalf(h DealHalf, mapping HalfMapping) (mappedHalf, error) {
 	if err != nil {
 		return mappedHalf{}, fmt.Errorf("%w: a half is not one JSON value: %v", ErrInvalid, err)
 	}
+	root := jsonNode{value: doc}
 	text := func(member string) (string, bool, error) {
-		v, found, err := resolvePointer(doc, mapping.Members[member])
+		v, found, err := resolvePointer(root, mapping.Members[member])
 		if err != nil || !found {
 			return "", false, err
 		}
-		s, ok := v.(string)
+		s, ok := v.str()
 		return s, ok, nil
 	}
 	m := mappedHalf{digest: digestBytes(h.Octets), commitments: map[string]string{}}
@@ -579,43 +580,45 @@ func buildDealResult(in DealReconcileInput, halves []mappedHalf, out DealReconci
 // resolvePointer resolves an RFC 6901 JSON Pointer in decoded JSON. found
 // is false when it resolves to nothing; a pointer that is not of RFC 6901's
 // form is an error.
-func resolvePointer(doc any, pointer string) (value any, found bool, err error) {
+func resolvePointer(doc jsonNode, pointer string) (value jsonNode, found bool, err error) {
 	if pointer == "" {
 		return doc, true, nil
 	}
 	if !strings.HasPrefix(pointer, "/") {
-		return nil, false, fmt.Errorf("%w: JSON Pointer %q does not start with /", ErrInvalid, pointer)
+		return jsonNode{}, false, fmt.Errorf("%w: JSON Pointer %q does not start with /", ErrInvalid, pointer)
 	}
 	tokens := strings.Split(pointer[1:], "/")
 	// The whole pointer is checked before any of it is followed, so an
 	// ill-formed escape is refused even past a member that is absent.
 	for _, token := range tokens {
 		if strings.Contains(strings.NewReplacer("~0", "", "~1", "").Replace(token), "~") {
-			return nil, false, fmt.Errorf("%w: JSON Pointer %q has a bad escape", ErrInvalid, pointer)
+			return jsonNode{}, false, fmt.Errorf("%w: JSON Pointer %q has a bad escape", ErrInvalid, pointer)
 		}
 	}
 	value = doc
 	for _, token := range tokens {
 		token = strings.NewReplacer("~1", "/", "~0", "~").Replace(token)
-		switch node := value.(type) {
-		case map[string]any:
-			if value, found = node[token]; !found {
-				return nil, false, nil
+		if value.isObject() {
+			if !value.has(token) {
+				return jsonNode{}, false, nil
 			}
-		case []any:
-			// RFC 6901 array-index: "0", or digits with no leading zero. A
-			// sign, "-" or any other token names no element.
-			if !arrayIndex.MatchString(token) {
-				return nil, false, nil
-			}
-			index, err := strconv.Atoi(token)
-			if err != nil || index >= len(node) {
-				return nil, false, nil
-			}
-			value = node[index]
-		default:
-			return nil, false, nil
+			value = value.get(token)
+			continue
 		}
+		n, ok := value.arrayLen()
+		if !ok {
+			return jsonNode{}, false, nil
+		}
+		// RFC 6901 array-index: "0", or digits with no leading zero. A
+		// sign, "-" or any other token names no element.
+		if !arrayIndex.MatchString(token) {
+			return jsonNode{}, false, nil
+		}
+		index, err := strconv.Atoi(token)
+		if err != nil || index >= n {
+			return jsonNode{}, false, nil
+		}
+		value, _ = value.elem(index)
 	}
 	return value, true, nil
 }

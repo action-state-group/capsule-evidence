@@ -430,7 +430,11 @@ func (s *Shelf) bookIDOf(ctx context.Context, log CadenceLog) (string, error) {
 		err := s.db.QueryRowContext(ctx, `SELECT record_id FROM book_records WHERE book_id = ? ORDER BY seq LIMIT 1`, b.book.id).Scan(&id)
 		return id, err
 	}
-	entries, err := log.substrate().(*CLLSubstrate).Entries(ctx, 0, 1)
+	cll, ok := log.substrate().(*CLLSubstrate)
+	if !ok {
+		return "", fmt.Errorf("%w: log %s substrate is not a CLL substrate", ErrInvalid, log.LogID())
+	}
+	entries, err := cll.Entries(ctx, 0, 1)
 	if err != nil {
 		return "", err
 	}
@@ -465,14 +469,14 @@ func (c *Cadence) factFor(ctx context.Context, n uint64, log CadenceLog, at time
 	profile, link, status := ProfileNone, LinkValue{}, json.RawMessage(nil)
 	// Only a book is described by a profile; a host log's fact is always
 	// profile "none" with the empty link value and {} (§2.4, §4).
-	if _, isBook := log.(bookLog); isBook && !journal && c.cfg.Status != nil {
+	if bLog, isBook := log.(bookLog); isBook && !journal && c.cfg.Status != nil {
 		var p string
 		var l LinkValue
 		var st json.RawMessage
 		var ok bool
 		switch sp := c.cfg.Status.(type) {
 		case BookStatusProvider:
-			in := StatusInput{N: n, BookID: bookID, LogID: log.LogID(), Book: log.(bookLog).book}
+			in := StatusInput{N: n, BookID: bookID, LogID: log.LogID(), Book: bLog.book}
 			if in.Journals, err = s.existingJournalViewLocked(ctx); err != nil {
 				return pendingFact{}, err
 			}

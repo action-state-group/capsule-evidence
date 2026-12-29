@@ -5,6 +5,8 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"slices"
 	"strings"
@@ -52,26 +54,38 @@ const (
 // and fields must be nil. A projection declares the header fields it
 // reveals of each record, never seq or links: a position, or the id of a
 // record after a protected one, would show that record.
+type subjectBundleDoc struct {
+	Derivation string   `json:"derivation"`
+	Fields     any      `json:"fields"`
+	Form       string   `json:"form"`
+	Recipients []string `json:"recipients"`
+}
+
+type subjectDefDocWire struct {
+	Derivation jsontext.Value `json:"derivation"`
+	Fields     jsontext.Value `json:"fields"`
+	Form       jsontext.Value `json:"form"`
+}
+
 func SubjectBundleDefinition(form string, recipients, fields []string) (DerivationDefinition, error) {
 	recipients, fields = slices.Clone(recipients), slices.Clone(fields)
 	slices.Sort(recipients)
 	slices.Sort(fields)
-	document := map[string]any{"derivation": DerivationSubjectBundle, "form": form, "recipients": recipients, "fields": fields}
+	document := subjectBundleDoc{Derivation: DerivationSubjectBundle, Form: form, Recipients: recipients, Fields: fields}
 	if form == SubjectBundleFull {
 		if fields != nil {
 			return DerivationDefinition{}, fmt.Errorf("%w: a full subject bundle discloses whole headers; it declares no fields", ErrInvalid)
 		}
-		fields, document["fields"] = slices.Clone(headerFields), subjectWholeHeader
-	}
-	def := DerivationDefinition{Recipients: recipients, Forms: []SubjectKind{SubjectCorrelation}, Fields: fields}
-	if err := checkSubjectDefinition(form, def, document); err != nil {
-		return DerivationDefinition{}, err
+		fields, document.Fields = slices.Clone(headerFields), subjectWholeHeader
 	}
 	doc, err := canonicalJSON(document)
 	if err != nil {
 		return DerivationDefinition{}, err
 	}
-	def.Document = doc
+	def := DerivationDefinition{Document: doc, Recipients: recipients, Forms: []SubjectKind{SubjectCorrelation}, Fields: fields}
+	if err := checkSubjectDefinition(form, def, doc); err != nil {
+		return DerivationDefinition{}, err
+	}
 	return def, nil
 }
 
@@ -80,10 +94,13 @@ const subjectWholeHeader = "whole_header"
 
 // checkSubjectDefinition refuses a subject bundle definition the form
 // cannot honour.
-func checkSubjectDefinition(form string, def DerivationDefinition, document map[string]any) error {
+func checkSubjectDefinition(form string, def DerivationDefinition, document []byte) error {
+	var wire subjectDefDocWire
+	_ = jsonv2.Unmarshal(document, &wire)
 	switch form {
 	case SubjectBundleFull:
-		if document["fields"] != subjectWholeHeader || !sameSet(def.Fields, headerFields) {
+		fieldsVal, _ := jsString(wire.Fields)
+		if fieldsVal != subjectWholeHeader || !sameSet(def.Fields, headerFields) {
 			return fmt.Errorf("%w: a full subject bundle discloses whole headers: its document's fields are %q", ErrInvalid, subjectWholeHeader)
 		}
 	case SubjectBundleProjection:
@@ -103,11 +120,15 @@ func checkSubjectDefinition(form string, def DerivationDefinition, document map[
 
 // subjectFormOf returns the subject bundle form a definition document
 // declares, or "" when it is not a subject bundle definition.
-func subjectFormOf(document map[string]any) string {
-	if document["derivation"] != DerivationSubjectBundle {
+func subjectFormOf(document []byte) string {
+	var wire subjectDefDocWire
+	if jsonv2.Unmarshal(document, &wire) != nil {
 		return ""
 	}
-	form, _ := document["form"].(string)
+	if deriv, _ := jsString(wire.Derivation); deriv != DerivationSubjectBundle {
+		return ""
+	}
+	form, _ := jsString(wire.Form)
 	if form == "" {
 		form = "?"
 	}
@@ -334,20 +355,12 @@ func (b *Book) subjectFullLocked(ctx context.Context, s subjectOf, members []Rec
 // It carries no capsule, record id, position, checkpoint, proof or close,
 // so its bytes are the same whether or not a protected member exists.
 func (b *Book) subjectProjectionLocked(ctx context.Context, s subjectOf, def derivationEntry, req SubjectBundleRequest) (SubjectBundle, error) {
-	project := func(r Record) (map[string]any, error) {
+	project := func(r Record) ([]byte, error) {
 		raw, err := canonicalJSON(r.Header)
 		if err != nil {
 			return nil, err
 		}
-		projected, err := projectJSONFields(raw, def.def.Fields)
-		if err != nil {
-			return nil, err
-		}
-		var entry map[string]any
-		if err := json.Unmarshal(projected, &entry); err != nil {
-			return nil, err
-		}
-		return entry, nil
+		return projectJSONFields(raw, def.def.Fields)
 	}
 	out := SubjectProjection{
 		Derivation: DerivationSubjectBundle, Form: SubjectBundleProjection, Definition: def.id,
@@ -365,8 +378,11 @@ func (b *Book) subjectProjectionLocked(ctx context.Context, s subjectOf, def der
 	if protected(s.root) {
 		return SubjectBundle{}, fmt.Errorf("%w: subject %q", ErrNotFound, req.SubjectID)
 	}
-	var err error
-	if out.Root, err = project(s.root); err != nil {
+	rootRaw, err := project(s.root)
+	if err != nil {
+		return SubjectBundle{}, err
+	}
+	if err := json.Unmarshal(rootRaw, &out.Root); err != nil {
 		return SubjectBundle{}, err
 	}
 	links := []Link{{Type: Cites, Target: s.root.RecordID}}
@@ -374,8 +390,12 @@ func (b *Book) subjectProjectionLocked(ctx context.Context, s subjectOf, def der
 		if protected(m) {
 			continue
 		}
-		projected, err := project(m)
+		projectedRaw, err := project(m)
 		if err != nil {
+			return SubjectBundle{}, err
+		}
+		var projected map[string]any
+		if err := json.Unmarshal(projectedRaw, &projected); err != nil {
 			return SubjectBundle{}, err
 		}
 		out.Members = append(out.Members, projected)

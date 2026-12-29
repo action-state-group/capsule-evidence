@@ -38,6 +38,29 @@ func (n jsonNode) isObject() bool {
 	return ok
 }
 
+func (n jsonNode) objectLen() (int, bool) {
+	m, ok := n.value.(map[string]any)
+	if !ok {
+		return 0, false
+	}
+	return len(m), true
+}
+
+// keysExactly reports whether n is an object holding exactly names and no
+// other member.
+func (n jsonNode) keysExactly(names ...string) bool {
+	m, ok := n.value.(map[string]any)
+	if !ok || len(m) != len(names) {
+		return false
+	}
+	for _, name := range names {
+		if _, present := m[name]; !present {
+			return false
+		}
+	}
+	return true
+}
+
 // get returns the member under exactly key; absent for any other value.
 func (n jsonNode) get(key string) jsonNode {
 	m, ok := n.value.(map[string]any)
@@ -55,6 +78,22 @@ func (n jsonNode) keys() []string {
 	return sortedKeys(m)
 }
 
+func (n jsonNode) arrayLen() (int, bool) {
+	list, ok := n.value.([]any)
+	if !ok {
+		return 0, false
+	}
+	return len(list), true
+}
+
+func (n jsonNode) elem(i int) (jsonNode, bool) {
+	list, ok := n.value.([]any)
+	if !ok || i < 0 || i >= len(list) {
+		return jsonNode{}, false
+	}
+	return jsonNode{value: list[i]}, true
+}
+
 func (n jsonNode) items() []jsonNode {
 	list, ok := n.value.([]any)
 	if !ok {
@@ -65,6 +104,11 @@ func (n jsonNode) items() []jsonNode {
 		out[i] = jsonNode{value: item}
 	}
 	return out
+}
+
+func (n jsonNode) number() (json.Number, bool) {
+	num, ok := n.value.(json.Number)
+	return num, ok
 }
 
 func (n jsonNode) str() (string, bool) {
@@ -118,16 +162,15 @@ func isLowerASCII(s string) bool {
 	return true
 }
 
-func hasFoldedKeyConflict(v any) bool {
-	switch x := v.(type) {
-	case map[string]any:
+func hasFoldedKeyConflict(n jsonNode) bool {
+	if x, ok := n.value.(map[string]any); ok {
 		checkKeys := len(x) > 1
 		allLower := true
 		for k, child := range x {
 			if checkKeys && allLower && !isLowerASCII(k) {
 				allLower = false
 			}
-			if hasFoldedKeyConflict(child) {
+			if hasFoldedKeyConflict(jsonNode{value: child}) {
 				return true
 			}
 		}
@@ -141,9 +184,11 @@ func hasFoldedKeyConflict(v any) bool {
 				seen[folded] = struct{}{}
 			}
 		}
-	case []any:
+		return false
+	}
+	if x, ok := n.value.([]any); ok {
 		for _, item := range x {
-			if hasFoldedKeyConflict(item) {
+			if hasFoldedKeyConflict(jsonNode{value: item}) {
 				return true
 			}
 		}
@@ -154,7 +199,7 @@ func hasFoldedKeyConflict(v any) bool {
 // rejectFoldedKeys refuses any object, at any depth, holding two keys that
 // differ only by case: one reader's "disclosures" is another's "Disclosures".
 func rejectFoldedKeys(n jsonNode, path string) error {
-	if !hasFoldedKeyConflict(n.value) {
+	if !hasFoldedKeyConflict(n) {
 		return nil
 	}
 	return rejectFoldedKeysDetail(n, path)

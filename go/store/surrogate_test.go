@@ -127,7 +127,7 @@ func TestStoreDecodersRefuseALoneSurrogate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("paired surrogate: %v", err)
 	}
-	if got := value.(map[string]any)["a"]; got != "\U0001F600" {
+	if got, _ := value.get("a").str(); got != "\U0001F600" {
 		t.Errorf("paired surrogate = %q", got)
 	}
 }

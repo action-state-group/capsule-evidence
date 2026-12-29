@@ -216,29 +216,31 @@ func (b *Book) sealReportBundle(ctx context.Context, result []byte, contract str
 	return Report{Result: sealed, Bundle: bundle}, nil
 }
 
-func checkReportResult(result []byte, checkClaim func(index int, evidence []string) error) (map[string]any, string, error) {
+func checkReportResult(result []byte, checkClaim func(index int, evidence []string) error) (string, string, error) {
 	doc, err := evidenceresult.Decode(result)
 	if err != nil {
-		return nil, "", fmt.Errorf("%w: the Result is not a valid Evidence Result v0: %v", ErrInvalid, err)
+		return "", "", fmt.Errorf("%w: the Result is not a valid Evidence Result v0: %v", ErrInvalid, err)
 	}
 	claims, err := evidenceresult.Check(doc, nil)
 	if err != nil {
-		return nil, "", fmt.Errorf("%w: the Result is not a valid Evidence Result v0: %v", ErrInvalid, err)
+		return "", "", fmt.Errorf("%w: the Result is not a valid Evidence Result v0: %v", ErrInvalid, err)
 	}
 	if len(claims) == 0 {
-		return nil, "", fmt.Errorf("%w: the Result has no claim", ErrInvalid)
+		return "", "", fmt.Errorf("%w: the Result has no claim", ErrInvalid)
 	}
 	contract := ""
 	for _, claim := range claims {
 		if claim.ContractRef == "" || contract != "" && claim.ContractRef != contract {
-			return nil, "", fmt.Errorf("%w: claim %d does not report the one contract of the Result", ErrInvalid, claim.Index)
+			return "", "", fmt.Errorf("%w: claim %d does not report the one contract of the Result", ErrInvalid, claim.Index)
 		}
 		contract = claim.ContractRef
 		if err := checkClaim(claim.Index, claim.Evidence); err != nil {
-			return nil, "", err
+			return "", "", err
 		}
 	}
-	return doc, contract, nil
+	view, _ := doc["view"].(map[string]any)
+	viewTitle, _ := view["title"].(string)
+	return viewTitle, contract, nil
 }
 
 // canonicalStatement is the JCS of a JSON document, so two spellings of one
@@ -264,7 +266,7 @@ func canonicalStatement(doc []byte) ([]byte, error) {
 // across them, and each claim's evidence exactly the response record. An
 // answer without proofs adds the title rule of UnprovenInputsTitle.
 func checkDerivedResult(result []byte, inputs DerivedInputs) (string, error) {
-	doc, contract, err := checkReportResult(result, func(index int, evidence []string) error {
+	viewTitle, contract, err := checkReportResult(result, func(index int, evidence []string) error {
 		if !slices.Equal(evidence, []string{inputs.Response}) {
 			return fmt.Errorf("%w: claim %d must cite exactly the response record %s as its evidence", ErrInvalid, index, inputs.Response)
 		}
@@ -273,11 +275,8 @@ func checkDerivedResult(result []byte, inputs DerivedInputs) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !inputs.Proven {
-		view, _ := doc["view"].(map[string]interface{})
-		if title, _ := view["title"].(string); !strings.HasPrefix(title, UnprovenInputsTitle) {
-			return "", fmt.Errorf("%w: the inputs are not proven, so the Result's view title must begin %q", ErrInvalid, UnprovenInputsTitle)
-		}
+	if !inputs.Proven && !strings.HasPrefix(viewTitle, UnprovenInputsTitle) {
+		return "", fmt.Errorf("%w: the inputs are not proven, so the Result's view title must begin %q", ErrInvalid, UnprovenInputsTitle)
 	}
 	return contract, nil
 }

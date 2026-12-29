@@ -5,6 +5,7 @@ package store
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 )
@@ -220,22 +221,20 @@ func carriedReceipts(reply Message, anchor string) ([]json.RawMessage, error) {
 		// decodeWitnessReceipt's encoding/json would otherwise also match
 		// "TS_URL" or take a CBOR byte string as base64, where the Python
 		// port reads neither.
-		exact := map[string]any{}
-		for _, name := range []string{"ts_url", "entry_hash", "receipt_b64"} {
-			if exact[name], ok = witnessed[name].(string); !ok {
-				break
-			}
-		}
-		if !ok {
+		tsURL, okURL := witnessed["ts_url"].(string)
+		entryHash, okHash := witnessed["entry_hash"].(string)
+		receiptB64, okB64 := witnessed["receipt_b64"].(string)
+		if !okURL || !okHash || !okB64 {
 			continue
 		}
 		// Positions as numbers or texts, never a CBOR byte string, which
 		// would marshal to base64 text the reader might take as digits.
-		for _, name := range []string{"leaf_index", "tree_size"} {
-			switch value := witnessed[name].(type) {
-			case evidencerequest.JSONNumber, string, uint64, int64:
-				exact[name] = value
-			}
+		exact := carriedReceiptWire{
+			EntryHash:  entryHash,
+			LeafIndex:  encodeReceiptPosition(witnessed["leaf_index"]),
+			ReceiptB64: receiptB64,
+			TreeSize:   encodeReceiptPosition(witnessed["tree_size"]),
+			TSURL:      tsURL,
 		}
 		raw, err := json.Marshal(exact)
 		if err != nil {
@@ -244,6 +243,28 @@ func carriedReceipts(reply Message, anchor string) ([]json.RawMessage, error) {
 		out = append(out, raw)
 	}
 	return out, nil
+}
+
+func encodeReceiptPosition(v any) json.RawMessage {
+	if n, ok := v.(evidencerequest.JSONNumber); ok {
+		if b, err := json.Marshal(n); err == nil {
+			return b
+		}
+		return nil
+	}
+	if s, ok := v.(string); ok {
+		if b, err := json.Marshal(s); err == nil {
+			return b
+		}
+		return nil
+	}
+	if u, ok := v.(uint64); ok {
+		return []byte(strconv.FormatUint(u, 10))
+	}
+	if i, ok := v.(int64); ok {
+		return []byte(strconv.FormatInt(i, 10))
+	}
+	return nil
 }
 
 // witnessStanding is Witnessed when at least one carried receipt covers the

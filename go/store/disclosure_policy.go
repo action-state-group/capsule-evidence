@@ -490,12 +490,19 @@ func ReadEarlierPolicy(member []byte, defs EarlierDefinitions) (EarlierReading, 
 	}
 	if disclosure {
 		r.Settings = map[string]any{}
-		for k, v := range map[string]any{"name": m.Name, "holder": m.Holder, "round": m.Round, "window": m.Window, "staple": m.Staple,
-			"more_than_standard": m.MoreThanStandard, "receipt": m.Receipt, "asked_log_retention_days": m.AskedLogRetentionDays} {
-			if !isNil(v) {
-				r.Settings[k] = v
+		set := func(name string, ok bool, v any) {
+			if ok {
+				r.Settings[name] = v
 			}
 		}
+		set("name", m.Name != nil, m.Name)
+		set("holder", m.Holder != nil, m.Holder)
+		set("round", m.Round != nil, m.Round)
+		set("window", m.Window != nil, m.Window)
+		set("staple", m.Staple != nil, m.Staple)
+		set("more_than_standard", m.MoreThanStandard != nil, m.MoreThanStandard)
+		set("receipt", m.Receipt != nil, m.Receipt)
+		set("asked_log_retention_days", m.AskedLogRetentionDays != nil, m.AskedLogRetentionDays)
 		r.PrivateAdds = slices.Clone(personPrivate)
 		r.UnderContract = &[]string{}
 		if m.UnsignedAsksPerWeek != nil {
@@ -503,18 +510,6 @@ func ReadEarlierPolicy(member []byte, defs EarlierDefinitions) (EarlierReading, 
 		}
 	}
 	return r, nil
-}
-
-func isNil(v any) bool {
-	switch p := v.(type) {
-	case *string:
-		return p == nil
-	case *uint64:
-		return p == nil
-	case *int:
-		return p == nil
-	}
-	return v == nil
 }
 
 // strangerBudget is the stranger tier's budget of n unsigned asks a week; 0

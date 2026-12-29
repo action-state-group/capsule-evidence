@@ -98,7 +98,7 @@ func (b *Book) recordPayload(ctx context.Context, view *bookView, leaf uint64, a
 		return builtArtifact{payloadRefusal: payloadNotHeld}, nil
 	}
 	payload := held.bytes
-	prover, err := b.commitments.(cllMaterialSource).cllProver(ctx, anchor)
+	prover, err := b.cllProver(ctx, anchor)
 	if err != nil {
 		return builtArtifact{}, err
 	}
