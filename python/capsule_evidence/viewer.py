@@ -386,7 +386,7 @@ def _state(row: dict) -> str:
 
 def _same_tool(one: dict, other: dict) -> bool:
     """The same operator, developer and tool; a span names a tool with its namespace, a hook without it."""
-    names = (f".{one['tool']}", f".{other['tool']}")
+    names = (f".{one['action']}", f".{other['action']}")
     return (
         all(one[key] == other[key] for key in ("operator", "developer"))
         and (names[0].endswith(names[1]) or names[1].endswith(names[0]))
@@ -394,10 +394,10 @@ def _same_tool(one: dict, other: dict) -> bool:
 
 
 def _same_call_tool(one: dict, other: dict) -> bool:
-    """:func:`_same_tool`, with the name matched whole for Dapr Agents and Inspect: theirs
-    is the name the application gave, where ``pay`` and ``admin.pay`` are two tools."""
-    if one["framework_call_id"][0] in ("dapr_agents", "inspect_tool_call_id") and one["tool"] != other["tool"]:
-        return False
+    """:func:`_same_tool`, except for Dapr Agents and Inspect: there the tool is the one the
+    record names, matched whole, where ``pay`` and ``admin.pay`` are two tools."""
+    if one["framework_call_id"][0] in ("dapr_agents", "inspect_tool_call_id"):
+        return all(one[key] == other[key] for key in ("operator", "developer", "tool"))
     return _same_tool(one, other)
 
 
