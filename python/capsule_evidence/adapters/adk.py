@@ -534,8 +534,7 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
         self, name: str, *, args: Any, response: Any, call_id: str | None, extra: dict[str, Any]
     ) -> bool:
         """Seal a call whose confirmation was refused: ADK did not run the tool."""
-        effect = {"type": name, **self._effects.get(name, {}), "status": "planned"}
-        effect.pop("effect_attestation", None)  # nothing has been done to attest
+        effect = self._not_run_effect(name)
         return self._emit_later(
             name,
             call_id=call_id,
@@ -722,6 +721,12 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
             self._refused.add(str(call_id))
         return super().emit_refused(action, tool_input, reason=reason, call_id=call_id)
 
+    def _not_run_effect(self, name: str) -> dict[str, Any]:
+        """The effect of a call that did not run: planned, with nothing to attest."""
+        effect = {"type": name, **self._effects.get(name, {}), "status": "planned"}
+        effect.pop("effect_attestation", None)
+        return effect
+
     def emit_blocked(
         self, tool: Any, args: dict[str, Any], tool_context: Any = None, *, reason: str | None = None
     ):
@@ -729,6 +734,7 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
         self._mark_refused(tool_context)
         return self._emit_refusal(
             _tool_name(tool), args, reason, verdict="blocked", runtime="adk",
+            effect=self._not_run_effect(_tool_name(tool)),
             extra_compute={**_compute_from_context(tool_context), "observation_mode": "in_path"},
         )
 
@@ -739,6 +745,7 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
         self._mark_refused(tool_context)
         return self._emit_refusal(
             _tool_name(tool), args, reason, verdict="denied", runtime="adk",
+            effect=self._not_run_effect(_tool_name(tool)),
             extra_compute={**_compute_from_context(tool_context), "observation_mode": "in_path"},
         )
 
