@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"maps"
@@ -422,10 +424,40 @@ type capsuleBinding struct {
 // agent_input_digest instead, and carries no such member.
 const RecordHeaderMember = "evidence_record_header"
 
-func inlineHeaderFrom(fields map[string]any) ([]byte, bool, error) {
-	member, ok := fields[RecordHeaderMember]
-	if !ok {
+type capsuleHeaderWire struct {
+	InlineHeader     jsontext.Value `json:"evidence_record_header"`
+	ModelAttestation jsontext.Value `json:"model_attestation"`
+}
+
+type capsuleAttestationWire struct {
+	ComputeAttestation jsontext.Value `json:"compute_attestation"`
+}
+
+type capsuleComputeWire struct {
+	AgentInputCommitment jsontext.Value `json:"agent_input_commitment"`
+}
+
+func decodeCapsuleHeaderWire(capsule []byte) (capsuleHeaderWire, error) {
+	if _, err := decodeJSON(capsule); err != nil {
+		return capsuleHeaderWire{}, err
+	}
+	if jsontext.Value(capsule).Kind() != '{' {
+		return capsuleHeaderWire{}, fmt.Errorf("capsule is not a JSON object")
+	}
+	var wire capsuleHeaderWire
+	if err := jsonv2.Unmarshal(capsule, &wire, jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true)); err != nil {
+		return capsuleHeaderWire{}, err
+	}
+	return wire, nil
+}
+
+func inlineHeaderFrom(wire capsuleHeaderWire) ([]byte, bool, error) {
+	if len(wire.InlineHeader) == 0 {
 		return nil, false, nil
+	}
+	member, err := decodeJSON(wire.InlineHeader)
+	if err != nil {
+		return nil, false, err
 	}
 	header, err := canonical.JCS(member)
 	return header, true, err
@@ -434,29 +466,31 @@ func inlineHeaderFrom(fields map[string]any) ([]byte, bool, error) {
 // inlineHeader returns the header a caller-sealed capsule carries in
 // RecordHeaderMember, in its canonical form, and whether it carries one.
 func inlineHeader(capsule []byte) ([]byte, bool, error) {
-	decoded, err := decodeJSON(capsule)
+	wire, err := decodeCapsuleHeaderWire(capsule)
 	if err != nil {
 		return nil, false, err
 	}
-	fields, ok := decoded.(map[string]any)
-	if !ok {
-		return nil, false, fmt.Errorf("capsule is not a JSON object")
-	}
-	return inlineHeaderFrom(fields)
+	return inlineHeaderFrom(wire)
 }
 
-func checkCapsuleBinding(agentInputDigest string, fields map[string]any, header []byte) error {
-	carried, inline, err := inlineHeaderFrom(fields)
+func checkCapsuleBinding(agentInputDigest string, wire capsuleHeaderWire, header []byte) error {
+	carried, inline, err := inlineHeaderFrom(wire)
 	if err != nil {
 		return err
 	}
 	// A marked digest is not of the header's own bytes (salted-pair/1 is of a
 	// salted pair, and a mark unknown here says nothing), so it commits none.
-	// The mark is looked up by its exact name, which decoding into a struct
-	// would not do.
-	attestation, _ := fields["model_attestation"].(map[string]any)
-	compute, _ := attestation["compute_attestation"].(map[string]any)
-	_, marked := compute["agent_input_commitment"]
+	// json/v2 unmarshaling matches member names case-sensitively.
+	marked := false
+	if wire.ModelAttestation.Kind() == '{' {
+		var att capsuleAttestationWire
+		if jsonv2.Unmarshal(wire.ModelAttestation, &att, jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true)) == nil && att.ComputeAttestation.Kind() == '{' {
+			var comp capsuleComputeWire
+			if jsonv2.Unmarshal(att.ComputeAttestation, &comp, jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true)) == nil && len(comp.AgentInputCommitment) > 0 {
+				marked = true
+			}
+		}
+	}
 	committed := !marked && agentInputDigest == digestBytes(header)
 	switch {
 	case inline && committed:
@@ -479,15 +513,11 @@ func capsuleBindsHeader(capsule, header []byte) error {
 	if err := json.Unmarshal(capsule, &binding); err != nil {
 		return err
 	}
-	decoded, err := decodeJSON(capsule)
+	wire, err := decodeCapsuleHeaderWire(capsule)
 	if err != nil {
 		return err
 	}
-	fields, ok := decoded.(map[string]any)
-	if !ok {
-		return fmt.Errorf("capsule is not a JSON object")
-	}
-	return checkCapsuleBinding(binding.ModelAttestation.ComputeAttestation.AgentInputDigest, fields, header)
+	return checkCapsuleBinding(binding.ModelAttestation.ComputeAttestation.AgentInputDigest, wire, header)
 }
 
 // checkCapsuleCommitsHeader requires the capsule to verify as recordID and to
@@ -513,6 +543,13 @@ func checkCapsuleCommitsHeaderWith(recordID string, capsule, header []byte, cano
 	if err := json.Unmarshal(capsule, &binding); err != nil {
 		return fmt.Errorf("%w: capsule %s: %v", ErrCorrupt, recordID, err)
 	}
+	wire, err := decodeCapsuleHeaderWire(capsule)
+	if err != nil {
+		return fmt.Errorf("%w: capsule %s: %v", ErrCorrupt, recordID, err)
+	}
+	if err := checkCapsuleBinding(binding.ModelAttestation.ComputeAttestation.AgentInputDigest, wire, header); err != nil {
+		return fmt.Errorf("%w: capsule %s: %v", ErrCorrupt, recordID, err)
+	}
 	decoded, err := decodeJSON(capsule)
 	if err != nil {
 		return fmt.Errorf("%w: capsule %s: %v", ErrCorrupt, recordID, err)
@@ -520,9 +557,6 @@ func checkCapsuleCommitsHeaderWith(recordID string, capsule, header []byte, cano
 	fields, ok := decoded.(map[string]any)
 	if !ok {
 		return fmt.Errorf("%w: capsule %s: capsule is not a JSON object", ErrCorrupt, recordID)
-	}
-	if err := checkCapsuleBinding(binding.ModelAttestation.ComputeAttestation.AgentInputDigest, fields, header); err != nil {
-		return fmt.Errorf("%w: capsule %s: %v", ErrCorrupt, recordID, err)
 	}
 	var marker TimeMarker
 	if member, ok := fields[TimeMarkerMember]; ok {

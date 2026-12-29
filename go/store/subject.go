@@ -86,7 +86,7 @@ func (s SubjectRootStatement) pointer() (string, bool) {
 	if !ok || raw == "" {
 		return "", false
 	}
-	if _, _, err := resolvePointer(nil, raw); err != nil {
+	if _, _, err := resolvePointer(jsonNode{}, raw); err != nil {
 		return "", false
 	}
 	return raw, true
@@ -148,12 +148,11 @@ func headerValueAt(h Header, pointer string) (string, bool) {
 	if json.Unmarshal(raw, &doc) != nil {
 		return "", false
 	}
-	value, found, err := resolvePointer(doc, pointer)
+	value, found, err := resolvePointer(jsonNode{value: doc}, pointer)
 	if err != nil || !found {
 		return "", false
 	}
-	text, ok := value.(string)
-	return text, ok
+	return value.str()
 }
 
 // subjectOf is one subject a book holds: its root and, once it has one,

@@ -25,26 +25,25 @@ const producerKeyKind = "producer-key/v1"
 // agent-action-capsule's producer would refuse, so that a refusal it still
 // returns is about the book's data (ErrCorrupt), never the request. It
 // normalizes req.Suppress (sorted, without repeats), the list the bundle and
-// the disclosure record both state, and returns the caller's extensions
-// decoded.
-func checkBundleRequest(req *BundleRequest) (map[string]any, error) {
+// the disclosure record both state.
+func checkBundleRequest(req *BundleRequest) error {
 	if req.ClosureDepth < 0 || int64(req.ClosureDepth) > canonical.MaxSafeInteger {
-		return nil, fmt.Errorf("%w: closure depth must be a non-negative safe integer", ErrInvalid)
+		return fmt.Errorf("%w: closure depth must be a non-negative safe integer", ErrInvalid)
 	}
 	if req.ProducerKey != nil && len(req.ProducerKey) != ed25519.PublicKeySize {
-		return nil, fmt.Errorf("%w: producer key must be a raw %d-byte Ed25519 public key", ErrInvalid, ed25519.PublicKeySize)
+		return fmt.Errorf("%w: producer key must be a raw %d-byte Ed25519 public key", ErrInvalid, ed25519.PublicKeySize)
 	}
 	if len(req.Witnesses) > 0 && req.At == nil {
-		return nil, fmt.Errorf("%w: witness receipts are for one checkpoint: pin it with BundleRequest.At", ErrInvalid)
+		return fmt.Errorf("%w: witness receipts are for one checkpoint: pin it with BundleRequest.At", ErrInvalid)
 	}
 	if len(req.Witnesses) > MaxReplyReceipts {
-		return nil, fmt.Errorf("%w: limit: witness receipts: %d over %d", ErrInvalid, len(req.Witnesses), MaxReplyReceipts)
+		return fmt.Errorf("%w: limit: witness receipts: %d over %d", ErrInvalid, len(req.Witnesses), MaxReplyReceipts)
 	}
 	witnesses := make([]json.RawMessage, len(req.Witnesses))
 	for i, raw := range req.Witnesses {
 		var err error
 		if witnesses[i], err = exactBundleReceipt(raw); err != nil {
-			return nil, fmt.Errorf("receipt %d: %w", i, err)
+			return fmt.Errorf("receipt %d: %w", i, err)
 		}
 	}
 	if len(witnesses) > 0 {
@@ -53,7 +52,7 @@ func checkBundleRequest(req *BundleRequest) (map[string]any, error) {
 	suppress := make([]string, 0, len(req.Suppress))
 	for _, member := range req.Suppress {
 		if _, eligible := registries.DisclosureEligibleFields[member]; !eligible {
-			return nil, fmt.Errorf("%w: cannot suppress %q: not a disclosure-eligible member (agent_input or agent_output)", ErrInvalid, member)
+			return fmt.Errorf("%w: cannot suppress %q: not a disclosure-eligible member (agent_input or agent_output)", ErrInvalid, member)
 		}
 		if !slices.Contains(suppress, member) {
 			suppress = append(suppress, member)
@@ -65,25 +64,25 @@ func checkBundleRequest(req *BundleRequest) (map[string]any, error) {
 	for kind, raw := range req.Extensions {
 		switch kind {
 		case producerKeyKind:
-			return nil, fmt.Errorf("%w: set the producer key with BundleRequest.ProducerKey, not the %s extension", ErrInvalid, kind)
+			return fmt.Errorf("%w: set the producer key with BundleRequest.ProducerKey, not the %s extension", ErrInvalid, kind)
 		case aacbundle.ComposedKind:
-			return nil, fmt.Errorf("%w: the %s extension is agent-action-capsule's own", ErrInvalid, kind)
+			return fmt.Errorf("%w: the %s extension is agent-action-capsule's own", ErrInvalid, kind)
 		}
 		value, err := decodeStrictJSON(raw)
 		if err != nil {
-			return nil, fmt.Errorf("%w: extension %s is not JSON: %v", ErrInvalid, kind, err)
+			return fmt.Errorf("%w: extension %s is not JSON: %v", ErrInvalid, kind, err)
 		}
-		if _, err := canonical.JCS(value); err != nil {
-			return nil, fmt.Errorf("%w: extension %s has no canonical form: %v", ErrInvalid, kind, err)
+		if _, err := canonical.JCS(value.value); err != nil {
+			return fmt.Errorf("%w: extension %s has no canonical form: %v", ErrInvalid, kind, err)
 		}
-		decoded[kind] = value
+		decoded[kind] = value.value
 	}
 	// The producer's self-check refuses a bundle nested too deeply, so the
 	// extensions are measured where the bundle puts them.
 	if canonical.TooDeep(map[string]any{"extensions": decoded}) {
-		return nil, fmt.Errorf("%w: extensions are nested more than %d levels deep in the bundle", ErrInvalid, canonical.MaxNestingDepth)
+		return fmt.Errorf("%w: extensions are nested more than %d levels deep in the bundle", ErrInvalid, canonical.MaxNestingDepth)
 	}
-	return decoded, nil
+	return nil
 }
 
 // revealsEveryMember enforces payloads=all on the disclosed records: each
@@ -98,7 +97,7 @@ func revealsEveryMember(disclosed []string, capsules map[string]json.RawMessage,
 		if err != nil {
 			return fmt.Errorf("%w: capsule %s: %v", ErrCorrupt, id, err)
 		}
-		capsule, _ := value.(map[string]any)
+		capsule := jsonNode{value: value}
 		for _, member := range members {
 			if slices.Contains(suppress, member) {
 				continue
@@ -125,23 +124,18 @@ func revealsEveryMember(disclosed []string, capsules map[string]json.RawMessage,
 }
 
 // committedDigest reads the string at a dotted path of a capsule.
-func committedDigest(capsule map[string]any, path string) (string, bool) {
-	parts := strings.Split(path, ".")
-	for _, part := range parts[:len(parts)-1] {
-		next, ok := capsule[part].(map[string]any)
-		if !ok {
-			return "", false
-		}
-		capsule = next
+func committedDigest(capsule jsonNode, path string) (string, bool) {
+	cur := capsule
+	for _, part := range strings.Split(path, ".") {
+		cur = cur.get(part)
 	}
-	digest, ok := capsule[parts[len(parts)-1]].(string)
-	return digest, ok
+	return cur.str()
 }
 
 // produceLocked builds the bundle with agent-action-capsule's producer over
 // snapshot, carrying the overlay, the extensions and the producer report the
 // book assembled. It returns the bundle's canonical bytes.
-func (b *Book) produceLocked(ctx context.Context, snapshot *proofSnapshot, req BundleRequest, first uint64, wire bundleWire, callerExtensions map[string]any) ([]byte, error) {
+func (b *Book) produceLocked(ctx context.Context, snapshot *proofSnapshot, req BundleRequest, first uint64, wire bundleWire) ([]byte, error) {
 	disclosures := make(map[string]map[string]any, len(wire.Disclosures))
 	for id, members := range wire.Disclosures {
 		disclosures[id] = make(map[string]any, len(members))
@@ -150,7 +144,7 @@ func (b *Book) produceLocked(ctx context.Context, snapshot *proofSnapshot, req B
 			if err != nil {
 				return nil, fmt.Errorf("%w: disclosed %s of %s: %v", ErrCorrupt, member, id, err)
 			}
-			disclosures[id][member] = value
+			disclosures[id][member] = value.value
 		}
 	}
 	var extensions map[string]any
@@ -158,15 +152,11 @@ func (b *Book) produceLocked(ctx context.Context, snapshot *proofSnapshot, req B
 		if extensions == nil {
 			extensions = make(map[string]any, len(wire.Extensions))
 		}
-		if value, ok := callerExtensions[kind]; ok {
-			extensions[kind] = value
-			continue
-		}
 		value, err := decodeStrictJSON(raw)
 		if err != nil {
 			return nil, err
 		}
-		extensions[kind] = value
+		extensions[kind] = value.value
 	}
 	checks := make([]any, len(wire.Verification.Checks))
 	for i, check := range wire.Verification.Checks {
@@ -201,9 +191,11 @@ func (b *Book) produceLocked(ctx context.Context, snapshot *proofSnapshot, req B
 		}
 		receipts := make([]any, len(req.Witnesses))
 		for i, raw := range req.Witnesses {
-			if receipts[i], err = decodeStrictJSON(raw); err != nil {
+			node, err := decodeStrictJSON(raw)
+			if err != nil {
 				return nil, fmt.Errorf("%w: witness receipt %d: %v", ErrInvalid, i, err)
 			}
+			receipts[i] = node.value
 		}
 		member["witnesses"] = receipts
 	}

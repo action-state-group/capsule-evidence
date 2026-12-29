@@ -40,11 +40,15 @@ func canonicalStrictJSON(data []byte) ([]byte, error) {
 // decodeStrictJSON is decodeJSON for a text that is not already a stored
 // record: it refuses a lone surrogate escape, which encoding/json reads as
 // U+FFFD, so that two different texts never give one value and one digest.
-func decodeStrictJSON(data []byte) (any, error) {
+func decodeStrictJSON(data []byte) (jsonNode, error) {
 	if err := canonical.CheckJSONText(data); err != nil {
-		return nil, err
+		return jsonNode{}, err
 	}
-	return decodeJSON(data)
+	value, err := decodeJSON(data)
+	if err != nil {
+		return jsonNode{}, err
+	}
+	return jsonNode{value: value}, nil
 }
 
 // decodeJSON decodes with json.Number so JCS sees integers, not floats.

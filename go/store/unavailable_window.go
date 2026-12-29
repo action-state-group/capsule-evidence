@@ -147,11 +147,14 @@ func (v VerifiedBundle) registrationReceipts(responderKey string, witnesses []Wi
 	}
 	var out []evidencerequest.RegistrationReceipt
 	for i, raw := range v.Witnesses {
-		record, err := receiptRecord(raw)
+		entry, err := decodeJSON(raw)
 		if err != nil {
 			return nil, fmt.Errorf("%w: witness receipt %d: %v", ErrInvalid, i, err)
 		}
-		_, _, results := aacwitness.VerifyReceipts([]any{record}, &signed, v.AnchorStatement, parsed)
+		if _, ok := entry.(map[string]any); !ok {
+			return nil, fmt.Errorf("%w: witness receipt %d: not an object", ErrInvalid, i)
+		}
+		_, _, results := aacwitness.VerifyReceipts([]any{entry}, &signed, v.AnchorStatement, parsed)
 		if len(results) != 1 {
 			continue
 		}
@@ -185,20 +188,6 @@ func keyIDNames(keyID, rawHex string) bool {
 		return false
 	}
 	return keyID == digestBytes(der)
-}
-
-// receiptRecord decodes a carried receipt with json.Number numbers, as the
-// receipt verifier reads one.
-func receiptRecord(raw json.RawMessage) (map[string]any, error) {
-	entry, err := decodeJSON(raw)
-	if err != nil {
-		return nil, err
-	}
-	record, ok := entry.(map[string]any)
-	if !ok {
-		return nil, fmt.Errorf("not an object")
-	}
-	return record, nil
 }
 
 // ShowAbsence shows the recorded absence absenceRecordID (RecordAbsence)

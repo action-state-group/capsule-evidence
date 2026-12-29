@@ -230,9 +230,9 @@ func commitBoth(link, status any, random randomSource) (string, FactOpening, str
 // be a JSON object (null included is refused). Its numbers are integers, as
 // every value the layer canonicalizes (AAC §5.1 refuses floats in
 // digest-bearing values, in Go, Rust and Python alike).
-func statusValue(raw json.RawMessage) (any, error) {
+func statusValue(raw json.RawMessage) (json.RawMessage, error) {
 	if len(bytes.TrimSpace(raw)) == 0 {
-		return map[string]any{}, nil
+		return json.RawMessage(`{}`), nil
 	}
 	if err := validJSONText(raw); err != nil {
 		return nil, fmt.Errorf("%w: a fact's status: %v", ErrInvalid, err)
@@ -244,7 +244,7 @@ func statusValue(raw json.RawMessage) (any, error) {
 	if _, ok := v.(map[string]any); !ok {
 		return nil, fmt.Errorf("%w: a fact's status is a JSON object", ErrInvalid)
 	}
-	return v, nil
+	return raw, nil
 }
 
 // linkValue checks the link's members and sorts the checked-over digests,

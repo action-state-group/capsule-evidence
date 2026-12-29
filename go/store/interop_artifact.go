@@ -124,7 +124,11 @@ func (b *Book) buildArtifact(ctx context.Context, view *bookView, req EvidenceRe
 		if err != nil {
 			return builtArtifact{}, err
 		}
-		head, declared = map[string]any{"history": history, "consistency_to_anchor": toAnchor}, history2RangeFields
+		var toAnchorVal any
+		if toAnchor != nil {
+			toAnchorVal = *toAnchor
+		}
+		head, declared = map[string]any{"history": history, "consistency_to_anchor": toAnchorVal}, history2RangeFields
 		// The anchor's checkpoint is the material that lets a requester check
 		// consistency_to_anchor; its digest is the envelope's anchor.
 		built.verification = []VerificationEntry{{Kind: KindCLLCheckpoint, Digest: digestBytes(anchor.Statement)}}
@@ -182,11 +186,7 @@ func (b *Book) buildArtifact(ctx context.Context, view *bookView, req EvidenceRe
 		if def.def.Proofs {
 			// The requester checks the anchor and each record's place under
 			// it from the material, not from the responder's word.
-			src, err := b.cllSource()
-			if err != nil {
-				return builtArtifact{}, err
-			}
-			prover, err := src.cllProver(ctx, anchor)
+			prover, err := b.cllProver(ctx, anchor)
 			if err != nil {
 				return builtArtifact{}, err
 			}
@@ -207,11 +207,7 @@ func (b *Book) buildArtifact(ctx context.Context, view *bookView, req EvidenceRe
 		if !view.disclosureClean(body, nil) {
 			return builtArtifact{declined: true}, nil
 		}
-		src, err := b.cllSource()
-		if err != nil {
-			return builtArtifact{}, err
-		}
-		prover, err := src.cllProver(ctx, anchor)
+		prover, err := b.cllProver(ctx, anchor)
 		if err != nil {
 			return builtArtifact{}, err
 		}
@@ -253,6 +249,14 @@ func (b *Book) cllSource() (cllMaterialSource, error) {
 		return nil, fmt.Errorf("%w: commitments substrate does not provide CLL proofs", ErrInvalid)
 	}
 	return src, nil
+}
+
+func (b *Book) cllProver(ctx context.Context, anchor Checkpoint) (*cllProver, error) {
+	src, err := b.cllSource()
+	if err != nil {
+		return nil, err
+	}
+	return src.cllProver(ctx, anchor)
 }
 
 // checkpointsThrough is the stored checkpoints from the first through the

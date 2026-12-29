@@ -141,13 +141,12 @@ func (b *Book) RegisterDerivation(def DerivationDefinition) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%w: derivation definition: %v", ErrInvalid, err)
 	}
-	document, ok := decoded.(map[string]any)
-	if !ok {
+	if _, ok := decoded.(map[string]any); !ok {
 		return "", fmt.Errorf("%w: a derivation definition is a JSON object", ErrInvalid)
 	}
-	subjectForm := subjectFormOf(document)
+	subjectForm := subjectFormOf(def.Document)
 	if subjectForm != "" {
-		if err := checkSubjectDefinition(subjectForm, def, document); err != nil {
+		if err := checkSubjectDefinition(subjectForm, def, def.Document); err != nil {
 			return "", err
 		}
 	}

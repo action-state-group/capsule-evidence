@@ -7,7 +7,10 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"fmt"
+	"math/bits"
 	"slices"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
@@ -235,6 +238,24 @@ func checkStaple(s Staple, holder string, check CardChecker) (StapleCheck, error
 	return StapleCheck{Derivation: req.Derivation, Anchor: e.Anchor.Digest, Nonce: req.Nonce, IssuedAt: e.IssuedAt, Artifact: e.Artifact, Properties: passed}, nil
 }
 
+type historyCard1Wire struct {
+	Anchor         jsontext.Value `json:"anchor"`
+	Derivation     jsontext.Value `json:"derivation"`
+	EvidenceStream jsontext.Value `json:"evidence_stream"`
+	History        jsontext.Value `json:"history"`
+	Subject        jsontext.Value `json:"subject"`
+}
+
+type historyCard1EntryWire struct {
+	Checkpoint              jsontext.Value `json:"checkpoint"`
+	ConsistencyFromPrevious jsontext.Value `json:"consistency_from_previous"`
+}
+
+type historyCardSubjectWire struct {
+	Checkpoints jsontext.Value `json:"checkpoints"`
+	FullHistory jsontext.Value `json:"full_history"`
+}
+
 // historyCardForm checks that a history_card/1 artifact (ER §8.1) has the
 // card's members and nothing else: anchor, derivation, evidence_stream,
 // history and subject, each history entry exactly a checkpoint and the
@@ -243,32 +264,39 @@ func checkStaple(s Staple, holder string, check CardChecker) (StapleCheck, error
 // proof: historyCardChain does.
 func historyCardForm(artifact []byte, anchor string) error {
 	bad := func(why string) error { return fmt.Errorf("%w: the stapled history_card/1 %s", ErrInvalid, why) }
-	decoded, err := evidencerequest.DecodeJSON(artifact)
-	card, ok := decoded.(map[string]any)
-	if err != nil || !ok {
+	if _, err := evidencerequest.DecodeJSON(artifact); err != nil || jsontext.Value(artifact).Kind() != '{' {
 		return bad("is not a JSON object")
 	}
-	if !keysExactly(card, "anchor", "derivation", "evidence_stream", "history", "subject") {
+	if !jsKeysExactly(artifact, "anchor", "derivation", "evidence_stream", "history", "subject") {
 		return bad("has members other than the card's")
 	}
-	stream, _ := card["evidence_stream"].(string)
-	subject, _ := card["subject"].(map[string]any)
-	if card["derivation"] != DerivationHistoryCard || card["anchor"] != anchor || stream == "" ||
-		len(subject) != 1 || !keysExactly(subject, "checkpoints") || subject["checkpoints"] != nil {
+	var card historyCard1Wire
+	if err := jsonv2.Unmarshal(artifact, &card); err != nil {
+		return bad("is not a JSON object")
+	}
+	derivation, _ := jsString(card.Derivation)
+	cardAnchor, _ := jsString(card.Anchor)
+	stream, _ := jsString(card.EvidenceStream)
+	var subject historyCardSubjectWire
+	subjectOK := jsKeysExactly(card.Subject, "checkpoints") && jsonv2.Unmarshal(card.Subject, &subject) == nil && subject.Checkpoints.Kind() == 'n'
+	if derivation != DerivationHistoryCard || cardAnchor != anchor || stream == "" || !subjectOK {
 		return bad("does not name its derivation, anchor, stream and subject")
 	}
-	history, _ := card["history"].([]any)
-	if len(history) == 0 {
+	var history []jsontext.Value
+	if card.History.Kind() != '[' || jsonv2.Unmarshal(card.History, &history) != nil || len(history) == 0 {
 		return bad("has no history")
 	}
 	for i, item := range history {
-		entry, _ := item.(map[string]any)
-		if !keysExactly(entry, "checkpoint", "consistency_from_previous") {
+		if !jsKeysExactly(item, "checkpoint", "consistency_from_previous") {
 			return bad(fmt.Sprintf("entry %d has members other than a checkpoint and its consistency proof", i))
 		}
-		checkpoint, _ := entry["checkpoint"].(string)
-		proof, isText := entry["consistency_from_previous"].(string)
-		if !lowerHex(checkpoint) || (i == 0) != (entry["consistency_from_previous"] == nil) || (i > 0 && (!isText || !lowerHex(proof))) {
+		var entry historyCard1EntryWire
+		if err := jsonv2.Unmarshal(item, &entry); err != nil {
+			return bad(fmt.Sprintf("entry %d has members other than a checkpoint and its consistency proof", i))
+		}
+		checkpoint, _ := jsString(entry.Checkpoint)
+		proof, isText := jsString(entry.ConsistencyFromPrevious)
+		if !lowerHex(checkpoint) || (i == 0) != (entry.ConsistencyFromPrevious.Kind() == 'n') || (i > 0 && (!isText || !lowerHex(proof))) {
 			return bad(fmt.Sprintf("entry %d is not a hex checkpoint with its consistency proof", i))
 		}
 		if i == len(history)-1 {
@@ -310,17 +338,19 @@ func historyCardChain(e Envelope) error {
 	return nil
 }
 
-// keysExactly reports whether m has exactly the members names.
-func keysExactly(m map[string]any, names ...string) bool {
-	if m == nil || len(m) != len(names) {
-		return false
-	}
-	for _, name := range names {
-		if _, ok := m[name]; !ok {
+// jsKeysExactly reports whether raw is a JSON object with exactly the members
+// names (each once, no others).
+func jsKeysExactly(raw jsontext.Value, names ...string) bool {
+	var mask uint64
+	ok := walkJSONObject(raw, func(name string, _ jsontext.Value) bool {
+		idx := slices.Index(names, name)
+		if idx < 0 || mask&(1<<idx) != 0 {
 			return false
 		}
-	}
-	return true
+		mask |= 1 << idx
+		return true
+	})
+	return ok && bits.OnesCount64(mask) == len(names)
 }
 
 // lowerHex reports whether s is non-empty lowercase hex of whole octets.
