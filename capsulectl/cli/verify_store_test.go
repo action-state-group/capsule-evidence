@@ -219,7 +219,7 @@ func TestVerifyProfileStoreExitNamesOriginalsOnlyWhenOneIsMissing(t *testing.T) 
 
 	cmd := &cobra.Command{}
 	cmd.SetOut(io.Discard)
-	err = reportStore(cmd, map[string]any{}, storeFindingsInput{unchecked: []storeCheck{{Sequence: 1, Check: "store_checks"}}})
+	err = reportStore(cmd, &storeReport{}, storeFindingsInput{unchecked: []storeCheck{{Sequence: 1, Check: "store_checks"}}})
 	require.ErrorIs(t, err, ErrPartial)
 	assert.Equal(t, ErrPartial.Error()+": the verifier could not check a record", SafeError(err))
 }

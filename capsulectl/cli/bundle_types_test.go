@@ -5,6 +5,8 @@ package cli
 import (
 	"encoding/hex"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
@@ -51,4 +53,44 @@ func TestDisclosedRecordAppendsTheDigestOfItsJSON(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, want, hex.EncodeToString(entry.Value), "%s", encoded)
 	}
+}
+
+// The typed forms answer as the forms over a decoded map do.
+func TestBundleTypedFormsMatchTheMapForms(t *testing.T) {
+	for _, name := range []string{"bundle-assembled-all.json", "bundle-assembled-unsigned.json", "bundle-assembled-tampered-sig.json"} {
+		raw, err := os.ReadFile(filepath.Join("fixedbytes", "testdata", "fixed", "inputs", name))
+		require.NoError(t, err)
+		value, err := DecodeBundleJSON(raw)
+		require.NoError(t, err)
+		bundle := BundleOf(value)
+
+		verdict, result := BundleVerdict(value, nil)
+		typedVerdict, report := bundle.Verdict(nil)
+		assert.Equal(t, verdict, typedVerdict, name)
+		want, err := json.Marshal(result)
+		require.NoError(t, err)
+		got, err := json.Marshal(report)
+		require.NoError(t, err)
+		assert.Equal(t, string(want), string(got), name)
+		assert.Equal(t, UnmetClaims(result), report.UnmetClaims(), name)
+
+		assert.Equal(t, PageGate(value), bundle.PageGate(), name)
+		assert.Equal(t, PageGateWith(value, nil), bundle.PageGateWith(nil), name)
+		assert.Equal(t, PageGateWithKeys(value, nil, nil), bundle.PageGateWithKeys(nil, nil), name)
+		shown, total, ok := ReportRowsShown(value)
+		typedShown, typedTotal, typedOK := bundle.ReportRowsShown()
+		assert.Equal(t, []any{shown, total, ok}, []any{typedShown, typedTotal, typedOK}, name)
+		claim, statement := CheckpointClaim(value)
+		typedClaim, typedStatement := bundle.CheckpointClaim()
+		assert.Equal(t, claim, typedClaim, name)
+		assert.Equal(t, statement, typedStatement, name)
+		assert.Equal(t, OlderReaderNotice(value), bundle.OlderReaderNotice(), name)
+	}
+}
+
+// A reader's claim that did not pass is named from the typed report too: the
+// report keeps the core's own types.
+func TestBundleReportNamesAReadersUnmetClaim(t *testing.T) {
+	report := BundleReport{map[string]any{"reader_claims": []map[string]any{{"read_by": "x/v1", "status": "fail", "findings": []string{"bad"}}}}}
+	assert.Equal(t, []string{"x/v1 fail bad"}, report.UnmetClaims())
 }

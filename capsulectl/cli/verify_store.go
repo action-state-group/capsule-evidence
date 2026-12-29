@@ -65,7 +65,7 @@ func (e errUnlistedKey) Unwrap() error { return e.error }
 // record is wrong beyond its signer. capsule is the record's, when it was read.
 // A record that cannot be read here was not compared, and the refusal already
 // reported stands.
-func matchesUnderAnySigner(ctx context.Context, store ArtifactStore, id string) (capsule any, compared, mismatch bool) {
+func matchesUnderAnySigner(ctx context.Context, store ArtifactStore, id string) (capsule *Capsule, compared, mismatch bool) {
 	r, err := store.Get(ctx, id)
 	switch {
 	case unresolvedKey(err):
@@ -75,19 +75,21 @@ func matchesUnderAnySigner(ctx context.Context, store ArtifactStore, id string) 
 	case err != nil:
 		return nil, false, false
 	}
-	if capsule, err = aacbundle.Decode(r.Capsule); err != nil {
+	members, err := aacbundle.Decode(r.Capsule)
+	if err != nil {
 		return nil, false, true
 	}
-	return capsule, len(MissingBindings(r)) == 0, false
+	decoded := CapsuleOf(members)
+	return &decoded, len(MissingBindings(r)) == 0, false
 }
 
 // recoveredMatch runs the whole-log check again with the refused records that
 // could be read in place of their ids, for the wording alone: mismatch is a
 // failure this finds, and compared stays false if the check could not run.
-func recoveredMatch(capsules []any, read []bool, recovered map[int]any) (compared, mismatch bool) {
+func recoveredMatch(capsules []any, read []bool, recovered map[int]*Capsule) (compared, mismatch bool) {
 	full := slices.Clone(capsules)
 	for i, capsule := range recovered {
-		full[i] = capsule
+		full[i] = capsule.members
 	}
 	compared = true
 	for i, result := range aacverify.VerifyStore(full, nil) {
@@ -239,7 +241,7 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 	// The entries that failed for the producer's key alone, and the store that
 	// reads them to say whether they match.
 	signerOnly := map[uint64]bool{}
-	recovered := map[int]any{}
+	recovered := map[int]*Capsule{}
 	compared := true
 	var anySigner ArtifactStore
 	var values [][]byte
@@ -284,7 +286,7 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 					}
 				}
 				// A store that will not open here leaves the record uncompared.
-				var capsule any
+				var capsule *Capsule
 				var full, mismatch bool
 				if anySigner != nil {
 					capsule, full, mismatch = matchesUnderAnySigner(c.Context(), anySigner, at.CapsuleID)
@@ -355,9 +357,9 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 			held = wholeCheckpoint
 		}
 	}
-	out := map[string]any{
-		"log_id": p.LogID, "entries": entries, "records_passed": passed,
-		"checkpoint": held, "business_truth": "not_performed",
+	out := &storeReport{
+		LogID: p.LogID, Entries: uint64(entries), RecordsPassed: passed,
+		Checkpoint: held, BusinessTruth: "not_performed",
 	}
 	// The store checks add their findings last, so where the failures sit
 	// is read once all are in.
@@ -377,7 +379,7 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 		}
 		early := func(f storeCheck) bool { return f.Sequence <= covered }
 		if held == partCheckpoint && len(failed) > 0 && !slices.ContainsFunc(failed, early) {
-			out["checkpoint"] = lateCheckpoint
+			out.Checkpoint = lateCheckpoint
 		}
 	}
 	err = reportStore(c, out, storeFindingsInput{failed: failed, unchecked: unchecked, capsules: capsules, owners: owners, read: read, incomplete: unread > 0, settle: settle})
@@ -426,6 +428,23 @@ func verifyLogStore(c *cobra.Command, p Profile) error {
 	return Output(c, map[string]any{"log_id": p.LogID, "entries": entries, "checkpoint": covered, "status": "verified"})
 }
 
+// storeReport is what verifying a store, a ledger included, prints.
+type storeReport struct {
+	LogID         string `json:"log_id"`
+	Entries       uint64 `json:"entries"`
+	RecordsPassed int    `json:"records_passed"`
+	Checkpoint    string `json:"checkpoint"`
+	BusinessTruth string `json:"business_truth"`
+	// NotVerifiedEvidence counts a ledger's records that are not verified
+	// evidence, by class.
+	NotVerifiedEvidence map[string]*classCount `json:"not_verified_evidence,omitempty"`
+	StoreChecks         string                 `json:"store_checks"`
+	Failed              []storeCheck           `json:"failed"`
+	CouldNotCheck       []storeCheck           `json:"could_not_check"`
+	AppendedAtNote      string                 `json:"appended_at_note"`
+	*Narration
+}
+
 // storeFindingsInput is what a verifier collected: capsules is the store
 // AAC's VerifyStore checks, in log order, owners names the entry of each, and
 // read says which are capsules rather than bare ids.
@@ -441,7 +460,7 @@ type storeFindingsInput struct {
 
 // reportStore runs the whole-store checks, writes out and returns the exit
 // class of the findings.
-func reportStore(c *cobra.Command, out map[string]any, in storeFindingsInput) error {
+func reportStore(c *cobra.Command, out *storeReport, in storeFindingsInput) error {
 	failed, unchecked := in.failed, in.unchecked
 	storeChecks := "passed"
 	if in.incomplete {
@@ -471,8 +490,8 @@ func reportStore(c *cobra.Command, out map[string]any, in storeFindingsInput) er
 	if in.settle != nil {
 		in.settle(failed, unchecked)
 	}
-	out["store_checks"], out["failed"], out["could_not_check"] = storeChecks, failed, unchecked
-	out["appended_at_note"] = storedTimeNote
+	out.StoreChecks, out.Failed, out.CouldNotCheck = storeChecks, failed, unchecked
+	out.AppendedAtNote = storedTimeNote
 	if err := Output(c, out); err != nil {
 		return err
 	}

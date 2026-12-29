@@ -3,6 +3,8 @@
 package cli
 
 import (
+	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -20,6 +22,9 @@ import (
 	"time"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
+	emit "github.com/action-state-group/capsule-evidence/go"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
+	"github.com/action-state-group/capsule-evidence/go/artifact/artifacttest"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -843,4 +848,147 @@ exit 0`,
 	"retire move data":  "{\"data\":\"<moved>\",\"log_id\":\"test-log\",\"note\":\"nothing it recorded changed; `capsulectl --profile test-retired-20261007` still bundles and verifies it. Anything that ran with --profile test (a scheduled checkpoint cadence, a plugin) now refers to a free name: point it at the new profile or at test-retired-20261007\",\"now\":\"test-retired-20261007\",\"retired\":\"test\",\"spec_version\":\"capsule-cli-result/v1\",\"voice\":\"silent\"}\nexit 0",
 	"retire new log":    "{\"data\":\"<data>\",\"log_id\":\"test-log\",\"new_data\":\"<data>-2\",\"new_log_id\":\"next-log\",\"note\":\"nothing the old log recorded changed; `capsulectl --profile test-retired-20261007` still bundles and verifies it. Profile test now writes to the new, empty log next-log, so what ran with --profile test needs no change; restart any process that has the old log open\",\"now\":\"test-retired-20261007\",\"retired\":\"test\",\"spec_version\":\"capsule-cli-result/v1\",\"voice\":\"silent\"}\nexit 0",
 	"retire plain":      "{\"data\":\"<data>\",\"log_id\":\"test-log\",\"note\":\"nothing it recorded changed; `capsulectl --profile test-retired-20261007` still bundles and verifies it. Anything that ran with --profile test (a scheduled checkpoint cadence, a plugin) now refers to a free name: point it at the new profile or at test-retired-20261007\",\"now\":\"test-retired-20261007\",\"retired\":\"test\",\"spec_version\":\"capsule-cli-result/v1\",\"voice\":\"silent\"}\nexit 0",
+}
+
+// sealedRequests is a CheckLog that keeps the requests a checker publishes.
+type sealedRequests struct {
+	CheckLog
+	requests []Request
+}
+
+func (l *sealedRequests) Publish(_ context.Context, r Request, _ ed25519.PrivateKey) (Publication, error) {
+	l.requests = append(l.requests, r)
+	return Publication{CapsuleID: "published"}, nil
+}
+
+var nanoSuffix = regexp.MustCompile(`:\d{10,}$`)
+
+// checkAPIBytes is every payload the check API seals, one line each.
+func checkAPIBytes(t *testing.T) string {
+	log := &sealedRequests{}
+	key := ed25519.NewKeyFromSeed([]byte(strings.Repeat("k", ed25519.SeedSize)))
+	c := Checker{Log: log, Key: key, Operator: "op", Developer: "dev"}
+	digest := strings.Repeat("ab", 32)
+	allow := `{"schema":"check-plugin-result/v0","decision":"allow","reasons":[],"plugin":{"name":"p","version":"1"}}`
+	ask := `{"schema":"check-plugin-result/v0","decision":"ask_human","reasons":[{"code":"big","text":"a <b> & c"}],"plugin":{"name":"p","version":"1"}}`
+	for _, out := range []CheckOutcome{
+		{Raw: []byte(allow), InputSHA256: "in"},
+		{Raw: []byte(ask), InputSHA256: "in"},
+		{Failure: CheckFailureTimeout, Detail: "slow <1s>", Raw: []byte("half"), InputSHA256: "in", Truncated: true},
+		{Failure: CheckFailureCrashed, Raw: nil},
+		{Failure: CheckFailureUnavailable, Detail: "gone", InputSHA256: "in"},
+	} {
+		_, err := c.SealAnswer(t.Context(), digest, out)
+		require.NoError(t, err)
+	}
+	for _, record := range []map[string]any{
+		nil,
+		{"check": "answered", "answer_capsule_id": "a", "human_answer_capsule_id": "", "ran": true},
+		{"check": "answered", "answer_capsule_id": "a", "human_answer_capsule_id": nil, "ran": false},
+		{"answer_capsule_id": 7, "human_answer_capsule_id": "h", "kind": "other"},
+	} {
+		req, err := c.ActionRecordRequest(digest, record)
+		require.NoError(t, err)
+		log.requests = append(log.requests, req)
+	}
+	var lines []string
+	for _, r := range log.requests {
+		lines = append(lines, fmt.Sprintf("%s %s %s", nanoSuffix.ReplaceAllString(r.Capsule.ActionID, ""), r.Payload, r.AgentOutput))
+	}
+	answer, err := Seal(Request{Version: "capsule-seal-request/v1", Capsule: emit.Input{ActionID: "answer:1", ActionType: emit.ActionTypeFYI, Operator: "op", Developer: "dev", Timestamp: time.Date(2026, 1, 2, 3, 4, 5, 6, time.UTC)}, Payload: []byte(`{}`)}, key)
+	require.NoError(t, err)
+	claim, err := c.claimRecord(answer)
+	require.NoError(t, err)
+	lines = append(lines, claim.CapsuleID)
+	for _, a := range claim.Artifacts {
+		if a.Name == "payload" {
+			lines = append(lines, string(a.Content))
+		}
+	}
+	for _, short := range []string{"", "abc"} {
+		_, err := c.ActionRecordRequest(short, nil)
+		lines = append(lines, err.Error())
+	}
+	return strings.Join(lines, "\n")
+}
+
+var anyDigest = regexp.MustCompile(`[0-9a-f]{64}`)
+
+// storeVerifyBytes is what verify --profile prints for each kind of finding.
+func storeVerifyBytes(t *testing.T) string {
+	var lines []string
+	say := func(label string, args ...string) {
+		code, out, errOut := runCapsulectl(t, args...)
+		lines = append(lines, fmt.Sprintf("%s %d %s%s", label, code, anyDigest.ReplaceAllString(out, "<digest>"), anyDigest.ReplaceAllString(errOut, "<digest>")))
+	}
+	d := newDisclosureProfile(t)
+	first := d.publish("one", `{"n":1}`)
+	d.publish("two", `{"n":2}`)
+	say("no checkpoint", "verify", "--profile", "rep")
+	d.checkpoint()
+	d.publish("three", `{"n":3}`)
+	say("part", "verify", "--profile", "rep")
+	require.NoError(t, openRep(t, UseArtifacts).Artifacts.Purge(t.Context(), first))
+	say("purged", "verify", "--profile", "rep")
+	other, _, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
+	d.run("profile", "update", "--profile", "rep", "--trusted-key", hex.EncodeToString(other))
+	say("other signer", "verify", "--profile", "rep")
+
+	signed := ledgerLines(t, "mixed")[1]
+	envelope, err := hex.DecodeString(lineField(t, signed, "signature"))
+	require.NoError(t, err)
+	var body map[string]any
+	require.NoError(t, json.Unmarshal([]byte(signed), &body))
+	delete(body, "signature")
+	delete(body, "key_id")
+	raw, err := json.Marshal(body)
+	require.NoError(t, err)
+	vectors, err := artifacttest.Load()
+	require.NoError(t, err)
+	unsigned := ledgerLines(t, "logonly")
+	for label, records := range map[string][]artifact.Record{
+		"ledger unsigned": {unsignedRecord(t, unsigned[0]), unsignedRecord(t, unsigned[1])},
+		"ledger entries":  {entryRecord("not JSON at all"), entryRecord(`{"kind":"something_else"}`)},
+		"ledger vectors":  {vectors.Records["basic"], vectors.Records["padding"]},
+		"ledger signed":   {{CapsuleID: lineField(t, signed, "capsule_id"), Capsule: raw, ProducerEnvelope: envelope}},
+	} {
+		newLedger(t, records...)
+		say(label, "verify", "--profile", "led")
+	}
+	slices.Sort(lines[4:]) // the ledger cases come from a map
+	return strings.Join(lines, "")
+}
+
+// The expected bytes are what capsulectl/v0.1.33 wrote.
+func TestFixedBytesCheckAPIPayloads(t *testing.T) {
+	require.Equal(t, `check-answer/v0:abababababababab {"action_digest":"abababababababababababababababababababababababababababababababab","answer":{"schema":"check-plugin-result/v0","decision":"allow","reasons":[],"plugin":{"name":"p","version":"1"}},"effective_decision":"allow","input_sha256":"in","kind":"check-answer/v0","plugin":{"name":"p","version":"1"},"raw_output_sha256":"5074c6dcbf131cdb15e6050f796c1abeae8e46e63a6fabc358a1bf9f85a8d501","reasons":[]} {"schema":"check-plugin-result/v0","decision":"allow","reasons":[],"plugin":{"name":"p","version":"1"}}
+check-answer/v0:abababababababab {"action_digest":"abababababababababababababababababababababababababababababababab","answer":{"schema":"check-plugin-result/v0","decision":"ask_human","reasons":[{"code":"big","text":"a \u003cb\u003e \u0026 c"}],"plugin":{"name":"p","version":"1"}},"effective_decision":"ask_human","input_sha256":"in","kind":"check-answer/v0","plugin":{"name":"p","version":"1"},"raw_output_sha256":"fc1640545f5f74faab56ab56ca58296ce695362020cfda294a838a8c2d2b5a52","reasons":[{"code":"big","text":"a \u003cb\u003e \u0026 c"}]} {"schema":"check-plugin-result/v0","decision":"ask_human","reasons":[{"code":"big","text":"a <b> & c"}],"plugin":{"name":"p","version":"1"}}
+check-answer/v0:abababababababab {"action_digest":"abababababababababababababababababababababababababababababababab","effective_decision":"refuse","failure":"timeout","failure_detail":"slow \u003c1s\u003e","input_sha256":"in","kind":"check-answer/v0","raw_output_sha256":"a11ae06469c63740d7b0ecf802f282a0d46e94f31a654dfcd3c0dc6dc277f904","raw_output_truncated":true} null
+check-answer/v0:abababababababab {"action_digest":"abababababababababababababababababababababababababababababababab","effective_decision":"refuse","failure":"crashed","failure_detail":"","input_sha256":"","kind":"check-answer/v0","raw_output_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"} null
+check-answer/v0:abababababababab {"action_digest":"abababababababababababababababababababababababababababababababab","effective_decision":"refuse","failure":"unavailable","failure_detail":"gone","input_sha256":"in","kind":"check-answer/v0","raw_output_sha256":""} null
+check-action-record/v0:abababababababab {"kind":"check-action-record/v0"} null
+check-release:a:abababababababab {"answer_capsule_id":"a","check":"answered","human_answer_capsule_id":"","kind":"check-action-record/v0","ran":true} null
+check-action-record/v0:abababababababab {"answer_capsule_id":"a","check":"answered","human_answer_capsule_id":null,"kind":"check-action-record/v0","ran":false} null
+check-action-record/v0:abababababababab {"answer_capsule_id":7,"human_answer_capsule_id":"h","kind":"check-action-record/v0"} null
+4787afecabe7cde3cd2317bf13ccc115482bdbf324ad517b04fd614ddccd063f
+{"answer_capsule_id":"99c2146cec127c418eed4574ecd2b78e809524a016bde84422300e97c68d10f4","kind":"check-claim/v0"}
+the action digest must be the 64 hex characters CheckActionDigest returns
+the action digest must be the 64 hex characters CheckActionDigest returns`, checkAPIBytes(t))
+}
+
+func TestFixedBytesStoreVerify(t *testing.T) {
+	require.Equal(t, `no checkpoint 0 {"appended_at_note":"This is the time the record was stored. It is not checked.","business_truth":"not_performed","checkpoint":"none: this log has no checkpoint","could_not_check":[],"entries":2,"failed":[],"log_id":"rep-log","records_passed":2,"spec_version":"capsule-cli-result/v1","store_checks":"passed","voice":"report","say":"Checked: the records match this log's store. This log has no checkpoint, so nothing is locked yet."}
+part 0 {"appended_at_note":"This is the time the record was stored. It is not checked.","business_truth":"not_performed","checkpoint":"compared: entries were added after it","could_not_check":[],"entries":3,"failed":[],"log_id":"rep-log","records_passed":3,"spec_version":"capsule-cli-result/v1","store_checks":"passed","voice":"report","say":"Checked: the records match this log's store. Some were added after the last checkpoint, so those are not locked yet."}
+purged 3 {"appended_at_note":"This is the time the record was stored. It is not checked.","business_truth":"not_performed","checkpoint":"compared: entries were added after it","could_not_check":[{"sequence":1,"capsule_id":"<digest>","check":"originals","reason":"original not retained: model_attestation.compute_attestation.agent_input_digest"},{"sequence":1,"capsule_id":"<digest>","check":"originals","reason":"bound original not verified: payload"}],"entries":3,"failed":[],"log_id":"rep-log","records_passed":2,"spec_version":"capsule-cli-result/v1","store_checks":"passed","voice":"report","say":"I couldn't check this file here.","available_actions":[],"reason":"I couldn't check this file here.","requirement":"partial","retryable":false,"status":"INSUFFICIENT"}
+capsulectl: verification incomplete: a record's original is missing or not verified
+other signer 1 {"appended_at_note":"This is the time the record was stored. It is not checked.","business_truth":"not_performed","checkpoint":"compared: entries were added after it","could_not_check":[],"entries":3,"failed":[{"sequence":1,"capsule_id":"<digest>","check":"record","reason":"producer signer is not trusted"},{"sequence":2,"capsule_id":"<digest>","check":"record","reason":"producer signer is not trusted"},{"sequence":3,"capsule_id":"<digest>","check":"record","reason":"producer signer is not trusted"}],"log_id":"rep-log","records_passed":0,"spec_version":"capsule-cli-result/v1","store_checks":"incomplete","voice":"report","say":"Failed: a record in this log is signed by a key this profile does not trust. Nothing shows the record was changed.","available_actions":[],"error_class":"operation_failed","reason":"Failed: a record in this log is signed by a key this profile does not trust. Nothing shows the record was changed.","requirement":"other","retryable":false}
+capsulectl: operation failed; check input, selected profile, permissions and service availability (sensitive details suppressed)
+ledger entries 3 {"appended_at_note":"This is the time the record was stored. It is not checked.","business_truth":"not_performed","checkpoint":"not_performed: stamps are checked, the log is not replayed against them","could_not_check":[{"sequence":1,"capsule_id":"<digest>","check":"record","reason":"This entry is kept as it was given; nothing here can check it."},{"sequence":2,"capsule_id":"<digest>","check":"record","reason":"This entry is kept as it was given; nothing here can check it."}],"entries":2,"failed":[],"log_id":"seal","not_verified_evidence":{"entry":{"records":2,"checks_ok":0},"unsigned_capsule":{"records":0,"checks_ok":0}},"records_passed":0,"spec_version":"capsule-cli-result/v1","store_checks":"incomplete","voice":"report","say":"I couldn't check this file here.","available_actions":[],"reason":"I couldn't check this file here.","requirement":"partial","retryable":false,"status":"INSUFFICIENT"}
+capsulectl: verification incomplete
+ledger signed 3 {"appended_at_note":"This is the time the record was stored. It is not checked.","business_truth":"not_performed","checkpoint":"not_performed: stamps are checked, the log is not replayed against them","could_not_check":[{"sequence":1,"capsule_id":"<digest>","check":"originals","reason":"original not retained: model_attestation.compute_attestation.agent_input_digest"}],"entries":1,"failed":[],"log_id":"seal","not_verified_evidence":{"entry":{"records":0,"checks_ok":0},"unsigned_capsule":{"records":0,"checks_ok":0}},"records_passed":0,"spec_version":"capsule-cli-result/v1","store_checks":"passed","voice":"report","say":"I couldn't check this file here.","available_actions":[],"reason":"I couldn't check this file here.","requirement":"partial","retryable":false,"status":"INSUFFICIENT"}
+capsulectl: verification incomplete: a record's original is missing or not verified
+ledger unsigned 0 {"appended_at_note":"This is the time the record was stored. It is not checked.","business_truth":"not_performed","checkpoint":"not_performed: stamps are checked, the log is not replayed against them","could_not_check":[],"entries":2,"failed":[],"log_id":"seal","not_verified_evidence":{"entry":{"records":0,"checks_ok":0},"unsigned_capsule":{"records":2,"checks_ok":2}},"records_passed":0,"say":"Checked: every check capsulectl ran on this ledger passed. Only signed capsules count as verified evidence.","spec_version":"capsule-cli-result/v1","store_checks":"passed","voice":"report"}
+ledger vectors 0 {"appended_at_note":"This is the time the record was stored. It is not checked.","business_truth":"not_performed","checkpoint":"not_performed: stamps are checked, the log is not replayed against them","could_not_check":[],"entries":2,"failed":[],"log_id":"seal","not_verified_evidence":{"entry":{"records":1,"checks_ok":1},"unsigned_capsule":{"records":0,"checks_ok":0}},"records_passed":1,"say":"Checked: every check capsulectl ran on this ledger passed. Only signed capsules count as verified evidence.","spec_version":"capsule-cli-result/v1","store_checks":"passed","voice":"report"}
+`, storeVerifyBytes(t))
 }
