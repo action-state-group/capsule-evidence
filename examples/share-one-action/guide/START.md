@@ -70,6 +70,8 @@ The check uses `lsof` without connecting. Every process listening at that addres
 python ../guide/ready.py
 ```
 
+Start your test from the setup shell too. A command or chat records only there, or in a shell where both `ONE_ACTION_HOME` and `PYTHONPATH` are set as [start.sh](start.sh) sets them. Started any other way, it records nothing and does not say so.
+
 Anything other than READY means not ready: do not run your test. This includes an error from the command itself. Fix the named problem and run the check again.
 
 ## 3 · Record and check
@@ -86,7 +88,7 @@ The last line is `VALID`. One row says `NOT SHOWN`: no witness receipt is includ
 
 Later server records stay local and unwitnessed in `later/` by default. To export the latest, stop the server, copy `later/` to a new private `snapshot/` beside it and run `ONE_ACTION_HOME="$ONE_ACTION_HOME/snapshot" python -m one_action prepare` in the setup shell.
 
-A command or chat records only in the setup shell, or one where both `ONE_ACTION_HOME` and `PYTHONPATH` are set as [start.sh](start.sh) sets them, and only until you run `prepare`. After that, or started from a shell without them, it records nothing and does not say so.
+A command or chat stops recording once you run `prepare`, and does not say so.
 
 ## 4 · Edit copy
 
