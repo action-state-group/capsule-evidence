@@ -1119,13 +1119,15 @@ messaging_guard() {
   # One process per test file: two of them are most of this step's time, and
   # they share nothing. Each file's output is printed whole, in order.
   local t i failed=0 waits=()
-  for t in .github/tests/test_*.py; do
-    "$py/bin/python" -m unittest discover -s .github/tests -p "${t##*/}" -v > "$tmp/unit-${#waits[@]}.log" 2>&1 &
+  # unittest's own default pattern, at any depth, as CI's one discovery.
+  while IFS= read -r t; do
+    "$py/bin/python" -m unittest discover -s "${t%/*}" -t .github/tests -p "${t##*/}" -v > "$tmp/unit-${#waits[@]}.log" 2>&1 &
     waits+=("$!")
-  done
+  done < <(find .github/tests -name 'test*.py' | sort)
+  ((${#waits[@]})) || return 1
   for i in "${!waits[@]}"; do
     wait "${waits[$i]}" || failed=1
-    cat "$tmp/unit-$i.log"
+    cat "$tmp/unit-$i.log" || failed=1 # every process is waited for, log or not
   done
   ((failed == 0)) || return 1
   "$py/bin/python" .github/messaging_guard.py --self-test

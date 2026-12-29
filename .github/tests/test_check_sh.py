@@ -983,32 +983,40 @@ class RamDiskCleanupTests(unittest.TestCase):
 class UnitTestStepTests(unittest.TestCase):
     """The repository's unit tests run one process per file, at the same time."""
 
-    def _run(self, failing: str = ""):
+    def _run(self, failing: str = "", names=("test_a.py", "test_b.py"), blocked_log: bool = False):
         root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, root)
         tests = root / "repo/.github/tests"
-        tests.mkdir(parents=True)
-        for name in ("test_a.py", "test_b.py"):
+        for name in names:
+            (tests / name).parent.mkdir(parents=True, exist_ok=True)
             (tests / name).write_text("")
+        if blocked_log:
+            (root / "unit-0.log").mkdir()
+        started = " && ".join(f'-e "{root}/started-{Path(name).name}"' for name in names[blocked_log:] if Path(name).name.startswith("test"))
         python = root / "py/bin/python"
         python.parent.mkdir(parents=True)
         # A test run ends only once both have started, so a serial step fails.
         python.write_text(
             "#!/bin/bash\n"
             '[[ "${2:-}" == unittest ]] || exit 0\n'
-            f': > "{root}/started-$7"\n'
+            'name="${9}"\n'
+            f': > "{root}/started-$name"\n'
             "for _ in $(seq 1 200); do\n"
-            f'  [[ -e "{root}/started-test_a.py" && -e "{root}/started-test_b.py" ]] && break\n'
+            f'  [[ {started} ]] && break\n'
             "  sleep 0.05\n"
             "done\n"
-            f'[[ -e "{root}/started-test_a.py" && -e "{root}/started-test_b.py" ]] || exit 9\n'
-            'echo "ran $7"\n'
-            f'[[ "$7" != "{failing}" ]]\n'
+            f'[[ {started} ]] || exit 9\n'
+            + ('sleep 0.3\n' if blocked_log else '')
+            + f': > "{root}/ended-$name"\n'
+            'echo "ran $name"\n'
+            f'[[ "$name" != "{failing}" ]]\n'
         )
         python.chmod(0o755)
         harness = (f'set -euo pipefail\ntmp="{root}" repo="{root}/repo"\nvenv() {{ echo "{root}/py"; }}\n'
                    f'{_function(CHECK_SH.read_text(), "messaging_guard")}messaging_guard\n')
-        return subprocess.run([BASH, "-c", harness], capture_output=True, text=True, timeout=60)
+        run = subprocess.run([BASH, "-c", harness], capture_output=True, text=True, timeout=60)
+        run.ended = sorted(p.name[len("ended-"):] for p in root.glob("ended-*"))
+        return run
 
     def test_every_file_runs_at_the_same_time(self):
         run = self._run()
@@ -1020,6 +1028,15 @@ class UnitTestStepTests(unittest.TestCase):
             run = self._run(failing)
             self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
             self.assertIn("ran test_b.py", run.stdout)
+
+    def test_the_files_are_those_unittest_would_discover(self):
+        run = self._run(names=("sub/test_deep.py", "test_a.py", "testplain.py", "helper.py"))
+        self.assertEqual(run.ended, ["test_a.py", "test_deep.py", "testplain.py"], run.stderr)
+
+    def test_a_log_that_cannot_be_written_still_waits_for_the_others(self):
+        run = self._run(blocked_log=True)
+        self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+        self.assertEqual(run.ended, ["test_b.py"])
 
 
 class GoLaneDatabaseTests(unittest.TestCase):
