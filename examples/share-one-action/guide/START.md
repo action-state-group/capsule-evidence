@@ -40,6 +40,8 @@ python -m action_setup
 
 In the pasted lines, check that the signed-in account is passed before the action runs, and that the agent ID and your own reference for the action are passed after it succeeds. Do not pass tokens or private text.
 
+If your app has no sign-in of its own, such as a queue or a script that was given no token, set `account = None` and skip step 6. Do not make a user or a token for this.
+
 ## 2 · Ready check
 
 Run your test only after this says READY.
@@ -83,6 +85,8 @@ python -m one_action prepare && python -m one_action check
 The last line is `VALID`. One row says `NOT SHOWN`: no witness receipt is included yet. The signature row shows `–` where the viewer says `pass`: the signature checks, but a key does not say whose it is.
 
 Later server records stay local and unwitnessed in `later/` by default. To export the latest, stop the server, copy `later/` to a new private `snapshot/` beside it and run `ONE_ACTION_HOME="$ONE_ACTION_HOME/snapshot" python -m one_action prepare` in the setup shell.
+
+A command or chat records only while `ONE_ACTION_HOME` is set, as in the setup shell, and only until you run `prepare`. After that, or started from a shell without it, it records nothing and does not say so.
 
 ## 4 · Edit copy
 
@@ -145,7 +149,7 @@ Before you finish, check what you have seen:
 - `exchange start` printed **Inspector PID** and a number: the other side runs as its own process.
 - Your app or `exchange answer` printed `Signed-in account matches recording account: yes`.
 - The ID after **answered** is the record you offered.
-- The ID after **refused** is the second ID asked for. If you recorded only one action, it is a random ID.
+- The ID after **refused** is the second ID asked for. If you recorded only one action, it is a random ID. The refusal reads `no_such_subject`, even when the record exists.
 
 ```sh
 python -m exchange finish
@@ -168,4 +172,4 @@ The contents of your actions and your private key stay on your computer. Publish
 python -m one_action witness --publish-checkpoint
 ```
 
-Keep `witnessed.json`. In the rows printed, check that `https://witness.agentactioncapsule.org` is marked `ok`. The verifier’s last line is `VALID`. The witness’s time does not show that the action was correct, authorized or agreed. Then close the shell.
+Keep `witnessed.json`. In the rows printed, check that `https://witness.agentactioncapsule.org` is marked `ok`. The verifier’s last line is `VALID`. To check the receipt in the [viewer](https://agentactioncapsule.org/docs/verify-a-capsule), select the public key and also give `kit/witnesses.json` from the private folder as the **Witness directory**. Without it the page checks no receipt. The witness’s time does not show that the action was correct, authorized or agreed. Then close the shell.
