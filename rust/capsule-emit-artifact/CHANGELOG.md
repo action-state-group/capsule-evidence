@@ -6,6 +6,13 @@ this crate uses [Semantic Versioning](https://semver.org/) once it reaches 1.0.
 
 ## Unreleased
 
+## 0.0.11 — 2026-12-29
+
+- **Breaking:** takes `agent-action-capsule` 0.26.0 ([#1420](https://github.com/action-state-group/capsule-evidence/issues/1420)). A program that passes its types to this crate needs the same version.
+- **Breaking:** the Class 1 verification of a stored record follows it: a record that declares `digest_alg` has no valid signature, and a backfilled record is refused when `source_asserted_at` is not a date-time (one without a UTC offset is still accepted) or `imported_at` is not an RFC 3339 date-time.
+- `decode_strict_json` reports a duplicate key as `repeated object member name`; a program that matches the old text changes with it.
+- **Breaking:** `init` refuses a SQLite or MySQL store that lost a table, naming the missing tables, instead of making it again, empty ([#1415](https://github.com/action-state-group/capsule-evidence/issues/1415)). A store with no artifact table, all of them, or only the two record tables of the older layout is still accepted. `init_index` and `reindex` refuse the same incomplete stores as `init`, as does a Python or Rust ledger opened to provision. The order `find` returns records put inside one transaction is now said to be undefined.
+
 ## 0.0.10 — 2026-12-28
 
 [#1421](https://github.com/action-state-group/capsule-evidence/pull/1421), the SQL stores ([#1414](https://github.com/action-state-group/capsule-evidence/issues/1414)):

@@ -7,6 +7,13 @@ this crate uses [Semantic Versioning](https://semver.org/) once it reaches 1.0.
 
 ## Unreleased
 
+## 0.0.24 — 2026-12-29
+
+- **Breaking:** takes `agent-action-capsule` 0.26.0 and `checkpointed-local-log` 0.19.0 ([#1420](https://github.com/action-state-group/capsule-evidence/issues/1420)). A program that passes their types to this crate needs the same versions. In verification, a record that declares `digest_alg` has no valid signature, and a backfilled record is refused when `source_asserted_at` is not a date-time (one without a UTC offset is still accepted) or `imported_at` is not an RFC 3339 date-time; a repeated member name is refused as `repeated object member name`. A checkpoint whose log id is empty gets no signed COSE statement.
+- **Breaking:** a record with verdict `errored` and no effect, or a `planned` or `confirmed` effect, is refused by `produce::build`, `seal`, `seal_body`, `finish_seal` and `seal_local_record_with_options` ([#1561](https://github.com/action-state-group/capsule-evidence/pull/1561)). `finish_seal` also refuses an `errored` body whose `assurance.effect_mode` is not `dispatched_unconfirmed`. An `errored` record may state `dispatched`, `failed` or `reverted`. `assurance.effect_mode` of an `errored` record sealed by `seal_local_record_with_options` now follows the effect member. Records already written read as before.
+- **Breaking:** `init` refuses a SQLite or MySQL store that lost a table, naming the missing tables, instead of making it again, empty ([#1415](https://github.com/action-state-group/capsule-evidence/issues/1415)). A store with no artifact table, all of them, or only the two record tables of the older layout is still accepted. A MySQL ledger now also checks for InnoDB before it provisions its artifact store.
+- **Breaking:** requires `capsule-evidence-artifact` 0.0.11, whose trait is part of this crate's API: an implementation written against 0.0.10 does not satisfy it.
+
 ## 0.0.23 — 2026-12-28
 
 - **Breaking: every checkpoint is signed in the draft -04 claims form, also on a log in the older format** ([#1465](https://github.com/action-state-group/capsule-evidence/pull/1465)), in the file ledger and in the SQL ledger. The leaves of such a log stay as they are, and checkpoints already signed in the -01 form stay readable. A reader on `checkpointed-local-log` older than Python 0.18, Go 0.10, Rust 0.12 or TypeScript 0.11 finds the new checkpoints malformed; the log is intact, so update the reader first. After this version, do not go back past 0.0.22 on the same log.

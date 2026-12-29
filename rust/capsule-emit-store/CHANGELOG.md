@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.0.10 (2026-12-29)
+
+- **Breaking:** takes `agent-action-capsule` 0.26.0, `evidence-request` 0.15.0 and `checkpointed-local-log` 0.19.0 ([#1420](https://github.com/action-state-group/capsule-evidence/issues/1420)). A program that passes their types to this crate needs the same versions.
+- **Breaking:** with the `shelf` feature, a stored Capsule can now be reported as corrupt where it was read before: a record that declares `digest_alg` has no valid signature, and a backfilled record is refused when `source_asserted_at` is not a date-time (one without a UTC offset is still accepted) or `imported_at` is not an RFC 3339 date-time, and a repeated member name is refused.
+- `record_response` records a signed refusal whose unsigned `detail` cannot be read, and the record names it under `unread` ([#1220](https://github.com/action-state-group/capsule-evidence/issues/1220)).
+- The documentation says that `pad_bucket` does not pad a log of book facts ([#1551](https://github.com/action-state-group/capsule-evidence/pull/1551)).
+- **Breaking:** with the `shelf` feature it requires `capsule-evidence-artifact` 0.0.11, whose types are part of this crate's API.
+
 ## 0.0.9 (2026-12-28)
 
 - **Breaking: every checkpoint is signed in the draft -04 claims form, also on a book in the older format** ([#1465](https://github.com/action-state-group/capsule-evidence/pull/1465)). The leaves of such a book stay as they are, and checkpoints already signed in the -01 form stay readable. A reader on `checkpointed-local-log` older than Python 0.18, Go 0.10, Rust 0.12 or TypeScript 0.11 finds the new checkpoints malformed; the book is intact, so update the reader first. After this version, do not go back past 0.0.8 on the same book: the file store of 0.0.7 refuses to open it.
