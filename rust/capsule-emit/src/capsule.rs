@@ -759,6 +759,16 @@ mod tests {
     }
 
     #[test]
+    fn errored_refusal_comes_before_the_effects_own_checks() {
+        let mut errored = input();
+        errored.disposition_verdict_class = "errored".into();
+        errored.effect_status = "confirmed".into();
+        errored.effect_response_digest = None;
+        let refused = seal_body(&errored).unwrap_err().to_string();
+        assert!(refused.contains("needs an effect"), "{refused}");
+    }
+
+    #[test]
     fn capsule_id_recomputes_from_the_sealed_body() {
         let capsule = seal(&input()).unwrap();
         let id = capsule["capsule_id"].as_str().unwrap();

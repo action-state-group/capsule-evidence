@@ -90,3 +90,10 @@ def test_errored_states_a_dispatched_status(status, tmp_path, monkeypatch):
     assert verify_capsule(_build_capsule(effect=EffectRecord(**full))).ok
     built = _produced(Effect(**full))
     assert verify_capsule(dict(built.value, capsule_id=built.capsule_id)).ok
+
+
+def test_the_errored_refusal_comes_before_the_effects_own_checks():
+    with pytest.raises(InvariantError, match="needs an effect"):
+        _build_capsule(effect=EffectRecord(
+            type="pay", status="planned", irreversibility_class="reversible", effect_attestation="runtime_claimed",
+        ))
