@@ -717,6 +717,7 @@ func TestIndexedStaleReadersLeaveTheIndex(t *testing.T) {
 		holder, err := sql.Open("sqlite", indexPath)
 		require.NoError(t, err)
 		holder.SetMaxOpenConns(1)
+		t.Cleanup(func() { _ = holder.Close() })
 		_, err = holder.Exec("BEGIN IMMEDIATE")
 		require.NoError(t, err)
 
@@ -732,9 +733,7 @@ func TestIndexedStaleReadersLeaveTheIndex(t *testing.T) {
 				assert.NoError(t, err)
 			}()
 		}
-		<-arrived
-		<-arrived
-		waiting = func() {}
+		awaitArrivals(t, arrived, 2)
 		_, err = holder.Exec("ROLLBACK")
 		require.NoError(t, err)
 		require.NoError(t, holder.Close())
@@ -750,6 +749,20 @@ func arrivals(t *testing.T) <-chan struct{} {
 	waiting = func() { arrived <- struct{}{} }
 	t.Cleanup(func() { waiting = func() {} })
 	return arrived
+}
+
+// awaitArrivals waits for n arrivals, and fails rather than hang when a reader
+// stopped before it got there. The hook is cleared once they have come.
+func awaitArrivals(t *testing.T, arrived <-chan struct{}, n int) {
+	t.Helper()
+	for range n {
+		select {
+		case <-arrived:
+		case <-time.After(4 * time.Second): // within the busy timeout
+			t.Fatal("no reader came to wait for the lock")
+		}
+	}
+	waiting = func() {}
 }
 
 func requireMarker(t *testing.T, s *Store) {
@@ -813,6 +826,8 @@ func TestIndexedWaitingReplacerKeepsTheNewIndex(t *testing.T) {
 
 	unlock, err := writer.lockReplacing()
 	require.NoError(t, err)
+	unlock = sync.OnceFunc(unlock)
+	t.Cleanup(unlock)
 	reader, err := NewIndexed(path, indexPath, "ns", trusted)
 	require.NoError(t, err)
 	arrived := arrivals(t)
@@ -821,9 +836,8 @@ func TestIndexedWaitingReplacerKeepsTheNewIndex(t *testing.T) {
 		_, err := reader.Get(t.Context(), spurious)
 		done <- err
 	}()
-	<-arrived // its first lookup
-	<-arrived // the replacement lock: it has seen the damage
-	waiting = func() {}
+	// Its first lookup, then the replacement lock: it has seen the damage.
+	awaitArrivals(t, arrived, 2)
 	require.NoError(t, writer.withIndex(func(tx *sql.Tx) error {
 		_, err := tx.Exec("DELETE FROM lines WHERE capsule_id=?; CREATE TABLE marker (v INTEGER)", spurious)
 		return err
@@ -932,6 +946,7 @@ func TestIndexedAnotherSchemaIsReplaced(t *testing.T) {
 	rec, pub := testutil.Record(t, "jsonl-other-schema")
 	trusted := []ed25519.PublicKey{pub}
 	for name, schema := range map[string]string{
+		"upper case":     "DROP TABLE lines; CREATE TABLE LINES (capsule_id TEXT PRIMARY KEY, offset INTEGER)",
 		"two columns":    "DROP TABLE lines; CREATE TABLE lines (capsule_id TEXT PRIMARY KEY, offset INTEGER)",
 		"other names":    "DROP TABLE journal; CREATE TABLE journal (a, b, c, d)",
 		"no primary key": "DROP TABLE lines; CREATE TABLE lines (capsule_id TEXT, offset INTEGER NOT NULL, length INTEGER NOT NULL)",

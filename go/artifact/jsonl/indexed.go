@@ -172,7 +172,7 @@ func makeSchema(tx *sql.Tx) error {
 		}
 	}
 	var other int
-	if err := tx.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('journal','lines') AND sql NOT IN (?,?)",
+	if err := tx.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name COLLATE NOCASE IN ('journal','lines') AND sql NOT IN (?,?)",
 		journalTable, linesTable).Scan(&other); err != nil {
 		return err
 	}
