@@ -7,3 +7,4 @@
   After: `seal(payload, verdict="errored", effect={"status": "dispatched"})`
 
   The other calls take the action's own `type` and irreversibility class with `status="dispatched"` and `effect_attestation="runtime_claimed"`; each refusal message shows the call.
+- Rust: `assurance.effect_mode` of an `errored` record sealed by `seal_local_record_with_options` (and the calls that pass `verdict_class` to it) now follows the effect member, `dispatched_unconfirmed` for a `dispatched` one; it was always `not_applicable`. Only new `errored` records change; records already written verify unchanged.
