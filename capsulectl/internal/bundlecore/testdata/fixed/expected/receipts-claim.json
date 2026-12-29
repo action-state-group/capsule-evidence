@@ -1,0 +1,117 @@
+{
+  "absent-nil": {
+    "findings": [
+      "witness_receipt_absent"
+    ],
+    "only_receipt_kind": false,
+    "receipts": [],
+    "status": "withheld"
+  },
+  "disallowed-alg": {
+    "findings": [
+      "witness_receipt_invalid:https://witness.test.invalid"
+    ],
+    "only_receipt_kind": true,
+    "receipts": [
+      {
+        "binding": "cll",
+        "key_id": null,
+        "reason": "receipt alg is not EdDSA (-8), Ed25519 (-19) or ES256 (-7); VerifyCOSEReceiptUnder takes ML-DSA",
+        "registration_time": null,
+        "registration_time_reason": "receipt_not_passed",
+        "registration_time_text": "no signed time (receipt_not_passed)",
+        "status": "fail",
+        "ts_url": "https://witness.test.invalid"
+      }
+    ],
+    "status": "fail"
+  },
+  "forged": {
+    "findings": [
+      "witness_receipt_invalid:https://witness.test.invalid"
+    ],
+    "only_receipt_kind": false,
+    "receipts": [
+      {
+        "binding": "cll",
+        "key_id": null,
+        "reason": "receipt signature did not verify over any reconstructed root",
+        "registration_time": null,
+        "registration_time_reason": "receipt_not_passed",
+        "registration_time_text": "no signed time (receipt_not_passed)",
+        "status": "fail",
+        "ts_url": "https://witness.test.invalid"
+      }
+    ],
+    "status": "fail"
+  },
+  "malformed-entry": {
+    "findings": [
+      "witness_receipt_malformed:0"
+    ],
+    "only_receipt_kind": false,
+    "receipts": [],
+    "status": "fail"
+  },
+  "untrusted-nil-dir": {
+    "findings": [
+      "witness_unverified:https://witness.test.invalid"
+    ],
+    "only_receipt_kind": false,
+    "receipts": [
+      {
+        "binding": "cll",
+        "key_id": null,
+        "reason": "not checked: no directory row for this witness",
+        "registration_time": null,
+        "registration_time_reason": "receipt_not_passed",
+        "registration_time_text": "no signed time (receipt_not_passed)",
+        "status": "withheld",
+        "ts_url": "https://witness.test.invalid"
+      }
+    ],
+    "status": "withheld"
+  },
+  "unverified-checkpoint": {
+    "findings": [
+      "checkpoint_unverified"
+    ],
+    "only_receipt_kind": false,
+    "receipts": [],
+    "status": "withheld"
+  },
+  "verified-no-iat": {
+    "findings": [],
+    "only_receipt_kind": false,
+    "receipts": [
+      {
+        "binding": "cll",
+        "key_id": "6d547f73408e4806051163d305c21c60b77b65ad3034a6621ef665c1460eb1ab",
+        "reason": "ok (receipt carries no grade label)",
+        "registration_time": null,
+        "registration_time_reason": "iat_absent",
+        "registration_time_text": "no signed time (iat_absent)",
+        "status": "pass",
+        "ts_url": "https://witness.test.invalid"
+      }
+    ],
+    "status": "pass"
+  },
+  "verified-with-iat": {
+    "findings": [],
+    "only_receipt_kind": false,
+    "receipts": [
+      {
+        "binding": "cll",
+        "key_id": "6d547f73408e4806051163d305c21c60b77b65ad3034a6621ef665c1460eb1ab",
+        "reason": "ok (receipt carries no grade label)",
+        "registration_time": 1767225600,
+        "registration_time_reason": null,
+        "registration_time_text": "signed by the witness at 2026-01-01T00:00:00Z",
+        "status": "pass",
+        "ts_url": "https://witness.test.invalid"
+      }
+    ],
+    "status": "pass"
+  }
+}

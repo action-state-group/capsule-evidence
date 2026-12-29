@@ -1,0 +1,147 @@
+{
+  "deal_path_quoted": {
+    "no_history": false,
+    "not_read": [
+      {
+        "kind": "x-custom-payloads/v1"
+      },
+      {
+        "kind": "x-deal-report/v0",
+        "command": "capsulectl deal verify --bundle 'dir/my '\\''deal'\\'' file.json'"
+      },
+      {
+        "kind": "x-deal-v1",
+        "command": "capsulectl deal verify --bundle 'dir/my '\\''deal'\\'' file.json'"
+      },
+      {
+        "kind": "x-deal-v1-counterparty-half",
+        "command": "capsulectl deal verify --bundle 'dir/my '\\''deal'\\'' file.json'"
+      }
+    ],
+    "page_verdict": "VALID",
+    "report": {
+      "bundle_digest": "67252e4fcc2981edf5ebb56e8f18a4c997f7be1d499bd123c27ea48fdd37452c",
+      "checked_against": {
+        "bundle_draft": "draft-mih-zhang-agent-disclosure-bundle-05",
+        "checks": "aac-strict"
+      },
+      "checkpoint": {
+        "status": "pass",
+        "findings": []
+      },
+      "countersignatures": [],
+      "disclosures": [
+        {
+          "capsule_id": "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5",
+          "member": "agent_input",
+          "status": "disclosure_match"
+        },
+        {
+          "capsule_id": "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826",
+          "member": "agent_input",
+          "status": "disclosure_match"
+        },
+        {
+          "capsule_id": "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826",
+          "member": "agent_output",
+          "status": "disclosure_match"
+        }
+      ],
+      "extensions": [
+        {
+          "kind": "x-custom-payloads/v1",
+          "status": "uninterpreted"
+        },
+        {
+          "kind": "x-deal-report/v0",
+          "status": "uninterpreted"
+        },
+        {
+          "kind": "x-deal-v1",
+          "status": "uninterpreted"
+        },
+        {
+          "kind": "x-deal-v1-counterparty-half",
+          "status": "uninterpreted"
+        }
+      ],
+      "graph_closure": {
+        "status": "pass",
+        "findings": []
+      },
+      "interval_coverage": {
+        "status": "pass",
+        "findings": []
+      },
+      "not_read": [
+        {
+          "kind": "x-custom-payloads/v1"
+        },
+        {
+          "kind": "x-deal-report/v0",
+          "command": "capsulectl deal verify --bundle 'dir/my '\\''deal'\\'' file.json'"
+        },
+        {
+          "kind": "x-deal-v1",
+          "command": "capsulectl deal verify --bundle 'dir/my '\\''deal'\\'' file.json'"
+        },
+        {
+          "kind": "x-deal-v1-counterparty-half",
+          "command": "capsulectl deal verify --bundle 'dir/my '\\''deal'\\'' file.json'"
+        }
+      ],
+      "per_record_membership": {
+        "status": "pass",
+        "findings": []
+      },
+      "producer_signatures": {
+        "status": "pass",
+        "findings": []
+      },
+      "record_identity": {
+        "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5": "passed",
+        "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826": "passed"
+      },
+      "record_signatures": {
+        "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5": "authored",
+        "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826": "authored"
+      },
+      "verdict": "VALID",
+      "witnesses": {
+        "findings": [
+          "witness_receipt_absent"
+        ],
+        "receipts": [],
+        "status": "withheld"
+      }
+    },
+    "verdict": "VALID"
+  },
+  "empty_history_no_cp": {
+    "no_history": true,
+    "page_verdict": "INCOMPLETE",
+    "verdict": "INCOMPLETE"
+  },
+  "mldsa_unchecked": {
+    "page_verdict": "INCOMPLETE",
+    "unchecked_count": 1,
+    "untrusted_count": 0,
+    "verdict": "INCOMPLETE"
+  },
+  "mldsa_untrusted": {
+    "page_verdict": "INCOMPLETE",
+    "unchecked_count": 0,
+    "untrusted_count": 1,
+    "verdict": "INCOMPLETE"
+  },
+  "receipt_kind_alone_false": {
+    "page_verdict": "INVALID",
+    "receipt_kind_alone": false,
+    "verdict": "INVALID"
+  },
+  "receipt_kind_alone_true": {
+    "page_verdict": "INVALID",
+    "receipt_kind_alone": true,
+    "verdict": "INVALID"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "directory_version": "1",
+  "witnesses": [
+    {
+      "endpoint": "https://cll-witness.example",
+      "key_ids": [
+        "48075a597e721a156e2e0799de5cc0c5324dc6e7eaf1cdd46250868ec53215dd"
+      ],
+      "name": "CLL witness",
+      "since": "2026-01-01"
+    }
+  ]
+}

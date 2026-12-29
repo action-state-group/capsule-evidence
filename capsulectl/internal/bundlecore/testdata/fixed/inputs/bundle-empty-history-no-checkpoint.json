@@ -1,0 +1,10 @@
+{
+  "bundle_kind": "evidence-bundle/v2",
+  "bundle_version": "2",
+  "completeness": {
+    "closure_depth": 0,
+    "payloads_mode": "none",
+    "records_mode": "complete"
+  },
+  "records": []
+}

@@ -1,0 +1,22 @@
+{
+  "clean_pass": {
+    "fail": false,
+    "pass_earlier_form": true,
+    "pass_empty": true,
+    "pass_other": false,
+    "withheld": false
+  },
+  "only_receipt_kind": {
+    "alg_only": true,
+    "alg_only_with_malformed": false,
+    "other_reason": false,
+    "pass_only": false,
+    "rekor_alg_text": false
+  },
+  "registration_time_text": {
+    "absent_reason": "no signed time (iat_absent)",
+    "empty_reason": "no signed time ()",
+    "rekor_without_iat": "Rekor entry: time not reported (binding_without_iat)",
+    "signed_iat": "signed by the witness at 2026-01-01T00:00:00Z"
+  }
+}

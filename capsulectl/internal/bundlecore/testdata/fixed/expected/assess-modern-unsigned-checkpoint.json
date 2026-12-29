@@ -1,0 +1,73 @@
+{
+  "error": "",
+  "page_verdict": "INCOMPLETE",
+  "report": {
+    "bundle_digest": "587bfa710973753726d13e47e747c5cd38a3a5d3582618609e732e303d3e7e79",
+    "checked_against": {
+      "bundle_draft": "draft-mih-zhang-agent-disclosure-bundle-05",
+      "checks": "aac-strict"
+    },
+    "checkpoint": {
+      "status": "withheld",
+      "findings": [
+        "checkpoint_signature_absent"
+      ]
+    },
+    "countersignatures": [],
+    "disclosures": [
+      {
+        "capsule_id": "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5",
+        "member": "agent_input",
+        "status": "disclosure_match"
+      },
+      {
+        "capsule_id": "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826",
+        "member": "agent_input",
+        "status": "disclosure_match"
+      },
+      {
+        "capsule_id": "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826",
+        "member": "agent_output",
+        "status": "disclosure_match"
+      }
+    ],
+    "extensions": [],
+    "graph_closure": {
+      "status": "pass",
+      "findings": []
+    },
+    "interval_coverage": {
+      "status": "withheld",
+      "findings": [
+        "checkpoint_unverified"
+      ]
+    },
+    "per_record_membership": {
+      "status": "withheld",
+      "findings": [
+        "checkpoint_unverified"
+      ]
+    },
+    "producer_signatures": {
+      "status": "pass",
+      "findings": []
+    },
+    "record_identity": {
+      "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5": "passed",
+      "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826": "passed"
+    },
+    "record_signatures": {
+      "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5": "authored",
+      "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826": "authored"
+    },
+    "verdict": "INCOMPLETE",
+    "witnesses": {
+      "findings": [
+        "witness_receipt_absent"
+      ],
+      "receipts": [],
+      "status": "withheld"
+    }
+  },
+  "verdict": "INCOMPLETE"
+}

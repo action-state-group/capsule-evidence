@@ -1,0 +1,11 @@
+{
+  "bad-additional": "{\"wording_pack_version\":\"aac.wording-pack/v0\",\"id\":\"org.example.wording/v0\",\"locale\":\"en\",\"entries\":{\"k\":\"v\"},\"extra\":true}",
+  "bad-const": "{\"wording_pack_version\":\"aac.wording-pack/v9\",\"id\":\"org.example.wording/v0\",\"locale\":\"en\",\"entries\":{\"k\":\"v\"}}",
+  "bad-min-length": "{\"wording_pack_version\":\"aac.wording-pack/v0\",\"id\":\"org.example.wording/v0\",\"locale\":\"en\",\"entries\":{\"k\":\"\"}}",
+  "bad-min-properties": "{\"wording_pack_version\":\"aac.wording-pack/v0\",\"id\":\"org.example.wording/v0\",\"locale\":\"en\",\"entries\":{}}",
+  "bad-pattern": "{\"wording_pack_version\":\"aac.wording-pack/v0\",\"id\":\"INVALID ID\",\"locale\":\"en\",\"entries\":{\"k\":\"v\"}}",
+  "bad-type": "{\"wording_pack_version\":\"aac.wording-pack/v0\",\"id\":123,\"locale\":\"en\",\"entries\":{\"k\":\"v\"}}",
+  "missing-required": "{\"wording_pack_version\":\"aac.wording-pack/v0\",\"id\":\"org.example.wording/v0\",\"locale\":\"en\"}",
+  "not-json": "{bad",
+  "valid": "{\"wording_pack_version\":\"aac.wording-pack/v0\",\"id\":\"org.example.wording/v0\",\"locale\":\"en\",\"entries\":{\"greeting\":\"hello {name}\",\"plain\":\"plain line\"}}"
+}

@@ -1,0 +1,116 @@
+{
+  "default_suppressed": {
+    "raw_error": "postgres://secret:pass@db.internal/prod",
+    "safe_error": "operation failed; check input, selected profile, permissions and service availability (sensitive details suppressed)"
+  },
+  "err_answer_not_verified": {
+    "raw_error": "the answer does not verify",
+    "safe_error": "the answer does not verify"
+  },
+  "err_bundle_invalid": {
+    "raw_error": "evidence bundle verification failed",
+    "safe_error": "evidence bundle verification failed"
+  },
+  "err_checks_not_run": {
+    "raw_error": "verification incomplete",
+    "safe_error": "history checks could not run: a key was not given"
+  },
+  "err_conflict": {
+    "raw_error": "stored state conflicts with the selected target or identity",
+    "safe_error": "stored state conflicts with the selected target or identity"
+  },
+  "err_email_unverified": {
+    "raw_error": "merchant email did not verify against the sealed key record",
+    "safe_error": "merchant email did not verify against the sealed key record"
+  },
+  "err_history_answers_no_request": {
+    "raw_error": "verification incomplete\nhistory answers no request",
+    "safe_error": "history checks out but answers no request"
+  },
+  "err_history_not_accepted": {
+    "raw_error": "history not accepted",
+    "safe_error": "history not accepted"
+  },
+  "err_input": {
+    "raw_error": "invalid input or profile configuration",
+    "safe_error": "invalid input or profile configuration"
+  },
+  "err_no_answer": {
+    "raw_error": "no answer from the party through the profile's transport",
+    "safe_error": "no answer from the party through the profile's transport"
+  },
+  "err_no_history_with_since": {
+    "raw_error": "verification incomplete",
+    "safe_error": "no history as of 2026-01-01T00:00:00Z"
+  },
+  "err_no_history_without_since": {
+    "raw_error": "verification incomplete",
+    "safe_error": "no history"
+  },
+  "err_object_unverified": {
+    "raw_error": "held object did not match its sealed digest",
+    "safe_error": "held object did not match its sealed digest"
+  },
+  "err_partial": {
+    "raw_error": "verification incomplete",
+    "safe_error": "verification incomplete"
+  },
+  "err_paused": {
+    "raw_error": "paused: this needs the user's approval first",
+    "safe_error": "paused: this needs the user's approval first"
+  },
+  "err_pending": {
+    "raw_error": "operation durably saved; delivery pending, retry the same frozen request and target",
+    "safe_error": "operation durably saved; delivery pending, retry the same frozen request and target"
+  },
+  "err_read_only_cll": {
+    "raw_error": "operation requires writes; profile is read-only",
+    "safe_error": "operation requires writes; profile is read-only"
+  },
+  "err_refused": {
+    "raw_error": "refused: the check did not allow this action",
+    "safe_error": "refused: the check did not allow this action"
+  },
+  "err_statement_invalid": {
+    "raw_error": "verifier statement did not verify",
+    "safe_error": "verifier statement did not verify"
+  },
+  "hint_input": {
+    "raw_error": "flag --root must be 64 lowercase hex characters",
+    "safe_error": "flag --root must be 64 lowercase hex characters"
+  },
+  "hint_partial": {
+    "raw_error": "missing witness receipt",
+    "safe_error": "verification incomplete: missing witness receipt"
+  },
+  "input_file_not_found": {
+    "raw_error": "input file not found: missing.json",
+    "safe_error": "input file not found: missing.json"
+  },
+  "input_file_unreadable": {
+    "raw_error": "cannot read input file: locked.json",
+    "safe_error": "cannot read input file: locked.json"
+  },
+  "key_unresolvable": {
+    "raw_error": "no key to check this signature with",
+    "safe_error": "The signature cannot be checked: the ledger does not hold this record's producer key, and none of the profile's trusted keys matches it."
+  },
+  "plugin_exit_2": {
+    "raw_error": "the plugin exited with status 2",
+    "safe_error": "",
+    "unwrap": "invalid input or profile configuration"
+  },
+  "plugin_exit_6": {
+    "raw_error": "the plugin exited with status 6",
+    "safe_error": "",
+    "unwrap": "alarm"
+  },
+  "summary_error": {
+    "raw_error": "contract diff found breaking change",
+    "safe_error": "contract diff found breaking change"
+  },
+  "untrusted_signer": {
+    "raw_error": "producer signer is not trusted",
+    "safe_error": "producer is not authorized by the profile trusted_keys or trusted_cose_keys"
+  }
+}

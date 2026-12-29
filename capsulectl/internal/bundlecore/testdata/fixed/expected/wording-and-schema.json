@@ -1,0 +1,49 @@
+{
+  "builtin_entry_count": 86,
+  "builtin_id": "capsulectl.wording/v0",
+  "builtin_locale": "en",
+  "builtin_source": "built-in",
+  "first_non_empty": "chosen",
+  "first_schema_error_non_schema": "invalid record",
+  "ledger_words_key_not_held": "The signature cannot be checked: the ledger does not hold this record's producer key, and none of the profile's trusted keys matches it.",
+  "ledger_words_missing_fallback": "missing.test.key",
+  "manifest_schema_errors": {
+    "bad-enum": "/formats/0: expected one of [\"html\", \"fragment\", \"embedded\"], got \"unknown\"",
+    "bad-min-items": "/audiences: expected at least 1 item(s), got 0"
+  },
+  "parse_cases": {
+    "bad-additional": {
+      "error": "not a valid aac.wording-pack/v0: /: additional properties not allowed: \"extra\""
+    },
+    "bad-const": {
+      "error": "not a valid aac.wording-pack/v0: /wording_pack_version: expected \"aac.wording-pack/v0\", got \"aac.wording-pack/v9\""
+    },
+    "bad-min-length": {
+      "error": "not a valid aac.wording-pack/v0: /entries/k: expected length at least 1, got 0"
+    },
+    "bad-min-properties": {
+      "error": "not a valid aac.wording-pack/v0: /entries: expected at least 1 propertie(s), got 0"
+    },
+    "bad-pattern": {
+      "error": "not a valid aac.wording-pack/v0: /id: value \"INVALID ID\" does not match pattern \"^[a-z0-9]+(\\\\.[a-z0-9_-]+)+/v[0-9]+$\""
+    },
+    "bad-type": {
+      "error": "not a valid aac.wording-pack/v0: /id: expected type string, got number"
+    },
+    "missing-required": {
+      "error": "not a valid aac.wording-pack/v0: /: missing required property \"entries\""
+    },
+    "not-json": {
+      "error": "not JSON"
+    },
+    "valid": {
+      "error": "",
+      "id": "org.example.wording/v0",
+      "line_filled": "hello world",
+      "line_missing_key": "",
+      "line_missing_var": "",
+      "line_plain": "plain line",
+      "locale": "en"
+    }
+  }
+}

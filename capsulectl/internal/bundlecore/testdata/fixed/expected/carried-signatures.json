@@ -1,0 +1,95 @@
+{
+  "aac_cases": {
+    "refusal-with-policy-digest": {
+      "profile": "",
+      "status": "signature_unverified"
+    },
+    "response-tampered": {
+      "profile": "digest-bound-artifact-response/v1",
+      "status": "invalid"
+    },
+    "response-verified": {
+      "profile": "digest-bound-artifact-response/v1",
+      "status": "verified"
+    },
+    "three-member-tampered": {
+      "profile": "three-member-refusal/v1",
+      "status": "invalid"
+    },
+    "three-member-verified": {
+      "profile": "three-member-refusal/v1",
+      "status": "verified"
+    },
+    "whole-refusal-with-policy-digest": {
+      "profile": "whole-refusal/v1",
+      "status": "verified"
+    }
+  },
+  "interop_cases": {
+    "interop-bad-profile": {
+      "envelope_anchor": "18093d927faa0bcbcf0e9e7bf2a7c485ece3f6c818d73eabaee364891f804c37",
+      "envelope_artifact_digest": "0e84b29f2dcc4efffdb495e0f48e268ee2876874c7006638073b4bc4254d5f99",
+      "envelope_issued_at": "2026-01-01T00:05:00Z",
+      "envelope_ok": true,
+      "envelope_profile": "evidence-interop/9",
+      "envelope_responder": "c45a8f1f218a87cc6a03ce4a5c3a553fd055d70fe707db4b1f616694dc25058d",
+      "profile": "evidence-interop-envelope",
+      "status": "invalid"
+    },
+    "interop-dropped-verification": {
+      "envelope_anchor": "18093d927faa0bcbcf0e9e7bf2a7c485ece3f6c818d73eabaee364891f804c37",
+      "envelope_artifact_digest": "0e84b29f2dcc4efffdb495e0f48e268ee2876874c7006638073b4bc4254d5f99",
+      "envelope_issued_at": "2026-01-01T00:05:00Z",
+      "envelope_ok": true,
+      "envelope_profile": "evidence-interop/3",
+      "envelope_responder": "c45a8f1f218a87cc6a03ce4a5c3a553fd055d70fe707db4b1f616694dc25058d",
+      "profile": "evidence-interop-envelope",
+      "status": "invalid"
+    },
+    "interop-not-envelope": {
+      "envelope_ok": false,
+      "profile": "evidence-interop-envelope",
+      "status": "invalid"
+    },
+    "interop-tampered": {
+      "envelope_anchor": "18093d927faa0bcbcf0e9e7bf2a7c485ece3f6c818d73eabaee364891f804c37",
+      "envelope_artifact_digest": "0e84b29f2dcc4efffdb495e0f48e268ee2876874c7006638073b4bc4254d5f99",
+      "envelope_issued_at": "2026-01-01T00:05:00Z",
+      "envelope_ok": true,
+      "envelope_profile": "evidence-interop/3",
+      "envelope_responder": "c45a8f1f218a87cc6a03ce4a5c3a553fd055d70fe707db4b1f616694dc25058d",
+      "profile": "evidence-interop-envelope",
+      "status": "invalid"
+    },
+    "interop-valid": {
+      "envelope_anchor": "18093d927faa0bcbcf0e9e7bf2a7c485ece3f6c818d73eabaee364891f804c37",
+      "envelope_artifact_digest": "0e84b29f2dcc4efffdb495e0f48e268ee2876874c7006638073b4bc4254d5f99",
+      "envelope_issued_at": "2026-01-01T00:05:00Z",
+      "envelope_ok": true,
+      "envelope_profile": "evidence-interop/3",
+      "envelope_responder": "c45a8f1f218a87cc6a03ce4a5c3a553fd055d70fe707db4b1f616694dc25058d",
+      "profile": "evidence-interop-envelope",
+      "status": "verified"
+    },
+    "interop-with-artifact": {
+      "envelope_anchor": "18093d927faa0bcbcf0e9e7bf2a7c485ece3f6c818d73eabaee364891f804c37",
+      "envelope_artifact_digest": "0e84b29f2dcc4efffdb495e0f48e268ee2876874c7006638073b4bc4254d5f99",
+      "envelope_issued_at": "2026-01-01T00:05:00Z",
+      "envelope_ok": true,
+      "envelope_profile": "evidence-interop/3",
+      "envelope_responder": "c45a8f1f218a87cc6a03ce4a5c3a553fd055d70fe707db4b1f616694dc25058d",
+      "profile": "evidence-interop-envelope",
+      "status": "invalid"
+    },
+    "interop-with-key-id": {
+      "envelope_anchor": "18093d927faa0bcbcf0e9e7bf2a7c485ece3f6c818d73eabaee364891f804c37",
+      "envelope_artifact_digest": "0e84b29f2dcc4efffdb495e0f48e268ee2876874c7006638073b4bc4254d5f99",
+      "envelope_issued_at": "2026-01-01T00:05:00Z",
+      "envelope_ok": true,
+      "envelope_profile": "evidence-interop/3",
+      "envelope_responder": "c45a8f1f218a87cc6a03ce4a5c3a553fd055d70fe707db4b1f616694dc25058d",
+      "profile": "evidence-interop-envelope",
+      "status": "invalid"
+    }
+  }
+}

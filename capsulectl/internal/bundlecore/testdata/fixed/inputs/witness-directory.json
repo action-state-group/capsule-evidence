@@ -1,0 +1,13 @@
+{
+  "directory_version": "1",
+  "witnesses": [
+    {
+      "endpoint": "https://witness.test.invalid",
+      "key_ids": [
+        "6d547f73408e4806051163d305c21c60b77b65ad3034a6621ef665c1460eb1ab"
+      ],
+      "name": "test-only-witness",
+      "since": "2026-01-01"
+    }
+  ]
+}

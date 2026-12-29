@@ -1,0 +1,143 @@
+{
+  "checked_against_and_leaves": {
+    "both_leaves": {
+      "draft": "draft-mih-zhang-agent-disclosure-bundle-05",
+      "leaves": [
+        "leaf-a",
+        "leaf-b"
+      ]
+    },
+    "cert_leaf": {
+      "draft": "draft-mih-zhang-agent-disclosure-bundle-05",
+      "leaves": [
+        "capsule_id_v1"
+      ]
+    },
+    "default": {
+      "draft": "draft-mih-zhang-agent-disclosure-bundle-03",
+      "leaves": null
+    },
+    "parent_leaf": {
+      "draft": "draft-mih-zhang-agent-disclosure-bundle-05",
+      "leaves": [
+        "capsule_id_v1"
+      ]
+    },
+    "record_keys": {
+      "draft": "draft-mih-zhang-agent-disclosure-bundle-05",
+      "leaves": null
+    }
+  },
+  "deal_verify": {
+    "dollar_sub": "capsulectl deal verify --bundle '$(id).json'",
+    "empty": "capsulectl deal verify --bundle \u003cfile\u003e",
+    "simple": "capsulectl deal verify --bundle dir/file_1.json",
+    "single_q": "capsulectl deal verify --bundle 'it'\\''s.json'",
+    "spaces": "capsulectl deal verify --bundle 'dir/my file.json'"
+  },
+  "has_uninterpreted_member": false,
+  "has_uninterpreted_top": true,
+  "not_read_empty_path": [
+    {
+      "kind": "x-custom-payloads/v1"
+    },
+    {
+      "kind": "x-deal-report/v0",
+      "command": "capsulectl deal verify --bundle \u003cfile\u003e"
+    },
+    {
+      "kind": "x-deal-v1",
+      "command": "capsulectl deal verify --bundle \u003cfile\u003e"
+    },
+    {
+      "kind": "x-deal-v1-counterparty-half",
+      "command": "capsulectl deal verify --bundle \u003cfile\u003e"
+    },
+    {
+      "kind": "x-member-only/v1"
+    }
+  ],
+  "not_read_plain": [
+    {
+      "kind": "x-custom-payloads/v1"
+    },
+    {
+      "kind": "x-deal-report/v0",
+      "command": "capsulectl deal verify --bundle keep.json"
+    },
+    {
+      "kind": "x-deal-v1",
+      "command": "capsulectl deal verify --bundle keep.json"
+    },
+    {
+      "kind": "x-deal-v1-counterparty-half",
+      "command": "capsulectl deal verify --bundle keep.json"
+    },
+    {
+      "kind": "x-member-only/v1"
+    }
+  ],
+  "not_read_quoted_path": [
+    {
+      "kind": "x-custom-payloads/v1"
+    },
+    {
+      "kind": "x-deal-report/v0",
+      "command": "capsulectl deal verify --bundle 'dir/my '\\''deal'\\'' file.json'"
+    },
+    {
+      "kind": "x-deal-v1",
+      "command": "capsulectl deal verify --bundle 'dir/my '\\''deal'\\'' file.json'"
+    },
+    {
+      "kind": "x-deal-v1-counterparty-half",
+      "command": "capsulectl deal verify --bundle 'dir/my '\\''deal'\\'' file.json'"
+    },
+    {
+      "kind": "x-member-only/v1"
+    }
+  ],
+  "not_read_without_deal_root": [
+    {
+      "kind": "x-deal-report/v0"
+    }
+  ],
+  "report_rows_shown": {
+    "complete": {
+      "ok": true,
+      "shown": 1,
+      "total": 1
+    },
+    "missing": {
+      "ok": true,
+      "shown": 0,
+      "total": 1
+    },
+    "non_report": {
+      "ok": false,
+      "shown": 0,
+      "total": 0
+    }
+  },
+  "uninterpreted_kinds": [
+    "x-custom-payloads/v1",
+    "x-deal-report/v0",
+    "x-deal-v1",
+    "x-deal-v1-counterparty-half",
+    "x-member-only/v1"
+  ],
+  "unmet_claims": {
+    "fallback_empty": [
+      "a record or disclosure did not check out"
+    ],
+    "reader_fail_report": [
+      "fixed-fail-reader fail custom_ext_mismatch",
+      "fixed-fail-reader fail reader_witness_failed"
+    ],
+    "unsigned_report": [
+      "checkpoint withheld",
+      "interval_coverage withheld",
+      "per_record_membership withheld"
+    ]
+  }
+}

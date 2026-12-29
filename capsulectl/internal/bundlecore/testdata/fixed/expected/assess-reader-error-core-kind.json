@@ -1,0 +1,77 @@
+{
+  "error": "extension reader: fixed-core-kind-reader finished with an entry for kind \"composed/v1\", which the core reads or no kind",
+  "page_verdict": "VALID",
+  "report": {
+    "bundle_digest": "9bcb273b2f6cd501821bf954558252c80874c10c12a16cf2bf2398882ba72e67",
+    "checked_against": {
+      "bundle_draft": "draft-mih-zhang-agent-disclosure-bundle-05",
+      "checks": "aac-strict"
+    },
+    "checkpoint": {
+      "status": "pass",
+      "findings": []
+    },
+    "countersignatures": [],
+    "disclosures": [
+      {
+        "capsule_id": "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5",
+        "member": "agent_input",
+        "status": "disclosure_match"
+      },
+      {
+        "capsule_id": "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826",
+        "member": "agent_input",
+        "status": "disclosure_match"
+      },
+      {
+        "capsule_id": "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826",
+        "member": "agent_output",
+        "status": "disclosure_match"
+      }
+    ],
+    "extensions": [
+      {
+        "kind": "x-custom-ext/v1",
+        "status": "uninterpreted"
+      }
+    ],
+    "graph_closure": {
+      "status": "pass",
+      "findings": []
+    },
+    "interval_coverage": {
+      "status": "pass",
+      "findings": []
+    },
+    "not_read": [
+      {
+        "kind": "x-custom-ext/v1"
+      }
+    ],
+    "per_record_membership": {
+      "status": "pass",
+      "findings": []
+    },
+    "producer_signatures": {
+      "status": "pass",
+      "findings": []
+    },
+    "record_identity": {
+      "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5": "passed",
+      "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826": "passed"
+    },
+    "record_signatures": {
+      "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5": "authored",
+      "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826": "authored"
+    },
+    "verdict": "VALID",
+    "witnesses": {
+      "findings": [
+        "witness_receipt_absent"
+      ],
+      "receipts": [],
+      "status": "withheld"
+    }
+  },
+  "verdict": "VALID"
+}

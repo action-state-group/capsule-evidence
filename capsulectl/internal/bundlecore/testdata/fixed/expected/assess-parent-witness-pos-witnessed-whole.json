@@ -1,0 +1,87 @@
+{
+  "error": "",
+  "page_verdict": "VALID",
+  "report": {
+    "bundle_digest": "9cdb1a691280cccbaff5bef0b9473cd6d4cfb5d431a3e02766237930207b3001",
+    "checked_against": {
+      "bundle_draft": "draft-mih-zhang-agent-disclosure-bundle-03",
+      "checks": "aac-strict"
+    },
+    "checkpoint": {
+      "status": "pass",
+      "findings": [
+        "checkpoint_earlier_form"
+      ]
+    },
+    "countersignatures": [],
+    "disclosures": [],
+    "extensions": [
+      {
+        "kind": "parent-log-witness/v1",
+        "parent_witness": {
+          "extent": {
+            "entries": 3,
+            "of": 3,
+            "whole": true
+          },
+          "findings": [
+            "checkpoint_earlier_form"
+          ],
+          "receipts": [
+            {
+              "binding": "cll",
+              "key_id": "48075a597e721a156e2e0799de5cc0c5324dc6e7eaf1cdd46250868ec53215dd",
+              "reason": "ok",
+              "registration_time": 1792022460,
+              "registration_time_reason": null,
+              "registration_time_text": "signed by the witness at 2026-10-15T00:01:00Z",
+              "status": "pass",
+              "ts_url": "https://cll-witness.example"
+            }
+          ],
+          "status": "pass"
+        },
+        "status": "pass"
+      }
+    ],
+    "graph_closure": {
+      "status": "pass",
+      "findings": []
+    },
+    "interval_coverage": {
+      "status": "pass",
+      "findings": [
+        "checkpoint_earlier_form"
+      ]
+    },
+    "per_record_membership": {
+      "status": "pass",
+      "findings": [
+        "checkpoint_earlier_form"
+      ]
+    },
+    "producer_signatures": {
+      "status": "pass",
+      "findings": []
+    },
+    "record_identity": {
+      "3ec3e9e101250acc095b475c5f163fcaac6c83abcde240c865e88be6227b9cf7": "passed",
+      "a0ea844002ba6c73b00adc5fac21cdc4b33ad574b306c73d7fa4090e01963da7": "passed",
+      "c4cb49d858f79df2dcc9d26f90acbd16aaa765753fc2f82149f99c2d42fabe94": "passed"
+    },
+    "record_signatures": {
+      "3ec3e9e101250acc095b475c5f163fcaac6c83abcde240c865e88be6227b9cf7": "authored",
+      "a0ea844002ba6c73b00adc5fac21cdc4b33ad574b306c73d7fa4090e01963da7": "authored",
+      "c4cb49d858f79df2dcc9d26f90acbd16aaa765753fc2f82149f99c2d42fabe94": "authored"
+    },
+    "verdict": "VALID",
+    "witnesses": {
+      "findings": [
+        "witness_receipt_absent"
+      ],
+      "receipts": [],
+      "status": "withheld"
+    }
+  },
+  "verdict": "VALID"
+}

@@ -1,0 +1,74 @@
+{
+  "bundle_kind": "evidence-bundle/v2",
+  "bundle_version": "2",
+  "checkpoint": {
+    "cose": "0oRYeqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCDe0ObYtFdmLAXk_U3hXA8vx37j1BdwVCBJWMtn8hM-gw-iAXZ0ZXN0LW9ubHktbG9nLXNlbGVjdGVkAnZ0ZXN0LW9ubHktbG9nLXNlbGVjdGVkoFiHpmRraW5kbmNsbC1jaGVja3BvaW50aGxvZ19zaXplB2lpc3N1ZWRfYXR0MjAyNi0wMS0wMVQwMDowMjowMFppcHJldl9zaXplAGpjb21taXRtZW50WCBCaJxpFLRAW8AZ7AOPDTeRRzkcbyhUhEwUIsGnN6w7zW9wcmV2X2NvbW1pdG1lbnRAWECpSORaqLB9kUkYY9UjBjGkbpmXvxdrydzd683IMWlyhmFNiEjMUxihCytJnVzDtmNU8_XMkAyEjTDTeG6NjEsD",
+    "key_id": "ded0e6d8b457662c05e4fd4de15c0f2fc77ee3d4177054204958cb67f2133e83",
+    "log_id": "test-only-log-selected",
+    "mmr_size": 7,
+    "prev_root": "",
+    "prev_size": 0,
+    "root": "42689c6914b4405bc019ec038f0d379147391c6f2854844c1422c1a737ac3bcd",
+    "timestamp": "2026-01-01T00:02:00Z"
+  },
+  "completeness": {
+    "closure_depth": 2,
+    "missing": [],
+    "payloads_mode": "selected",
+    "records_mode": "complete",
+    "selection": "producer-selected",
+    "suppressed_fields": []
+  },
+  "completeness_certificate": {
+    "leaf": "mmr-profile-01",
+    "log_id": "test-only-log-selected",
+    "memberships": {
+      "f8a27fe7c3404047d0248609a54b845f7880f772af1715e4758a3e506fb98dd6": {
+        "inclusion_proof": {
+          "kind": "inclusion",
+          "leaf_index": 0,
+          "peaks_left": [],
+          "peaks_right": [],
+          "size": 7,
+          "v": 1,
+          "witness": [
+            "1e390e6235f438604e7262775565d439651bdbd8d44a315e908055c702ac5ca2",
+            "5874910f9e2d46563a0f1697d2ce7469a6b717567b4eb337a3f2735ad73f02cd"
+          ]
+        },
+        "log_coordinates": {
+          "leaf_index": 0,
+          "log_id": "test-only-log-selected",
+          "seq": 1
+        }
+      }
+    },
+    "range_root": "42689c6914b4405bc019ec038f0d379147391c6f2854844c1422c1a737ac3bcd"
+  },
+  "records": [
+    {
+      "action_id": "fixed-selected-0001",
+      "action_type": "fyi",
+      "assurance": {
+        "attestation_mode": "self_attested",
+        "effect_mode": "not_applicable",
+        "ledger_mode": "standalone"
+      },
+      "canonicalization_id": "jcs",
+      "capsule_id": "f8a27fe7c3404047d0248609a54b845f7880f772af1715e4758a3e506fb98dd6",
+      "developer": "test-only-developer",
+      "format_version": "4",
+      "key_id": "3f509acd63498dcf8642fd093cc42ac66ae53fe8c06668da4bff30191874e9c1",
+      "model_attestation": {
+        "compute_attestation": {
+          "agent_input_digest": "61d1e055fb4d6f96c21e691fecda74e138b7e8650cf93882c716750c72a140db"
+        }
+      },
+      "operator": "test-only-operator",
+      "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458203f509acd63498dcf8642fd093cc42ac66ae53fe8c06668da4bff30191874e9c10127a05820f8a27fe7c3404047d0248609a54b845f7880f772af1715e4758a3e506fb98dd65840c90e45445537205870daccc87f5d58320eecf5c6d7c3765d918e1de743733b80956d12389ecef0051a05c51079520336329e8cab7d3a527605dbc5f8f14f6101",
+      "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+      "timestamp": "2026-01-01T00:00:00Z"
+    }
+  ],
+  "root": "f8a27fe7c3404047d0248609a54b845f7880f772af1715e4758a3e506fb98dd6"
+}

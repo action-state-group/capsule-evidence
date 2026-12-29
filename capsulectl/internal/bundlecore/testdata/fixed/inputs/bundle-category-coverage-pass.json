@@ -1,0 +1,161 @@
+{
+  "bundle_kind": "evidence-bundle/v2",
+  "bundle_version": "2",
+  "category_coverage": {
+    "categories": {
+      "alpha": {
+        "status": "AVAILABLE"
+      }
+    },
+    "set": "x-test-coverage"
+  },
+  "checkpoint": {
+    "cose": "0oRYbqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCDe0ObYtFdmLAXk_U3hXA8vx37j1BdwVCBJWMtn8hM-gw-iAXB0ZXN0LW9ubHktbG9nLTAxAnB0ZXN0LW9ubHktbG9nLTAxoFiHpmRraW5kbmNsbC1jaGVja3BvaW50aGxvZ19zaXplA2lpc3N1ZWRfYXR0MjAyNi0wMS0wMVQwMDowMjowMFppcHJldl9zaXplAGpjb21taXRtZW50WCDwHEeq_2Jwn6CxwPHDD7XYViOLC-BJissItzHDq5-b3G9wcmV2X2NvbW1pdG1lbnRAWEASbubvigAU2RxcZt9cv2Kd0CDB67msvbjLPJjiNuD7wqO2cFSYfDm6ApakF08bPgWaSkiizgRG3sqRW3s-bYoJ",
+    "key_id": "ded0e6d8b457662c05e4fd4de15c0f2fc77ee3d4177054204958cb67f2133e83",
+    "log_id": "test-only-log-01",
+    "mmr_size": 3,
+    "prev_root": "",
+    "prev_size": 0,
+    "root": "f01c47aaff62709fa0b1c0f1c30fb5d856238b0be0498acb08b731c3ab9f9bdc",
+    "timestamp": "2026-01-01T00:02:00Z"
+  },
+  "completeness": {
+    "closure_depth": 2,
+    "missing": [],
+    "payloads_mode": "selected",
+    "records_mode": "complete",
+    "suppressed_fields": []
+  },
+  "completeness_certificate": {
+    "body_digests": [
+      "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5",
+      "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826"
+    ],
+    "first_seq": 1,
+    "last_seq": 2,
+    "leaf": "mmr-profile-01",
+    "log_id": "test-only-log-01",
+    "memberships": {
+      "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5": {
+        "inclusion_proof": {
+          "kind": "inclusion",
+          "leaf_index": 0,
+          "peaks_left": [],
+          "peaks_right": [],
+          "size": 3,
+          "v": 1,
+          "witness": [
+            "05161c97930f2753ca39fd8c9ec0aae4a14482042538643b88c5fe3323f9ff93"
+          ]
+        },
+        "log_coordinates": {
+          "leaf_index": 0,
+          "log_id": "test-only-log-01",
+          "seq": 1
+        }
+      },
+      "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826": {
+        "inclusion_proof": {
+          "kind": "inclusion",
+          "leaf_index": 1,
+          "peaks_left": [],
+          "peaks_right": [],
+          "size": 3,
+          "v": 1,
+          "witness": [
+            "218a78829bc3d69b9d580e44c2b40f642753dfe0849a170f8ee45cea9b074812"
+          ]
+        },
+        "log_coordinates": {
+          "leaf_index": 1,
+          "log_id": "test-only-log-01",
+          "seq": 2
+        }
+      }
+    },
+    "range_proof": {
+      "from_index": 0,
+      "from_seq": 1,
+      "size": 3,
+      "to_index": 1,
+      "to_seq": 2,
+      "witness": []
+    },
+    "range_root": "f01c47aaff62709fa0b1c0f1c30fb5d856238b0be0498acb08b731c3ab9f9bdc"
+  },
+  "disclosures": {
+    "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5": {
+      "agent_input": {
+        "note": "fixed test input",
+        "step": "parent"
+      }
+    },
+    "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826": {
+      "agent_input": {
+        "note": "fixed test child",
+        "step": "child"
+      },
+      "agent_output": {
+        "decision": "allow"
+      }
+    }
+  },
+  "records": [
+    {
+      "action_id": "fixed-act-0001",
+      "action_type": "fyi",
+      "assurance": {
+        "attestation_mode": "self_attested",
+        "effect_mode": "not_applicable",
+        "ledger_mode": "standalone"
+      },
+      "canonicalization_id": "jcs",
+      "capsule_id": "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5",
+      "developer": "test-only-developer",
+      "format_version": "4",
+      "key_id": "3f509acd63498dcf8642fd093cc42ac66ae53fe8c06668da4bff30191874e9c1",
+      "model_attestation": {
+        "compute_attestation": {
+          "agent_input_digest": "831444f21109dd28832e715556bae7797dc87657ffd99cc4f8834a56530c0349"
+        }
+      },
+      "operator": "test-only-operator",
+      "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458203f509acd63498dcf8642fd093cc42ac66ae53fe8c06668da4bff30191874e9c10127a058201141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed55840238438e53b3913ea74f44925fbce28d6410d3f3f513045d3ce700a86754a3fc2ed730d353e78c53e50cfbb6261e7fda910901ea07a8edb756740514a242d7e0a",
+      "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+      "timestamp": "2026-01-01T00:00:00Z"
+    },
+    {
+      "action_id": "fixed-act-0002",
+      "action_type": "fyi",
+      "assurance": {
+        "attestation_mode": "self_attested",
+        "effect_mode": "not_applicable",
+        "ledger_mode": "standalone"
+      },
+      "canonicalization_id": "jcs",
+      "capsule_id": "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826",
+      "developer": "test-only-developer",
+      "format_version": "4",
+      "key_id": "3f509acd63498dcf8642fd093cc42ac66ae53fe8c06668da4bff30191874e9c1",
+      "model_attestation": {
+        "compute_attestation": {
+          "agent_input_digest": "e63a080f9ed856426c567f5e3932392eec3b8712368bf8a503cc8d4de48179be",
+          "agent_output_digest": "6b838faadcc5ae20ac196a2be7bdcf932f9589a14d7ecbcd9d61e5b94c80d03a"
+        }
+      },
+      "operator": "test-only-operator",
+      "references": [
+        {
+          "citation_purpose": "acted_on",
+          "digest": "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5",
+          "digest_alg": "sha256",
+          "type": "agent-action-capsule"
+        }
+      ],
+      "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458203f509acd63498dcf8642fd093cc42ac66ae53fe8c06668da4bff30191874e9c10127a0582075c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a288265840c666f553557695d65b3b418425f178526d515954b5a4ee717d0bafa280ff4eb6b137babfd98aad3b1dff4d433a61746013ab7a028a06a31c0b4b1b02d3fe9c02",
+      "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+      "timestamp": "2026-01-01T00:01:00Z"
+    }
+  ],
+  "root": "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826"
+}
