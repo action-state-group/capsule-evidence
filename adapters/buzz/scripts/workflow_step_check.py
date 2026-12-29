@@ -32,6 +32,18 @@ NOT_CHECKED = (
 )
 
 
+def _object(pairs: list) -> dict:
+    """A repeated key is refused: a reader that keeps one of the two could keep the other's answer."""
+    found = dict(pairs)
+    if len(found) != len(pairs):
+        raise ValueError("a key is repeated")
+    return found
+
+
+def _read(text: str | bytes) -> object:
+    return json.loads(text, object_pairs_hook=_object)
+
+
 def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
@@ -47,7 +59,7 @@ def check(fixture: dict, checker_key: str) -> tuple[str, int, str]:
         approval = _signed(fixture["approval_event"])
         step = 2
         release = _sha256(fixture["proposed_release_canonical"])
-        named = json.loads(approval["content"]).get("approves_release_sha256")
+        named = _read(approval["content"]).get("approves_release_sha256")
         if named != release:
             return "HOLD", step, "the approval names another release"
         step = 3
@@ -55,7 +67,7 @@ def check(fixture: dict, checker_key: str) -> tuple[str, int, str]:
         if receipt["pubkey"] != checker_key:
             return "HOLD", step, "the receipt is not signed by the checker key given"
         step = 4
-        said = json.loads(receipt["content"])
+        said = _read(receipt["content"])
         bound = json.dumps({"approval_event_id": approval["id"], "release_sha256": release},
                            sort_keys=True, separators=(",", ":"))
         if said.get("artifact_hash") != _sha256(bound):
@@ -76,7 +88,7 @@ def main(argv: list[str] | None = None) -> int:
     status = 0
     for path in args.files:
         try:
-            fixture = json.loads(Path(path).read_bytes())
+            fixture = _read(Path(path).read_bytes())
         except (OSError, ValueError) as exc:
             print(f"{Path(path).name}: not read ({type(exc).__name__})")
             status = 2

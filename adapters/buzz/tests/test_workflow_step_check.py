@@ -65,3 +65,14 @@ def test_the_command_reports_each_file_and_what_it_did_not_check(tmp_path, capsy
     assert "good.json: RELEASE at step 4" in out
     assert "absent.json: not read" in out
     assert "Not checked:" in out
+
+
+def test_a_repeated_key_is_never_read_as_one_answer(tmp_path, capsys):
+    fixture = _fixture()
+    said = fixture["receipt"]["event"]["content"].replace('"verdict":', '"verdict": "reject", "verdict":')
+    fixture["receipt"]["event"] = json.loads(signed(said, key=OTHER_KEY))
+    assert checker.check(fixture, CHECKER)[:2] == ("HOLD", 4)
+    twice = tmp_path / "twice.json"
+    twice.write_text('{"approval_event": 1, "approval_event": 2}')
+    assert checker.main(["--checker-key", CHECKER, str(twice)]) == 2
+    assert "twice.json: not read" in capsys.readouterr().out

@@ -387,6 +387,14 @@ def _same_tool(one: dict, other: dict) -> bool:
     )
 
 
+def _same_call_tool(one: dict, other: dict) -> bool:
+    """:func:`_same_tool`, with the name matched whole for Dapr Agents and Inspect: theirs
+    is the name the application gave, where ``pay`` and ``admin.pay`` are two tools."""
+    if one["framework_call_id"][0] in ("dapr_agents", "inspect_tool_call_id") and one["tool"] != other["tool"]:
+        return False
+    return _same_tool(one, other)
+
+
 def _ran_after(rows: list[dict], at: int) -> dict | None:
     """The last later record that shows the call running which the application says it refused."""
     refusal = rows[at]
@@ -394,7 +402,7 @@ def _ran_after(rows: list[dict], at: int) -> dict | None:
         row for row in reversed(rows[at + 1:])
         if refusal["framework_call_id"] and row["framework_call_id"] == refusal["framework_call_id"]
         and row["verify_ok"] is not False and not row["unseen"] and not row["is_refusal"]
-        and row["effect_status"] != _STATUS["planned"] and _same_tool(row, refusal)
+        and row["effect_status"] != _STATUS["planned"] and _same_call_tool(row, refusal)
     ), None)
 
 

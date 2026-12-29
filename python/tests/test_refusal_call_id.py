@@ -30,6 +30,7 @@ def test_inspect_ties_a_refusal_to_a_later_run_of_the_same_call(tmp_path, capsys
     core = _inspect(ledger)
     core.emit_refused("pay", call_id="c1")
     _ran(core, "ship", "c1")  # another tool
+    _ran(core, "admin.pay", "c1")  # another tool whose name ends alike
     _ran(core, "pay", "c2")  # another call
     # Another framework's record with the same id is another call.
     other = CapsuleEmitterBase(operator="o", developer="d", ledger=ledger, anchor=False)
@@ -51,6 +52,7 @@ def test_dapr_ties_a_refusal_to_a_later_record_of_the_same_call(tmp_path, capsys
     refusal = e.emit_refused("pay", call_id="c1").capsule
     assert refusal["model_attestation"]["compute_attestation"]["dapr_agents"] == {"tool_name": "pay", "tool_call_id": "c1"}
     approved("ship", "c1")  # another tool
+    approved("admin.pay", "c1")
     approved("pay", "c2")  # another call
     _ran(_inspect(ledger), "pay", "c1")  # another framework
     assert _SAID not in _view(ledger, capsys)
