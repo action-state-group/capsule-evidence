@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -97,17 +98,24 @@ func checkBundleFile(c *cobra.Command, path string, newReader ExtensionReaderFac
 	if env.ReaderError != nil {
 		return env.ReaderError
 	}
-	// A failed check stands as the core's: nothing is handed on.
+	// Only a pass is answered for: a failed or incomplete check stands as the
+	// core's, so nothing a plugin says can turn it into a pass.
 	var partly *checkedInPart
-	if wholeFile && verdict != "INVALID" {
-		core := coreChecked(raw)
+	if wholeFile && verdict == "VALID" && !env.NoHistory {
+		// The decoded bundle, so a duplicate or escaped member is read as the
+		// check above read it.
+		decoded, err := json.Marshal(value)
+		if err != nil {
+			return err
+		}
+		core := coreChecked(decoded)
 		found, err := typedReport(report)
 		if err != nil {
 			return err
 		}
 		kinds := coverage{core: core}.unchecked(found, found)
 		var next string
-		if plugin := pluginOfAll(kinds); plugin != "" {
+		if plugin := pluginOfAll(kinds); plugin != "" && os.Getenv(forwardedEnv) == "" {
 			plugins, refused := discoverPluginFor(plugin)
 			if i := slices.IndexFunc(plugins, func(info pluginInfo) bool { return info.Name == plugin }); i >= 0 {
 				return forwardVerify(c, plugins[i], path, raw, core, found)
@@ -117,8 +125,10 @@ func checkBundleFile(c *cobra.Command, path string, newReader ExtensionReaderFac
 				next = SafeError(err)
 			}
 		}
-		// Only a pass is changed: a failed or incomplete check reads as before.
-		if len(kinds) > 0 && verdict == "VALID" && !env.NoHistory {
+		if len(kinds) == 0 {
+			delete(report, "not_read")
+			markPartsChecked(c)
+		} else {
 			report["verdict"], partly = "INCOMPLETE", &checkedInPart{kinds: kinds, next: next}
 			report["not_read"] = partsNotRead(kinds, path)
 		}

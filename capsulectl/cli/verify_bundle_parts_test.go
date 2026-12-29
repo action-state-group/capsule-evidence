@@ -235,3 +235,40 @@ func TestContentsReadMembersByTheirExactNames(t *testing.T) {
 	good, seen := coreChecked([]byte(composed))["x/payloads"]
 	assert.True(t, seen && !good, "the member the verifier reads is the one matched")
 }
+
+// What the core could not establish stays so: no plugin is asked, and nothing
+// it would say can make a pass of it.
+func TestVerifyBundleHandsNoIncompleteFileOn(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	path := producedBundle(t, func(v map[string]interface{}) {
+		v["extensions"] = map[string]interface{}{"x-deal-v1": map[string]interface{}{}}
+		delete(v, "checkpoint")
+	})
+	seen := answeringDeal(t, dealPassed, 0)
+	code, out, errOut := runCapsulectl(t, "verify", "--bundle", path)
+	require.NotZero(t, code, out+errOut)
+	assert.NotEqual(t, "VALID", decodeResult(t, out)["verdict"])
+	assert.NoFileExists(t, filepath.Join(seen, "args"))
+}
+
+// A core the plugin calls back hands nothing on, and still is no pass.
+func TestVerifyBundleInsideAPluginRunsNoPlugin(t *testing.T) {
+	path := dealFile(t, "x-deal-v1")
+	seen := answeringDeal(t, dealPassed, 0)
+	t.Setenv(forwardedEnv, "1")
+	code, out, errOut := runCapsulectl(t, "verify", "--bundle", path)
+	require.Equal(t, 11, code, out+errOut)
+	assert.NoFileExists(t, filepath.Join(seen, "args"))
+}
+
+// Carried contents the core checked are not named as unread.
+func TestVerifyBundleNamesNoCheckedContentsAsUnread(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	sum := sha256.Sum256([]byte(`{}`))
+	digest := hex.EncodeToString(sum[:])
+	value := map[string]any{"records": []any{map[string]any{"d": digest}}, "extensions": map[string]any{"x/payloads": map[string]any{digest: "e30"}}}
+	assert.True(t, coreChecked(mustMarshal(t, value))["x/payloads"])
+	code, out, errOut := runCapsulectl(t, "verify", "--bundle", producedBundle(t, nil))
+	require.Equal(t, 0, code, out+errOut)
+	assert.NotContains(t, decodeResult(t, out), "not_read")
+}

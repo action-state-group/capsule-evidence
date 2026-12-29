@@ -162,6 +162,10 @@ func typedReport(report any) (partReport, error) {
 	return parts, err
 }
 
+// forwardedEnv is set for the plugin a file is handed to: a core it calls back
+// hands nothing on, so the two never call each other in a loop.
+const forwardedEnv = "CAPSULECTL_VERIFY_FORWARDED"
+
 // partsChecked marks a command whose plugin reported every part checked, so
 // its line names none as unread.
 const partsChecked = "capsulectl-parts-checked"
@@ -202,6 +206,14 @@ func pluginOfAll(kinds []string) string {
 	return plugin
 }
 
+// markPartsChecked tells c's line that no part is left to name.
+func markPartsChecked(c *cobra.Command) {
+	if c.Annotations == nil {
+		c.Annotations = map[string]string{}
+	}
+	c.Annotations[partsChecked] = "true"
+}
+
 // forwardVerify runs `<plugin> verify --bundle` on raw, the bytes the core
 // judged, so both judge the same file, and answers for the whole file from
 // what the plugin reports it checked. path is the caller's, which the words
@@ -220,7 +232,8 @@ func forwardVerify(c *cobra.Command, info pluginInfo, path string, raw []byte, c
 	stdout, stderr := c.OutOrStdout(), c.ErrOrStderr()
 	c.SetOut(&out)
 	c.SetErr(&errOut)
-	runErr := execPlugin(c, info, pluginVerifyArgs(c, snapshot))
+	args := pluginVerifyArgs(c, snapshot)
+	runErr := execPluginAs(c, info, args, profileInArgs(args), forwardedEnv+"=1")
 	c.SetOut(stdout)
 	c.SetErr(stderr)
 	if _, err := io.WriteString(stderr, strings.ReplaceAll(errOut.String(), snapshot, path)); err != nil {
@@ -245,10 +258,7 @@ func forwardVerify(c *cobra.Command, info pluginInfo, path string, raw []byte, c
 	}
 	unchecked := coverage{core: core, by: "capsulectl-" + info.Name}.unchecked(found, parts)
 	if len(unchecked) == 0 {
-		if c.Annotations == nil {
-			c.Annotations = map[string]string{}
-		}
-		c.Annotations[partsChecked] = "true"
+		markPartsChecked(c)
 		return Output(c, report)
 	}
 	// The plugin has run, so no part names it as the command to run.
