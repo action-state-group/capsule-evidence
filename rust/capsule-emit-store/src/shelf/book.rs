@@ -722,11 +722,12 @@ impl BookCore {
         // A member the Capsule cannot carry is the caller's input; a failure
         // of the signing is not.
         let sealed = seal::build_record(&header, &entry.members, &self.shared.operator, developer)
-            .map_err(|e| match e {
-                seal::SealRecordError::Invalid(why) if !entry.members.is_empty() => {
-                    ShelfError::Invalid(format!("seal the record: {why}"))
+            .map_err(|e| {
+                if entry.members.is_empty() {
+                    ShelfError::Seal(e)
+                } else {
+                    ShelfError::Invalid(format!("seal the record: {e}"))
                 }
-                other => ShelfError::Seal(other),
             })?
             .sign(self.shared.signer.as_ref())?;
         // Originals are written after sealing, with the record they belong
