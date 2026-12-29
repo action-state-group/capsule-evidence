@@ -79,7 +79,10 @@ func Sign(req *http.Request, body []byte, key ed25519.PrivateKey, created time.T
 		components, digest = bodyComponents, ContentDigest(body)
 		req.Header.Set("Content-Digest", digest)
 	}
-	pub := key.Public().(ed25519.PublicKey)
+	pub, ok := key.Public().(ed25519.PublicKey)
+	if !ok {
+		panic("httpsig: ed25519.PrivateKey.Public did not return ed25519.PublicKey")
+	}
 	var sigInputBuf [256]byte
 	sigInput := append(sigInputBuf[:0], Label+"="...)
 	paramsStart := len(sigInput)
