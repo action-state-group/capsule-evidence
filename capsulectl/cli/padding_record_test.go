@@ -4,6 +4,7 @@ package cli_test
 
 import (
 	"context"
+	"encoding/hex"
 	"testing"
 
 	"github.com/action-state-group/capsule-evidence/capsulectl/cli"
@@ -28,4 +29,25 @@ func TestGetCapsuleRefusesAPaddingRecord(t *testing.T) {
 	capsule, err = cli.GetCapsuleWithKeys(context.Background(), store, padding.CapsuleID, nil)
 	assert.ErrorContains(t, err, "is a padding record")
 	assert.Nil(t, capsule)
+}
+
+// A log's leaves hold padding records too, and a bundle's disclosures read
+// every leaf: the refusal above must not reach that read.
+func TestDisclosuresReadEveryLeafPaddingIncluded(t *testing.T) {
+	vectors, err := artifacttest.Load()
+	require.NoError(t, err)
+	padding := vectors.Records["padding"]
+	store, _, _, parent, child, _, _ := cliCheckpointedFixture(t)
+	store[padding.CapsuleID] = padding
+	var leaves [][]byte
+	for _, id := range []string{parent.CapsuleID, padding.CapsuleID, child.CapsuleID} {
+		leaf, err := hex.DecodeString(id)
+		require.NoError(t, err)
+		leaves = append(leaves, leaf)
+	}
+
+	_, disclosed, err := cli.Disclosures(t.Context(), store, leaves, "all", cli.BundleOptions{Root: child.CapsuleID})
+	require.NoError(t, err)
+	assert.Contains(t, disclosed, child.CapsuleID)
+	assert.NotContains(t, disclosed, padding.CapsuleID)
 }
