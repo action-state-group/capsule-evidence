@@ -6,9 +6,19 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+### Added (python, go, ts): a withheld field is committed as a salted pair, marked in the record
+
+- A digest-committed field can be withheld safely: `emit.SealInput.SaltInput`/`SaltOutput` (Go) and `salt_digests=True` or `produce.SealInput.salt_input`/`salt_output` (Python) commit the digest of a `{"salt", "value"}` pair under a new salt per field, mark it `agent_input_commitment`/`agent_output_commitment: "salted-pair/1"`, and return the pair, which the capsule does not hold. `verify_input_digest` takes the pair for a marked field and nothing else.
+- A retained original of a marked digest must be the salted pair (Go, Python and TypeScript artifact readers); a mark a reader does not know is not reported verified. `salt_digests` refuses a composition that would mint its own members: seal each member first and keep its pair.
+- `seal()`, `log()` and `received()` (Python) refuse an `extra_compute` or `model` member named for a digest or commitment the builder writes, instead of letting it replace what was sealed ([#1457](https://github.com/action-state-group/capsule-evidence/issues/1457)).
+
+Records written with `salt_digests=True` before this release are a third form of their own: the salt is inside the record as `digest_salt`, there is no mark, and the digest is not the JSON-DIGEST of the value, so no verifier checks a shown value against it.
+
+With this release, a Python program that already passes `salt_digests=True` writes the pair form. A reader shows the value inside a marked pair from the `agent-action-capsule` release that carries [agent-action-capsule#1240](https://github.com/action-state-group/agent-action-capsule/pull/1240); a reader built on an earlier one shows the whole `{"salt", "value"}` pair.
+
 ### Changed (adapters): the Dapr adapter's libraries
 
-`adapters/dapr` takes `capsule-evidence/go` v0.19.0 and, through it, `agent-action-capsule/go` v0.39.0. Its two committed examples export and verify with the same output as before. ([#1420](https://github.com/action-state-group/capsule-evidence/issues/1420))
+`adapters/dapr` takes `capsule-evidence/go` v0.19.0 and, through it, `agent-action-capsule/go` v0.39.0 (v0.40.0 with the commitment mark). Its two committed examples export and verify with the same output as before. ([#1420](https://github.com/action-state-group/capsule-evidence/issues/1420))
 
 ### Changed (rust): agent-action-capsule 0.26, evidence-request 0.15 and checkpointed-local-log 0.19
 
@@ -23,6 +33,58 @@ The public log page and the READMEs now say that for an ML-DSA key the witness i
 ### Added: an anti-slop floor on the Go code (CI)
 
 - CI: anti-slop-go runs on the Go code against a baseline that may only fall, and a check fails when code that moved to another repository comes back.
+
+### Changed (python): a shorter first-use notice when no witness is configured
+
+It says the same things in fewer words. ([#1259](https://github.com/action-state-group/capsule-evidence/issues/1259))
+
+### Changed (python, capsulectl): a pass that leaves something open says so (#1492, #1497)
+
+- `verify --bundle --json` and `capsulectl verify --bundle` name, in a new member `not_independently_verified`, the checks that pass but rest on a checkpoint in the earlier form. The member is present only when there is one. `verdict`, `proven`, `status`, `findings` and the exit code are unchanged.
+- `verify --store` says, on the line of an `errored` record that states no effect, that whether the action took effect is not known. `verify --bundle --json` adds `errored_effect_unknown` to that record's `messages`. Verdicts and exit codes are unchanged.
+
+### Fixed (artifact stores, Go, Python, Rust, TypeScript): `init` refuses a SQLite or MySQL store that lost a table
+
+`init` made a missing table again, empty, and answered no error, so lost content was not noticed. It now refuses (`invalid`), naming the missing tables, unless the store has no artifact table, all of them, or only the two record tables of the layout before the index tables, which it upgrades without touching rows. PostgreSQL already refused. A Python or Rust SQLite or MySQL ledger opened to provision (`create`, the default) refuses such a store, naming the missing tables. The order `find` returns records put inside one transaction is now said to be undefined. ([#1415](https://github.com/action-state-group/capsule-evidence/issues/1415))
+
+### Fixed (python): a refused float's path names one field
+
+`{"a.b": 1.5}` and `{"a": {"b": 1.5}}` were both reported as `a.b`, and an empty key as an empty path. A key that is empty or holds `.`, `[` or `]` is now bracket-quoted (`["a.b"]`). ([#1285](https://github.com/action-state-group/capsule-evidence/issues/1285))
+
+### Fixed (python-store): the checkpoint of an empty log is read, as the Go store does
+
+`read_checkpoint` refused a signed checkpoint with `log_size` 0 and a zero-length commitment. It now reads it, in either claims form. Neither store signs one before its first record, so only a checkpoint of another program's log was affected. ([#1433](https://github.com/action-state-group/capsule-evidence/issues/1433))
+
+### Fixed (share one action): a chat with its own sign-in can answer (#1519)
+
+- The starter page again lets a chat that signs its user in inside its own process answer by repeating the request: the pasted edit returns before the action, and a test shows the action does not run.
+- While `exchange start` waits, the pasted edit refuses to act in a process that lacks the set-up, so a repeated request cannot run the action a second time.
+- The page says the app keeps its own sign-in and agent IDs, and that the record replaces nothing.
+
+### Fixed (capsulectl): the guided set-up names one next step (#1480)
+
+- At a terminal, `profile create --interactive` no longer adds "Next: capsulectl store init" after the lines it printed to paste.
+
+### Changed (go): `httpsig` bare items use `BareValue`; `Member.Param` and `SerializeBare` changed (#1535)
+
+In `github.com/action-state-group/capsule-evidence/go/httpsig`, `Member.Param`, `SerializeBare`, `Param.Val`, and `Item.Val` now use the typed `BareValue` struct (`BareKind`, `IntValue`/`StringValue`/`TokenValue`/`BytesValue`/`BoolValue`, and `Kind`/`As*` accessors) instead of `any`. This is a breaking API change: callers of `Member.Param`, `SerializeBare`, `Param.Val`, or `Item.Val` must change to construct and read `BareValue`. `Sign`, `Verify`, `ContentDigest`, and `TargetURI` are unchanged.
+
+### Changed (python): a refused ADK call says that nothing went out (#1485)
+
+- `emit_blocked` and `emit_denied` of the ADK listener now write effect `planned`, typed by the tool's declared effect type or its name, as the other listeners do. Older records keep what they say.
+
+### Fixed: small documentation and help gaps (#1078, #978, #1438, #939)
+
+- `capsulectl verify --history` help states that a `{history, request, reply}` file's messages are `{media_type, octets_text}` objects, and that a printed staple is given unchanged.
+- The changelog's `ledger import` sentences say when a checkpoint chain continues or is refused, and name the library in the 0.19.0 note.
+
+### Changed: a new ledger signs checkpoints under a random `log_id` of its own
+
+A directory ledger signed its checkpoints under the SHA-256 of its folder path, and a server ledger under its name, so two ledgers could share one `log_id`, and a witness refused the second (`log_key_mismatch`), and the name of a server ledger was published. A new ledger now takes a random `log_id`, stored in its database; a directory opened at another path takes a new one. A ledger that already exists, and one an import continued a chain into, keeps the `log_id` it had. A database user with table-level grants must be given `SELECT` on the new `capsule_ledger_id` table; on MySQL, a server ledger that has never published refuses to sign until then. To see which one a ledger uses, see [ledgers](../docs/ledger.md#the-checkpoint-log_id). ([#1507](https://github.com/action-state-group/capsule-evidence/issues/1507), [#1520](https://github.com/action-state-group/capsule-evidence/issues/1520))
+
+### Fixed (artifact/jsonl, Go): a contended derived index is left in place, and a damaged one is rebuilt without taking memory from it
+
+`NewIndexed` deleted the shared index on any failed scan, SQLite contention included. Its transactions now take the write lock as they begin, and the file is replaced, one replacer at a time (`<index>.lock`), only when it is damaged: SQLite reports it so, a row does not scan, or an entry is not its record's line. Lengths read from the index no longer size an allocation before they are checked against the file. ([#1244](https://github.com/action-state-group/capsule-evidence/issues/1244))
 
 ## capsulectl 0.1.33 — 2026-12-28
 

@@ -95,6 +95,17 @@ function validate(input: Input): void {
       throw new TypeError(
         "compute attestation digest must be 64 lowercase hex characters",
       );
+  for (const [mark, digest] of [
+    [input.compute?.agentInputCommitment, input.compute?.agentInputDigest],
+    [input.compute?.agentOutputCommitment, input.compute?.agentOutputDigest],
+  ])
+    if (
+      mark !== undefined &&
+      (mark !== "salted-pair/1" || !present(digest as string | undefined))
+    )
+      throw new TypeError(
+        'compute attestation commitment must be "salted-pair/1" beside its digest',
+      );
   if (input.effect !== undefined) {
     requireText("effect type", input.effect.type);
     requireText(
@@ -263,6 +274,8 @@ async function buildWithInternalCompute(
       : compact([
           ["agent_input_digest", input.compute.agentInputDigest],
           ["agent_output_digest", input.compute.agentOutputDigest],
+          ["agent_input_commitment", input.compute.agentInputCommitment],
+          ["agent_output_commitment", input.compute.agentOutputCommitment],
           ["runtime", input.compute.runtime],
         ])),
     ...internal,

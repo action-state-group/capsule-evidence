@@ -29,6 +29,9 @@ export interface ComputeAttestation {
   readonly agentInputDigest?: string;
   readonly agentOutputDigest?: string;
   readonly runtime?: string;
+  /** "salted-pair/1" when the digest beside it is of a {salt, value} pair. */
+  readonly agentInputCommitment?: "salted-pair/1";
+  readonly agentOutputCommitment?: "salted-pair/1";
 }
 export interface Disposition {
   readonly decision: string;

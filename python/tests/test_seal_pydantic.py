@@ -60,7 +60,7 @@ def test_model_inside_dict_and_list(tmp_path):
 
 def test_salted_digest_also_accepts_a_model(tmp_path):
     r = seal(_order(), action="t", anchor=False, witness=False, ledger=tmp_path / "s.jsonl", salt_digests=True)
-    assert "digest_salt" in r.capsule["model_attestation"]["compute_attestation"]
+    assert r.agent_input_pair["value"] == _order().model_dump(mode="json")
 
 
 def test_float_field_still_rejected_and_names_the_fix(tmp_path):

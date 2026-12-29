@@ -216,6 +216,13 @@ func Seal(input SealInput) (Result, error) {
 
 	capsule := input.Capsule
 	capsule.Model = input.Model
+	if input.SaltInput && (input.Members != nil || isAbsentJSONValue(input.Payload)) {
+		return Result{}, fmt.Errorf("SaltInput needs a payload on a regular Capsule")
+	}
+	if input.SaltOutput && (input.Members != nil || isAbsentJSONValue(input.AgentOutput)) {
+		return Result{}, fmt.Errorf("SaltOutput needs an agent output on a regular Capsule")
+	}
+	var inputPair, outputPair *SaltedPair
 	var built BuiltPayload
 	var err error
 	if input.Members != nil {
@@ -232,13 +239,23 @@ func Seal(input SealInput) (Result, error) {
 	} else {
 		compute := &ComputeAttestation{Runtime: input.Runtime}
 		if !isAbsentJSONValue(input.Payload) {
-			compute.AgentInputDigest, err = DigestJSON(input.Payload)
+			if input.SaltInput {
+				inputPair, compute.AgentInputDigest, err = commitSaltedPair(input.Payload)
+				compute.AgentInputCommitment = CommitmentSaltedPair
+			} else {
+				compute.AgentInputDigest, err = DigestJSON(input.Payload)
+			}
 			if err != nil {
 				return Result{}, fmt.Errorf("digest agent input: %w", err)
 			}
 		}
 		if !isAbsentJSONValue(input.AgentOutput) {
-			compute.AgentOutputDigest, err = DigestJSON(input.AgentOutput)
+			if input.SaltOutput {
+				outputPair, compute.AgentOutputDigest, err = commitSaltedPair(input.AgentOutput)
+				compute.AgentOutputCommitment = CommitmentSaltedPair
+			} else {
+				compute.AgentOutputDigest, err = DigestJSON(input.AgentOutput)
+			}
 			if err != nil {
 				return Result{}, fmt.Errorf("digest agent output: %w", err)
 			}
@@ -258,7 +275,8 @@ func Seal(input SealInput) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{CapsuleID: built.CapsuleID, Payload: built.JSON, Envelope: envelope}, nil
+	return Result{CapsuleID: built.CapsuleID, Payload: built.JSON, Envelope: envelope,
+		AgentInputPair: inputPair, AgentOutputPair: outputPair}, nil
 }
 
 func isAbsentJSONValue(value any) bool {

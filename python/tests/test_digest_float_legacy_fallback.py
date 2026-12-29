@@ -67,15 +67,13 @@ SHAPES = {
 }
 
 
-@pytest.mark.parametrize("salt", [None, "abcd"])
 @pytest.mark.parametrize("name", SHAPES)
-def test_float_refused(name, salt):
+def test_float_refused(name):
     with pytest.raises(FloatInDigestError):
-        _digest(SHAPES[name], salt=salt)
+        _digest(SHAPES[name])
 
 
-@pytest.mark.parametrize("salt", [None, "abcd"])
-def test_model_shapes_refused(salt):
+def test_model_shapes_refused():
     pydantic = pytest.importorskip("pydantic")
 
     class Frozen(pydantic.BaseModel):
@@ -107,11 +105,11 @@ def test_model_shapes_refused(salt):
         Holder(Ser(x=1.5)),
     ):
         with pytest.raises(FloatInDigestError):
-            _digest(payload, salt=salt)
+            _digest(payload)
     # a recycled id() of a temporary dump must not hide the second model
     for _ in range(20):
         with pytest.raises(FloatInDigestError):
-            _digest({"d": Holder([Free(), Ser(x=1.5)])}, salt=salt)
+            _digest({"d": Holder([Free(), Ser(x=1.5)])})
 
 
 class _Lazy:
@@ -129,37 +127,30 @@ class _Floaty:
     v = 1.5
 
 
-@pytest.mark.parametrize("salt", [None, "abcd"])
-def test_foreign_objects_keep_legacy_behaviour(salt):
+def test_foreign_objects_keep_legacy_behaviour():
     """Objects outside the standard containers are never inspected: a lazy proxy,
     a huge range and an object holding a float all seal exactly as before
     (a float held only inside such an object is a known limit)."""
     value = {"l": _Lazy(), "r": range(10**10), "o": _Floaty(), "t": (1,)}
     raw = json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
-    if salt is not None:
-        raw += "|" + salt
-    assert _digest(value, salt=salt) == hashlib.sha256(raw.encode()).hexdigest()
+    assert _digest(value) == hashlib.sha256(raw.encode()).hexdigest()
 
 
 # Digests computed on main (a91ed79), before #431: float-free legacy-fallback payloads must not move.
 _PINNED = {
     "tuple": ({"a": (1, 2), "s": "x"},
-        "3170b93bd88ec63c7009e268cd09100dac442254c0ef05818b30fffb61894b6c",
-        "a54d0463412e7d099764ab7a51d5246871e6b1f900353a153a7ea93a6756720d"),
+        "3170b93bd88ec63c7009e268cd09100dac442254c0ef05818b30fffb61894b6c"),
     "date": ({"b": dt.date(2020, 1, 1), "n": None},
-        "5615c1c85b5307c07f7a94aefaca791f4a4acec912639ec23e26f843cb1684fe",
-        "bbe0003ab11bd98b152d2d47a268bc2ee9f901c3565f444a8db709dc158fbeab"),
+        "5615c1c85b5307c07f7a94aefaca791f4a4acec912639ec23e26f843cb1684fe"),
     "frozenset": ({"f": frozenset({1}), "t": (1,)},
-        "590bfdbcc41ae44af60b149f492ae2b83bf66dafaf3e22956c21d6bfb1a4c6ab",
-        "98e6ca515da8f56021476fa7fb7a98ac20dc906734867db44e37c981062c7b73"),
+        "590bfdbcc41ae44af60b149f492ae2b83bf66dafaf3e22956c21d6bfb1a4c6ab"),
 }
 
 
 @pytest.mark.parametrize("name", _PINNED)
 def test_float_free_legacy_digests_unchanged(name):
-    value, unsalted, salted = _PINNED[name]
-    assert _digest(value) == unsalted
-    assert _digest(value, salt="abcd") == salted
+    value, digest = _PINNED[name]
+    assert _digest(value) == digest
 
 
 _ARMED = [False]
@@ -195,8 +186,7 @@ class _FakeClass:
         raise RuntimeError("user code ran")
 
 
-@pytest.mark.parametrize("salt", [None, "abcd"])
-def test_walk_runs_no_user_code(salt):
+def test_walk_runs_no_user_code():
     """The rule: the walk calls no user code (str/repr/hash/eq/getattr/iteration
     overrides) on any path. Hostile objects in float-free payloads must digest
     exactly as the legacy encoder (main) does."""
@@ -217,9 +207,7 @@ def test_walk_runs_no_user_code(salt):
     value[_hostile(int, 5)] = "int-subclass key"
     value["in-set"] = frozenset({_hostile(int, 9)})
     expected_raw = json.dumps(sortable, sort_keys=True, separators=(",", ":"), default=str)
-    if salt is not None:
-        expected_raw += "|" + salt
-    assert _digest(sortable, salt=salt) == hashlib.sha256(expected_raw.encode()).hexdigest()
+    assert _digest(sortable) == hashlib.sha256(expected_raw.encode()).hexdigest()
     from capsule_evidence.pydantic_payload import deep_float_path
 
     _ARMED[0] = True

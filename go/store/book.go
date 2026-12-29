@@ -450,7 +450,14 @@ func checkCapsuleBinding(agentInputDigest string, fields map[string]any, header 
 	if err != nil {
 		return err
 	}
-	committed := agentInputDigest == digestBytes(header)
+	// A marked digest is not of the header's own bytes (salted-pair/1 is of a
+	// salted pair, and a mark unknown here says nothing), so it commits none.
+	// The mark is looked up by its exact name, which decoding into a struct
+	// would not do.
+	attestation, _ := fields["model_attestation"].(map[string]any)
+	compute, _ := attestation["compute_attestation"].(map[string]any)
+	_, marked := compute["agent_input_commitment"]
+	committed := !marked && agentInputDigest == digestBytes(header)
 	switch {
 	case inline && committed:
 		return errors.New("it commits its header twice")

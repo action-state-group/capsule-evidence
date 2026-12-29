@@ -42,24 +42,22 @@ SHAPES = {
 }
 
 
-@pytest.mark.parametrize("salt", [None, "abcd"])
 @pytest.mark.parametrize("name", SHAPES)
-def test_complex_is_refused_with_the_float_path(name, salt):
+def test_complex_is_refused_with_the_float_path(name):
     value, where = SHAPES[name]
     with pytest.raises(FloatInDigestError) as exc:
-        _digest(value, salt)
+        _digest(value)
     assert repr(where) in str(exc.value)
 
 
-@pytest.mark.parametrize("salt", [None, "abcd"])
-def test_complex_beside_a_pydantic_model_is_refused(salt):
+def test_complex_beside_a_pydantic_model_is_refused():
     pydantic = pytest.importorskip("pydantic")
 
     class M(pydantic.BaseModel):
         n: int
 
     with pytest.raises(FloatInDigestError) as exc:
-        _digest({"m": M(n=1), "c": 1 + 2j}, salt)
+        _digest({"m": M(n=1), "c": 1 + 2j})
     assert "'c'" in str(exc.value)
 
 

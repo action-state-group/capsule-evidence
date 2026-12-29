@@ -180,6 +180,10 @@ func verify(record Record, trusted []ed25519.PublicKey, o options) (map[string]A
 		}
 	}
 	results := make(map[string]ArtifactVerification, len(record.Artifacts))
+	marks := map[DigestField]string{
+		PayloadDigest:     commitmentAt(record.Capsule, PayloadDigest),
+		AgentOutputDigest: commitmentAt(record.Capsule, AgentOutputDigest),
+	}
 	for _, a := range record.Artifacts {
 		if !namePattern.MatchString(a.Name) {
 			return nil, fmt.Errorf("%w: artifact name", ErrInvalid)
@@ -203,10 +207,16 @@ func verify(record Record, trusted []ed25519.PublicKey, o options) (map[string]A
 			if a.ContentSHA256 != "" && a.ContentSHA256 != rawDigest(a.Content) {
 				return nil, fmt.Errorf("%w: %s", ErrCorrupt, a.Name)
 			}
-			if a.Binding != "" {
+			// The mark says how the digest was taken, so it is read first: under
+			// one this reader does not know the content is not checked.
+			mark := marks[a.Binding]
+			if a.Binding != "" && (mark == "" || mark == emit.CommitmentSaltedPair) {
 				digest, digestErr := emit.DigestJSON(json.RawMessage(a.Content))
 				if digestErr != nil || digest != committed {
 					return nil, fmt.Errorf("%w: %s (%s)", ErrDigestMismatch, a.Name, a.Binding)
+				}
+				if mark == emit.CommitmentSaltedPair && !isSaltedPair(a.Content) {
+					return nil, fmt.Errorf("%w: %s (%s) is not a salted pair", ErrDigestMismatch, a.Name, a.Binding)
 				}
 				check.Verified = true
 			}
@@ -364,6 +374,42 @@ func verifyPadding(id string, padding map[string]any) error {
 		return fmt.Errorf("%w: padding record capsule id", ErrInvalid)
 	}
 	return nil
+}
+
+// commitmentAt is the commitment mark of an agent input or output digest in the
+// verified capsule bytes, "" for none. A mark that is not a string is one no
+// reader knows. Member names are read exactly, through maps.
+func commitmentAt(encoded json.RawMessage, field DigestField) string {
+	name := map[DigestField]string{PayloadDigest: "agent_input_commitment", AgentOutputDigest: "agent_output_commitment"}[field]
+	member := encoded
+	for _, key := range []string{"model_attestation", "compute_attestation", name} {
+		var object map[string]json.RawMessage
+		if json.Unmarshal(member, &object) != nil {
+			return ""
+		}
+		value, present := object[key]
+		if !present {
+			return ""
+		}
+		member = value
+	}
+	var mark string
+	if json.Unmarshal(member, &mark) == nil && mark != "" {
+		return mark
+	}
+	return "?"
+}
+
+var saltPattern = regexp.MustCompile(`^(?:[0-9a-f]{2}){16,}$`)
+
+func isSaltedPair(content []byte) bool {
+	var pair map[string]any
+	if json.Unmarshal(content, &pair) != nil || len(pair) != 2 {
+		return false
+	}
+	salt, ok := pair["salt"].(string)
+	_, hasValue := pair["value"]
+	return ok && hasValue && saltPattern.MatchString(salt)
 }
 
 func digestAt(capsule map[string]any, field DigestField) (string, error) {

@@ -32,12 +32,14 @@ from _stub_receipt import (
     checkpoint_dict_from_cose,
     checkpoint_entry_hash,
 )
+from agent_action_capsule.canonical import json_digest
 
 from capsule_evidence import ledger as ledger_mod
 from capsule_evidence import push, seal, witness
 from capsule_evidence.disclose import (
     DiscloseError,
     Disclosure,
+    _disclosed_problem,
     disclose,
     verify_disclosure,
     verify_disclosure_detailed,
@@ -186,6 +188,21 @@ def test_a_disclosure_record_declares_jcs(three_record_ledger):
     last = json.loads(open(ledger_path).read().splitlines()[-1])
     assert last["kind"] == "disclosure_record"
     assert last["canonicalization_id"] == "jcs"
+
+
+@pytest.mark.parametrize("mark,value,problem", [
+    (None, {"n": 1}, None),
+    ("salted-pair/1", {"salt": "00" * 16, "value": {"n": 1}}, None),
+    ("salted-pair/1", {"n": 1}, "not the salted pair"),
+    ("salted-pair/2", {"n": 1}, "disclosure_unchecked"),
+    (None, {"n": 2}, "does not match"),
+])
+def test_a_disclosed_value_is_read_by_its_commitment_mark(mark, value, problem):
+    # The committed digest is of the value shown, so only the mark can refuse it.
+    committed = json_digest({"n": 1} if value == {"n": 2} else value)
+    attestation = {} if mark is None else {"agent_input_commitment": mark}
+    found = _disclosed_problem(attestation, "agent_input", value, committed)
+    assert found is None if problem is None else problem in found
 
 
 def test_disclose_single_id_is_contiguous(three_record_ledger):
@@ -1021,7 +1038,7 @@ def test_disclose_null_original_from_store_and_reveal(tmp_path, stub_ts, monkeyp
     # seal() commits no digest for None, so a capsule committing to JSON null
     # (as another producer may seal) is made by sealing a marker as null.
     real_digest = core._digest
-    monkeypatch.setattr(core, "_digest", lambda v, salt=None: json_digest(None) if v == "<null>" else real_digest(v, salt))
+    monkeypatch.setattr(core, "_digest", lambda v: json_digest(None) if v == "<null>" else real_digest(v))
     monkeypatch.setenv("CAPSULE_WITNESS_CADENCE_ENTRIES", "1")
     ts_url, _received = stub_ts
     ledger_path = tmp_path / "ledger.jsonl"

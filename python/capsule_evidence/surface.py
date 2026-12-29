@@ -102,6 +102,7 @@ from .core import (
     ReferenceEntry,
     _emit_capsule,
     _emit_log_entry,
+    _refuse_builder_members,
     check_decision_id,
 )
 
@@ -392,6 +393,9 @@ def _seal_slots(members: list[_SlotMember], **kwargs: Any) -> Capsule:
     # the caller's explicit references=... on the outer seal() call — or on a
     # _emit_capsule() call directly — adds references[] to a capsule; payload
     # content is never inspected for references, and no implicit promotion occurs.
+    if kwargs.get("salt_digests") and not all(isinstance(member.value, EmitResult) for member in members):
+        # A member minted here would have its pair dropped with it.
+        raise ValueError("salt_digests needs each member sealed first: seal it, keep its pair, and pass the capsule")
     composition_references = kwargs.pop("references", None)
     # decision_id groups the steps of one decision; it names the composition,
     # so the members minted for raw payloads do not carry it.
@@ -483,6 +487,9 @@ def _carry(
         "digest": carried_digest,
     }
     extra_compute = dict(kwargs.pop("extra_compute", None) or {})
+    _refuse_builder_members(
+        ("carried_artifact", "carried_input_digest"), extra_compute=extra_compute, model=kwargs.get("model")
+    )
     extra_compute["carried_artifact"] = carried_ref
     extra_compute["carried_input_digest"] = carried_digest
     return _emit_capsule(action, extra_compute=extra_compute, **kwargs)

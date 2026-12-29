@@ -284,6 +284,12 @@ def _validate_attestation(model: Model | None, compute: ComputeAttestation | Non
     for name, digest in (("agent input", compute.agent_input_digest), ("agent output", compute.agent_output_digest)):
         if digest and not _is_hex64(digest):
             raise ValueError(f"compute attestation {name} digest must be 64 lowercase hex characters")
+    for name, mark, digest in (
+        ("agent input", compute.agent_input_commitment, compute.agent_input_digest),
+        ("agent output", compute.agent_output_commitment, compute.agent_output_digest),
+    ):
+        if mark and (mark != "salted-pair/1" or not digest):
+            raise ValueError(f'compute attestation {name} commitment must be "salted-pair/1" beside its digest')
 
 
 def _validate_provenance_mode(mode: ProvenanceMode) -> None:
@@ -400,6 +406,10 @@ def _model_attestation(
             attestation["agent_input_digest"] = compute.agent_input_digest
         if compute.agent_output_digest:
             attestation["agent_output_digest"] = compute.agent_output_digest
+        if compute.agent_input_commitment:
+            attestation["agent_input_commitment"] = compute.agent_input_commitment
+        if compute.agent_output_commitment:
+            attestation["agent_output_commitment"] = compute.agent_output_commitment
         if compute.runtime:
             attestation["runtime"] = compute.runtime
     if binding:

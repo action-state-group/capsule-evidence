@@ -34,6 +34,7 @@ var computeMemberNamePattern = regexp.MustCompile(`^[a-z][a-z0-9_]*(-[a-z0-9_]+)
 // itself. A ComputeAttestation member may not use them.
 var baseComputeMembers = map[string]bool{
 	"agent_input_digest": true, "agent_output_digest": true, "runtime": true,
+	"agent_input_commitment": true, "agent_output_commitment": true,
 	"carried_artifact": true, "carried_input_digest": true, "composed_members": true,
 }
 

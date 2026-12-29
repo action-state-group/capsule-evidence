@@ -33,8 +33,6 @@ SHAPES = {
 def test_seal_refuses(value):
     with pytest.raises(NonStringKeyError):
         _digest(value)
-    with pytest.raises(NonStringKeyError):
-        _digest(value, salt="s")
 
 
 @pytest.mark.parametrize("value", SHAPES.values(), ids=SHAPES.keys())

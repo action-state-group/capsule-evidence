@@ -15,7 +15,9 @@ ML-DSA needs releases of ``agent-action-capsule``, ``scitt-cose`` and
 """
 from __future__ import annotations
 
+import copy
 import dataclasses
+import secrets
 from typing import Any
 
 from cryptography.hazmat.primitives import serialization
@@ -27,7 +29,7 @@ from ..signing import _COSE_ALGORITHMS, _key_algorithm, _key_id, _private_key_cl
 from .build import _is_hex64, build
 from .constants import CONTENT_TYPE
 from .construction import build_composition
-from .digest import digest_json
+from .digest import digest_json, integral_floats
 from .model import JSON_NULL, BuiltPayload, ComputeAttestation, Result, SealInput
 from .verify import verify_capsule, verify_envelope
 
@@ -193,6 +195,13 @@ def seal(input: SealInput) -> Result:
     if input.capsule.model is not None or input.capsule.compute is not None:
         raise ValueError("SealInput model and compute metadata must use model and runtime fields")
     capsule = dataclasses.replace(input.capsule, model=input.model)
+    for name, salt, value in (
+        ("salt_input", input.salt_input, input.payload),
+        ("salt_output", input.salt_output, input.agent_output),
+    ):
+        if salt and (input.members is not None or value is None):
+            raise ValueError(f"{name} needs its value on a regular Capsule")
+    input_pair = output_pair = None
     if input.members is not None:
         if input.payload is not None or input.agent_output is not None:
             raise ValueError("composition seal must not include payload or agent output")
@@ -200,18 +209,41 @@ def seal(input: SealInput) -> Result:
             capsule = dataclasses.replace(capsule, compute=ComputeAttestation(runtime=input.runtime))
         built = build_composition(capsule, *input.members)
     else:
-        agent_input = "" if input.payload is None else _digest("agent input", input.payload)
-        agent_output = "" if input.agent_output is None else _digest("agent output", input.agent_output)
+        input_pair = _salted_pair("agent input", input.payload) if input.salt_input else None
+        output_pair = _salted_pair("agent output", input.agent_output) if input.salt_output else None
+        agent_input = "" if input.payload is None else _digest("agent input", input_pair or input.payload)
+        agent_output = "" if input.agent_output is None else _digest("agent output", output_pair or input.agent_output)
         if agent_input or agent_output or input.runtime:
             capsule = dataclasses.replace(
                 capsule,
                 compute=ComputeAttestation(
-                    agent_input_digest=agent_input, agent_output_digest=agent_output, runtime=input.runtime
+                    agent_input_digest=agent_input,
+                    agent_output_digest=agent_output,
+                    runtime=input.runtime,
+                    agent_input_commitment=_SALTED if input_pair else "",
+                    agent_output_commitment=_SALTED if output_pair else "",
                 ),
             )
         built = build(capsule)
     envelope = sign(built, input.identity)
-    return Result(capsule_id=built.capsule_id, payload=bytes(built.json), envelope=envelope)
+    return Result(
+        capsule_id=built.capsule_id,
+        payload=bytes(built.json),
+        envelope=envelope,
+        agent_input_pair=input_pair,
+        agent_output_pair=output_pair,
+    )
+
+
+_SALTED = "salted-pair/1"
+
+
+def _salted_pair(what: str, value: Any) -> dict[str, Any]:
+    value = None if value is JSON_NULL else value
+    _digest(what, value)  # the same refusals as an unsalted digest
+    # A copy, in the form that was digested, so a later change to the caller's
+    # object cannot reach the pair.
+    return {"salt": secrets.token_hex(16), "value": copy.deepcopy(integral_floats(value))}
 
 
 def _digest(what: str, value: Any) -> str:

@@ -92,6 +92,11 @@ type ComputeAttestation struct {
 	AgentInputDigest  string
 	AgentOutputDigest string
 	Runtime           string
+	// AgentInputCommitment and AgentOutputCommitment mark how the digest
+	// beside them was taken: empty for a digest of the value itself,
+	// CommitmentSaltedPair for a digest of a SaltedPair.
+	AgentInputCommitment  string
+	AgentOutputCommitment string
 }
 
 // SealInput is the application-facing one-call producer API. For a regular
@@ -109,6 +114,12 @@ type SealInput struct {
 	Runtime     string
 	Members     []SlotMember
 	Identity    SigningIdentity
+	// SaltInput and SaltOutput commit Payload and AgentOutput as salted
+	// pairs, so the field can be withheld without its value being guessed
+	// from the digest. Result then carries each pair; keep it outside the
+	// Capsule, because a lost pair means the value can no longer be shown.
+	SaltInput  bool
+	SaltOutput bool
 }
 
 type digestReference struct {
@@ -182,4 +193,8 @@ type Result struct {
 	CapsuleID string
 	Payload   []byte
 	Envelope  []byte
+	// AgentInputPair and AgentOutputPair are set when SealInput asked for a
+	// salted commitment. They are never part of the Capsule.
+	AgentInputPair  *SaltedPair
+	AgentOutputPair *SaltedPair
 }

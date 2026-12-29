@@ -409,7 +409,7 @@ def _join_pending_anchors_at_exit() -> None:
 atexit.register(_join_pending_anchors_at_exit)
 
 
-def _digest(value: Any, salt: str | None = None) -> str:
+def _digest(value: Any) -> str:
     """SHA-256 over the RFC 8785 (JCS) canonicalization of ``value``.
 
     Uses the same ``json_digest`` (JCS) as :func:`verify_input_digest`, so a
@@ -438,13 +438,6 @@ def _digest(value: Any, salt: str | None = None) -> str:
     float held only inside any other object, or in an object-dtype array or field, is not
     inspected and is sealed via ``repr()``.
 
-    When *salt* is given, it is folded into the exact JCS pre-image bytes
-    (``jcs_bytes + b"|" + salt``) before hashing — the salted digest is over
-    the same canonicalization as the unsalted one, just committing an extra
-    salt suffix, so opting into ``salt_digests=True`` never reintroduces the
-    pre-0.3.2 JCS/sort_keys divergence this function's own history already
-    fixed.
-
     A Pydantic v2 model (or one inside a dict/list) is first reduced to
     ``model_dump(mode="json")``, so it digests the same as that dump; a field
     that is not JSON raises :class:`PydanticPayloadError` rather than falling
@@ -459,7 +452,7 @@ def _digest(value: Any, salt: str | None = None) -> str:
         # depth limit gives the same error as without Pydantic.
         plain = value
     if plain is value:
-        return _digest_plain(value, salt)
+        return _digest_plain(value)
     # A model was converted. Refuse a float up front, anywhere in nested dicts,
     # lists and tuples, with a message that names the model case; any other
     # payload is guarded by the walk in the legacy fallback below (#431).
@@ -470,18 +463,12 @@ def _digest(value: Any, salt: str | None = None) -> str:
             "§5.1 forbids floats in digest-bearing fields (a complex is two floats), "
             "so make the field a Decimal (it dumps to a decimal string) or a str."
         )
-    return _digest_plain(plain, salt)
+    return _digest_plain(plain)
 
 
-def _digest_plain(value: Any, salt: str | None) -> str:
+def _digest_plain(value: Any) -> str:
     try:
-        if salt is None:
-            return json_digest(value)
-        # jcs(value) raises TypeError on the same non-JSON-native
-        # inputs json_digest would, so this falls through to the identical
-        # fallback branch below on those inputs.
-        canonical_bytes = jcs(value)
-        return hashlib.sha256(canonical_bytes + b"|" + salt.encode("utf-8")).hexdigest()
+        return json_digest(value)
     except AttributeError:
         # The digest layer's key sort calls .encode on a non-string dict key.
         err = non_string_key_error(value)
@@ -523,10 +510,40 @@ def _digest_plain(value: Any, salt: str | None) -> str:
         # encode comes first: reading an escaped pair back would join it into one
         # character, and two keys that differ only so would collapse.
         raw.encode("utf-8")
-        canonical_bytes = jcs(json.loads(raw))
-        if salt is not None:
-            canonical_bytes += b"|" + salt.encode("utf-8")
-        return hashlib.sha256(canonical_bytes).hexdigest()
+        return hashlib.sha256(jcs(json.loads(raw))).hexdigest()
+
+
+#: The commitment mark of a digest taken over a salted pair (Agent Action
+#: Capsule registry, commitment marks).
+COMMITMENT_SALTED_PAIR = "salted-pair/1"
+_COMMITMENT_MEMBERS = ("agent_input_commitment", "agent_output_commitment")
+#: The compute_attestation members that say what was sealed. Only the builder
+#: writes them: a caller's ``extra_compute`` or ``model`` member of one of these
+#: names would replace the digest of the value sealed, or how it is read.
+_BUILDER_MEMBERS = ("agent_input_digest", "agent_output_digest", "digest_salt", *_COMMITMENT_MEMBERS)
+
+
+def _refuse_builder_members(reserved: tuple[str, ...], **sources: Any) -> None:
+    for source, members in sources.items():
+        for name in reserved:
+            if name in (members or {}):
+                raise ValueError(f"{name} is written by the builder, not passed in {source}")
+
+
+def _commit_salted(value: Any) -> tuple[dict[str, Any], str]:
+    """``value`` as a ``{"salt", "value"}`` pair under a new salt, and the
+    pair's digest. ``value`` in the pair is the JSON value :func:`_digest`
+    commits to, so the pair can be kept and checked as JSON."""
+    _digest(value)  # the same refusals as an unsalted digest
+    try:
+        plain = plain_json(value)
+    except RecursionError:
+        plain = value
+    pair = {
+        "salt": secrets.token_hex(16),
+        "value": json.loads(json.dumps(plain, default=str, ensure_ascii=False)),
+    }
+    return pair, _digest(pair)
 
 
 @dataclass
@@ -595,6 +612,11 @@ class EmitResult:
     key_id: str
     seq: int
     witness_outcome: WitnessOutcome = "checkpoint_queued"
+    #: The ``{"salt", "value"}`` pairs of a ``salt_digests`` call, to keep
+    #: beside the capsule; they are not stored with it.
+    agent_input_pair: dict | None = None
+    agent_output_pair: dict | None = None
+
 
     def __repr__(self) -> str:
         if self.anchor_status == "skipped":
@@ -683,7 +705,7 @@ def _with_resolved_ledger(fn: Any, ledger: Any, args: tuple, kwargs: dict, *, en
 
 #: Effect-dict keys ``seal()`` carries into the Effect Record. ``response_digest`` is
 #: absent on purpose: seal() derives it from ``agent_output`` (or ``confirms``) for a
-#: ``confirmed`` effect, with the call's salt when ``salt_digests`` is on, so a
+#: ``confirmed`` effect, as ``agent_output_digest`` is when there is one, so a
 #: caller-supplied one could bypass the salt or contradict the output.
 EFFECT_KEYS = frozenset(
     {"type", "status", "request_digest", "external_ref", "irreversibility_class", "effect_attestation"}
@@ -789,7 +811,7 @@ def _emit_capsule_at(
             ``"external_ref"`` (a join key for later outcomes),
             ``"irreversibility_class"`` and ``"effect_attestation"`` (strings). Any
             other key raises ``ValueError`` naming it; ``response_digest`` is derived here
-            for a ``confirmed`` effect (salted when ``salt_digests`` is on), never passed in.
+            for a ``confirmed`` effect (``agent_output_digest`` when there is an output), never passed in.
         confirms: capsule_id of the prior capsule this one follows up. A
             capsule already in ``ledger`` is this stream's own record, so it
             becomes ``chain.parent_capsule_id``. Any other capsule belongs to
@@ -918,16 +940,14 @@ def _emit_capsule_at(
             ``disposition.authority`` (e.g. an AAuth JTI). Never the token body —
             only the stable identifier that lets a verifier confirm the authorization
             out-of-band.
-        salt_digests: When ``True``, a fresh random 16-byte hex salt is generated
-            per ``_emit_capsule()`` call and folded into ``agent_input_digest`` /
-            ``agent_output_digest`` (and a ``confirmed``-effect's
-            ``response_digest``) before hashing — stored as ``digest_salt`` in
-            ``compute_attestation`` so the emitting operator can always recompute
-            and verify their own capsules. This prevents an outside observer from
-            building a rainbow table that correlates low-entropy inputs across
-            capsules. Default ``False`` (unsalted, deterministic digests — the
-            pre-existing behavior; cross-call digest comparisons keep working
-            unchanged). Pass ``True`` for a privacy-sensitive deployment.
+        salt_digests: When ``True``, ``agent_input`` and ``agent_output`` are each
+            committed as the digest of a ``{"salt", "value"}`` pair under its own
+            new salt, and the capsule carries the mark
+            ``<field>_commitment: "salted-pair/1"``. The pair is **not** stored: it
+            is returned as ``agent_input_pair`` / ``agent_output_pair``, and
+            without it the value can no longer be shown. A short value cannot
+            then be guessed from its digest. Default ``False`` (the digest of the
+            value itself; cross-call digest comparisons keep working).
         canonicalization_id: The CPB registry identifier naming the algorithm used
             to compute ``capsule_id``.  Written into the top-level
             ``canonicalization_id`` field (the self-describing binding slot —
@@ -1005,20 +1025,20 @@ def _emit_capsule_at(
     # capsule_evidence.witness.refuse_stub_in_production.
     _witness.refuse_stub_in_production(witness)
 
-    # Per-emit random salt for digest privacy (opt-in — see salt_digests above).
-    emit_salt: str | None = secrets.token_hex(16) if salt_digests else None
+    # As a dict first: update() also takes a list of pairs, which no name check reads.
+    extra_compute = dict(extra_compute or {})
+    _refuse_builder_members(_BUILDER_MEMBERS, extra_compute=extra_compute, model=model)
 
     compute_att: dict[str, Any] = {}
-    _had_digest = False
-    if agent_input is not None:
-        compute_att["agent_input_digest"] = _digest(agent_input, salt=emit_salt)
-        _had_digest = True
-    if agent_output is not None:
-        compute_att["agent_output_digest"] = _digest(agent_output, salt=emit_salt)
-        _had_digest = True
-    # Only store the salt when there is at least one digest it was applied to.
-    if emit_salt is not None and _had_digest:
-        compute_att["digest_salt"] = emit_salt
+    pairs: dict[str, dict[str, Any]] = {}
+    for name, value in (("agent_input", agent_input), ("agent_output", agent_output)):
+        if value is None:
+            continue
+        if salt_digests:
+            pairs[name], compute_att[f"{name}_digest"] = _commit_salted(value)
+            compute_att[f"{name}_commitment"] = COMMITMENT_SALTED_PAIR
+        else:
+            compute_att[f"{name}_digest"] = _digest(value)
     if runtime is not None:
         compute_att["runtime"] = runtime
     if extra_compute:
@@ -1042,16 +1062,12 @@ def _emit_capsule_at(
             # §5.2 confirmed-effect invariant: must supply response_digest.
             # Auto-derive from agent_output when available; else from the
             # confirms capsule_id (the "observed response" in a confirm chain).
-            # Salted with the same emit_salt so it matches agent_output_digest
-            # (the common case: the same value, digested twice for two fields).
+            # The same commitment as agent_output_digest, salted or not. A
+            # capsule id is not a secret, so it is digested as it is.
             if agent_output is not None:
-                response_digest = _digest(agent_output, salt=emit_salt)
+                response_digest = compute_att["agent_output_digest"]
             elif confirms is not None:
-                response_digest = _digest({"confirmed_capsule_id": confirms}, salt=emit_salt)
-            # Also when this is the only salted digest: without the salt nobody
-            # can recompute it.
-            if emit_salt is not None and response_digest is not None:
-                compute_att.setdefault("digest_salt", emit_salt)
+                response_digest = _digest({"confirmed_capsule_id": confirms})
         effect_record = EffectRecord(
             type=effect.get("type", action),
             status=eff_status,
@@ -1243,6 +1259,8 @@ def _emit_capsule_at(
         key_id=capsule["key_id"],
         seq=seq,
         witness_outcome=witness_outcome,
+        agent_input_pair=pairs.get("agent_input"),
+        agent_output_pair=pairs.get("agent_output"),
     )
 
 
@@ -1382,6 +1400,8 @@ def _emit_log_entry_at(
     """
     _witness.refuse_stub_in_production(witness)
 
+    extra_compute = dict(extra_compute or {})
+    _refuse_builder_members(("log_digest", "digest_alg", *_BUILDER_MEMBERS), extra_compute=extra_compute)
     compute_att: dict[str, Any] = {"log_digest": log_digest, "digest_alg": "SHA-256"}
     if extra_compute:
         compute_att.update(extra_compute)

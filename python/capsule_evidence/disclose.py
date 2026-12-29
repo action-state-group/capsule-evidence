@@ -725,6 +725,31 @@ def _same_json(a: Any, b: Any) -> bool:
     return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
 
 
+def _disclosed_problem(attestation: dict[str, Any], field: str, value: Any, stored: Any) -> str | None:
+    """Why ``value`` is not the payload the record committed to for ``field``,
+    or None. A field marked ``<field>_commitment`` is read by its mark, as
+    agent-action-capsule's verifiers read it: under ``salted-pair/1`` only the
+    ``{"salt", "value"}`` pair matches, and under a mark this reader does not
+    know the value is not compared, which is not a pass."""
+    from agent_action_capsule.canonical import FloatInDigestError, json_digest
+
+    from .verify import _is_salted_pair
+
+    mark_member = f"{field}_commitment"
+    if mark_member in attestation:
+        if attestation[mark_member] != "salted-pair/1":
+            return f"{field} is sealed in a form this reader does not know, so it was not compared (disclosure_unchecked)"
+        if not _is_salted_pair(value):
+            return f"{field} payload is not the salted pair its record commits to"
+    try:
+        computed = json_digest(value)
+    except (FloatInDigestError, TypeError, ValueError) as exc:
+        return f"{field} cannot be canonicalized: {exc}"
+    if computed != stored:
+        return f"{field} payload does not match its committed digest"
+    return None
+
+
 def verify_disclosure(
     d: Disclosure, *, trust_anchor: dict[str, bytes | str] | None = None, keys: Iterable[bytes] = ()
 ) -> tuple[bool, list[str]]:
@@ -762,8 +787,6 @@ def verify_disclosure_detailed(
     notices: list[str] = []
     try:
         keys = tuple(keys)
-        from agent_action_capsule.canonical import FloatInDigestError, json_digest
-
         from .disclosure import DISCLOSURE_ELIGIBLE_FIELDS
         from .record_proof import verify_record_proof_detailed
         from .signing import verify_capsule_signature
@@ -814,13 +837,9 @@ def verify_disclosure_detailed(
                 if stored is None:
                     errors.append(f"{cid}: {field} disclosed but no committed digest exists")
                     continue
-                try:
-                    computed = json_digest(value)
-                except (FloatInDigestError, TypeError, ValueError) as exc:
-                    errors.append(f"{cid}: {field} cannot be canonicalized: {exc}")
-                    continue
-                if computed != stored:
-                    errors.append(f"{cid}: {field} payload does not match its committed digest")
+                problem = _disclosed_problem(ca, field, value, stored)
+                if problem is not None:
+                    errors.append(f"{cid}: {problem}")
     except Exception as exc:  # noqa: BLE001 — pure verifier, never raises
         errors.append(f"unexpected error: {exc}")
         return False, errors, notices
