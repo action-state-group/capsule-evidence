@@ -1,0 +1,10 @@
+{
+  "array": "[1,2,3]",
+  "duplicate-key": "{\"a\":1,\"a\":2}",
+  "empty": "",
+  "malformed": "{bad",
+  "null": "null",
+  "scalar": "\"not-an-object\"",
+  "trailing": "{\"bundle_version\":\"2\"} {}",
+  "valid-large-int": "{\"bundle_version\":\"2\",\"large\":9007199254740993}"
+}

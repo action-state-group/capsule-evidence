@@ -1,0 +1,58 @@
+{
+  "composed-served-refusal": {
+    "error": "",
+    "is_input": false,
+    "is_invalid": false,
+    "is_partial": false,
+    "safe_error": ""
+  },
+  "mldsa65-caller-key": {
+    "error": "",
+    "is_input": false,
+    "is_invalid": false,
+    "is_partial": false,
+    "safe_error": ""
+  },
+  "mldsa65-no-caller-key": {
+    "error": "no page written: `verify --bundle` calls this bundle INCOMPLETE (verification incomplete: producer_trust withheld), and a page must never claim more than that; write the bundle with --out and check it with `capsulectl verify --bundle`",
+    "is_input": false,
+    "is_invalid": false,
+    "is_partial": true,
+    "safe_error": "verification incomplete: no page written: `verify --bundle` calls this bundle INCOMPLETE (verification incomplete: producer_trust withheld), and a page must never claim more than that; write the bundle with --out and check it with `capsulectl verify --bundle`"
+  },
+  "modern-tampered-sig": {
+    "error": "no page written: `verify --bundle` calls this bundle INVALID (verification failed: producer_signatures fail), and a page must never claim more than that; write the bundle with --out and check it with `capsulectl verify --bundle`",
+    "is_input": false,
+    "is_invalid": true,
+    "is_partial": false,
+    "safe_error": "evidence bundle verification failed: no page written: `verify --bundle` calls this bundle INVALID (verification failed: producer_signatures fail), and a page must never claim more than that; write the bundle with --out and check it with `capsulectl verify --bundle`"
+  },
+  "modern-unsigned-checkpoint": {
+    "error": "no page written: `verify --bundle` calls this bundle INCOMPLETE (verification incomplete: checkpoint withheld, interval_coverage withheld, per_record_membership withheld), and a page must never claim more than that; write the bundle with --out and check it with `capsulectl verify --bundle`",
+    "is_input": false,
+    "is_invalid": false,
+    "is_partial": true,
+    "safe_error": "verification incomplete: no page written: `verify --bundle` calls this bundle INCOMPLETE (verification incomplete: checkpoint withheld, interval_coverage withheld, per_record_membership withheld), and a page must never claim more than that; write the bundle with --out and check it with `capsulectl verify --bundle`"
+  },
+  "modern-valid": {
+    "error": "",
+    "is_input": false,
+    "is_invalid": false,
+    "is_partial": false,
+    "safe_error": ""
+  },
+  "report-complete": {
+    "error": "",
+    "is_input": false,
+    "is_invalid": false,
+    "is_partial": false,
+    "safe_error": ""
+  },
+  "report-missing-citation": {
+    "error": "no page written: its report would show 0 of 1 rows, because the records its rows cite are not in this bundle",
+    "is_input": false,
+    "is_invalid": false,
+    "is_partial": true,
+    "safe_error": "verification incomplete: no page written: its report would show 0 of 1 rows, because the records its rows cite are not in this bundle"
+  }
+}

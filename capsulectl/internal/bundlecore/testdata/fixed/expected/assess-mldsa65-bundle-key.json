@@ -1,0 +1,80 @@
+{
+  "error": "",
+  "page_verdict": "INCOMPLETE",
+  "report": {
+    "bundle_digest": "a1eaf1b5555a9fffbee2373e41ecb245ac5153d6c3f7e6b31d72897464ab2eca",
+    "checked_against": {
+      "bundle_draft": "draft-mih-zhang-agent-disclosure-bundle-05",
+      "checks": "aac-strict"
+    },
+    "checkpoint": {
+      "status": "pass",
+      "findings": []
+    },
+    "countersignatures": [],
+    "disclosures": [],
+    "extensions": [
+      {
+        "kind": "record-keys/v1",
+        "status": "uninterpreted"
+      }
+    ],
+    "graph_closure": {
+      "status": "pass",
+      "findings": []
+    },
+    "interval_coverage": {
+      "status": "pass",
+      "findings": []
+    },
+    "not_read": [
+      {
+        "kind": "record-keys/v1"
+      }
+    ],
+    "per_record_membership": {
+      "status": "pass",
+      "findings": []
+    },
+    "producer_signatures": {
+      "status": "pass",
+      "findings": []
+    },
+    "producer_trust": {
+      "status": "withheld",
+      "findings": [
+        "record_signer_untrusted"
+      ]
+    },
+    "record_identity": {
+      "3190abf4f97a17b4334cc0f578b3dfa4ea861e4e86993688e9ccf96fe85c1a21": "passed"
+    },
+    "record_keys": {
+      "ignored": [
+        {
+          "index": 1,
+          "reason": "malformed"
+        }
+      ],
+      "malformed_block": false
+    },
+    "record_signatures": {
+      "3190abf4f97a17b4334cc0f578b3dfa4ea861e4e86993688e9ccf96fe85c1a21": "authored"
+    },
+    "record_signers": {
+      "3190abf4f97a17b4334cc0f578b3dfa4ea861e4e86993688e9ccf96fe85c1a21": {
+        "key_source": "bundle",
+        "producer_trust": "not_performed: no trusted key"
+      }
+    },
+    "verdict": "INCOMPLETE",
+    "witnesses": {
+      "findings": [
+        "witness_receipt_absent"
+      ],
+      "receipts": [],
+      "status": "withheld"
+    }
+  },
+  "verdict": "INCOMPLETE"
+}

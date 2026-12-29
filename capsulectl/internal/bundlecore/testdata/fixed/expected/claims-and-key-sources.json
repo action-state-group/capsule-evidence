@@ -1,0 +1,69 @@
+{
+  "category_coverage_claim": {
+    "absent": {
+      "findings": [],
+      "properties": null,
+      "status": "pass"
+    },
+    "invalid_no_fail": {
+      "findings": [],
+      "properties": {
+        "category_coverage_form": "PASS"
+      },
+      "status": "pass"
+    },
+    "invalid_with_fail": {
+      "findings": [
+        "category_coverage_form is FAIL"
+      ],
+      "properties": {
+        "category_coverage_form": "FAIL",
+        "category_coverage_request": "NOT_CHECKED"
+      },
+      "status": "fail"
+    },
+    "valid_with_fail": {
+      "findings": [],
+      "properties": {
+        "category_coverage_form": "FAIL",
+        "category_coverage_request": "NOT_CHECKED"
+      },
+      "status": "pass"
+    }
+  },
+  "note_key_sources": {
+    "mixed_and_caller": {
+      "signers": {
+        "cap-caller": {
+          "key_source": "caller",
+          "producer_trust": "passed"
+        },
+        "cap-mixed": {
+          "key_source": "bundle",
+          "producer_trust": "not_performed: no trusted key"
+        }
+      },
+      "untrusted_count": 2
+    }
+  },
+  "signatures_claim": {
+    "fallback_records_claim": {
+      "findings": [
+        "not_a_bundle"
+      ],
+      "states": {},
+      "status": "fail"
+    },
+    "with_signatures_claim": {
+      "findings": [
+        "signature_invalid"
+      ],
+      "states": {
+        "cap-a": "authored",
+        "cap-b": "unclaimed",
+        "cap-c": "invalid"
+      },
+      "status": "fail"
+    }
+  }
+}

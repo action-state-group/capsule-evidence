@@ -1,0 +1,105 @@
+{
+  "error": "",
+  "page_verdict": "VALID",
+  "report": {
+    "bundle_digest": "0e9953ba16086b79ce78c664c04d066ad88d2b38f4abd54b7d24594dc2a141b8",
+    "checked_against": {
+      "bundle_draft": "draft-mih-zhang-agent-disclosure-bundle-05",
+      "checks": "aac-strict"
+    },
+    "checkpoint": {
+      "status": "pass",
+      "findings": []
+    },
+    "countersignatures": [],
+    "disclosures": [
+      {
+        "capsule_id": "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5",
+        "member": "agent_input",
+        "status": "disclosure_match"
+      },
+      {
+        "capsule_id": "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826",
+        "member": "agent_input",
+        "status": "disclosure_match"
+      },
+      {
+        "capsule_id": "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826",
+        "member": "agent_output",
+        "status": "disclosure_match"
+      }
+    ],
+    "extensions": [
+      {
+        "composed": {
+          "composed_digest": {
+            "declared": "1fc4cbbc956e7ed948922aeff2d122a9650e2c02b20d4dba7cb8f8ee87a59fb7",
+            "matches": true,
+            "recomputed": "1fc4cbbc956e7ed948922aeff2d122a9650e2c02b20d4dba7cb8f8ee87a59fb7"
+          },
+          "composition_closure": {
+            "findings": [],
+            "missing": [],
+            "status": "pass"
+          },
+          "corroboration": [],
+          "findings": [],
+          "joins": [],
+          "members": [
+            {
+              "body": "carried",
+              "digest": "reproduced",
+              "findings": [],
+              "id": "member-refusal",
+              "observer": "c45a8f1f218a87cc6a03ce4a5c3a553fd055d70fe707db4b1f616694dc25058d",
+              "outcome": "refusal",
+              "reads_as": "INCOMPLETE",
+              "refusal_signature": {
+                "profile": "three-member-refusal/v1",
+                "status": "verified"
+              },
+              "served_answer": true
+            }
+          ],
+          "scope": "composition closure covers the declared members only; it is not completeness of participation",
+          "status": "pass"
+        },
+        "kind": "composed/v1",
+        "status": "pass"
+      }
+    ],
+    "graph_closure": {
+      "status": "pass",
+      "findings": []
+    },
+    "interval_coverage": {
+      "status": "pass",
+      "findings": []
+    },
+    "per_record_membership": {
+      "status": "pass",
+      "findings": []
+    },
+    "producer_signatures": {
+      "status": "pass",
+      "findings": []
+    },
+    "record_identity": {
+      "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5": "passed",
+      "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826": "passed"
+    },
+    "record_signatures": {
+      "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5": "authored",
+      "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826": "authored"
+    },
+    "verdict": "INCOMPLETE",
+    "witnesses": {
+      "findings": [
+        "witness_receipt_absent"
+      ],
+      "receipts": [],
+      "status": "withheld"
+    }
+  },
+  "verdict": "INCOMPLETE"
+}

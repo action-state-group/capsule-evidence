@@ -1,0 +1,168 @@
+{
+  "bundle_kind": "evidence-bundle/v2",
+  "bundle_version": "2",
+  "checkpoint": {
+    "cose": "0oRYiKQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCDe0ObYtFdmLAXk_U3hXA8vx37j1BdwVCBJWMtn8hM-gw-iAXgcdGVzdC1vbmx5LWxvZy1yZXBvcnQtbWlzc2luZwJ4HHRlc3Qtb25seS1sb2ctcmVwb3J0LW1pc3NpbmegWIemZGtpbmRuY2xsLWNoZWNrcG9pbnRobG9nX3NpemUDaWlzc3VlZF9hdHQyMDI2LTAxLTAxVDAwOjAyOjAwWmlwcmV2X3NpemUAamNvbW1pdG1lbnRYIPd74QYqGDlT0D0WalXlunX_GyNMI4n8kXXNolow-d1ib3ByZXZfY29tbWl0bWVudEBYQAOb9IhIUwgyfXiTCPpgR6L4P5uBkkzG_l3EWSO-PngZ7WkgvuCTr00S_myxtHZmwE0kpjTOwa793AxB43_poQ0",
+    "key_id": "ded0e6d8b457662c05e4fd4de15c0f2fc77ee3d4177054204958cb67f2133e83",
+    "log_id": "test-only-log-report-missing",
+    "mmr_size": 3,
+    "prev_root": "",
+    "prev_size": 0,
+    "root": "f77be1062a183953d03d166a55e5ba75ff1b234c2389fc9175cda25a30f9dd62",
+    "timestamp": "2026-01-01T00:02:00Z"
+  },
+  "completeness": {
+    "closure_depth": 2,
+    "missing": [],
+    "payloads_mode": "selected",
+    "records_mode": "complete",
+    "suppressed_fields": []
+  },
+  "completeness_certificate": {
+    "body_digests": [
+      "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5",
+      "71fae6e00d3a64a80b4cbe51d82fe4666f963eaebc9a987513c59e8091e535a8"
+    ],
+    "first_seq": 1,
+    "last_seq": 2,
+    "leaf": "mmr-profile-01",
+    "log_id": "test-only-log-report-missing",
+    "memberships": {
+      "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5": {
+        "inclusion_proof": {
+          "kind": "inclusion",
+          "leaf_index": 0,
+          "peaks_left": [],
+          "peaks_right": [],
+          "size": 3,
+          "v": 1,
+          "witness": [
+            "0d735b3cd8e6313e404eecd869a26a5b78a76c30aff025a1b0060e14ac20e75a"
+          ]
+        },
+        "log_coordinates": {
+          "leaf_index": 0,
+          "log_id": "test-only-log-report-missing",
+          "seq": 1
+        }
+      },
+      "71fae6e00d3a64a80b4cbe51d82fe4666f963eaebc9a987513c59e8091e535a8": {
+        "inclusion_proof": {
+          "kind": "inclusion",
+          "leaf_index": 1,
+          "peaks_left": [],
+          "peaks_right": [],
+          "size": 3,
+          "v": 1,
+          "witness": [
+            "218a78829bc3d69b9d580e44c2b40f642753dfe0849a170f8ee45cea9b074812"
+          ]
+        },
+        "log_coordinates": {
+          "leaf_index": 1,
+          "log_id": "test-only-log-report-missing",
+          "seq": 2
+        }
+      }
+    },
+    "range_proof": {
+      "from_index": 0,
+      "from_seq": 1,
+      "size": 3,
+      "to_index": 1,
+      "to_seq": 2,
+      "witness": []
+    },
+    "range_root": "f77be1062a183953d03d166a55e5ba75ff1b234c2389fc9175cda25a30f9dd62"
+  },
+  "disclosures": {
+    "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5": {
+      "agent_input": {
+        "note": "fixed test input",
+        "step": "parent"
+      }
+    },
+    "71fae6e00d3a64a80b4cbe51d82fe4666f963eaebc9a987513c59e8091e535a8": {
+      "agent_input": {
+        "rows": [
+          {
+            "label": "Missing citation",
+            "references": [
+              {
+                "citation_purpose": "acted_on",
+                "digest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "digest_alg": "sha256",
+                "type": "agent-action-capsule"
+              }
+            ],
+            "row_id": "row-1",
+            "status": "same"
+          }
+        ],
+        "spec_version": "report/v1",
+        "title": "Fixed Report Missing Citation"
+      },
+      "agent_output": {
+        "decision": "allow"
+      }
+    }
+  },
+  "records": [
+    {
+      "action_id": "fixed-act-0001",
+      "action_type": "fyi",
+      "assurance": {
+        "attestation_mode": "self_attested",
+        "effect_mode": "not_applicable",
+        "ledger_mode": "standalone"
+      },
+      "canonicalization_id": "jcs",
+      "capsule_id": "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5",
+      "developer": "test-only-developer",
+      "format_version": "4",
+      "key_id": "3f509acd63498dcf8642fd093cc42ac66ae53fe8c06668da4bff30191874e9c1",
+      "model_attestation": {
+        "compute_attestation": {
+          "agent_input_digest": "831444f21109dd28832e715556bae7797dc87657ffd99cc4f8834a56530c0349"
+        }
+      },
+      "operator": "test-only-operator",
+      "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458203f509acd63498dcf8642fd093cc42ac66ae53fe8c06668da4bff30191874e9c10127a058201141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed55840238438e53b3913ea74f44925fbce28d6410d3f3f513045d3ce700a86754a3fc2ed730d353e78c53e50cfbb6261e7fda910901ea07a8edb756740514a242d7e0a",
+      "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+      "timestamp": "2026-01-01T00:00:00Z"
+    },
+    {
+      "action_id": "fixed-act-0002",
+      "action_type": "fyi",
+      "assurance": {
+        "attestation_mode": "self_attested",
+        "effect_mode": "not_applicable",
+        "ledger_mode": "standalone"
+      },
+      "canonicalization_id": "jcs",
+      "capsule_id": "71fae6e00d3a64a80b4cbe51d82fe4666f963eaebc9a987513c59e8091e535a8",
+      "developer": "test-only-developer",
+      "format_version": "4",
+      "key_id": "3f509acd63498dcf8642fd093cc42ac66ae53fe8c06668da4bff30191874e9c1",
+      "model_attestation": {
+        "compute_attestation": {
+          "agent_input_digest": "6918bc1d18c09e793808ccacc243db5f0c4c0c175b22bb6ea02d6b9ddbe7a961",
+          "agent_output_digest": "6b838faadcc5ae20ac196a2be7bdcf932f9589a14d7ecbcd9d61e5b94c80d03a"
+        }
+      },
+      "operator": "test-only-operator",
+      "references": [
+        {
+          "citation_purpose": "acted_on",
+          "digest": "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5",
+          "digest_alg": "sha256",
+          "type": "agent-action-capsule"
+        }
+      ],
+      "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458203f509acd63498dcf8642fd093cc42ac66ae53fe8c06668da4bff30191874e9c10127a0582071fae6e00d3a64a80b4cbe51d82fe4666f963eaebc9a987513c59e8091e535a85840b3c4065bd1ce576c0caf3121f99e4098ae7bd581156a3f52e176e7921508086d7a844c12e3e84fb356c958c0fda037e55b2e883087ea796040ca67b66a56bc02",
+      "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+      "timestamp": "2026-01-01T00:01:00Z"
+    }
+  ],
+  "root": "71fae6e00d3a64a80b4cbe51d82fe4666f963eaebc9a987513c59e8091e535a8"
+}

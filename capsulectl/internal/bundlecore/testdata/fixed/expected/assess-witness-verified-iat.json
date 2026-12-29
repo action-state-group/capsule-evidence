@@ -1,0 +1,76 @@
+{
+  "error": "",
+  "page_verdict": "VALID",
+  "report": {
+    "bundle_digest": "5b770648c2dddb3d4fb66af9875cbd2a5931967489e0704db6e2cace93d134be",
+    "checked_against": {
+      "bundle_draft": "draft-mih-zhang-agent-disclosure-bundle-05",
+      "checks": "aac-strict"
+    },
+    "checkpoint": {
+      "status": "pass",
+      "findings": []
+    },
+    "countersignatures": [],
+    "disclosures": [
+      {
+        "capsule_id": "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5",
+        "member": "agent_input",
+        "status": "disclosure_match"
+      },
+      {
+        "capsule_id": "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826",
+        "member": "agent_input",
+        "status": "disclosure_match"
+      },
+      {
+        "capsule_id": "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826",
+        "member": "agent_output",
+        "status": "disclosure_match"
+      }
+    ],
+    "extensions": [],
+    "graph_closure": {
+      "status": "pass",
+      "findings": []
+    },
+    "interval_coverage": {
+      "status": "pass",
+      "findings": []
+    },
+    "per_record_membership": {
+      "status": "pass",
+      "findings": []
+    },
+    "producer_signatures": {
+      "status": "pass",
+      "findings": []
+    },
+    "record_identity": {
+      "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5": "passed",
+      "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826": "passed"
+    },
+    "record_signatures": {
+      "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5": "authored",
+      "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826": "authored"
+    },
+    "verdict": "VALID",
+    "witnesses": {
+      "findings": [],
+      "receipts": [
+        {
+          "binding": "cll",
+          "key_id": "6d547f73408e4806051163d305c21c60b77b65ad3034a6621ef665c1460eb1ab",
+          "reason": "ok (receipt carries no grade label)",
+          "registration_time": 1767225600,
+          "registration_time_reason": null,
+          "registration_time_text": "signed by the witness at 2026-01-01T00:00:00Z",
+          "status": "pass",
+          "ts_url": "https://witness.test.invalid"
+        }
+      ],
+      "status": "pass"
+    }
+  },
+  "verdict": "VALID"
+}

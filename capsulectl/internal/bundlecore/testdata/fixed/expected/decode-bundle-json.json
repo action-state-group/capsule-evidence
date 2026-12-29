@@ -1,0 +1,45 @@
+{
+  "array": {
+    "error": "the bundle file is not valid JSON",
+    "is_input": true,
+    "safe_error": "the bundle file is not valid JSON"
+  },
+  "duplicate-key": {
+    "error": "",
+    "is_input": false,
+    "marshaled": "{\"a\":2}",
+    "safe_error": ""
+  },
+  "empty": {
+    "error": "the bundle file is not valid JSON",
+    "is_input": true,
+    "safe_error": "the bundle file is not valid JSON"
+  },
+  "malformed": {
+    "error": "the bundle file is not valid JSON",
+    "is_input": true,
+    "safe_error": "the bundle file is not valid JSON"
+  },
+  "null": {
+    "error": "the bundle file is not valid JSON",
+    "is_input": true,
+    "safe_error": "the bundle file is not valid JSON"
+  },
+  "scalar": {
+    "error": "the bundle file is not valid JSON",
+    "is_input": true,
+    "safe_error": "the bundle file is not valid JSON"
+  },
+  "trailing": {
+    "error": "the bundle file is not valid JSON",
+    "is_input": true,
+    "safe_error": "the bundle file is not valid JSON"
+  },
+  "valid-large-int": {
+    "error": "",
+    "is_input": false,
+    "large_number_exact": "9007199254740993",
+    "marshaled": "{\"bundle_version\":\"2\",\"large\":9007199254740993}",
+    "safe_error": ""
+  }
+}
