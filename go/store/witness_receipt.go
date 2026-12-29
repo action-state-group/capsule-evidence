@@ -50,7 +50,8 @@ func VerifyWitnessReceiptTime(statement []byte, receipt WitnessReceipt, director
 // party's checkpoint, by direct registration or through a host chain
 // (evidencebook#788). A receipt carries no record content:
 // only the witness's URL, its signed receipt, and the entry hash with its
-// position in the witness's log (leaf index and tree size).
+// position in the witness's log (leaf index and tree size), with the host
+// chain for coverage through a host.
 func (c *Cadence) Receipts(ctx context.Context, statement []byte) ([]WitnessReceipt, error) {
 	c.shelf.mu.Lock()
 	defer c.shelf.mu.Unlock()

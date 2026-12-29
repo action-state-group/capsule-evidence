@@ -123,4 +123,6 @@ func TestACitationSpelledOtherThanSHA256IsWarned(t *testing.T) {
 	require.Len(t, warnings, 1, "b is followed by its other citation, and no record is absent")
 	assert.Contains(t, warnings[0], "record root cites a ")
 	assert.Empty(t, unfollowedCitations(bundle, "root", 0), "no citation is followed at depth 0")
+	bundle["disclosures"] = map[string]interface{}{"a": map[string]interface{}{}}
+	assert.Empty(t, unfollowedCitations(bundle, "root", 2), "a was disclosed all the same")
 }

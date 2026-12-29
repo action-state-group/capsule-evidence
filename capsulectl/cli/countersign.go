@@ -308,13 +308,17 @@ func submitError(err error) error {
 	var sent *url.Error
 	var shown *bundlecore.HintError
 	switch {
-	case errors.As(err, &shown):
+	case errors.As(err, &shown) && errors.As(err, &sent):
+		// The transport's own refusal of a redirect, in the CLI's words.
 		return err
+	case errors.As(err, &shown):
+		// A response that did not decode: its member names are the service's.
+		return Hint(shown.Class, "--service answered with something that is not a countersignature response; confirm the --service URL with the service's operator")
 	case errors.As(err, &status):
 		next := "confirm the --service URL and the request with the service's operator"
 		switch {
 		case status.code == http.StatusUnauthorized || status.code == http.StatusForbidden:
-			next = "the service does not accept this signer: ask its operator to accept your signing key"
+			next = "the service did not authorize this submission: ask its operator what it requires, such as accepting your signing key"
 		case status.code == http.StatusNotFound || status.code == http.StatusMethodNotAllowed:
 			next = "nothing takes submissions at this address: check the --service URL"
 		case status.code == http.StatusBadRequest || status.code == http.StatusUnprocessableEntity:
@@ -326,7 +330,7 @@ func submitError(err error) error {
 		}
 		return Hint(errNotCountersigned, fmt.Sprintf("--service answered HTTP %d; %s", status.code, next))
 	case errors.As(err, &sent):
-		return Hint(errNotCountersigned, "--service could not be reached; check the --service URL and the network, then send the request again")
+		return Hint(errNotCountersigned, "no answer came back from --service; check the --service URL and the network, then send the request again")
 	}
 	return err
 }

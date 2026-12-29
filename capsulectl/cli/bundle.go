@@ -267,9 +267,11 @@ func unfollowedCitations(bundle map[string]interface{}, root string, depth int) 
 		}
 		level = next
 	}
+	// What was disclosed decides: a plugin's log may follow such a reference.
+	disclosed, _ := bundle["disclosures"].(map[string]interface{})
 	var warnings []string
 	for _, pair := range other {
-		if !closure[pair[1]] {
+		if _, ok := disclosed[pair[1]]; !ok && !closure[pair[1]] {
 			warnings = append(warnings, fmt.Sprintf("record %s cites %s with a digest_alg other than \"SHA-256\", which is not followed: the cited record's originals are not disclosed", pair[0], pair[1]))
 		}
 	}
