@@ -68,7 +68,7 @@ func profileRetireCommand() *cobra.Command {
 				return err
 			}
 			if pluginLog != nil {
-				if err = initPluginLog(c, *pluginLog, result["now"].(string)); err != nil {
+				if err = initPluginLog(c, *pluginLog, result.Now); err != nil {
 					return err
 				}
 			}
@@ -198,9 +198,20 @@ func resolvedPath(path string) (string, error) {
 	return resolved, nil
 }
 
+// retireResult is what `profile retire` prints.
+type retireResult struct {
+	Data     string `json:"data"`
+	LogID    string `json:"log_id"`
+	NewData  string `json:"new_data,omitempty"`
+	NewLogID string `json:"new_log_id,omitempty"`
+	Note     string `json:"note"`
+	Now      string `json:"now"`
+	Retired  string `json:"retired"`
+}
+
 // retireProfile returns the command's result and, when a plugin keeps the new
 // log, the new profile: its store is still to be created.
-func retireProfile(c *cobra.Command, name, moveTo, newLog string) (_ map[string]any, pluginLog *Profile, err error) {
+func retireProfile(c *cobra.Command, name, moveTo, newLog string) (_ *retireResult, pluginLog *Profile, err error) {
 	// Held until the old file is removed: a change saved to it after the
 	// read below would be lost with it.
 	releaseProfiles, err := LockProfiles()
@@ -266,7 +277,7 @@ func retireProfile(c *cobra.Command, name, moveTo, newLog string) (_ map[string]
 	if err = SaveProfile(p, false); err != nil {
 		return nil, nil, err
 	}
-	undo := func(cause error) (map[string]any, *Profile, error) {
+	undo := func(cause error) (*retireResult, *Profile, error) {
 		if path, e := ProfilePath(retired); e == nil {
 			cause = errors.Join(cause, retireRemove(path))
 		}
@@ -313,14 +324,14 @@ func retireProfile(c *cobra.Command, name, moveTo, newLog string) (_ map[string]
 		}
 		return undo(err)
 	}
-	result := map[string]any{
-		"retired": name, "now": retired, "log_id": p.LogID, "data": p.Connection.Database,
-		"note": "nothing it recorded changed; `capsulectl --profile " + retired + "` still bundles and verifies it. " +
+	result := &retireResult{
+		Retired: name, Now: retired, LogID: p.LogID, Data: p.Connection.Database,
+		Note: "nothing it recorded changed; `capsulectl --profile " + retired + "` still bundles and verifies it. " +
 			"Anything that ran with --profile " + name + " (a scheduled checkpoint cadence, a plugin) now refers to a free name: point it at the new profile or at " + retired,
 	}
 	if newLog != "" {
-		result["new_log_id"], result["new_data"] = next.LogID, next.Connection.Database
-		result["note"] = "nothing the old log recorded changed; `capsulectl --profile " + retired + "` still bundles and verifies it. " +
+		result.NewLogID, result.NewData = next.LogID, next.Connection.Database
+		result.Note = "nothing the old log recorded changed; `capsulectl --profile " + retired + "` still bundles and verifies it. " +
 			"Profile " + name + " now writes to the new, empty log " + next.LogID + ", so what ran with --profile " + name + " needs no change; restart any process that has the old log open"
 	}
 	return result, pluginLog, nil

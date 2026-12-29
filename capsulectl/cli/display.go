@@ -14,7 +14,7 @@ import (
 
 // displayBytes is a presentation only: JSON reserialization must never be used
 // to reconstruct signed bytes. Raw exports retain the SDK's exact-byte format.
-func displayBytes(b []byte) any {
+func displayBytes(b []byte) any { //nolint:antislop // the stored bytes may be any JSON value, and it is only marshaled
 	if b == nil {
 		return nil
 	}
@@ -40,7 +40,7 @@ const openingOriginalPrefix = "opening."
 // getRecordOutput preserves artifact metadata, including retention and binding
 // information, while replacing only byte fields in the human-readable view.
 // Field openings are left out of both views.
-func getRecordOutput(r artifact.Record, raw bool) any {
+func getRecordOutput(r artifact.Record, raw bool) any { //nolint:antislop // the record or its readable view, only marshaled
 	if slices.ContainsFunc(r.Artifacts, isOpening) {
 		r.Artifacts = slices.DeleteFunc(slices.Clone(r.Artifacts), isOpening)
 	}

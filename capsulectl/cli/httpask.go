@@ -441,22 +441,24 @@ func manifestRequestURL(ctx context.Context, client *http.Client, origin *url.UR
 // manifestTokens reads a manifest member that is a text string or an array of
 // text strings; anything else reads as absent.
 func manifestTokens(v any) (tokens []string, ok bool) {
-	switch t := v.(type) {
-	case nil:
+	if v == nil {
 		return nil, true
-	case string:
-		return []string{t}, true
-	case []any:
-		for _, e := range t {
-			text, isText := e.(string)
-			if !isText {
-				return nil, false
-			}
-			tokens = append(tokens, text)
-		}
-		return tokens, true
 	}
-	return nil, false
+	if text, isText := v.(string); isText {
+		return []string{text}, true
+	}
+	list, isList := v.([]any)
+	if !isList {
+		return nil, false
+	}
+	for _, e := range list {
+		text, isText := e.(string)
+		if !isText {
+			return nil, false
+		}
+		tokens = append(tokens, text)
+	}
+	return tokens, true
 }
 
 // Outcomes of HTTPAsk, the Status of a result. Only HTTPAskAnswered and
