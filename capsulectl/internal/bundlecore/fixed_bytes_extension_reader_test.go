@@ -3,6 +3,7 @@
 package bundlecore_test
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -221,9 +222,10 @@ func TestFixedBytesPageGateAndUnmetClaimsExtensionReader(t *testing.T) {
 }
 
 type typedFieldTestReader struct {
-	receipts []bundlecore.ReaderReceipt
-	read     *bundlecore.ExtensionEntry
-	finish   []bundlecore.ExtensionEntry
+	receipts   []bundlecore.ReaderReceipt
+	read       *bundlecore.ExtensionEntry
+	readClaims []aacbundle.ClaimResult
+	finish     []bundlecore.ExtensionEntry
 }
 
 func (typedFieldTestReader) Name() string { return "typed-field-reader" }
@@ -237,7 +239,7 @@ func (r typedFieldTestReader) Read(_ *bundlecore.ExtensionContext, kind string) 
 	if kind != "x-custom-ext/v1" || r.read == nil {
 		return nil, nil, false
 	}
-	return r.read, nil, true
+	return r.read, r.readClaims, true
 }
 func (r typedFieldTestReader) Finish(*bundlecore.ExtensionContext) ([]bundlecore.ExtensionEntry, []aacbundle.ClaimResult) {
 	return r.finish, nil
@@ -352,5 +354,72 @@ func TestExtensionFieldConstructorsAndValidation(t *testing.T) {
 		assert.Contains(t, err.Error(), "field with an empty name")
 		assert.Contains(t, err.Error(), `invalid JSON for field "bad"`)
 		assert.Contains(t, err.Error(), `invalid JSON for field "bad_fin"`)
+	})
+
+	t.Run("plain_json_preserves_html_chars_and_in_process_report_types", func(t *testing.T) {
+		val, err := bundlecore.DecodeBundleJSON(raw)
+		require.NoError(t, err)
+		hintField := bundlecore.StringField("hint", "<a> & b")
+		tagsField := bundlecore.StringsField("tags", []string{"x<y&z>w"})
+		objField, err := bundlecore.JSONField("obj", struct {
+			Text string `json:"text"`
+		}{Text: "<file> & <key>"})
+		require.NoError(t, err)
+		assert.Equal(t, `"<a> & b"`, string(hintField.Value))
+		assert.Equal(t, `["x<y&z>w"]`, string(tagsField.Value))
+		assert.Equal(t, `{"text":"<file> & <key>"}`, string(objField.Value))
+
+		_, _, report, err := bundlecore.AssessBundleWithKeys(val, nil, nil, func() bundlecore.ExtensionReader {
+			return typedFieldTestReader{
+				finish: []bundlecore.ExtensionEntry{{
+					Kind:   "x-hint/v1",
+					Status: "pass",
+					Fields: []bundlecore.ExtensionField{hintField, tagsField, objField, bundlecore.BoolField("flag", true), bundlecore.IntField("n", 7)},
+				}},
+			}
+		})
+		require.NoError(t, err)
+
+		// Verify SetEscapeHTML(false) printer (cli/command.go encodePlain) prints unescaped <, >, &.
+		var buf bytes.Buffer
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(false)
+		require.NoError(t, enc.Encode(report))
+		printed := buf.String()
+		assert.Contains(t, printed, `"hint":"<a> & b"`)
+		assert.Contains(t, printed, `"tags":["x<y&z>w"]`)
+		assert.Contains(t, printed, `"text":"<file> & <key>"`)
+
+		// Verify in-process report map holds decoded Go values (UseNumber), not json.RawMessage.
+		exts, ok := report["extensions"].([]map[string]any)
+		require.True(t, ok)
+		fin := exts[len(exts)-1]
+		hint, ok := fin["hint"].(string)
+		assert.True(t, ok, "hint type = %T", fin["hint"])
+		assert.Equal(t, "<a> & b", hint)
+		flag, ok := fin["flag"].(bool)
+		assert.True(t, ok, "flag type = %T", fin["flag"])
+		assert.True(t, flag)
+		num, ok := fin["n"].(json.Number)
+		assert.True(t, ok, "n type = %T", fin["n"])
+		assert.Equal(t, json.Number("7"), num)
+	})
+
+	t.Run("invalid_read_field_still_records_read_claims", func(t *testing.T) {
+		val, err := bundlecore.DecodeBundleJSON(raw)
+		require.NoError(t, err)
+		verdict, _, report, err := bundlecore.AssessBundleWithKeys(val, nil, nil, func() bundlecore.ExtensionReader {
+			return typedFieldTestReader{
+				read: &bundlecore.ExtensionEntry{
+					Status: "fail",
+					Fields: []bundlecore.ExtensionField{{Name: "bad", Value: json.RawMessage(`{not-json`)}},
+				},
+				readClaims: []aacbundle.ClaimResult{{Status: "fail", Findings: []string{"read_rule_failed"}}},
+			}
+		})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `invalid JSON for field "bad"`)
+		assert.Equal(t, "INVALID", verdict)
+		assert.Equal(t, []string{"typed-field-reader fail read_rule_failed"}, bundlecore.UnmetClaims(report))
 	})
 }

@@ -19,15 +19,28 @@ import (
 
 // ExtensionField is one reader-defined JSON member on an ExtensionEntry or
 // ReaderReceipt. Value must be a single valid JSON value (construct with
-// StringField, BoolField, IntField, StringsField, or JSONField).
+// StringField, BoolField, IntField, StringsField, or JSONField). When placed in
+// the report map returned by AssessBundleWithKeys, Value is decoded with
+// encoding/json (UseNumber), yielding string, bool, json.Number, []any,
+// map[string]any, or nil.
 type ExtensionField struct {
 	Name  string
 	Value json.RawMessage
 }
 
+func marshalPlainJSON[T any](value T) (json.RawMessage, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(value); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
+}
+
 // StringField returns an ExtensionField holding a JSON string value.
 func StringField(name, value string) ExtensionField {
-	raw, _ := json.Marshal(value)
+	raw, _ := marshalPlainJSON(value)
 	return ExtensionField{Name: name, Value: raw}
 }
 
@@ -47,13 +60,13 @@ func IntField(name string, value int64) ExtensionField {
 // StringsField returns an ExtensionField holding a JSON array of strings.
 // A nil slice encodes as [].
 func StringsField(name string, values []string) ExtensionField {
-	raw, _ := json.Marshal(nonNilStrings(values))
+	raw, _ := marshalPlainJSON(nonNilStrings(values))
 	return ExtensionField{Name: name, Value: raw}
 }
 
 // JSONField marshals value as JSON and returns it as an ExtensionField.
 func JSONField[T any](name string, value T) (ExtensionField, error) {
-	raw, err := json.Marshal(value)
+	raw, err := marshalPlainJSON(value)
 	if err != nil {
 		return ExtensionField{}, err
 	}
@@ -76,8 +89,8 @@ type ReaderReceipt struct {
 // returning a nil *ExtensionEntry with read true is reported as a reader bug.
 // On Finish, Kind is required and may not name a core-owned extension kind.
 // Status is emitted when non-empty. Fields carries reader-defined JSON object
-// members; core-owned keys ("kind", "read_by", "claims") are always set by the
-// core.
+// members; the core sets "kind", "read_by", and "claims" on Read entries, and
+// "kind" and "read_by" on Finish entries.
 type ExtensionEntry struct {
 	Kind   string
 	Status string
@@ -314,7 +327,7 @@ func applyReader(env *AssessEnv, reader ExtensionReader, ctx *ExtensionContext, 
 		reported = append(reported, out...)
 		return out
 	}
-	copyFields := func(fields []ExtensionField, put func(string, json.RawMessage)) bool {
+	copyFields := func(fields []ExtensionField, put func(string, any)) bool {
 		for _, f := range fields {
 			if f.Name == "" {
 				env.fail("%s returned a field with an empty name", name)
@@ -324,7 +337,14 @@ func applyReader(env *AssessEnv, reader ExtensionReader, ctx *ExtensionContext, 
 				env.fail("%s returned invalid JSON for field %q", name, f.Name)
 				return false
 			}
-			put(f.Name, bytes.Clone(f.Value))
+			dec := json.NewDecoder(bytes.NewReader(f.Value))
+			dec.UseNumber()
+			var decoded any
+			if err := dec.Decode(&decoded); err != nil {
+				env.fail("%s returned invalid JSON for field %q", name, f.Name)
+				return false
+			}
+			put(f.Name, decoded)
 		}
 		return true
 	}
@@ -339,7 +359,7 @@ func applyReader(env *AssessEnv, reader ExtensionReader, ctx *ExtensionContext, 
 			receiptMaps = make([]map[string]any, 0, len(receipts))
 			for _, r := range receipts {
 				m := map[string]any{}
-				if !copyFields(r.Fields, func(k string, v json.RawMessage) { m[k] = v }) {
+				if !copyFields(r.Fields, func(k string, v any) { m[k] = v }) {
 					continue
 				}
 				if r.Witness != nil {
@@ -369,8 +389,12 @@ func applyReader(env *AssessEnv, reader ExtensionReader, ctx *ExtensionContext, 
 		}
 	}
 	recordEntry := func(entry ExtensionEntry, kind string, readClaims []aacbundle.ClaimResult, setClaims bool, replaceAt int) {
+		var reportedClaims []map[string]any
+		if setClaims {
+			reportedClaims = add(readClaims)
+		}
 		m := map[string]any{}
-		if !copyFields(entry.Fields, func(k string, v json.RawMessage) { m[k] = v }) {
+		if !copyFields(entry.Fields, func(k string, v any) { m[k] = v }) {
 			return
 		}
 		if entry.Status != "" {
@@ -378,7 +402,7 @@ func applyReader(env *AssessEnv, reader ExtensionReader, ctx *ExtensionContext, 
 		}
 		m["kind"], m["read_by"] = kind, name
 		if setClaims {
-			m["claims"] = add(readClaims)
+			m["claims"] = reportedClaims
 		}
 		if replaceAt >= 0 {
 			entries[replaceAt] = m
