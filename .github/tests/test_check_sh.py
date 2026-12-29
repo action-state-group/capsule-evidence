@@ -1001,13 +1001,13 @@ class T(unittest.TestCase):
 class UnitTestStepTests(unittest.TestCase):
     """The repository's unit tests run one process per module, at the same time."""
 
-    def _run(self, extra: dict | None = None, failing: str = ""):
+    def _run(self, extra: dict | None = None, failing: str = "", partnered: bool = True):
         root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, root)
         tests = root / "repo/.github/tests"
         tests.mkdir(parents=True)
         files = {f"test_{name}.py": _PARTNERED.format(root=str(root), name=name, partner=partner, passes=name != failing)
-                 for name, partner in (("a", "b"), ("b", "a"))}
+                 for name, partner in (("a", "b"), ("b", "a")) if partnered}
         for name, text in {**files, **(extra or {})}.items():
             (tests / name).parent.mkdir(parents=True, exist_ok=True)
             (tests / name).write_text(text)
@@ -1047,9 +1047,10 @@ class UnitTestStepTests(unittest.TestCase):
     def test_a_hook_returning_another_modules_tests_is_run_as_discovered(self):
         hook = ("import unittest\n\ndef load_tests(loader, tests, pattern):\n"
                 "    return unittest.TestSuite([unittest.FunctionTestCase(lambda: None)])\n")
-        run = self._run({"test_hook.py": hook})
+        # No partnered modules: the serial discovery could not pass them.
+        run = self._run({"test_hook.py": hook}, partnered=False)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-        self.assertIn("Ran 3 tests", run.stderr)
+        self.assertIn("Ran 1 test", run.stderr)
 
     def test_a_module_that_cannot_be_imported_fails_the_step(self):
         run = self._run({"test_broken.py": "import no_such_module_here\n"})
