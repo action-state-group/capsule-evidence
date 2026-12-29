@@ -9,7 +9,7 @@ import pytest
 from agent_action_capsule.contracts import InvariantError
 from agent_action_capsule.verify import verify
 
-from capsule_evidence import did, seal
+from capsule_evidence import did, received, seal
 from capsule_evidence import ledger as ledger_module
 from capsule_evidence.builder import build_capsule
 from capsule_evidence.core import _emit_capsule
@@ -80,10 +80,12 @@ def test_a_plain_seal_that_would_lose_what_it_states_is_refused(tmp_path, stated
     assert not (tmp_path / "ledger.jsonl").exists()
 
 
-def test_another_caller_cannot_lose_an_authority(tmp_path):
+def test_other_callers_that_pass_none_are_still_refused(tmp_path):
     nothing = {"decision": None, "approver": None, "verdict": None}
     with pytest.raises(InvariantError):
-        _emit_capsule("tool", ledger=tmp_path / "ledger.jsonl", anchor=False, disposition_authority="g", **nothing)
+        _emit_capsule("tool", ledger=tmp_path / "ledger.jsonl", anchor=False, **nothing)
+    with pytest.raises(InvariantError):
+        received(b"abc", type="example", ledger=tmp_path / "ledger.jsonl", anchor=False, **nothing)
 
 
 def test_a_plain_slot_composition_records_no_disposition(tmp_path):

@@ -785,8 +785,8 @@ def _emit_capsule_at(
     witness_url: str | list[str] | None = None,
     require_witness: bool = False,
     human_disposed: bool = False,
-    approver: str | None = "policy",
-    decision: str | None = "accept",
+    approver: str = "policy",
+    decision: str = "accept",
     action_type: str | None = None,
     extra_compute: dict[str, Any] | None = None,
     disposition_authority: str | None = None,
@@ -798,6 +798,7 @@ def _emit_capsule_at(
     payload_members: dict[str, Any] | None = None,
     provenance_mode: ProvenanceMode | None = None,
     provenance: str | None = None,
+    _states_nothing: bool = False,
     action_id: str | None = None,
     decision_id: Any = _UNSET,
 ) -> EmitResult:
@@ -1090,12 +1091,9 @@ def _emit_capsule_at(
             effect_attestation=effect.get("effect_attestation"),
         )
 
-    # All three None is a caller that stated nothing (seal()): no disposition
-    # block, rather than one that says a policy accepted the action. An
-    # authority or human_disposed still builds the block, which refuses it.
-    stated = not (decision is None and approver is None and verdict is None) or (
-        disposition_authority is not None or human_disposed
-    )
+    # seal() sets _states_nothing when its caller stated no disposition: none is
+    # written, rather than one that says a policy accepted the action.
+    stated = not _states_nothing
     disposition = None
     if stated:
         disposition = Disposition(
