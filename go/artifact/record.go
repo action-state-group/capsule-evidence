@@ -180,6 +180,10 @@ func verify(record Record, trusted []ed25519.PublicKey, o options) (map[string]A
 		}
 	}
 	results := make(map[string]ArtifactVerification, len(record.Artifacts))
+	marks := map[DigestField]string{
+		PayloadDigest:     commitmentAt(record.Capsule, PayloadDigest),
+		AgentOutputDigest: commitmentAt(record.Capsule, AgentOutputDigest),
+	}
 	for _, a := range record.Artifacts {
 		if !namePattern.MatchString(a.Name) {
 			return nil, fmt.Errorf("%w: artifact name", ErrInvalid)
@@ -205,7 +209,7 @@ func verify(record Record, trusted []ed25519.PublicKey, o options) (map[string]A
 			}
 			// The mark says how the digest was taken, so it is read first: under
 			// one this reader does not know the content is not checked.
-			mark := commitmentAt(record.Capsule, a.Binding)
+			mark := marks[a.Binding]
 			if a.Binding != "" && (mark == "" || mark == emit.CommitmentSaltedPair) {
 				digest, digestErr := emit.DigestJSON(json.RawMessage(a.Content))
 				if digestErr != nil || digest != committed {
