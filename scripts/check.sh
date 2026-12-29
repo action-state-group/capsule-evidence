@@ -1116,7 +1116,29 @@ messaging_guard() {
   local py
   py=$(venv guard 3.12)
   cd "$repo"
-  "$py/bin/python" -m unittest discover -s .github/tests -v
+  # One process per test module: two of them are most of this step's time, and
+  # they share nothing. Only the plain layout is split: every discovered test
+  # comes from a test*.py file here, and none chooses its own tests (load_tests).
+  # Anything else, a load error included, runs as CI's one discovery.
+  "$py/bin/python" - <<'PY'
+import concurrent.futures, pathlib, subprocess, sys, unittest
+
+def modules(suite):
+    for test in suite:
+        yield from modules(test) if isinstance(test, unittest.TestSuite) else [type(test).__module__]
+
+names = sorted(set(modules(unittest.defaultTestLoader.discover(".github/tests"))))
+files = {path.stem for path in pathlib.Path(".github/tests").glob("test*.py")}
+if not names or not set(names) <= files or any(hasattr(sys.modules.get(file), "load_tests") for file in files):
+    sys.exit(subprocess.call([sys.executable, "-m", "unittest", "discover", "-s", ".github/tests", "-v"]))
+one = "import sys, unittest; sys.path.insert(0, '.github/tests'); unittest.main(module=None, argv=['unittest', '-v', sys.argv[1]])"
+# Leaving the pool waits for every process, also when starting one failed.
+with concurrent.futures.ThreadPoolExecutor(len(names)) as pool:
+    runs = list(pool.map(lambda name: subprocess.run([sys.executable, "-c", one, name], stdout=subprocess.PIPE, stderr=subprocess.STDOUT), names))
+for run in runs:
+    sys.stdout.buffer.write(run.stdout)
+sys.exit(any(run.returncode for run in runs))
+PY
   "$py/bin/python" .github/messaging_guard.py --self-test
   "$py/bin/python" .github/messaging_guard.py .
 }

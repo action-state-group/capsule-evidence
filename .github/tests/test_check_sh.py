@@ -980,6 +980,84 @@ class RamDiskCleanupTests(unittest.TestCase):
         self.assertEqual(self._reap("lsof() { return 1; }", hold_reap_lock=True), [])
 
 
+# A test module that passes only once its partner has started too.
+_PARTNERED = """
+import pathlib, time, unittest
+
+class T(unittest.TestCase):
+    def test_it(self):
+        root = pathlib.Path({root!r})
+        (root / "started-{name}").touch()
+        for _ in range(200):
+            if (root / "started-{partner}").exists():
+                break
+            time.sleep(0.05)
+        self.assertTrue((root / "started-{partner}").exists(), "run one after the other")
+        (root / "ended-{name}").touch()
+        self.assertTrue({passes}, "told to fail")
+"""
+
+
+class UnitTestStepTests(unittest.TestCase):
+    """The repository's unit tests run one process per module, at the same time."""
+
+    def _run(self, extra: dict | None = None, failing: str = "", partnered: bool = True):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        tests = root / "repo/.github/tests"
+        tests.mkdir(parents=True)
+        files = {f"test_{name}.py": _PARTNERED.format(root=str(root), name=name, partner=partner, passes=name != failing)
+                 for name, partner in (("a", "b"), ("b", "a")) if partnered}
+        for name, text in {**files, **(extra or {})}.items():
+            (tests / name).parent.mkdir(parents=True, exist_ok=True)
+            (tests / name).write_text(text)
+        python = root / "py/bin/python"
+        python.parent.mkdir(parents=True)
+        python.write_text(f'#!/bin/sh\n[ "$1" = .github/messaging_guard.py ] && exit 0\nexec "{sys.executable}" "$@"\n')
+        python.chmod(0o755)
+        harness = (f'set -euo pipefail\nrepo="{root}/repo"\nvenv() {{ echo "{root}/py"; }}\n'
+                   f'{_function(CHECK_SH.read_text(), "messaging_guard")}messaging_guard\n')
+        run = subprocess.run([BASH, "-c", harness], capture_output=True, text=True, timeout=60)
+        run.ended = sorted(p.name[len("ended-"):] for p in root.glob("ended-*"))
+        return run
+
+    def test_every_module_runs_at_the_same_time(self):
+        run = self._run()
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertEqual(run.ended, ["a", "b"])
+        self.assertEqual(run.stdout.count("Ran 1 test"), 2, run.stdout)
+
+    def test_one_failing_module_fails_the_step_after_the_others_end(self):
+        for failing in "ab":
+            run = self._run(failing=failing)
+            self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+            self.assertEqual(run.ended, ["a", "b"])
+
+    def test_what_unittest_does_not_discover_is_not_run(self):
+        run = self._run({"helpers/test_a.py": "raise SystemExit(9)\n", "other.py": "raise SystemExit(9)\n"})
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+    def test_a_module_that_chooses_its_tests_by_pattern_is_run_as_discovered(self):
+        hook = ("import unittest\n\nclass T(unittest.TestCase):\n    def runTest(self):\n        self.fail('discovered only')\n\n"
+                "def load_tests(loader, tests, pattern):\n    return unittest.TestSuite([T()] if pattern else [])\n")
+        run = self._run({"test_hook.py": hook})
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("discovered only", run.stdout + run.stderr)
+
+    def test_a_hook_returning_another_modules_tests_is_run_as_discovered(self):
+        hook = ("import unittest\n\ndef load_tests(loader, tests, pattern):\n"
+                "    return unittest.TestSuite([unittest.FunctionTestCase(lambda: None)])\n")
+        # No partnered modules: the serial discovery could not pass them.
+        run = self._run({"test_hook.py": hook}, partnered=False)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIn("Ran 1 test", run.stderr)
+
+    def test_a_module_that_cannot_be_imported_fails_the_step(self):
+        run = self._run({"test_broken.py": "import no_such_module_here\n"})
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("no_such_module_here", run.stdout + run.stderr)
+
+
 class GoLaneDatabaseTests(unittest.TestCase):
     """The Go lane's own database servers (#627): its steps never wait for the
     lock the Python and Rust lanes share their MySQL under."""
