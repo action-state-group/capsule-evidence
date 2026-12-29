@@ -88,6 +88,7 @@ case "$entry" in
     fi
     tests=(tests/test_goose.py tests/test_mcp_capture.py tests/test_mcp_harden.py
       tests/test_mcp_toolset_digest.py tests/test_server_stdio_smoke.py
+      "tests/test_effect_class_callers.py::test_mcp_server"
       "tests/test_ledger_layout.py::test_the_mcp_read_tools_never_refuse_a_path"
       "tests/test_sql_ledger_read.py::test_no_mcp_tool_shows_a_database_url")
     ;;

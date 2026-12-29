@@ -265,6 +265,7 @@ def gate_and_emit(
     *,
     on_block: EscalationCallback | None = None,
     ran: bool | None = None,
+    irreversibility_class: str | None = None,
 ) -> Any:
     """Run constraints, then seal a capsule that says what happened.
 
@@ -305,6 +306,9 @@ def gate_and_emit(
         ran: Whether the action has run.  Left out, it is taken as ``True``,
             and the first failed check warns once per process.  Pass ``False``
             when you check before acting.
+        irreversibility_class: Whether the action can be undone, e.g.
+            ``"two_way"`` or ``"one_way_consequential"``, written to the
+            effect. Left out, the record does not state it.
 
     Returns:
         *output* (the action output, unmodified).
@@ -326,13 +330,17 @@ def gate_and_emit(
         # A plan has no verdict to take its type from; it is a decision too.
         more["action_type"] = "decide"
 
+    effect = {"type": action, "status": "dispatched" if ran else "planned"}
+    if irreversibility_class is not None:
+        effect["irreversibility_class"] = irreversibility_class
+
     def seal() -> None:
         emitter.emit_capsule(
             action,
             tool_input=inputs,
             tool_output=output,
             verdict="executed" if ran else None if gate_result.passed else "blocked",
-            effect={"type": action, "status": "dispatched" if ran else "planned"},
+            effect=effect,
             extra_compute={"gate_checks": gate_result.to_gate_checks()},
             **more,
         )
