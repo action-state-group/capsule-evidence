@@ -409,6 +409,9 @@ type capsuleBinding struct {
 	ModelAttestation struct {
 		ComputeAttestation struct {
 			AgentInputDigest string `json:"agent_input_digest"`
+			// AgentInputCommitment is the mark as written, absent when the
+			// capsule marks none.
+			AgentInputCommitment json.RawMessage `json:"agent_input_commitment"`
 		} `json:"compute_attestation"`
 	} `json:"model_attestation"`
 }
@@ -445,14 +448,15 @@ func inlineHeader(capsule []byte) ([]byte, bool, error) {
 	return inlineHeaderFrom(fields)
 }
 
-func checkCapsuleBinding(agentInputDigest string, fields map[string]any, header []byte) error {
+func checkCapsuleBinding(binding capsuleBinding, fields map[string]any, header []byte) error {
 	carried, inline, err := inlineHeaderFrom(fields)
 	if err != nil {
 		return err
 	}
 	// A marked digest is not of the header's own bytes (salted-pair/1 is of a
 	// salted pair, and a mark unknown here says nothing), so it commits none.
-	committed := !agentInputMarked(fields) && agentInputDigest == digestBytes(header)
+	compute := binding.ModelAttestation.ComputeAttestation
+	committed := len(compute.AgentInputCommitment) == 0 && compute.AgentInputDigest == digestBytes(header)
 	switch {
 	case inline && committed:
 		return errors.New("it commits its header twice")
@@ -462,15 +466,6 @@ func checkCapsuleBinding(agentInputDigest string, fields map[string]any, header 
 		return errors.New("it does not commit its header")
 	}
 	return nil
-}
-
-// agentInputMarked reports whether the capsule marks how its
-// agent_input_digest was taken.
-func agentInputMarked(fields map[string]any) bool {
-	attestation, _ := fields["model_attestation"].(map[string]any)
-	compute, _ := attestation["compute_attestation"].(map[string]any)
-	_, marked := compute["agent_input_commitment"]
-	return marked
 }
 
 // capsuleBindsHeader requires the capsule (whole, or its preimage without
@@ -491,7 +486,7 @@ func capsuleBindsHeader(capsule, header []byte) error {
 	if !ok {
 		return fmt.Errorf("capsule is not a JSON object")
 	}
-	return checkCapsuleBinding(binding.ModelAttestation.ComputeAttestation.AgentInputDigest, fields, header)
+	return checkCapsuleBinding(binding, fields, header)
 }
 
 // checkCapsuleCommitsHeader requires the capsule to verify as recordID and to
@@ -525,7 +520,7 @@ func checkCapsuleCommitsHeaderWith(recordID string, capsule, header []byte, cano
 	if !ok {
 		return fmt.Errorf("%w: capsule %s: capsule is not a JSON object", ErrCorrupt, recordID)
 	}
-	if err := checkCapsuleBinding(binding.ModelAttestation.ComputeAttestation.AgentInputDigest, fields, header); err != nil {
+	if err := checkCapsuleBinding(binding, fields, header); err != nil {
 		return fmt.Errorf("%w: capsule %s: %v", ErrCorrupt, recordID, err)
 	}
 	var marker TimeMarker

@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"encoding/json/jsontext"
 	"testing"
 	"time"
@@ -14,12 +15,12 @@ import (
 func TestAMarkedAgentInputDigestCommitsNoHeader(t *testing.T) {
 	header := []byte(`{"a":1}`)
 	for _, mark := range []string{"", "salted-pair/1", "salted-pair/2"} {
-		compute := map[string]any{}
+		var binding capsuleBinding
+		binding.ModelAttestation.ComputeAttestation.AgentInputDigest = digestBytes(header)
 		if mark != "" {
-			compute["agent_input_commitment"] = mark
+			binding.ModelAttestation.ComputeAttestation.AgentInputCommitment = json.RawMessage(`"` + mark + `"`)
 		}
-		fields := map[string]any{"model_attestation": map[string]any{"compute_attestation": compute}}
-		err := checkCapsuleBinding(digestBytes(header), fields, header)
+		err := checkCapsuleBinding(binding, map[string]any{}, header)
 		if (err == nil) != (mark == "") {
 			t.Errorf("mark %q: %v", mark, err)
 		}
