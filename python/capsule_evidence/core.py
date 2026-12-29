@@ -1091,8 +1091,11 @@ def _emit_capsule_at(
         )
 
     # All three None is a caller that stated nothing (seal()): no disposition
-    # block, rather than one that says a policy accepted the action.
-    stated = not (decision is None and approver is None and verdict is None)
+    # block, rather than one that says a policy accepted the action. An
+    # authority or human_disposed still builds the block, which refuses it.
+    stated = not (decision is None and approver is None and verdict is None) or (
+        disposition_authority is not None or human_disposed
+    )
     disposition = None
     if stated:
         disposition = Disposition(
@@ -1171,7 +1174,9 @@ def _emit_capsule_at(
     if decision_id is not _UNSET:
         capsule["decision_id"] = check_decision_id(decision_id)
     for name, value in members.items():
-        if name in capsule or name in ("canonicalization_id", "capsule_id", "signature", "key_id"):
+        # Without a block of its own, a member could put one in unchecked.
+        reserved = ("canonicalization_id", "capsule_id", "signature", "key_id", "disposition")
+        if name in capsule or name in reserved:
             raise ValueError(f"payload member {name!r} would replace a capsule member")
         capsule[name] = value
 

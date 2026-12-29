@@ -215,7 +215,7 @@ def _state_nothing(kwargs: dict[str, Any]) -> None:
     such a call is refused. human_disposed=True is refused for its own reason:
     it needs approver="human"."""
     if all(kwargs.get(name) is None for name in ("decision", "approver", "verdict")):
-        if kwargs.get("disposition_authority"):
+        if kwargs.get("disposition_authority") is not None:
             raise ValueError("disposition_authority needs a decision, approver or verdict to be recorded with")
         kwargs.update(decision=None, approver=None, verdict=None)
 

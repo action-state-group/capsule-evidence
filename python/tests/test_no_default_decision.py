@@ -68,11 +68,22 @@ def test_a_confirmation_that_states_nothing_has_no_disposition(tmp_path):
     assert verify(capsule).ok
 
 
-@pytest.mark.parametrize("stated", [{"disposition_authority": "grant-1"}, {"human_disposed": True}])
+@pytest.mark.parametrize("stated", [
+        {"disposition_authority": "grant-1"},
+        {"disposition_authority": ""},
+        {"human_disposed": True},
+        {"payload_members": {"disposition": dict(ACCEPTED)}},
+    ])
 def test_a_plain_seal_that_would_lose_what_it_states_is_refused(tmp_path, stated):
-    with pytest.raises((ValueError, InvariantError), match="disposition_authority|approver"):
+    with pytest.raises((ValueError, InvariantError), match="disposition_authority|approver|would replace"):
         _seal(tmp_path, **stated)
     assert not (tmp_path / "ledger.jsonl").exists()
+
+
+def test_another_caller_cannot_lose_an_authority(tmp_path):
+    nothing = {"decision": None, "approver": None, "verdict": None}
+    with pytest.raises(InvariantError):
+        _emit_capsule("tool", ledger=tmp_path / "ledger.jsonl", anchor=False, disposition_authority="g", **nothing)
 
 
 def test_a_plain_slot_composition_records_no_disposition(tmp_path):
