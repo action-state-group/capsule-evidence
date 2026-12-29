@@ -16,7 +16,9 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -143,6 +145,8 @@ func TestIndexedInvalidLinesEntry(t *testing.T) {
 		"max int64 offset":     {math.MaxInt64, 1},
 		"length spans eof":     {fileSize - 4, 8},
 		"offset at eof length": {fileSize, 1},
+		"mid-line offset":      {1, 10},
+		"short of the line":    {0, 10},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -156,12 +160,21 @@ func TestIndexedInvalidLinesEntry(t *testing.T) {
 			// journal still covers the file (no rebuild).
 			reopened, err := NewIndexed(path, indexPath, "test-invalid-entry", trusted)
 			require.NoError(t, err)
-			_, err = reopened.Get(t.Context(), rec.CapsuleID)
-			require.ErrorIs(t, err, artifact.ErrCorrupt)
+			// The entry is not the record's line: the index is made again from the file.
+			got, err := reopened.Get(t.Context(), rec.CapsuleID)
+			require.NoError(t, err)
+			assert.Equal(t, rec.Capsule, got.Capsule)
 
+			require.NoError(t, s.withIndex(func(tx *sql.Tx) error {
+				_, err := tx.Exec("UPDATE lines SET offset=?, length=? WHERE capsule_id=?", tc.offset, tc.length, rec.CapsuleID)
+				return err
+			}))
 			reopened2, err := NewIndexed(path, indexPath, "test-invalid-entry", trusted)
 			require.NoError(t, err)
-			require.ErrorIs(t, reopened2.Put(t.Context(), rec), artifact.ErrCorrupt)
+			require.NoError(t, reopened2.Put(t.Context(), rec))
+			after, err := os.Stat(path)
+			require.NoError(t, err)
+			assert.Equal(t, fileSize, after.Size(), "a damaged entry must not append the record again")
 		})
 	}
 }
@@ -674,5 +687,124 @@ func BenchmarkIndexedColdGet(b *testing.B) {
 		require.NoError(b, err)
 		_, err = s.Get(b.Context(), targetID)
 		require.NoError(b, err)
+	}
+}
+
+// Two readers of a stale index scan it in and leave it in place; neither
+// deletes it for waiting on the other (capsule-evidence#1244).
+func TestIndexedStaleReadersLeaveTheIndex(t *testing.T) {
+	recs := make([]artifact.Record, 2)
+	trusted := make([]ed25519.PublicKey, 2)
+	for i := range recs {
+		recs[i], trusted[i] = testutil.Record(t, fmt.Sprintf("jsonl-stale-readers-%d", i))
+	}
+	for range 20 {
+		dir := t.TempDir()
+		path, indexPath := filepath.Join(dir, "a.jsonl"), filepath.Join(dir, "a.index")
+		indexed, err := NewIndexed(path, indexPath, "ns", trusted)
+		require.NoError(t, err)
+		require.NoError(t, indexed.Init(t.Context()))
+		require.NoError(t, indexed.Put(t.Context(), recs[0]))
+		plain, err := New(path, "ns", trusted)
+		require.NoError(t, err)
+		require.NoError(t, plain.Put(t.Context(), recs[1])) // the index is now stale
+		before, err := os.Stat(indexPath)
+		require.NoError(t, err)
+
+		var wait sync.WaitGroup
+		for range 2 {
+			reader, err := NewIndexed(path, indexPath, "ns", trusted)
+			require.NoError(t, err)
+			wait.Add(1)
+			go func() {
+				defer wait.Done()
+				_, err := reader.Get(t.Context(), recs[1].CapsuleID)
+				assert.NoError(t, err)
+			}()
+		}
+		wait.Wait()
+		after, err := os.Stat(indexPath)
+		require.NoError(t, err)
+		require.True(t, os.SameFile(before, after), "the index was replaced")
+	}
+}
+
+// An index another connection holds past the busy timeout is an error, and
+// the index is left as it was.
+func TestIndexedBusyIndexIsLeftAlone(t *testing.T) {
+	rec, pub := testutil.Record(t, "jsonl-busy-index")
+	trusted := []ed25519.PublicKey{pub}
+	dir := t.TempDir()
+	path, indexPath := filepath.Join(dir, "a.jsonl"), filepath.Join(dir, "a.index")
+	writer, err := NewIndexed(path, indexPath, "ns", trusted)
+	require.NoError(t, err)
+	require.NoError(t, writer.Init(t.Context()))
+	require.NoError(t, writer.Put(t.Context(), rec))
+	before, err := os.Stat(indexPath)
+	require.NoError(t, err)
+
+	holder, err := sql.Open("sqlite", indexPath)
+	require.NoError(t, err)
+	defer holder.Close()
+	holder.SetMaxOpenConns(1)
+	_, err = holder.Exec("BEGIN EXCLUSIVE")
+	require.NoError(t, err)
+
+	reader, err := NewIndexed(path, indexPath, "ns", trusted)
+	require.NoError(t, err)
+	_, err = reader.Get(t.Context(), rec.CapsuleID)
+	require.ErrorContains(t, err, "SQLITE_BUSY")
+	_, err = holder.Exec("ROLLBACK")
+	require.NoError(t, err)
+	after, err := os.Stat(indexPath)
+	require.NoError(t, err)
+	assert.True(t, os.SameFile(before, after))
+	_, err = reader.Get(t.Context(), rec.CapsuleID)
+	require.NoError(t, err)
+}
+
+// A journal that names a huge covered length is scanned again, not allocated.
+func TestIndexedDamagedJournalSizesNothing(t *testing.T) {
+	rec, pub := testutil.Record(t, "jsonl-damaged-journal")
+	trusted := []ed25519.PublicKey{pub}
+	dir := t.TempDir()
+	path, indexPath := filepath.Join(dir, "a.jsonl"), filepath.Join(dir, "a.index")
+	writer, err := NewIndexed(path, indexPath, "ns", trusted)
+	require.NoError(t, err)
+	require.NoError(t, writer.Init(t.Context()))
+	require.NoError(t, writer.Put(t.Context(), rec))
+	// 64 MiB of unindexable lines, so that a span over the whole file is large.
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+	require.NoError(t, err)
+	filler := []byte(strings.Repeat("x", 60<<10-1) + "\n")
+	const lines = 1100
+	for range lines {
+		_, err = file.Write(filler)
+		require.NoError(t, err)
+	}
+	require.NoError(t, file.Close())
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+
+	for name, set := range map[string]string{
+		"a huge span":  fmt.Sprintf("covered=%d, last_offset=0", info.Size()),
+		"not a number": "covered='x'",
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.NoError(t, writer.withIndex(func(tx *sql.Tx) error {
+				_, err := tx.Exec("UPDATE journal SET " + set)
+				return err
+			}))
+			reader, err := NewIndexed(path, indexPath, "ns", trusted)
+			require.NoError(t, err)
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			_, err = reader.Get(t.Context(), rec.CapsuleID)
+			runtime.ReadMemStats(&after)
+			require.NoError(t, err)
+			if name == "a huge span" {
+				assert.Less(t, after.TotalAlloc-before.TotalAlloc, uint64(info.Size()/2))
+			}
+		})
 	}
 }

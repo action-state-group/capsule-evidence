@@ -20,7 +20,7 @@ import (
 	"strings"
 
 	"github.com/action-state-group/capsule-evidence/go/artifact"
-	_ "modernc.org/sqlite" // the derived index
+	"modernc.org/sqlite" // the derived index
 )
 
 const indexSchema = `
@@ -49,7 +49,7 @@ func NewIndexed(path, indexPath, namespace string, trusted []ed25519.PublicKey, 
 	// them one file.
 	path, indexPath = resolvePath(path), resolvePath(indexPath)
 	// SQLite creates and deletes files of these names beside its database.
-	if slices.ContainsFunc([]string{"", "-journal", "-wal", "-shm"}, func(suffix string) bool { return sameFile(path, indexPath+suffix) }) {
+	if slices.ContainsFunc([]string{"", "-journal", "-wal", "-shm", ".lock", ".lock-journal"}, func(suffix string) bool { return sameFile(path, indexPath+suffix) }) {
 		return nil, fmt.Errorf("%w: the index path is the store's file", artifact.ErrInvalid)
 	}
 	// SQLite follows a link and names its own files after the target.
@@ -93,12 +93,15 @@ func (s *Store) Indexed() bool { return s.indexPath != "" }
 // rebuilt from s.path: Put and Purge sync s.path before updating or replacing
 // the index (on a reopened store, the first lookup in entryLocked scans new
 // lines and looks up the ID in one transaction before any sync of s.path).
+// The transaction takes the write lock as it begins, so two readers of a stale
+// index wait for each other (busy_timeout) instead of failing on the upgrade.
 // During scanning, coveredBy checks the file size and the SHA-256 of the last
-// covered line against s.path, rebuilding when the index is missing, the file
-// shrank or rewrote that tail, or scanning fails (a SQLite error from
-// entryLocked's lookup query after a clean scan is returned as-is, with no
-// rebuild). Get still verifies every read record fail-closed, so the index
-// does not require its own file or directory sync.
+// covered line against s.path, scanning again from the start when the file
+// shrank or rewrote that tail. The index file is replaced only when it is
+// damaged (damaged, or an entry that is not its record's line); contention and
+// failures to read either file leave it in place. Get still verifies every
+// read record fail-closed, so the index does not require its own file or
+// directory sync.
 func (s *Store) withIndex(f func(*sql.Tx) error) error {
 	return s.withIndexOpen(true, f)
 }
@@ -120,7 +123,9 @@ func (s *Store) withIndexOpen(create bool, f func(*sql.Tx) error) (result error)
 		return err
 	}
 	query := "_pragma=synchronous(NORMAL)&_pragma=busy_timeout(5000)"
-	if !create {
+	if create {
+		query += "&_txlock=immediate"
+	} else {
 		query += "&mode=rw"
 	}
 	uri := url.URL{Scheme: "file", Path: absolute, RawQuery: query}
@@ -164,10 +169,12 @@ func (s *Store) catchUp() error {
 		}
 		s.caughtUp = false
 	}
-	return s.syncIndex(nil)
+	return s.syncIndex(nil, false)
 }
 
-func (s *Store) syncIndex(afterScan func(*sql.Tx) error) error {
+// syncIndex brings the index up to the file and runs afterScan in the same
+// transaction. replacing says the caller holds the replacement lock.
+func (s *Store) syncIndex(afterScan func(*sql.Tx) error, replacing bool) error {
 	file, err := os.Open(s.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return s.forgetIndex()
@@ -189,23 +196,66 @@ func (s *Store) syncIndex(afterScan func(*sql.Tx) error) error {
 			return afterErr
 		})
 	}
-	if txErr := run(); txErr != nil {
-		if scanErr == nil && afterErr != nil {
+	txErr := run()
+	ofLookup := func() bool { return scanErr == nil && afterErr != nil }
+	if txErr != nil && !ofLookup() && damaged(txErr) {
+		if !replacing {
+			unlock, err := s.lockReplacing()
+			if err != nil {
+				return errors.Join(txErr, err)
+			}
+			defer unlock()
+		}
+		// Looked at again: another process may have replaced it meanwhile.
+		if txErr = run(); txErr != nil && !ofLookup() && damaged(txErr) {
+			if err := s.forgetIndex(); err != nil {
+				return err
+			}
+			txErr = run()
+		}
+	}
+	if txErr != nil {
+		if ofLookup() {
 			return txErr
 		}
-		// A damaged index file is replaced.
-		if err := s.forgetIndex(); err != nil {
-			return err
-		}
-		if retryErr := run(); retryErr != nil {
-			if scanErr == nil && afterErr != nil {
-				return retryErr
-			}
-			return fmt.Errorf("jsonl index: %w", retryErr)
-		}
+		return fmt.Errorf("jsonl index: %w", txErr)
 	}
 	s.caughtUp = true
 	return nil
+}
+
+// errIndexDamaged marks an index value that is not what the schema holds.
+var errIndexDamaged = errors.New("damaged index")
+
+// damaged reports whether err says the index itself is wrong, so that making it
+// again from the store's file is the repair. A busy or locked database, an I/O
+// error or a full disk is not.
+func damaged(err error) bool {
+	var failure *sqlite.Error
+	if errors.As(err, &failure) {
+		switch failure.Code() & 0xff {
+		case 1, 11, 19, 20, 26: // ERROR (the schema), CORRUPT, CONSTRAINT, MISMATCH, NOTADB
+			return true
+		}
+		return false
+	}
+	return errors.Is(err, errIndexDamaged)
+}
+
+// lockReplacing waits until this store is the only one replacing the index.
+// The lock is SQLite's write lock on a database beside the index, so it is the
+// same on every platform and is let go when the process ends.
+func (s *Store) lockReplacing() (func(), error) {
+	uri := url.URL{Scheme: "file", Path: s.indexPath + ".lock", RawQuery: "_pragma=busy_timeout(5000)&_txlock=immediate"}
+	db, err := sql.Open("sqlite", uri.String())
+	if err != nil {
+		return nil, err
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("jsonl index: replacement lock: %w", err), db.Close())
+	}
+	return func() { _, _ = tx.Rollback(), db.Close() }, nil
 }
 
 func (s *Store) forgetIndex() error {
@@ -286,7 +336,7 @@ func coveredBy(tx *sql.Tx, file *os.File) (int64, error) {
 		return 0, nil
 	}
 	if err != nil {
-		return 0, err
+		return 0, indexValueError(err)
 	}
 	info, err := file.Stat()
 	if err != nil {
@@ -295,26 +345,73 @@ func coveredBy(tx *sql.Tx, file *os.File) (int64, error) {
 	if lastOffset < 0 || lastOffset >= covered || covered > info.Size() {
 		return 0, nil
 	}
-	line := make([]byte, covered-lastOffset)
-	if _, err := file.ReadAt(line, lastOffset); err != nil {
+	// Hashed as it is read: the length is the index's, so it sizes nothing.
+	sum := sha256.New()
+	if _, err := io.Copy(sum, io.NewSectionReader(file, lastOffset, covered-lastOffset)); err != nil {
 		return 0, err
 	}
-	if sum := sha256.Sum256(line); !bytes.Equal(sum[:], digest) {
+	if !bytes.Equal(sum.Sum(nil), digest) {
 		return 0, nil
 	}
 	return covered, nil
 }
 
-// entryLocked is where id's record is.
+// indexValueError marks a row that does not scan: SQLite's own errors keep
+// their code.
+func indexValueError(err error) error {
+	var failure *sqlite.Error
+	if errors.As(err, &failure) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", errIndexDamaged, err)
+}
+
+// entryLocked is where id's record is. An entry of the derived index that does
+// not point at id's line is damage: the index is made again from the file.
 func (s *Store) entryLocked(id string) (indexEntry, bool, error) {
 	entry, ok := s.index[id]
 	if ok || !s.partial {
 		return entry, ok, nil
 	}
+	entry, ok, err := s.indexedEntry(id, false)
+	if err != nil || !ok {
+		return indexEntry{}, false, err
+	}
+	if good, err := s.isLineOf(id, entry); err != nil || good {
+		return entry, true, err
+	}
+	unlock, err := s.lockReplacing()
+	if err != nil {
+		return indexEntry{}, false, err
+	}
+	defer unlock()
+	// Looked at again: another process may have replaced it meanwhile.
+	entry, ok, err = s.indexedEntry(id, true)
+	if err != nil {
+		return indexEntry{}, false, err
+	}
+	if ok {
+		if good, err := s.isLineOf(id, entry); err != nil || good {
+			return entry, true, err
+		}
+	}
+	if err := s.forgetIndex(); err != nil {
+		return indexEntry{}, false, err
+	}
+	s.caughtUp = false
+	return s.indexedEntry(id, true)
+}
+
+// indexedEntry is what the derived index says of id, brought up to the file
+// first when it is not yet.
+func (s *Store) indexedEntry(id string, replacing bool) (entry indexEntry, ok bool, err error) {
 	lookup := func(tx *sql.Tx) error {
 		var err error
 		entry, ok, err = lookupLineTx(tx, id)
-		return err
+		if err != nil {
+			return indexValueError(err)
+		}
+		return nil
 	}
 	if s.caughtUp {
 		err := s.withIndexOpen(false, lookup)
@@ -327,10 +424,61 @@ func (s *Store) entryLocked(id string) (indexEntry, bool, error) {
 		s.caughtUp = false
 	}
 	entry, ok = indexEntry{}, false
-	if err := s.syncIndex(lookup); err != nil {
+	if err := s.syncIndex(lookup, replacing); err != nil {
 		return indexEntry{}, false, err
 	}
 	return entry, ok, nil
+}
+
+// isLineOf reports whether entry is one whole line of the file, and not another
+// record's. The line's end is looked for before it is read, so that nothing is
+// allocated by a length the index alone names. A line that does not parse is
+// left to readAt, which reports the record as corrupt.
+func (s *Store) isLineOf(id string, entry indexEntry) (bool, error) {
+	file, err := os.Open(s.path)
+	if err != nil {
+		return false, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return false, err
+	}
+	if entry.offset < 0 || entry.length < 0 || entry.offset >= info.Size() || entry.length >= info.Size()-entry.offset {
+		return false, nil
+	}
+	if entry.offset > 0 {
+		var before [1]byte
+		if _, err := file.ReadAt(before[:], entry.offset-1); err != nil {
+			return false, err
+		}
+		if before[0] != '\n' {
+			return false, nil
+		}
+	}
+	reader := bufio.NewReaderSize(io.NewSectionReader(file, entry.offset, entry.length+1), lineBufferSize)
+	for seen := int64(0); ; {
+		part, err := reader.ReadSlice('\n')
+		seen += int64(len(part))
+		switch {
+		case err == nil:
+			if seen != entry.length+1 {
+				return false, nil
+			}
+			line := make([]byte, entry.length)
+			if _, err := file.ReadAt(line, entry.offset); err != nil {
+				return false, err
+			}
+			var peek struct {
+				CapsuleID string `json:"capsule_id"`
+			}
+			return jsonv2.Unmarshal(line, &peek) != nil || peek.CapsuleID == id, nil
+		case errors.Is(err, io.EOF):
+			return false, nil
+		case !errors.Is(err, bufio.ErrBufferFull):
+			return false, err
+		}
+	}
 }
 
 // loadLocked reads the whole file into the in-memory index, for the

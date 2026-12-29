@@ -1,0 +1,3 @@
+### Fixed (artifact/jsonl, Go): a contended derived index is left in place, and a damaged one is rebuilt without taking memory from it
+
+`NewIndexed` deleted the shared index on any failed scan, SQLite contention included. Its transactions now take the write lock as they begin, and the file is replaced, one replacer at a time (`<index>.lock`), only when it is damaged: SQLite reports it so, a row does not scan, or an entry is not its record's line. Lengths read from the index no longer size an allocation before they are checked against the file. ([#1244](https://github.com/action-state-group/capsule-evidence/issues/1244))
