@@ -337,3 +337,12 @@ func TestContentsOfAMemberAfterAnAbsentOne(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(`{"extensions":[{"kind":"composed/v1","composed":{"members":[{},{"bundle":{"disclosures":[{"capsule_id":"c","member":"agent_input","status":"disclosure_match"}]}}]}}]}`), &report))
 	assert.True(t, coreChecked(raw, report)["x/payloads"])
 }
+
+// A part a person could not place by its kind is named in plain words.
+func TestCheckedInPartNamesAReportsFigures(t *testing.T) {
+	path := dealFile(t, "contract-report/v1", "x/subject", "x-vendor/1")
+	pluginRoot(t)
+	code, out, errOut := runCapsulectl(t, "verify", "--bundle", path)
+	require.Equal(t, 11, code, out+errOut)
+	assert.Equal(t, "Checked in part: the figures in this report (contract-report/v1), x-vendor/1, that this file holds every record about its subject (x/subject) not checked.", decodeResult(t, out)["say"])
+}

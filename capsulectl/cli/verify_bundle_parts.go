@@ -50,6 +50,26 @@ var partPlugins = map[string]string{
 	"x-cadence-witness/v0":        dealPlugin,
 }
 
+// plainParts is what a person is told a part is, by the end of its kind, when
+// the kind alone says nothing to them.
+var plainParts = map[string]string{
+	"contract-report/v1": "the figures in this report",
+	"/subject":           "that this file holds every record about its subject",
+}
+
+// named is each of kinds as the line names it.
+func named(kinds []string) []string {
+	names := slices.Clone(kinds)
+	for i, kind := range kinds {
+		for end, plain := range plainParts {
+			if strings.HasSuffix(kind, end) {
+				names[i] = plain + " (" + kind + ")"
+			}
+		}
+	}
+	return names
+}
+
 // deliveringRelease is the first release of a plugin that says what it checked.
 var deliveringRelease = map[string]string{dealPlugin: "actionstate 0.53.0"}
 
