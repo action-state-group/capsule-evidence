@@ -821,7 +821,7 @@ import sys
 import one_action
 
 record = {} if sys.argv[1] == "missing" else {"operator": sys.argv[1]}
-one_action.check = lambda path: {"verdict": "VALID"}
+one_action.check = lambda path: print("VALID") or {"verdict": "VALID"}
 one_action.read = lambda path: {"records": [record]}
 one_action.main(["check"])
 """
@@ -839,6 +839,7 @@ def test_the_server_recorder_takes_the_operator(lab):
 def test_check_says_not_given_for_an_empty_operator_only(lab):
     lab.setup()
     (lab.app / "stub.py").write_text(STUBBED_CHECK)
-    assert "operator: not given" in lab.run("stub.py", "")
+    out = lab.run("stub.py", "")
+    assert "operator: not given" in out and out.rstrip().endswith("\nVALID")
     for named in ("Acme Ltd", "missing"):
         assert "not given" not in lab.run("stub.py", named)

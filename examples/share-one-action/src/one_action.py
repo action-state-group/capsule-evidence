@@ -266,10 +266,15 @@ def main(args):
     elif args == ["prepare"]:
         prepare()
     elif args == ["check"]:
+        # Before the check, so the verdict stays the last line. An empty string
+        # only: a record without the member says nothing.
+        try:
+            unnamed = read(GOOD)["records"][0].get("operator") == ""
+        except OSError:
+            unnamed = False  # the verifier says what is missing
+        if unnamed:
+            print("operator: not given", flush=True)
         require(check(GOOD)["verdict"] == "VALID", "Original did not pass")
-        # An empty string only: a record without the member says nothing.
-        if read(GOOD)["records"][0].get("operator") == "":
-            print("operator: not given")
     elif args == ["edit"]:
         copy = read(GOOD)
         copy["records"][0]["developer"] += "-edited"
