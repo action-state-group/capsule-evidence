@@ -65,6 +65,7 @@
     "say.verify.checkpoint_unusable": "Failed: this log's checkpoint could not be used, so nothing was compared with it.",
     "say.verify.checkpoint_unusable_and_record": "Failed: this log's checkpoint could not be used, so nothing was compared with it. A record also does not match this log's store.",
     "say.verify.deal_command": "For a deal file, run {command}, which checks the deal's records (needs capsulectl from actionstate 0.47.0 or newer).",
+    "say.verify.deal_contents_not_read": "Not checked: the contents this file carries. If one of them was replaced, this tool does not notice. ({parts} parts this tool does not read: {kinds}.)",
     "say.verify.deal_not_read": "Not checked: {parts} parts of this file that this tool does not read ({kinds}).",
     "say.verify.deal_not_read_one": "Not checked: 1 part of this file that this tool does not read ({kinds}).",
     "say.verify.deal_unchanged": "Checked: the {n} records this file lists are unchanged since locked.",

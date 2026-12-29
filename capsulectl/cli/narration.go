@@ -778,6 +778,10 @@ func dealSay(w Wording, result map[string]any, kinds []string, key string, vals 
 	if len(kinds) == 1 {
 		notReadKey += "_one"
 	}
+	// Carried contents are the part a reader takes to have been checked.
+	if slices.ContainsFunc(kinds, func(kind string) bool { return strings.HasSuffix(kind, "/payloads") }) {
+		notReadKey = "say.verify.deal_contents_not_read"
+	}
 	// A pack that words one of these with a placeholder it does not get would
 	// drop what was not checked, so the built-in words stand in.
 	line := func(key string, vals V) string {
