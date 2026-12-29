@@ -27,10 +27,13 @@ echo "used  python: action-state-group/agent-action-capsule main $aac"
 resolved=$(bash scripts/check.sh --resolve-main checkpointed-local-log)
 cll=${resolved#*=}
 echo "used  python: action-state-group/checkpointed-local-log main $cll"
-python -m pip install ./python ./python-store \
+python -m pip install ./python ./python-store "cbor2==6.1.5"
+# main goes in on its own: named beside this checkout, pip would hold it to the
+# release ceiling, and a release there would turn this script red.
+python -m pip uninstall -y agent-action-capsule checkpointed-local-log
+python -m pip install \
   "agent-action-capsule @ git+https://github.com/action-state-group/agent-action-capsule.git@$aac#subdirectory=python" \
-  "checkpointed-local-log @ git+https://github.com/action-state-group/checkpointed-local-log.git@$cll#subdirectory=python" \
-  "cbor2==6.1.5"
+  "checkpointed-local-log @ git+https://github.com/action-state-group/checkpointed-local-log.git@$cll#subdirectory=python"
 printf '#!/bin/sh\nexec python "%s/python-store/interop/shelf.py" "$@"\n' "$PWD" > "$RUNNER_TEMP/shelf-py"
 chmod +x "$RUNNER_TEMP/shelf-py"
 )
