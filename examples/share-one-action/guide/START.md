@@ -30,6 +30,8 @@ python -m pip install --upgrade --only-binary=:all: 'capsule-evidence>=0.31.0'
 
 [Setup](start.sh) checks the starter and unpacks it outside Git. Setup prints the path of a private folder. Keep it.
 
+If your app has no sign-in of its own, such as a queue or a script that was given no token, set `account = None` in the lines you paste, skip signing in at step 3 and skip step 6. Do not make a user or a token for this.
+
 If your app is a server, run `python -m action_setup service`. Make the edits it prints, restart the server in the background from this shell, then go to **step 2**.
 
 Commands and chats: print the edit, then paste it into your app. It changes no file.
@@ -39,8 +41,6 @@ python -m action_setup
 ```
 
 In the pasted lines, check that the signed-in account is passed before the action runs, and that the agent ID and your own reference for the action are passed after it succeeds. Do not pass tokens or private text.
-
-If your app has no sign-in of its own, such as a queue or a script that was given no token, set `account = None` and skip step 6. Do not make a user or a token for this.
 
 ## 2 · Ready check
 
@@ -86,7 +86,7 @@ The last line is `VALID`. One row says `NOT SHOWN`: no witness receipt is includ
 
 Later server records stay local and unwitnessed in `later/` by default. To export the latest, stop the server, copy `later/` to a new private `snapshot/` beside it and run `ONE_ACTION_HOME="$ONE_ACTION_HOME/snapshot" python -m one_action prepare` in the setup shell.
 
-A command or chat records only while `ONE_ACTION_HOME` is set, as in the setup shell, and only until you run `prepare`. After that, or started from a shell without it, it records nothing and does not say so.
+A command or chat records only in the setup shell, or one where both `ONE_ACTION_HOME` and `PYTHONPATH` are set as [start.sh](start.sh) sets them, and only until you run `prepare`. After that, or started from a shell without them, it records nothing and does not say so.
 
 ## 4 · Edit copy
 
@@ -149,13 +149,13 @@ Before you finish, check what you have seen:
 - `exchange start` printed **Inspector PID** and a number: the other side runs as its own process.
 - Your app or `exchange answer` printed `Signed-in account matches recording account: yes`.
 - The ID after **answered** is the record you offered.
-- The ID after **refused** is the second ID asked for. If you recorded only one action, it is a random ID. The refusal reads `no_such_subject`, even when the record exists.
+- The ID after **refused** is the second ID asked for. If you recorded only one action, it is a random ID.
 
 ```sh
 python -m exchange finish
 ```
 
-Look for **Received 1** from each side. Look for `byte-identical` after each of your log files: the exchange did not change them. Check that the only changes in your app are the lines you pasted. A refusal does not tell the other side whether the record exists.
+Look for **Received 1** from each side. Look for `byte-identical` after each of your log files: the exchange did not change them. Check that the only changes in your app are the lines you pasted. A refusal prints as `no_such_subject` here, even for a record that exists: it does not tell the other side whether the record exists.
 
 **INCOMPLETE** · Exit 2, with no FAIL row. The record matches its ID and its signature checks. Three things stay open: who owns the key, how the sender chose the record, and whether a witness saw the log.
 
