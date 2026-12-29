@@ -21,7 +21,10 @@
 //! kind requires to be fresh.
 
 use crate::jcs::compute_capsule_id;
-use crate::produce::Class1Error;
+use crate::produce::{
+    Class1Error, EFFECT_CONFIRMED, EFFECT_DISPATCHED, EFFECT_FAILED, EFFECT_PLANNED,
+    EFFECT_REVERTED,
+};
 use serde_json::{json, Map, Value};
 
 pub const SPEC_VERSION: &str = "draft-mih-scitt-agent-action-capsule-05";
@@ -126,8 +129,13 @@ pub struct CapsuleInput {
     /// `attestation_refs` and before the store nonce. Keys must not collide
     /// with [`CORE_COMPUTE_ATTESTATION_MEMBERS`].
     pub compute_attestation_extensions: Map<String, Value>,
+    /// `planned`, `dispatched`, `confirmed`, `failed` or `reverted`; [`seal`]
+    /// refuses any other status.
     pub effect_status: String,
     pub effect_type: String,
+    /// Whether the action can be undone, e.g. `two_way`: only the caller knows, so
+    /// [`seal`] refuses an empty one instead of choosing.
+    pub effect_irreversibility_class: String,
     /// `None` omits the member. Present only as a 64-hex JSON-DIGEST of the
     /// request body; never a sentinel string.
     pub effect_request_digest: Option<String>,
@@ -205,6 +213,41 @@ fn check_class1(record: &Value) -> Result<(), SealError> {
     }
 }
 
+const EFFECT_STATUS: &str =
+    "the effect status must be planned, dispatched, confirmed, failed or reverted";
+const EFFECT_CLASS: &str =
+    "the effect needs its irreversibility_class: two_way, one_way_recoverable, \
+             one_way_consequential or one_way_terminal";
+
+/// A status outside the five, or no irreversibility class, is refused:
+/// nothing is filled in.
+fn check_effect_members(status: &str, irreversibility_class: &str) -> Result<(), SealError> {
+    if ![
+        EFFECT_PLANNED,
+        EFFECT_DISPATCHED,
+        EFFECT_CONFIRMED,
+        EFFECT_FAILED,
+        EFFECT_REVERTED,
+    ]
+    .contains(&status)
+    {
+        return Err(SealError::EffectInvariant(EFFECT_STATUS));
+    }
+    if irreversibility_class.is_empty() {
+        return Err(SealError::EffectInvariant(EFFECT_CLASS));
+    }
+    Ok(())
+}
+
+/// [`check_effect_members`] for a body whose caller wrote the `effect` member.
+fn check_body_effect(body: &Map<String, Value>) -> Result<(), SealError> {
+    let Some(effect) = body.get("effect") else {
+        return Ok(());
+    };
+    let member = |name| effect.get(name).and_then(Value::as_str).unwrap_or_default();
+    check_effect_members(member("status"), member("irreversibility_class"))
+}
+
 /// AAC-05 §5.2's confirmed-effect invariant, status/digest table and the
 /// `planned` effect's missing attestation.
 fn check_effect(input: &CapsuleInput) -> Result<(), SealError> {
@@ -215,6 +258,7 @@ fn check_effect(input: &CapsuleInput) -> Result<(), SealError> {
             "request_digest/response_digest must be a 64-hex JSON-DIGEST when present",
         ));
     }
+    check_effect_members(&input.effect_status, &input.effect_irreversibility_class)?;
     match input.effect_status.as_str() {
         "confirmed" if resp.is_none() => Err(SealError::EffectInvariant(
             "confirmed requires a response_digest over the observed output",
@@ -329,6 +373,7 @@ pub fn seal_body(input: &CapsuleInput) -> Result<Map<String, Value>, SealError> 
     let mut effect = json!({
         "status": input.effect_status,
         "type": input.effect_type,
+        "irreversibility_class": input.effect_irreversibility_class,
     });
     // `check_effect` has refused a `planned` effect that carries a value.
     if input.effect_status != "planned" {
@@ -407,9 +452,11 @@ fn require_errored_effect(body: &Map<String, Value>) -> Result<(), SealError> {
 
 /// Compute `capsule_id` over a finished body and lay the sealed capsule out
 /// as [`seal`] does: version fields, then the id, then the body. A capsule
-/// that fails Class 1 verification is refused ([`SealError::Class1`]).
+/// that fails Class 1 verification is refused ([`SealError::Class1`]), and so
+/// is an `effect` with no `irreversibility_class` or an unknown `status`.
 pub fn finish_seal(body: Map<String, Value>) -> Result<Value, SealError> {
     require_errored_effect(&body)?;
+    check_body_effect(&body)?;
     let capsule_id = compute_capsule_id(&Value::Object(body.clone()))?;
     let mut sealed = Map::new();
     sealed.insert("spec_version".into(), json!(SPEC_VERSION));
@@ -706,6 +753,7 @@ pub fn seal_local_record_with_options<S: crate::cose::ProducerSigner + ?Sized>(
         body["assurance"]["effect_mode"] = json!(mode);
     }
     require_errored_effect(&body)?;
+    check_body_effect(&body)?;
     let capsule_id = compute_capsule_id(&Value::Object(body.clone()))?;
     let mut sealed = Map::new();
     sealed.insert("capsule_id".into(), json!(capsule_id));
@@ -746,6 +794,7 @@ mod tests {
             compute_attestation_extensions: Map::new(),
             effect_status: "confirmed".into(),
             effect_type: "inference_completion".into(),
+            effect_irreversibility_class: "two_way".into(),
             effect_request_digest: Some("c".repeat(64)),
             effect_response_digest: Some("d".repeat(64)),
             effect_attestation: "gate_executed".into(),

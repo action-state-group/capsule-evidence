@@ -16,7 +16,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use capsule_evidence::anchor::AnchorClient;
-use capsule_evidence::capsule::{attach_producer_envelope, payload_bytes, seal, ChainLink};
+use capsule_evidence::capsule::{attach_producer_envelope, payload_bytes, ChainLink};
 use capsule_evidence::checkpoint::{CheckpointCadenceConfig, CheckpointState};
 use capsule_evidence::cose::{build_signed_statement, SignedStatementInput};
 use capsule_evidence::ledger::Ledger;
@@ -58,7 +58,7 @@ fn capsule(n: usize, parent: Option<&Value>, operator: &str) -> Value {
     });
     let mut input = common::capsule_input("store-backed-ledger", n, chain);
     input.operator = operator.to_string();
-    let mut capsule = seal(&input).unwrap();
+    let mut capsule = common::seal_as_stored(&input);
     attach_producer_envelope(&mut capsule, &key()).unwrap();
     capsule
 }

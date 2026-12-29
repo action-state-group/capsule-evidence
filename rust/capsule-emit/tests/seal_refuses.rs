@@ -76,7 +76,7 @@ fn seal_refuses_what_the_verifier_refuses() {
     }
 }
 
-/// The bytes were written by the crate before it ran the verifier.
+/// The bytes the crate writes, member order included.
 #[test]
 fn a_record_that_verifies_keeps_its_bytes_and_id() {
     let mut body = seal_body(&input()).unwrap();
@@ -84,7 +84,7 @@ fn a_record_that_verifies_keeps_its_bytes_and_id() {
     let capsule = finish_seal(body).unwrap();
     let expected = concat!(
         r#"{"spec_version":"draft-mih-scitt-agent-action-capsule-05","format_version":"4","#,
-        r#""capsule_id":"e604cf0b5a14ba6e34831509b27b668323a1157493b8d0ede1d0c54a750a6f70","#,
+        r#""capsule_id":"75b0f8aa966dda93939d9d01e49aca340cfa903a30b88dc75e0d6c5d93b3d29b","#,
         r#""canonicalization_id":"jcs","action_id":"example/seal-refuses/00000001","#,
         r#""action_type":"decide","operator":"example-operator","#,
         r#""developer":"capsule-emit/seal-refuses-test","timestamp":"2026-09-28T00:00:00Z","#,
@@ -95,6 +95,7 @@ fn a_record_that_verifies_keeps_its_bytes_and_id() {
         r#""runtime":{"name":"seal-refuses-runtime"},"attestation_refs":[],"#,
         r#""store_nonce":"000000000000000000000000000000000000000000000000000000005eed0001"}},"#,
         r#""effect":{"status":"confirmed","type":"inference_completion","#,
+        r#""irreversibility_class":"two_way","#,
         r#""effect_attestation":"gate_executed","#,
         r#""request_digest":"0000000000000000000000000000000000000000000000000000000000000001","#,
         r#""response_digest":"0000000000000000000000000000000000000000000000000000000000000002"},"#,
@@ -161,6 +162,7 @@ fn a_local_record_is_refused_for_what_the_verifier_refuses() {
         json!({
             "status": "confirmed",
             "type": "inference_completion",
+            "irreversibility_class": "two_way",
             "response_digest": "d".repeat(64),
             "effect_attestation": "gate_executed",
         }),
@@ -250,4 +252,61 @@ fn a_number_jcs_cannot_carry_is_still_a_canonicalization_error() {
         sealed(json!(9_007_199_254_740_992_u64)),
         Err(SealError::Jcs(JcsError::UnsafeInteger))
     ));
+}
+
+fn assert_effect_refused(result: Result<Value, SealError>, text: &str, row: &str) {
+    match result {
+        Err(SealError::EffectInvariant(why)) => assert!(why.contains(text), "{row}: {why}"),
+        other => panic!("{row}: expected a refusal, got {other:?}"),
+    }
+}
+
+#[test]
+fn seal_refuses_an_effect_without_a_class_or_with_an_unknown_status() {
+    let mut i = input();
+    i.effect_irreversibility_class = String::new();
+    assert_effect_refused(seal(&i), "irreversibility_class", "empty class");
+    let mut i = input();
+    i.effect_status = "done".into();
+    assert_effect_refused(seal(&i), "effect status", "unknown status");
+    let sealed = seal(&input()).unwrap();
+    assert_eq!(sealed["effect"]["irreversibility_class"], "two_way");
+}
+
+/// The calls that take the effect as the caller wrote it: a local record's
+/// member and a finished body.
+#[test]
+fn an_effect_the_caller_wrote_states_its_class_and_a_known_status() {
+    let effect = json!({"type": "pay", "status": "dispatched", "effect_attestation": "runtime_claimed",
+                        "irreversibility_class": "one_way_consequential"});
+    let with = |name: &str, value: Option<Value>| {
+        let mut changed = effect.clone();
+        match value {
+            Some(value) => changed[name] = value,
+            None => drop(changed.as_object_mut().unwrap().remove(name)),
+        }
+        changed
+    };
+    let class = "irreversibility_class";
+    let rows = [
+        (with(class, None), class),
+        (with(class, Some(json!(""))), class),
+        (with(class, Some(Value::Null)), class),
+        (with(class, Some(json!(1))), class),
+        (with("status", Some(json!("done"))), "effect status"),
+        (with("status", None), "effect status"),
+        (json!("done"), "effect status"),
+    ];
+    let options = LocalRecordOptions::default;
+    let member = |effect: Value| Map::from_iter([("effect".to_string(), effect)]);
+    for (changed, text) in rows {
+        let row = changed.to_string();
+        assert_effect_refused(local(options(), member(changed.clone())), text, &row);
+        let mut body = seal_body(&input()).unwrap();
+        body.insert("effect".into(), changed);
+        assert_effect_refused(finish_seal(body), text, &row);
+    }
+
+    let without = local(options(), Map::new()).unwrap();
+    assert!(without.get("effect").is_none());
 }

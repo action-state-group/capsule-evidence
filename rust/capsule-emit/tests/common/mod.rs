@@ -1,8 +1,25 @@
 //! Shared test inputs.
 #![allow(dead_code)]
 
-use capsule_evidence::capsule::{CapsuleInput, ChainLink};
-use serde_json::{json, Map};
+use capsule_evidence::capsule::{seal, CapsuleInput, ChainLink};
+use capsule_evidence::jcs::compute_capsule_id;
+use serde_json::{json, Map, Value};
+
+/// [`seal`] without the effect's `irreversibility_class`: the stored samples
+/// were written before the crate wrote it, and keep their bytes.
+pub fn seal_as_stored(input: &CapsuleInput) -> Value {
+    let mut capsule = seal(input).expect("seal");
+    let effect = capsule["effect"].as_object_mut().unwrap();
+    effect.shift_remove("irreversibility_class").unwrap();
+    let id = compute_capsule_id(&{
+        let mut body = capsule.clone();
+        body.as_object_mut().unwrap().remove("capsule_id");
+        body
+    });
+    // Assigned, not inserted again: the member keeps its place.
+    capsule["capsule_id"] = json!(id.unwrap());
+    capsule
+}
 
 /// A well-formed capsule input: `label` and `n` make each one distinct, and
 /// `chain` links it to its parent. No extension members.
@@ -26,6 +43,7 @@ pub fn capsule_input(label: &str, n: usize, chain: Option<ChainLink>) -> Capsule
         compute_attestation_extensions: Map::new(),
         effect_status: "confirmed".to_string(),
         effect_type: "inference_completion".to_string(),
+        effect_irreversibility_class: "two_way".into(),
         effect_request_digest: Some(format!("{n:064x}")),
         effect_response_digest: Some(format!("{:064x}", n + 1)),
         effect_attestation: "gate_executed".to_string(),

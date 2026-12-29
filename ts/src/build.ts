@@ -16,10 +16,19 @@ import {
 import { verifyCapsule } from "./verify.js";
 
 const slots: readonly Slot[] = ["who", "can", "did", "audit"];
+const EFFECT_STATUSES: ReadonlySet<string> = new Set([
+  "planned",
+  "dispatched",
+  "confirmed",
+  "failed",
+  "reverted",
+]);
 const present = (value: string | undefined): value is string =>
   value !== undefined && value !== "";
 const requireText = (name: string, value: string): void => {
-  if (value.trim() === "") throw new TypeError(`${name} is required`);
+  // A JavaScript caller can leave a member out.
+  if (typeof value !== "string" || value.trim() === "")
+    throw new TypeError(`${name} is required`);
 };
 
 /** Format UTC like Python datetime: microseconds when non-zero, no fraction otherwise. */
@@ -120,6 +129,10 @@ function validate(input: Input): void {
   }
   if (input.effect !== undefined) {
     requireText("effect type", input.effect.type);
+    if (!EFFECT_STATUSES.has(input.effect.status))
+      throw new TypeError(
+        `unsupported effect status ${JSON.stringify(input.effect.status)}: use ${[...EFFECT_STATUSES].join(", ")}`,
+      );
     requireText(
       "effect irreversibility class",
       input.effect.irreversibilityClass,

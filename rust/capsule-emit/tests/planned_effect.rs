@@ -45,7 +45,8 @@ fn every_accepted_effect_verifies() {
                             }
                             "dispatched" => response.is_none(),
                             "confirmed" => response.is_some(),
-                            _ => true,
+                            "failed" | "reverted" => true,
+                            _ => false,
                         };
 
                     let capsule = match seal(&input) {
