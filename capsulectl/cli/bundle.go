@@ -1034,6 +1034,7 @@ func bundleCommands() []*cobra.Command {
 				err = AtomicFile(htmlPath, []byte(page), false)
 				if published(htmlPath, err) {
 					sayNotice()
+					sayWrote(c, htmlPath)
 				}
 				if err != nil {
 					return existingOutput("--html", htmlPath, "", recorded, err)
@@ -1053,6 +1054,7 @@ func bundleCommands() []*cobra.Command {
 				err = AtomicFile(out, encoded, false)
 				if published(out, err) {
 					sayNotice()
+					sayWrote(c, out)
 				}
 				if notice != "" {
 					result = map[string]any{"reader_notice": notice}
@@ -1162,6 +1164,11 @@ func existingOutput(flag, path, page string, recorded bool, err error) error {
 		return Hint(ErrInput, fmt.Sprintf("%s %s appeared while this command ran; nothing was overwritten%s", flag, shownPath(path), onRecord))
 	}
 	return Hint(ErrInput, fmt.Sprintf("%s %s appeared while this command ran; nothing was overwritten; pass another path", flag, shownPath(path)))
+}
+
+// sayWrote names on stderr a file the command wrote; stdout is the result.
+func sayWrote(c *cobra.Command, path string) {
+	fmt.Fprintf(c.ErrOrStderr(), "Wrote %s.\n", shownPath(path))
 }
 
 // published reports whether AtomicFile, which returned err, wrote the new file

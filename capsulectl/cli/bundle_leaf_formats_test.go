@@ -169,7 +169,7 @@ func TestBundleAndDiscloseWarnAboutOlderReaders(t *testing.T) {
 
 				code, stdout, stderr := run("--out", path("b.json"))
 				require.Equal(t, 0, code, stderr)
-				assert.Equal(t, line, stderr)
+				assert.Equal(t, line+"Wrote "+path("b.json")+".\n", stderr)
 				if line == "" {
 					assert.Empty(t, stdout)
 				} else {
@@ -188,7 +188,7 @@ func TestBundleAndDiscloseWarnAboutOlderReaders(t *testing.T) {
 
 				code, _, stderr = run("--html", path("page.html"), "--out", path("with-page.json"))
 				require.Equal(t, 0, code, stderr)
-				assert.Equal(t, line, stderr, "once for both files")
+				assert.Equal(t, line+"Wrote "+path("page.html")+".\nWrote "+path("with-page.json")+".\n", stderr, "the notice once for both files")
 
 				code, stdout, stderr = run("--out", path("b.json"))
 				assert.Equal(t, 2, code)
