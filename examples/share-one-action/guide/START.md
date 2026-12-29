@@ -21,7 +21,7 @@ Follow the steps **by hand**, or give your **coding agent** this:
 Open a shell in your app’s root folder, with your app’s Python environment activated.
 
 ```sh
-python -m pip install --upgrade --only-binary=:all: 'capsule-evidence>=0.29.1'
+python -m pip install --upgrade --only-binary=:all: 'capsule-evidence>=0.31.0'
 ```
 
 ```sh
@@ -29,6 +29,8 @@ python -m pip install --upgrade --only-binary=:all: 'capsule-evidence>=0.29.1'
 ```
 
 [Setup](start.sh) checks the starter and unpacks it outside Git. Setup prints the path of a private folder. Keep it.
+
+If your app has no sign-in of its own, such as a queue or a script that was given no token, set `account = None` in the lines you paste, skip signing in at step 3 and skip step 6. Do not make a user or a token for this.
 
 If your app is a server, run `python -m action_setup service`. Make the edits it prints, restart the server in the background from this shell, then go to **step 2**.
 
@@ -70,6 +72,8 @@ python ../guide/ready.py
 
 Anything other than READY means not ready: do not run your test. This includes an error from the command itself. Fix the named problem and run the check again.
 
+**Command or chat** · Start your test from the setup shell too. A command or chat records only there, or in a shell where both `ONE_ACTION_HOME` and `PYTHONPATH` are set as [start.sh](start.sh) sets them. Started any other way, it records nothing and does not say so.
+
 ## 3 · Record and check
 
 Sign in to your app and try two safe actions. Check the replies. Check that the agent ID, the reference and any trace ID printed with **Recorded** match your own log. Then send no more test actions until you have run the commands below, and in a chat type `quit`: they take the latest record.
@@ -83,6 +87,8 @@ python -m one_action prepare && python -m one_action check
 The last line is `VALID`. One row says `NOT SHOWN`: no witness receipt is included yet. The signature row shows `–` where the viewer says `pass`: the signature checks, but a key does not say whose it is.
 
 Later server records stay local and unwitnessed in `later/` by default. To export the latest, stop the server, copy `later/` to a new private `snapshot/` beside it and run `ONE_ACTION_HOME="$ONE_ACTION_HOME/snapshot" python -m one_action prepare` in the setup shell.
+
+A command or chat stops recording once you run `prepare`, and does not say so.
 
 ## 4 · Edit copy
 
@@ -151,7 +157,7 @@ Before you finish, check what you have seen:
 python -m exchange finish
 ```
 
-Look for **Received 1** from each side. Look for `byte-identical` after each of your log files: the exchange did not change them. Check that the only changes in your app are the lines you pasted. A refusal does not tell the other side whether the record exists.
+Look for **Received 1** from each side. Look for `byte-identical` after each of your log files: the exchange did not change them. Check that the only changes in your app are the lines you pasted. A refusal prints as `no_such_subject` here, even for a record that exists: it does not tell the other side whether the record exists.
 
 **INCOMPLETE** · Exit 2, with no FAIL row. The record matches its ID and its signature checks. Three things stay open: who owns the key, how the sender chose the record, and whether a witness saw the log.
 
@@ -159,7 +165,7 @@ Look for **Received 1** from each side. Look for `byte-identical` after each of 
 
 Public and linkable at https://witness.agentactioncapsule.org
 
-- Signed checkpoint, stable log ID (path hash), current and previous sizes and root hashes, consistency proof and timestamp.
+- Signed checkpoint, stable log ID (random for a new ledger), current and previous sizes and root hashes, consistency proof and timestamp.
 - Signing key ID, signature, ML-DSA public key, registration time and inclusion receipt.
 
 The contents of your actions and your private key stay on your computer. Publish only if you agree, and only once.
@@ -168,4 +174,4 @@ The contents of your actions and your private key stay on your computer. Publish
 python -m one_action witness --publish-checkpoint
 ```
 
-Keep `witnessed.json`. In the rows printed, check that `https://witness.agentactioncapsule.org` is marked `ok`. The verifier’s last line is `VALID`. The witness’s time does not show that the action was correct, authorized or agreed. Then close the shell.
+Keep `witnessed.json`. In the rows printed, check that `https://witness.agentactioncapsule.org` is marked `ok`. The verifier’s last line is `VALID`. To check the receipt in the [viewer](https://agentactioncapsule.org/docs/verify-a-capsule), select the public key and also give `kit/witnesses.json` from the private folder as the **Witness directory**. Without it the page checks no receipt. The witness’s time does not show that the action was correct, authorized or agreed. Then close the shell.
