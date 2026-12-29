@@ -60,6 +60,11 @@ among maintainers; significant changes get an issue first. Maintainers aim for
 consensus; where it can't be reached, a majority of maintainers decides, and the
 rationale is recorded in the issue or PR.
 
+A change to how a capsule, a log entry or a checkpoint is built or checked
+follows the specification. Where the code and the specification disagree, the
+specification is fixed first, in its own repository, and this repository follows
+it.
+
 The **formats** are individual IETF Internet-Drafts (among them
 `draft-mih-scitt-agent-action-capsule`), not working group documents. Their
 authors hold change control until an IETF working group adopts one; from then
