@@ -591,8 +591,39 @@ func countersignPlainCases(t *testing.T) string {
 // The requester's key and signature, new with every run.
 var countersignRequester = regexp.MustCompile(`"(key_id|requester_signature)":"[0-9a-f]+"`)
 
+func TestFixedBytesSealedDisclosure(t *testing.T) {
+	pin(t, "sealed disclosure", sealedDisclosureBytes(t))
+}
+
+// sealedDisclosureBytes is what a disclose puts in the store: the record it
+// seals, byte for byte but for the nonce.
+func sealedDisclosureBytes(t *testing.T) string {
+	t.Helper()
+	d := newDisclosureProfile(t)
+	root := d.publish("check-config", `{"check":"config <é> & more","result":"same"}`)
+	d.checkpoint()
+	d.report("disclose", root)
+	ids := d.logIDs()
+	require.Len(t, ids, 2)
+	p, err := LoadProfile("rep")
+	require.NoError(t, err)
+	target, err := OpenTarget(t.Context(), p, UseRead)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, target.Close()) }()
+	record, err := target.Artifacts.Get(t.Context(), ids[1])
+	require.NoError(t, err)
+	var out strings.Builder
+	for _, a := range record.Artifacts {
+		fmt.Fprintf(&out, "%s %s\n", a.Name, disclosureNonce.ReplaceAllString(string(a.Content), `"nonce":"<nonce>"`))
+	}
+	return strings.TrimSuffix(out.String(), "\n")
+}
+
+var disclosureNonce = regexp.MustCompile(`"nonce":"[0-9a-f]{64}"`)
+
 // Printed by capsulectl/v0.1.33 (fixed_bytes_plain_test.go).
 var plainPinned = map[string]string{
+	"sealed disclosure": `payload {"nonce":"<nonce>","payloads_mode":"all","revealed":{"00c9c3c55e8569fe8a197ac2dcd1a1275b1faa6a6b2587a12d067ae27165fb64":{"agent_input":"14b19a5b98794a7cf23f440794d168b7d76738aef68cccf5e4ee52b5d13625e1"}},"root":"00c9c3c55e8569fe8a197ac2dcd1a1275b1faa6a6b2587a12d067ae27165fb64","suppressed_fields":[],"type":"disclosure_record"}`,
 	"countersign members": `countersignatures empty list | sent 9df202e9 | exit 1 | verify b34b7aa5 exit 0
 countersignatures empty object | sent 01d01074 | exit 1 | verify e3b0c442 exit 2: bundle countersignatures member is not an array
 countersignatures list of junk | sent 33d21bd8 | exit 1 | verify e3b0c442 exit 1: countersignatures[0] is malformed: json: cannot unmarshal number into Go value of type cli.CountersignatureEntry
