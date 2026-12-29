@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/action-state-group/capsule-evidence/go/store"
@@ -92,27 +93,12 @@ var SubjectPhase = []SubjectStep{
 // SubjectJSON runs SubjectPhase on dir/shelf.db (after ContinuePhase) and
 // returns the vector: the phase with each step's outcome.
 func SubjectJSON(ctx context.Context, dir string) ([]byte, error) {
-	path := filepath.Join(dir, FileName)
-	steps := make([]SubjectStep, len(SubjectPhase))
-	copy(steps, SubjectPhase)
+	steps := slices.Clone(SubjectPhase)
 	roots := map[string]string{}
-	var e *env
-	for i := range steps {
-		step := &steps[i]
-		err := func() error {
-			if (e == nil) != (step.Op == "open") {
-				return fmt.Errorf("%s with the shelf %s", step.Op, map[bool]string{true: "released", false: "open"}[e == nil])
-			}
-			if step.Op == "open" {
-				var err error
-				e, err = open(ctx, path, step.Stream, Start.Add(time.Duration(step.At)*time.Second))
-				return err
-			}
-			if step.Op == "release" {
-				err := e.release()
-				e = nil
-				return err
-			}
+	err := runSteps(ctx, filepath.Join(dir, FileName), "subject step", "the phase left the shelf open", len(steps),
+		func(i int) (string, string, int64, bool) { return steps[i].Op, steps[i].Stream, steps[i].At, false },
+		func(i int, e *env, _ time.Time) error {
+			step := &steps[i]
 			book, err := e.shelf.Open(ctx, step.Book)
 			if err != nil {
 				return err
@@ -146,16 +132,10 @@ func SubjectJSON(ctx context.Context, dir string) ([]byte, error) {
 				step.Expect = "ok"
 			}
 			return nil
-		}()
-		if err != nil {
-			if e != nil {
-				err = errors.Join(err, e.release())
-			}
-			return nil, fmt.Errorf("subject step %d (%s): %w", i+1, step.Op, err)
-		}
-	}
-	if e != nil {
-		return nil, errors.Join(errors.New("the phase left the shelf open"), e.release())
+		},
+	)
+	if err != nil {
+		return nil, err
 	}
 	return marshal(map[string]any{
 		"description": "The subject vectors (evidencebook#116 design note section 4; #1012, #1013), written by internal/shelfscript (EB_WRITE_SHELF_VECTORS=1 go test ./internal/shelfscript). Run the steps on the scripted shelf after continue_phase (script.json); every step's expect must match (invalid: the book refuses the step and writes nothing), and the dump afterwards is after-subject.json. subject_root seals a subject_root record declaring {subject_kind, subject_id, membership}; member appends an observation (epistemic_type observed_event) with the one payload, correlation.exchange_id the step's exchange, and one cites link to the subject_root this phase sealed for subject_id; close closes that subject; checkpoint checkpoints the book, committing each changed index root first.",

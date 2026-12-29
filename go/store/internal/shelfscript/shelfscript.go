@@ -16,7 +16,6 @@ import (
 	"crypto/ed25519"
 	"crypto/sha256"
 	"database/sql"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -122,10 +121,30 @@ func openDB(path string) (*sql.DB, error) {
 	return db, nil
 }
 
+// publicKey is key's Ed25519 public half as an independent copy.
+func publicKey(key ed25519.PrivateKey) ed25519.PublicKey {
+	return ed25519.PublicKey(slices.Clone(key[ed25519.SeedSize:]))
+}
+
+// publicKeyHex is key's Ed25519 public half as 64 lowercase hex characters.
+func publicKeyHex(key ed25519.PrivateKey) string {
+	return hex.EncodeToString(publicKey(key))
+}
+
+// vacuumCopy writes a consistent copy of the SQLite file at src to dst.
+func vacuumCopy(ctx context.Context, src, dst string) error {
+	original, err := openDB(src)
+	if err != nil {
+		return err
+	}
+	_, err = original.ExecContext(ctx, `VACUUM INTO ?`, dst)
+	return errors.Join(err, original.Close())
+}
+
 // Directory is the cadence's witness directory: the script's one witness.
 func Directory() (aacwitness.Directory, error) {
 	raw := fmt.Sprintf(`{"witnesses": [{"name": "test witness", "endpoint": %q, "key_ids": [%q]}]}`,
-		WitnessURL, hex.EncodeToString(WitnessKey.Public().(ed25519.PublicKey)))
+		WitnessURL, publicKeyHex(WitnessKey))
 	return aacwitness.ParseDirectory([]byte(raw))
 }
 
@@ -134,7 +153,7 @@ func open(ctx context.Context, path, stream string, at time.Time) (*env, error) 
 	if err != nil {
 		return nil, err
 	}
-	originals, err := artifactsqlite.New(db, Namespace, []ed25519.PublicKey{SignerKey.Public().(ed25519.PublicKey)})
+	originals, err := artifactsqlite.New(db, Namespace, []ed25519.PublicKey{publicKey(SignerKey)})
 	if err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
@@ -354,25 +373,56 @@ func Continue(ctx context.Context, dir string) error {
 	return Run(ctx, filepath.Join(dir, FileName), ContinuePhase)
 }
 
-// Run runs steps on the shelf file at path.
-func Run(ctx context.Context, path string, steps []Step) error {
+// runSteps runs n steps with a shared open/release lifecycle, wrapping any
+// error with label and releasing the shelf on failure or if left open.
+func runSteps(ctx context.Context, path, label, leftOpen string, n int,
+	meta func(int) (op, stream string, at int64, allowClosed bool),
+	run func(i int, e *env, lastNow time.Time) error,
+) error {
 	var e *env
-	var now time.Time
-	for i, step := range steps {
+	var lastNow time.Time
+	for i := range n {
+		op, stream, at, allowClosed := meta(i)
 		err := func() error {
-			if (e == nil) != (step.Op == "open" || step.Op == "plant_pending") {
-				return fmt.Errorf("%s with the shelf %s", step.Op, map[bool]string{true: "released", false: "open"}[e == nil])
+			if (e == nil) != (op == "open" || allowClosed) {
+				return fmt.Errorf("%s with the shelf %s", op, map[bool]string{true: "released", false: "open"}[e == nil])
 			}
-			switch step.Op {
+			switch op {
 			case "open":
 				var err error
-				e, err = open(ctx, path, step.Stream, Start.Add(time.Duration(step.At)*time.Second))
+				e, err = open(ctx, path, stream, Start.Add(time.Duration(at)*time.Second))
 				return err
 			case "release":
-				now = e.clock.Now()
+				lastNow = e.clock.Now()
 				err := e.release()
 				e = nil
 				return err
+			default:
+				return run(i, e, lastNow)
+			}
+		}()
+		if err != nil {
+			if e != nil {
+				err = errors.Join(err, e.release())
+			}
+			return fmt.Errorf("%s %d (%s): %w", label, i+1, op, err)
+		}
+	}
+	if e != nil {
+		return errors.Join(errors.New(leftOpen), e.release())
+	}
+	return nil
+}
+
+// Run runs steps on the shelf file at path.
+func Run(ctx context.Context, path string, steps []Step) error {
+	return runSteps(ctx, path, "step", "the script left the shelf open", len(steps),
+		func(i int) (string, string, int64, bool) {
+			return steps[i].Op, steps[i].Stream, steps[i].At, steps[i].Op == "plant_pending"
+		},
+		func(i int, e *env, now time.Time) error {
+			step := steps[i]
+			switch step.Op {
 			case "host_append":
 				return e.appendHost(ctx, step.N)
 			case "append":
@@ -394,18 +444,8 @@ func Run(ctx context.Context, path string, steps []Step) error {
 				return plantPending(ctx, path, step.Book, pendingEntry(step.Subject), now.Add(time.Duration(step.At)*time.Second))
 			}
 			return fmt.Errorf("unknown step %q", step.Op)
-		}()
-		if err != nil {
-			if e != nil {
-				err = errors.Join(err, e.release())
-			}
-			return fmt.Errorf("step %d (%s): %w", i+1, step.Op, err)
-		}
-	}
-	if e != nil {
-		return errors.Join(errors.New("the script left the shelf open"), e.release())
-	}
-	return nil
+		},
+	)
 }
 
 // Hold opens the scripted shelf in dir, holding its writer lock until the
@@ -466,15 +506,14 @@ func plantPending(ctx context.Context, path, bookID string, entry store.Entry, a
 // Script is the vector's script member: the host parameters and both
 // phases, which an implementation in another language runs as Run does.
 func Script() ([]byte, error) {
-	public := func(key ed25519.PrivateKey) string { return hex.EncodeToString(key.Public().(ed25519.PublicKey)) }
 	return marshal(map[string]any{
 		"description": "The scripted shelf of evidencebook#254 §5, written by internal/shelfscript (EB_WRITE_SHELF_VECTORS=1 go test ./internal/shelfscript). Run write_phase on a new file, then continue_phase; after-write.json and after-continue.json are the dumps (Dump) after each. Random streams are internal/detrand's: block i of stream s is SHA-256(UTF8(s) ‖ uint64be(i)). The witness receipt for each witnessed tick is in the dumps' cadence_ticks.receipt.",
 		"file":        FileName,
 		"start":       Start.Format(time.RFC3339),
 		"keys": map[string]any{
-			"signer_seed": hex.EncodeToString(SignerKey.Seed()), "signer_public": public(SignerKey),
-			"checkpoint_seed": hex.EncodeToString(CheckpointKey.Seed()), "checkpoint_public": public(CheckpointKey),
-			"witness_seed": hex.EncodeToString(WitnessKey.Seed()), "witness_public": public(WitnessKey),
+			"signer_seed": hex.EncodeToString(SignerKey.Seed()), "signer_public": publicKeyHex(SignerKey),
+			"checkpoint_seed": hex.EncodeToString(CheckpointKey.Seed()), "checkpoint_public": publicKeyHex(CheckpointKey),
+			"witness_seed": hex.EncodeToString(WitnessKey.Seed()), "witness_public": publicKeyHex(WitnessKey),
 		},
 		"host_parameters": map[string]any{
 			"operator": Operator, "developer": "", "authenticated_indexes": "defaults",
@@ -495,21 +534,9 @@ func Script() ([]byte, error) {
 	})
 }
 
-// base64url is unpadded base64url, as the shelf stores statements.
-func base64url(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
-
 func digest(b []byte) string {
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
-}
-
-// rawJSON keeps stored JSON text as it is when the dump is indented: a
-// string, so its bytes are compared, not its meaning.
-func rawJSON(b []byte) any {
-	if b == nil {
-		return nil
-	}
-	return string(b)
 }
 
 // marshal is a dump's bytes: indented JSON with sorted keys and a final

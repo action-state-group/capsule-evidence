@@ -4,11 +4,10 @@ package shelfscript
 
 import (
 	"context"
-	"crypto/ed25519"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/action-state-group/capsule-evidence/go/store"
@@ -89,25 +88,12 @@ var RecordTimePhase = []RecordTimeStep{
 // RecordTimeJSON runs RecordTimePhase on dir/shelf.db (after MigratePhase)
 // and returns the vector: the phase with each step's receipt and outcome.
 func RecordTimeJSON(ctx context.Context, dir string) ([]byte, error) {
-	path := filepath.Join(dir, FileName)
-	steps := make([]RecordTimeStep, len(RecordTimePhase))
-	copy(steps, RecordTimePhase)
-	var e *env
-	for i := range steps {
-		step := &steps[i]
-		err := func() error {
-			if (e == nil) != (step.Op == "open") {
-				return fmt.Errorf("%s with the shelf %s", step.Op, map[bool]string{true: "released", false: "open"}[e == nil])
-			}
+	steps := slices.Clone(RecordTimePhase)
+	err := runSteps(ctx, filepath.Join(dir, FileName), "record time step", "the phase left the shelf open", len(steps),
+		func(i int) (string, string, int64, bool) { return steps[i].Op, steps[i].Stream, steps[i].At, false },
+		func(i int, e *env, _ time.Time) error {
+			step := &steps[i]
 			switch step.Op {
-			case "open":
-				var err error
-				e, err = open(ctx, path, step.Stream, Start.Add(time.Duration(step.At)*time.Second))
-				return err
-			case "release":
-				err := e.release()
-				e = nil
-				return err
 			case "append":
 				return e.append(ctx, step.Book, observation(step.Subject, step.Payload))
 			case "stamp":
@@ -160,7 +146,7 @@ func RecordTimeJSON(ctx context.Context, dir string) ([]byte, error) {
 				if err != nil {
 					return err
 				}
-				result, err := store.VerifyHandover(h, hex.EncodeToString(CheckpointKey.Public().(ed25519.PublicKey)), directory)
+				result, err := store.VerifyHandover(h, publicKeyHex(CheckpointKey), directory)
 				if err != nil {
 					return err
 				}
@@ -168,16 +154,10 @@ func RecordTimeJSON(ctx context.Context, dir string) ([]byte, error) {
 				return nil
 			}
 			return fmt.Errorf("unknown step %q", step.Op)
-		}()
-		if err != nil {
-			if e != nil {
-				err = errors.Join(err, e.release())
-			}
-			return nil, fmt.Errorf("record time step %d (%s): %w", i+1, step.Op, err)
-		}
-	}
-	if e != nil {
-		return nil, errors.Join(errors.New("the phase left the shelf open"), e.release())
+		},
+	)
+	if err != nil {
+		return nil, err
 	}
 	return marshal(map[string]any{
 		"description": "The record time vectors of evidencebook#461 (docs/design/461-shelf-facts.md §2.6), written by internal/shelfscript (EB_WRITE_SHELF_VECTORS=1 go test ./internal/shelfscript). Run the steps on the scripted shelf after migrate_phase (script.json); every step's expect must match, and the dump afterwards is after-record-time.json. A witness step reports its receipt for the newest finished tick; a record_time step calls RecordTime(book_id, position, witnesses), witnesses being receipt URLs; a handover step hands the shelf over at its newest stamp and verifies it.",

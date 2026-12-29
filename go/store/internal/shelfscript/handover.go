@@ -4,8 +4,6 @@ package shelfscript
 
 import (
 	"context"
-	"crypto/ed25519"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"os"
@@ -30,12 +28,7 @@ func HandoverJSON(ctx context.Context, dir string) ([]byte, error) {
 	}
 	defer os.RemoveAll(scratch)
 	path := filepath.Join(scratch, FileName)
-	original, err := openDB(filepath.Join(dir, FileName))
-	if err != nil {
-		return nil, err
-	}
-	_, err = original.ExecContext(ctx, `VACUUM INTO ?`, path)
-	if err := errors.Join(err, original.Close()); err != nil {
+	if err := vacuumCopy(ctx, filepath.Join(dir, FileName), path); err != nil {
 		return nil, err
 	}
 	e, err := open(ctx, path, "evidencebook shelf vectors/handover", Start.Add(3*time.Hour))
@@ -60,7 +53,7 @@ func VerifyHandoverJSON(raw []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	result, err := store.VerifyHandover(h, hex.EncodeToString(CheckpointKey.Public().(ed25519.PublicKey)), directory)
+	result, err := store.VerifyHandover(h, publicKeyHex(CheckpointKey), directory)
 	if err != nil {
 		return nil, err
 	}

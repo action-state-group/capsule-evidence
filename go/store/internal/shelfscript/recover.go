@@ -235,12 +235,7 @@ func PlantMigrationCheckpointed(ctx context.Context, dir string) error {
 	}
 	defer os.RemoveAll(scratch)
 	copyPath := filepath.Join(scratch, FileName)
-	original, err := openDB(path)
-	if err != nil {
-		return err
-	}
-	_, err = original.ExecContext(ctx, `VACUUM INTO ?`, copyPath)
-	if err := errors.Join(err, original.Close()); err != nil {
+	if err := vacuumCopy(ctx, path, copyPath); err != nil {
 		return err
 	}
 	c, err := open(ctx, copyPath, plantStream, Start.Add(plantAt*time.Second))

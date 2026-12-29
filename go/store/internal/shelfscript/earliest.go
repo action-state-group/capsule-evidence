@@ -4,8 +4,6 @@ package shelfscript
 
 import (
 	"context"
-	"crypto/ed25519"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -46,43 +44,37 @@ type EarliestQuery struct {
 // the witnessed checkpoint of the same step on a second copy that appends
 // another record: the holder's key, the shelf log and the anchor's size,
 // with another root, which a handover must refuse as a witnessed checkpoint.
-func EarliestReceiptJSON(ctx context.Context, dir string) ([]byte, error) {
+func EarliestReceiptJSON(ctx context.Context, dir string) (out []byte, err error) {
 	scratch, err := os.MkdirTemp("", "shelf-earliest-")
 	if err != nil {
 		return nil, err
 	}
 	defer os.RemoveAll(scratch)
-	original, err := openDB(filepath.Join(dir, FileName))
-	if err != nil {
-		return nil, err
-	}
 	var envs []*env
-	for _, name := range []string{"main", "forked"} {
-		path := filepath.Join(scratch, name, FileName)
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			return nil, errors.Join(err, original.Close())
-		}
-		if _, err := original.ExecContext(ctx, `VACUUM INTO ?`, path); err != nil {
-			return nil, errors.Join(err, original.Close())
-		}
-		e, err := open(ctx, path, EarliestStream, Start.Add(14600*time.Second))
-		if err != nil {
-			return nil, errors.Join(err, original.Close())
-		}
-		envs = append(envs, e)
-	}
-	release := func(err error) error {
+	defer func() {
 		for _, e := range envs {
 			err = errors.Join(err, e.release())
 		}
-		return errors.Join(err, original.Close())
+	}()
+	for _, name := range []string{"main", "forked"} {
+		path := filepath.Join(scratch, name, FileName)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return nil, err
+		}
+		if err := vacuumCopy(ctx, filepath.Join(dir, FileName), path); err != nil {
+			return nil, err
+		}
+		e, err := open(ctx, path, EarliestStream, Start.Add(14600*time.Second))
+		if err != nil {
+			return nil, err
+		}
+		envs = append(envs, e)
 	}
 	forked, _, err := earliestStep(ctx, envs[1], "a9-forked")
 	if err != nil {
-		return nil, release(err)
+		return nil, err
 	}
-	out, err := earliest(ctx, envs[0], forked)
-	return out, release(err)
+	return earliest(ctx, envs[0], forked)
 }
 
 // earliestStep appends payload to deal/a, stamps, and witnesses the stamp
@@ -175,7 +167,7 @@ func earliest(ctx context.Context, e *env, forked store.HandoverCheckpoint) ([]b
 	}
 	return marshal(map[string]any{
 		"description": "The earliest-receipt-not-anchor vector of evidencebook#461 (docs/design/461-deal-profile.md §8.1, invariant C), written by internal/shelfscript (EB_WRITE_SHELF_VECTORS=1 go test ./internal/shelfscript). Replay handover under pinned_key and the script's witness directory, then each query's record time (book_id, position, witnesses, which are receipt URLs) from the handover must equal time, the holder's RecordTime: most records' earliest receipt belongs to a witnessed checkpoint before the anchor. forked is a checkpoint by the same key, of the same shelf log and at the anchor's size, cut on a copy that appended another record: a handover with it in place of a witnessed checkpoint must be refused, since the handed-over entries do not recompute its root.",
-		"pinned_key":  hex.EncodeToString(CheckpointKey.Public().(ed25519.PublicKey)),
+		"pinned_key":  publicKeyHex(CheckpointKey),
 		"handover":    h,
 		"queries":     queries,
 		"forked":      forked,
