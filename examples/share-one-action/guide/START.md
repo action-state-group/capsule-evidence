@@ -7,7 +7,7 @@ Operation names and agent IDs stay readable to anyone who holds the record, so k
 Place `guide/` beside your app. From the folder that holds your app’s folder:
 
 ```sh
-curl -fsSL https://github.com/action-state-group/capsule-evidence/archive/refs/heads/main.tar.gz | tar -xz --strip-components=3 capsule-evidence-main/examples/share-one-action/guide
+curl -fsSL https://github.com/action-state-group/capsule-evidence/archive/refs/tags/python/v0.31.0.tar.gz | tar -xz --strip-components=3 capsule-evidence-python-v0.31.0/examples/share-one-action/guide
 ```
 
 Leave [starter](one-action.zip) zipped.
@@ -21,7 +21,7 @@ Follow the steps **by hand**, or give your **coding agent** this:
 Open a shell in your app’s root folder, with your app’s Python environment activated.
 
 ```sh
-python -m pip install --upgrade --only-binary=:all: 'capsule-evidence>=0.29.1'
+python -m pip install --upgrade --only-binary=:all: 'capsule-evidence>=0.31.0'
 ```
 
 ```sh
@@ -163,7 +163,7 @@ Look for **Received 1** from each side. Look for `byte-identical` after each of 
 
 Public and linkable at https://witness.agentactioncapsule.org
 
-- Signed checkpoint, stable log ID (path hash), current and previous sizes and root hashes, consistency proof and timestamp.
+- Signed checkpoint, stable log ID (random for a new ledger), current and previous sizes and root hashes, consistency proof and timestamp.
 - Signing key ID, signature, ML-DSA public key, registration time and inclusion receipt.
 
 The contents of your actions and your private key stay on your computer. Publish only if you agree, and only once.
