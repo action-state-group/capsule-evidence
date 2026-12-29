@@ -6,6 +6,47 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+### Added: `answer()` on a database ledger
+
+- `answer()` and `answering_public_key()` take `answering_key_path=`, so a `mysql://` or `postgres://` ledger can answer an Evidence Request (#1393).
+- The five-minute example's README links the published store (#726).
+
+### Changed (go): a marked `agent_input_digest` commits no record header
+
+A capsule that marks `agent_input_commitment` no longer binds a header by that digest, and a disclosed value under such a record is not read as its header. A record that carries its header inline reads as before.
+
+### Changed (go, capsulectl, ts): take agent-action-capsule go v0.40.0 and ts 0.29.0
+
+The releases whose verifiers follow the commitment mark. The Go module and capsulectl require `agent-action-capsule/go` v0.40.0, and the npm package pins `@action-state-group/agent-action-capsule` 0.29.0.
+
+### Changed (python): require agent-action-capsule 0.30.0
+
+The first release whose verifiers read the commitment mark: an older one reports a bare value under a marked digest as matching.
+
+### Changed: agent-action-capsule 0.30 is allowed
+
+- `capsule-evidence-store` accepts `agent-action-capsule>=0.29.0,<0.31`; `capsule-evidence` requires `>=0.30.0,<0.31`.
+
+### Docs (capsulectl): how to check the hosted countersigner's countersignature
+
+- The README names the list countersign.actionstate.ai publishes for `countersign verify --directory` (#1080, part 2).
+
+### Fixed (capsulectl): refusals that name what to do
+
+- a command run without its input file names the flag or argument (#1529); `doctor --install-check` shows why a plugin was refused (#1314); a check plugin that changed since it was pinned says to pin it again (#1104); a countersign request the service did not accept says why (#1080); disclosing warns about a citation spelled other than SHA-256, which is not followed (#1211).
+
+### Fixed (python): the disclosure file check reads the commitment mark
+
+`verify_disclosure` and `capsule-evidence verify` on a disclosure file compared a disclosed input or output with its digest whatever the record's commitment mark said. A field marked `salted-pair/1` now matches only as its `{"salt", "value"}` pair, and a field under a mark this release does not know is not compared and fails with `disclosure_unchecked`.
+
+### Fixed: a refusal, a check and a few pages
+
+- `ledger view` ties a refusal to a later record of the same call for Dapr Agents and Inspect too (#1490).
+- The six-repository diagram in the README is centred (part of #1045).
+- The store contract says the MySQL store does not support MariaDB (#1444).
+- `adapters/buzz` has our own check of the block/buzz#4179 workflow-step fixture (#1203).
+- CI verifies a Python-built bundle with the Go verifier (#1085), and the tests name the leaf format they verify (#1320).
+
 ### Added (python, go, ts): a withheld field is committed as a salted pair, marked in the record
 
 - A digest-committed field can be withheld safely: `emit.SealInput.SaltInput`/`SaltOutput` (Go) and `salt_digests=True` or `produce.SealInput.salt_input`/`salt_output` (Python) commit the digest of a `{"salt", "value"}` pair under a new salt per field, mark it `agent_input_commitment`/`agent_output_commitment: "salted-pair/1"`, and return the pair, which the capsule does not hold. `verify_input_digest` takes the pair for a marked field and nothing else.
