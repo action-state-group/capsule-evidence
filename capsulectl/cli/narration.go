@@ -880,6 +880,8 @@ func verifyKey(result map[string]any, err error) (string, V) {
 		key = "say.verify.history_answers_no_request"
 	case errors.As(err, &errUnlistedKey{}):
 		key = "say.verify.unlisted_key"
+	case errors.As(err, &errSubjectShort{}):
+		key = "say.verify.subject_short"
 	case errors.As(err, &partly):
 		key = "say.verify.in_part"
 		vals["kinds"] = strings.Join(named(partly.kinds), ", ")

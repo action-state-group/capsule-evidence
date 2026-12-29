@@ -17,6 +17,7 @@ import (
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
+	evidencestore "github.com/action-state-group/capsule-evidence/go/store"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -77,22 +78,37 @@ func named(kinds []string) []string {
 var deliveringRelease = map[string]string{dealPlugin: "actionstate 0.53.0"}
 
 // coreChecked are the kinds of the bundle raw that the core reads itself: the
-// keys it verifies with or that only name a key, and the carried contents when
-// each one matches its digest and is named by what report, the bundle's verify
-// report, holds as signed.
-func coreChecked(raw []byte, report partReport) map[string]bool {
-	core := map[string]bool{aacbundle.RecordKeysKind: true, aacbundle.ParentLogWitnessKind: true}
+// keys it verifies with or that only name a key, a subject statement it could
+// evaluate, and the carried contents when each one matches its digest and is
+// named by what report, the bundle's verify report, holds as signed. short says
+// a subject statement is false: the file does not hold every record it claims.
+func coreChecked(raw []byte, report partReport) (core map[string]bool, short bool) {
+	core = map[string]bool{aacbundle.RecordKeysKind: true, aacbundle.ParentLogWitnessKind: true}
 	var bundle carryingBundle
 	if json.Unmarshal(raw, &bundle) == nil {
-		bundle.match(core, report)
+		bundle.match(core, &short, report)
 	}
-	return core
+	return core, short
+}
+
+// subjectAnswer is what raw, a bundle stating it holds every record about a
+// subject, shows: checked when the statement could be evaluated, holds when it
+// is true. It is evaluated only over a bundle that verifies in full on its own,
+// so a failure to verify that is never read as a false statement.
+func subjectAnswer(raw []byte) (checked, holds bool) {
+	bundle, err := evidencestore.VerifyBundle(raw)
+	if err != nil || bundle.FullyVerified() != nil || !bundle.AnchorAuthenticated {
+		return false, false
+	}
+	_, err = evidencestore.VerifySubjectBundle(raw)
+	return true, err == nil
 }
 
 // carryingBundle is what of a bundle holds contents: its records, disclosures,
 // own extensions and the member bundles of a composition. Members are read by their
 // exact names, as the verifier reads them.
 type carryingBundle struct {
+	raw         []byte
 	records     json.RawMessage
 	disclosures map[string]map[string]json.RawMessage
 	extensions  map[string]json.RawMessage
@@ -104,7 +120,7 @@ func (b *carryingBundle) UnmarshalJSON(raw []byte) error {
 	if err := json.Unmarshal(raw, &members); err != nil {
 		return err
 	}
-	b.records = members["records"]
+	b.raw, b.records = slices.Clone(raw), members["records"]
 	if disclosures, ok := members["disclosures"]; ok {
 		if err := json.Unmarshal(disclosures, &b.disclosures); err != nil {
 			return err
@@ -147,17 +163,22 @@ func (b carryingBundle) signed(report partReport) []byte {
 	return signed
 }
 
-// match sets, for a key declaration and each kind of carried contents in b and
-// in its members, whether every one holds: a declaration in the form that is
-// read, and every content hashing to its key and named under a signature in its
-// own bundle, so a replaced one does not match.
-func (b carryingBundle) match(matched map[string]bool, report partReport) {
+// match sets, for a key declaration, a subject statement and each kind of
+// carried contents in b and in its members, whether every one holds: a
+// declaration in the form that is read, a subject's records complete, and every
+// content hashing to its key and named under a signature in its own bundle, so
+// a replaced one does not match.
+func (b carryingBundle) match(matched map[string]bool, short *bool, report partReport) {
 	signed := b.signed(report)
 	for kind, block := range b.extensions {
 		var good bool
 		switch {
 		case kind == ProducerKeyExtensionKind:
 			good = declaresKey(block)
+		case kind == evidencestore.ExtensionSubject:
+			checked, holds := subjectAnswer(b.raw)
+			good = checked
+			*short = *short || checked && !holds
 		case carriesContents(kind):
 			good = blockMatches(block, signed)
 		default:
@@ -172,7 +193,7 @@ func (b carryingBundle) match(matched map[string]bool, report partReport) {
 		if i < len(reports) {
 			own = reports[i]
 		}
-		member.match(matched, own)
+		member.match(matched, short, own)
 	}
 }
 
@@ -239,6 +260,12 @@ func (e checkedInPart) answer() error {
 	}
 	return Hint(e, message)
 }
+
+// errSubjectShort is a file whose statement that it holds every record about
+// its subject is false, so its line says that and not that it was changed.
+type errSubjectShort struct{ error }
+
+func (e errSubjectShort) Unwrap() error { return e.error }
 
 // pluginOfAll is the one plugin that checks every kind, "" when there is none.
 // Carried contents alone do not say whose file it is.

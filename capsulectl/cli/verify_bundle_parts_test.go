@@ -184,6 +184,11 @@ func TestVerifyBundleSaysWhatToDoNext(t *testing.T) {
 	assert.Equal(t, "Checked in part: x-deal-v1 not checked. Update the capsulectl-deal plugin to the one from actionstate 0.53.0 or newer", decodeResult(t, out)["say"])
 }
 
+func contentsChecked(raw []byte, report partReport) map[string]bool {
+	core, _ := coreChecked(raw, report)
+	return core
+}
+
 func TestContentsMatchTheirRecord(t *testing.T) {
 	data := []byte(`{}`)
 	sum := sha256.Sum256(data)
@@ -200,7 +205,7 @@ func TestContentsMatchTheirRecord(t *testing.T) {
 		"not named":   {bundle("another", encoded), false},
 		"in a member": {map[string]any{"extensions": map[string]any{"composed/v1": map[string]any{"members": []any{map[string]any{"bundle": bundle(digest, "e30A")}}}}}, false},
 	} {
-		assert.Equal(t, one.want, coreChecked(mustMarshal(t, one.value), partReport{})["x/payloads"], name)
+		assert.Equal(t, one.want, contentsChecked(mustMarshal(t, one.value), partReport{})["x/payloads"], name)
 	}
 }
 
@@ -233,10 +238,10 @@ func TestContentsReadMembersByTheirExactNames(t *testing.T) {
 	sum := sha256.Sum256([]byte(`{}`))
 	digest := hex.EncodeToString(sum[:])
 	raw := `{"records":[],"Records":[{"d":"` + digest + `"}],"extensions":{"x/payloads":{"` + digest + `":"e30"}},"Extensions":{}}`
-	assert.False(t, coreChecked([]byte(raw), partReport{})["x/payloads"])
+	assert.False(t, contentsChecked([]byte(raw), partReport{})["x/payloads"])
 	bad := `{"records":[],"extensions":{"x/payloads":{"` + digest + `":"e30"}}}`
 	composed := `{"extensions":{"composed/v1":{"members":[{"bundle":` + bad + `,"Bundle":{}}],"Members":[]}}}`
-	good, seen := coreChecked([]byte(composed), partReport{})["x/payloads"]
+	good, seen := contentsChecked([]byte(composed), partReport{})["x/payloads"]
 	assert.True(t, seen && !good, "the member the verifier reads is the one matched")
 }
 
@@ -271,7 +276,7 @@ func TestVerifyBundleNamesNoCheckedContentsAsUnread(t *testing.T) {
 	sum := sha256.Sum256([]byte(`{}`))
 	digest := hex.EncodeToString(sum[:])
 	value := map[string]any{"records": []any{map[string]any{"d": digest}}, "extensions": map[string]any{"x/payloads": map[string]any{digest: "e30"}}}
-	assert.True(t, coreChecked(mustMarshal(t, value), partReport{})["x/payloads"])
+	assert.True(t, contentsChecked(mustMarshal(t, value), partReport{})["x/payloads"])
 	code, out, errOut := runCapsulectl(t, "verify", "--bundle", producedBundle(t, nil))
 	require.Equal(t, 0, code, out+errOut)
 	assert.NotContains(t, decodeResult(t, out), "not_read")
@@ -314,7 +319,7 @@ func TestContentsNamedByAMatchedDisclosure(t *testing.T) {
 		"extensions": map[string]any{"x/payloads": map[string]any{digest: "e30"}}})
 	for status, want := range map[string]bool{"disclosure_match": true, "withheld": false, "disclosure_mismatch": false} {
 		report := partReport{Disclosures: []disclosedMember{{CapsuleID: "c", Member: "agent_input", Status: status}}}
-		assert.Equal(t, want, coreChecked(raw, report)["x/payloads"], status)
+		assert.Equal(t, want, contentsChecked(raw, report)["x/payloads"], status)
 	}
 }
 
@@ -335,7 +340,7 @@ func TestContentsOfAMemberAfterAnAbsentOne(t *testing.T) {
 	raw := mustMarshal(t, map[string]any{"extensions": map[string]any{"composed/v1": map[string]any{"members": []any{map[string]any{}, map[string]any{"bundle": member}}}}})
 	var report partReport
 	require.NoError(t, json.Unmarshal([]byte(`{"extensions":[{"kind":"composed/v1","composed":{"members":[{},{"bundle":{"disclosures":[{"capsule_id":"c","member":"agent_input","status":"disclosure_match"}]}}]}}]}`), &report))
-	assert.True(t, coreChecked(raw, report)["x/payloads"])
+	assert.True(t, contentsChecked(raw, report)["x/payloads"])
 }
 
 // A part a person could not place by its kind is named in plain words.
@@ -345,4 +350,24 @@ func TestCheckedInPartNamesAReportsFigures(t *testing.T) {
 	code, out, errOut := runCapsulectl(t, "verify", "--bundle", path)
 	require.Equal(t, 11, code, out+errOut)
 	assert.Equal(t, "Checked in part: the figures in this report (contract-report/v1), x-vendor/1, that this file holds every record about its subject (x/subject) not checked.", decodeResult(t, out)["say"])
+}
+
+// A file stating it holds every record about its subject passes when it does,
+// and fails when the records show it does not.
+func TestVerifyBundleChecksASubjectStatement(t *testing.T) {
+	cases := map[string]struct {
+		code    int
+		verdict string
+	}{"full-field.json": {0, "VALID"}, "full-field-omits-member.json": {1, "INVALID"}}
+	for name, want := range cases {
+		path := filepath.Join("..", "..", "go", "store", "testdata", "subject", name)
+		code, out, errOut := runCapsulectl(t, "verify", "--bundle", path)
+		require.Equal(t, want.code, code, name+errOut)
+		result := decodeResult(t, out)
+		assert.Equal(t, want.verdict, result["verdict"], name)
+		if want.code != 0 {
+			assert.Contains(t, result["say"], "every record about its subject", name)
+			assert.NotContains(t, result["say"], "changed", name)
+		}
+	}
 }

@@ -19,6 +19,7 @@ import (
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
+	evidencestore "github.com/action-state-group/capsule-evidence/go/store"
 	"github.com/action-state-group/checkpointed-local-log/go/mmr"
 	"github.com/spf13/cobra"
 	"golang.org/x/net/html"
@@ -101,6 +102,7 @@ func checkBundleFile(c *cobra.Command, path string, newReader ExtensionReaderFac
 	// Only a pass is answered for: a failed or incomplete check stands as the
 	// core's, so nothing a plugin says can turn it into a pass.
 	var partly *checkedInPart
+	var short bool
 	if wholeFile && verdict == "VALID" && !env.NoHistory {
 		// The decoded bundle, so a duplicate or escaped member is read as the
 		// check above read it.
@@ -112,10 +114,14 @@ func checkBundleFile(c *cobra.Command, path string, newReader ExtensionReaderFac
 		if err != nil {
 			return err
 		}
-		core := coreChecked(decoded, found)
+		var core map[string]bool
+		core, short = coreChecked(decoded, found)
+		if short {
+			report["verdict"] = "INVALID"
+		}
 		kinds := coverage{core: core}.unchecked(found, found)
 		var next string
-		if plugin := pluginOfAll(kinds); plugin != "" && os.Getenv(forwardedEnv) == "" {
+		if plugin := pluginOfAll(kinds); plugin != "" && !short && os.Getenv(forwardedEnv) == "" {
 			plugins, refused := discoverPluginFor(plugin)
 			if i := slices.IndexFunc(plugins, func(info pluginInfo) bool { return info.Name == plugin }); i >= 0 {
 				return forwardVerify(c, plugins[i], path, raw, core, found)
@@ -125,7 +131,13 @@ func checkBundleFile(c *cobra.Command, path string, newReader ExtensionReaderFac
 				next = SafeError(err)
 			}
 		}
-		if len(kinds) == 0 {
+		if short {
+			// The line is the failure's; what else was not read stays listed.
+			delete(report, "not_read")
+			if len(kinds) > 0 {
+				report["not_read"] = partsNotRead(kinds, path)
+			}
+		} else if len(kinds) == 0 {
 			delete(report, "not_read")
 			markPartsChecked(c)
 		} else {
@@ -135,6 +147,9 @@ func checkBundleFile(c *cobra.Command, path string, newReader ExtensionReaderFac
 	}
 	if err := Output(c, report); err != nil {
 		return err
+	}
+	if short {
+		return errSubjectShort{Hint(ErrBundleInvalid, evidencestore.ExtensionSubject+": this file does not hold every record about its subject")}
 	}
 	if partly != nil {
 		return partly.answer()
