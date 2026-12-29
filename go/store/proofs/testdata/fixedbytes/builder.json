@@ -1,0 +1,158 @@
+{
+  "countersign": [
+    {
+      "name": "valid-key-a",
+      "value": {
+        "profile": "record-proofs/1",
+        "acceptance_digest": "481bccd5549e81029ee775768c1b691a837f6cf960120bdc0c36f586c735d4b0",
+        "received_at": "2026-12-06T09:00:00Z",
+        "receiver": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+        "sig": "621fcbf659b243125b30847e3b6701c868174a2b7fa251cf3a121f2ac67cd0382d52a39e4e8bce7009a6123d8bf7f7f2eebc790d9ea93d9ea4c3e32e5ac5730f"
+      }
+    },
+    {
+      "name": "valid-key-b",
+      "value": {
+        "profile": "record-proofs/1",
+        "acceptance_digest": "481bccd5549e81029ee775768c1b691a837f6cf960120bdc0c36f586c735d4b0",
+        "received_at": "2026-12-07T10:30:15Z",
+        "receiver": "a09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0",
+        "sig": "01290040a31964dac3f0eb3dd590538e429ef23787d4953c1429bcc180dc4a22fa051eceace0690d6831bc64378612fbd9d63a26f03d3514a5f6a1ae0f49a80b"
+      }
+    },
+    {
+      "name": "refuse-short-key",
+      "err": "proofs: the countersigning key is not an Ed25519 private key"
+    },
+    {
+      "name": "refuse-short-capsule-id",
+      "err": "proofs: capsule_id is not 64 lowercase hexadecimal digits"
+    },
+    {
+      "name": "refuse-uppercase-capsule-id",
+      "err": "proofs: capsule_id is not 64 lowercase hexadecimal digits"
+    }
+  ],
+  "built_files": [
+    {
+      "name": "empty-file",
+      "json": "{\"type\":\"record-proofs/1\",\"record\":{\"type\":\"agent-action-capsule\",\"digest_alg\":\"SHA-256\",\"digest\":\"481bccd5549e81029ee775768c1b691a837f6cf960120bdc0c36f586c735d4b0\"},\"stamps\":[],\"countersignatures\":[]}"
+    },
+    {
+      "name": "one-stamp-only",
+      "json": "{\"type\":\"record-proofs/1\",\"record\":{\"type\":\"agent-action-capsule\",\"digest_alg\":\"SHA-256\",\"digest\":\"481bccd5549e81029ee775768c1b691a837f6cf960120bdc0c36f586c735d4b0\"},\"stamps\":[{\"checkpoint\":\"0oRYR6MBJwRYIA8521RjVPJWyZLHylS3IHOJO4FT-WNaqLLEo5B1-lZ-D6IBdGh0dHBzOi8vc2hvcC5leGFtcGxlAmdyZWNvcmRzoFiUp2RraW5kbmNsbC1jaGVja3BvaW50Z2NhZGVuY2UaAAFRgGhsb2dfc2l6ZQdpaXNzdWVkX2F0dDIwMjYtMTItMDVUMTI6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgg9lD1u6IO1fxHSpUKxKsJp51cRZdHfP99Qt1ptWrmxlhvcHJldl9jb21taXRtZW50QFhAivo9Mn5NN6YlnA2utl18N8DKgmCY22jD1IJ-Jdg88HyqrMRsqMyzsPHKJM3VbFFxN-paipjRCBImpZwg4bnXDA\",\"inclusion_proof\":\"ggOCWCBWOGEx9hMh9wlBGVeBoKeECx6IduEN-0ecFujOZDbTn1ggYBrsjJnkh7OSMmQ1f8jmP_bGkMsNLYVZXe_xbtmyPAc\",\"receipts\":[\"0oRPowEnGQGLAQ-hBhprE_zeoRkBjKEggVhIgwQCglgg9i3WBUce8LENd71ckVJJoe7BK83kjs0YEQP9DuhMsJZYIGU-a3c9dhXBh9CriJsFVhoB6kjIA9_F9ouL_SlEHRoC9lhA6bo3MHEALMQURB59kuAF0nEuFCbhDXXgzCKI0fwBSJyen-01J7nWMr0peCHQ_ZIsDJ7OA8CSMdtlWtj4uyEtAw\",\"0oRHogEnGQGLAaEZAYyhIIFYJoMCAIFYIA9qqCcxu0Rbn-JBDWwj9RwENBCh4-lkTYIYRTmPz2Em9lhA9BSqlZpOxy407LD_NCJQebFBy2QiDotRmOXXfJNRywz3d6vyXjGxMmnSXb9pCaYJGZcZb0CQJI2Fe6wxHmJLCg\"]}],\"countersignatures\":[]}"
+    },
+    {
+      "name": "one-countersig-only",
+      "json": "{\"type\":\"record-proofs/1\",\"record\":{\"type\":\"agent-action-capsule\",\"digest_alg\":\"SHA-256\",\"digest\":\"481bccd5549e81029ee775768c1b691a837f6cf960120bdc0c36f586c735d4b0\"},\"stamps\":[],\"countersignatures\":[{\"profile\":\"record-proofs/1\",\"acceptance_digest\":\"481bccd5549e81029ee775768c1b691a837f6cf960120bdc0c36f586c735d4b0\",\"received_at\":\"2026-12-06T09:00:00Z\",\"receiver\":\"d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737\",\"sig\":\"621fcbf659b243125b30847e3b6701c868174a2b7fa251cf3a121f2ac67cd0382d52a39e4e8bce7009a6123d8bf7f7f2eebc790d9ea93d9ea4c3e32e5ac5730f\"}]}"
+    },
+    {
+      "name": "both-stamp-and-countersig",
+      "json": "{\"type\":\"record-proofs/1\",\"record\":{\"type\":\"agent-action-capsule\",\"digest_alg\":\"SHA-256\",\"digest\":\"481bccd5549e81029ee775768c1b691a837f6cf960120bdc0c36f586c735d4b0\"},\"stamps\":[{\"checkpoint\":\"0oRYR6MBJwRYIA8521RjVPJWyZLHylS3IHOJO4FT-WNaqLLEo5B1-lZ-D6IBdGh0dHBzOi8vc2hvcC5leGFtcGxlAmdyZWNvcmRzoFiUp2RraW5kbmNsbC1jaGVja3BvaW50Z2NhZGVuY2UaAAFRgGhsb2dfc2l6ZQdpaXNzdWVkX2F0dDIwMjYtMTItMDVUMTI6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgg9lD1u6IO1fxHSpUKxKsJp51cRZdHfP99Qt1ptWrmxlhvcHJldl9jb21taXRtZW50QFhAivo9Mn5NN6YlnA2utl18N8DKgmCY22jD1IJ-Jdg88HyqrMRsqMyzsPHKJM3VbFFxN-paipjRCBImpZwg4bnXDA\",\"inclusion_proof\":\"ggOCWCBWOGEx9hMh9wlBGVeBoKeECx6IduEN-0ecFujOZDbTn1ggYBrsjJnkh7OSMmQ1f8jmP_bGkMsNLYVZXe_xbtmyPAc\",\"receipts\":[\"0oRPowEnGQGLAQ-hBhprE_zeoRkBjKEggVhIgwQCglgg9i3WBUce8LENd71ckVJJoe7BK83kjs0YEQP9DuhMsJZYIGU-a3c9dhXBh9CriJsFVhoB6kjIA9_F9ouL_SlEHRoC9lhA6bo3MHEALMQURB59kuAF0nEuFCbhDXXgzCKI0fwBSJyen-01J7nWMr0peCHQ_ZIsDJ7OA8CSMdtlWtj4uyEtAw\",\"0oRHogEnGQGLAaEZAYyhIIFYJoMCAIFYIA9qqCcxu0Rbn-JBDWwj9RwENBCh4-lkTYIYRTmPz2Em9lhA9BSqlZpOxy407LD_NCJQebFBy2QiDotRmOXXfJNRywz3d6vyXjGxMmnSXb9pCaYJGZcZb0CQJI2Fe6wxHmJLCg\"]}],\"countersignatures\":[{\"profile\":\"record-proofs/1\",\"acceptance_digest\":\"481bccd5549e81029ee775768c1b691a837f6cf960120bdc0c36f586c735d4b0\",\"received_at\":\"2026-12-06T09:00:00Z\",\"receiver\":\"d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737\",\"sig\":\"621fcbf659b243125b30847e3b6701c868174a2b7fa251cf3a121f2ac67cd0382d52a39e4e8bce7009a6123d8bf7f7f2eebc790d9ea93d9ea4c3e32e5ac5730f\"}]}"
+    },
+    {
+      "name": "both-continued-with-second-entries",
+      "json": "{\"type\":\"record-proofs/1\",\"record\":{\"type\":\"agent-action-capsule\",\"digest_alg\":\"SHA-256\",\"digest\":\"481bccd5549e81029ee775768c1b691a837f6cf960120bdc0c36f586c735d4b0\"},\"stamps\":[{\"checkpoint\":\"0oRYR6MBJwRYIA8521RjVPJWyZLHylS3IHOJO4FT-WNaqLLEo5B1-lZ-D6IBdGh0dHBzOi8vc2hvcC5leGFtcGxlAmdyZWNvcmRzoFiUp2RraW5kbmNsbC1jaGVja3BvaW50Z2NhZGVuY2UaAAFRgGhsb2dfc2l6ZQdpaXNzdWVkX2F0dDIwMjYtMTItMDVUMTI6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgg9lD1u6IO1fxHSpUKxKsJp51cRZdHfP99Qt1ptWrmxlhvcHJldl9jb21taXRtZW50QFhAivo9Mn5NN6YlnA2utl18N8DKgmCY22jD1IJ-Jdg88HyqrMRsqMyzsPHKJM3VbFFxN-paipjRCBImpZwg4bnXDA\",\"inclusion_proof\":\"ggOCWCBWOGEx9hMh9wlBGVeBoKeECx6IduEN-0ecFujOZDbTn1ggYBrsjJnkh7OSMmQ1f8jmP_bGkMsNLYVZXe_xbtmyPAc\",\"receipts\":[\"0oRPowEnGQGLAQ-hBhprE_zeoRkBjKEggVhIgwQCglgg9i3WBUce8LENd71ckVJJoe7BK83kjs0YEQP9DuhMsJZYIGU-a3c9dhXBh9CriJsFVhoB6kjIA9_F9ouL_SlEHRoC9lhA6bo3MHEALMQURB59kuAF0nEuFCbhDXXgzCKI0fwBSJyen-01J7nWMr0peCHQ_ZIsDJ7OA8CSMdtlWtj4uyEtAw\",\"0oRHogEnGQGLAaEZAYyhIIFYJoMCAIFYIA9qqCcxu0Rbn-JBDWwj9RwENBCh4-lkTYIYRTmPz2Em9lhA9BSqlZpOxy407LD_NCJQebFBy2QiDotRmOXXfJNRywz3d6vyXjGxMmnSXb9pCaYJGZcZb0CQJI2Fe6wxHmJLCg\"]},{\"checkpoint\":\"0oRYR6MBJwRYIA8521RjVPJWyZLHylS3IHOJO4FT-WNaqLLEo5B1-lZ-D6IBdGh0dHBzOi8vc2hvcC5leGFtcGxlAmdyZWNvcmRzoFiUp2RraW5kbmNsbC1jaGVja3BvaW50Z2NhZGVuY2UaAAFRgGhsb2dfc2l6ZQdpaXNzdWVkX2F0dDIwMjYtMTItMDVUMTI6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgg9lD1u6IO1fxHSpUKxKsJp51cRZdHfP99Qt1ptWrmxlhvcHJldl9jb21taXRtZW50QFhAivo9Mn5NN6YlnA2utl18N8DKgmCY22jD1IJ-Jdg88HyqrMRsqMyzsPHKJM3VbFFxN-paipjRCBImpZwg4bnXDA\",\"inclusion_proof\":\"ggOCWCBWOGEx9hMh9wlBGVeBoKeECx6IduEN-0ecFujOZDbTn1ggYBrsjJnkh7OSMmQ1f8jmP_bGkMsNLYVZXe_xbtmyPAc\",\"receipts\":[\"0oRPowEnGQGLAQ-hBhprE_zeoRkBjKEggVhIgwQCglgg9i3WBUce8LENd71ckVJJoe7BK83kjs0YEQP9DuhMsJZYIGU-a3c9dhXBh9CriJsFVhoB6kjIA9_F9ouL_SlEHRoC9lhA6bo3MHEALMQURB59kuAF0nEuFCbhDXXgzCKI0fwBSJyen-01J7nWMr0peCHQ_ZIsDJ7OA8CSMdtlWtj4uyEtAw\",\"0oRHogEnGQGLAaEZAYyhIIFYJoMCAIFYIA9qqCcxu0Rbn-JBDWwj9RwENBCh4-lkTYIYRTmPz2Em9lhA9BSqlZpOxy407LD_NCJQebFBy2QiDotRmOXXfJNRywz3d6vyXjGxMmnSXb9pCaYJGZcZb0CQJI2Fe6wxHmJLCg\"]}],\"countersignatures\":[{\"profile\":\"record-proofs/1\",\"acceptance_digest\":\"481bccd5549e81029ee775768c1b691a837f6cf960120bdc0c36f586c735d4b0\",\"received_at\":\"2026-12-06T09:00:00Z\",\"receiver\":\"d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737\",\"sig\":\"621fcbf659b243125b30847e3b6701c868174a2b7fa251cf3a121f2ac67cd0382d52a39e4e8bce7009a6123d8bf7f7f2eebc790d9ea93d9ea4c3e32e5ac5730f\"},{\"profile\":\"record-proofs/1\",\"acceptance_digest\":\"481bccd5549e81029ee775768c1b691a837f6cf960120bdc0c36f586c735d4b0\",\"received_at\":\"2026-12-07T10:30:15Z\",\"receiver\":\"a09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0\",\"sig\":\"01290040a31964dac3f0eb3dd590538e429ef23787d4953c1429bcc180dc4a22fa051eceace0690d6831bc64378612fbd9d63a26f03d3514a5f6a1ae0f49a80b\"}]}"
+    },
+    {
+      "name": "deal-one-stamp-only",
+      "json": "{\"type\":\"record-proofs/1\",\"record\":{\"type\":\"agent-action-capsule\",\"digest_alg\":\"SHA-256\",\"digest\":\"8238aa4e5949478d9edfa9c1966a7795c2a7087eebd3d53cccba6d93ef96ecb7\"},\"stamps\":[{\"checkpoint\":\"0oRYR6MBJwRYIA8521RjVPJWyZLHylS3IHOJO4FT-WNaqLLEo5B1-lZ-D6IBdGh0dHBzOi8vc2hvcC5leGFtcGxlAmdyZWNvcmRzoFiUp2RraW5kbmNsbC1jaGVja3BvaW50Z2NhZGVuY2UaAAFRgGhsb2dfc2l6ZQdpaXNzdWVkX2F0dDIwMjYtMTItMDVUMTI6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgg9lD1u6IO1fxHSpUKxKsJp51cRZdHfP99Qt1ptWrmxlhvcHJldl9jb21taXRtZW50QFhAivo9Mn5NN6YlnA2utl18N8DKgmCY22jD1IJ-Jdg88HyqrMRsqMyzsPHKJM3VbFFxN-paipjRCBImpZwg4bnXDA\",\"inclusion_proof\":\"ggGCWCAgDrRJl0PJAv4ZikRPnIJ3-N7jVRFuvsLKEMnWmZXLplggwQlHMEF7fU3Zmzibt2mSGZLBe8R-hA0fppVCKw2cEeM\",\"receipts\":[\"0oRPowEnGQGLAQ-hBhprE_zeoRkBjKEggVhIgwQCglgg9i3WBUce8LENd71ckVJJoe7BK83kjs0YEQP9DuhMsJZYIGU-a3c9dhXBh9CriJsFVhoB6kjIA9_F9ouL_SlEHRoC9lhA6bo3MHEALMQURB59kuAF0nEuFCbhDXXgzCKI0fwBSJyen-01J7nWMr0peCHQ_ZIsDJ7OA8CSMdtlWtj4uyEtAw\"]}],\"countersignatures\":[]}"
+    }
+  ],
+  "new_builder_errors": [
+    {
+      "name": "refuse-empty-id",
+      "err": "proofs: capsule_id is not 64 lowercase hexadecimal digits"
+    },
+    {
+      "name": "refuse-short-id",
+      "err": "proofs: capsule_id is not 64 lowercase hexadecimal digits"
+    },
+    {
+      "name": "refuse-uppercase-id",
+      "err": "proofs: capsule_id is not 64 lowercase hexadecimal digits"
+    }
+  ],
+  "add_stamp_errors": [
+    {
+      "name": "refuse-no-receipts",
+      "err": "proofs: a stamp needs one or more Receipts"
+    },
+    {
+      "name": "refuse-wrong-record-id",
+      "err": "proofs: stamp is not a stamp of this record: evidencerequest: invalid: the inclusion path reaches no peak of the checkpoint"
+    },
+    {
+      "name": "refuse-corrupt-checkpoint-bytes",
+      "err": "proofs: stamp: checkpoint: evidencerequest: invalid: checkpoint: not one CBOR data item of the supported data model"
+    },
+    {
+      "name": "refuse-corrupt-inclusion-proof",
+      "err": "proofs: stamp is not a stamp of this record: evidencerequest: invalid: inclusion proof: not well formed: unexpected EOF"
+    },
+    {
+      "name": "refuse-corrupt-receipt-bytes",
+      "err": "proofs: stamp receipt 0: not a Receipt in the one form of profile v3 §6.2.2"
+    }
+  ],
+  "add_countersignature_errors": [
+    {
+      "name": "refuse-wrong-profile",
+      "err": "proofs: countersignature: profile \"other/1\" is not record-proofs/1"
+    },
+    {
+      "name": "refuse-wrong-record",
+      "err": "proofs: countersignature: names another record"
+    },
+    {
+      "name": "refuse-bad-receiver-len",
+      "err": "proofs: countersignature: receiver or sig is not hex of the right length"
+    },
+    {
+      "name": "refuse-bad-sig-len",
+      "err": "proofs: countersignature: receiver or sig is not hex of the right length"
+    },
+    {
+      "name": "refuse-bad-received-at",
+      "err": "proofs: countersignature: received_at is not a time"
+    },
+    {
+      "name": "refuse-forged-sig",
+      "err": "proofs: countersignature: signature does not verify"
+    }
+  ],
+  "continue_errors": [
+    {
+      "name": "refuse-bad-capsule-id",
+      "err": "proofs: capsule_id is not 64 lowercase hexadecimal digits"
+    },
+    {
+      "name": "refuse-invalid-json",
+      "err": "proofs: the file is not usable: not JSON, or a member name repeats"
+    },
+    {
+      "name": "refuse-duplicate-member",
+      "err": "proofs: the file is not usable: not JSON, or a member name repeats"
+    },
+    {
+      "name": "refuse-empty-object",
+      "err": "proofs: the file is not usable: not of the record-proofs/1 form"
+    },
+    {
+      "name": "refuse-wrong-record",
+      "err": "proofs: the file is not usable: about another record"
+    },
+    {
+      "name": "refuse-malformed-stamp-string",
+      "err": "proofs: stamp 0 is not of its form: not of the stamp form"
+    },
+    {
+      "name": "refuse-malformed-stamp-receipt-number",
+      "err": "proofs: stamp 0 is not of its form: a Receipt is not a string"
+    },
+    {
+      "name": "refuse-malformed-countersig-missing-field",
+      "err": "proofs: countersignature 0 is not of its form: not of the acceptance receipt form"
+    }
+  ]
+}

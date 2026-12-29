@@ -1,0 +1,1287 @@
+{
+  "core": [
+    {
+      "name": "source-no-link",
+      "result": {
+        "Outcome": "no proof file",
+        "Reason": "",
+        "Stamps": null,
+        "Countersignatures": null
+      }
+    },
+    {
+      "name": "source-fetch-failed",
+      "result": {
+        "Outcome": "could not fetch it",
+        "Reason": "503 service unavailable",
+        "Stamps": null,
+        "Countersignatures": null
+      }
+    },
+    {
+      "name": "source-zero-value",
+      "result": {
+        "Outcome": "proof file not usable",
+        "Reason": "no source was given",
+        "Stamps": null,
+        "Countersignatures": null
+      }
+    },
+    {
+      "name": "bad-capsule-id",
+      "result": {
+        "Outcome": "proof file not usable",
+        "Reason": "the record's capsule_id is not 64 lowercase hexadecimal digits",
+        "Stamps": null,
+        "Countersignatures": null
+      }
+    },
+    {
+      "name": "file-empty-entries",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [],
+        "Countersignatures": []
+      }
+    },
+    {
+      "name": "file-one-stamp-verified",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Witness": "witness-a",
+            "WitnessedTime": "2026-12-05T12:00:30Z",
+            "LogSignatureAttributed": true,
+            "Receipts": [
+              {
+                "Status": "verified",
+                "Witness": "witness-a",
+                "RegistrationTime": "2026-12-05T12:00:30Z",
+                "Reason": ""
+              },
+              {
+                "Status": "verified",
+                "Witness": "witness-b",
+                "RegistrationTime": null,
+                "Reason": ""
+              }
+            ]
+          }
+        ],
+        "Countersignatures": []
+      }
+    },
+    {
+      "name": "file-one-stamp-unattributed-log-key",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Witness": "witness-a",
+            "WitnessedTime": "2026-12-05T12:00:30Z",
+            "LogSignatureAttributed": false,
+            "Receipts": [
+              {
+                "Status": "verified",
+                "Witness": "witness-a",
+                "RegistrationTime": "2026-12-05T12:00:30Z",
+                "Reason": ""
+              },
+              {
+                "Status": "verified",
+                "Witness": "witness-b",
+                "RegistrationTime": null,
+                "Reason": ""
+              }
+            ]
+          }
+        ],
+        "Countersignatures": []
+      }
+    },
+    {
+      "name": "file-one-stamp-not-checked",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "not checked",
+            "Reason": "",
+            "Witness": "",
+            "WitnessedTime": null,
+            "LogSignatureAttributed": true,
+            "Receipts": [
+              {
+                "Status": "not checked",
+                "Witness": "",
+                "RegistrationTime": null,
+                "Reason": "the witness policy lists no key of the type alg needs"
+              },
+              {
+                "Status": "not checked",
+                "Witness": "",
+                "RegistrationTime": null,
+                "Reason": "the witness policy lists no key of the type alg needs"
+              }
+            ]
+          }
+        ],
+        "Countersignatures": []
+      }
+    },
+    {
+      "name": "file-one-stamp-does-not-verify-bad-receipt-sig",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "does not verify",
+            "Reason": "",
+            "Witness": "",
+            "WitnessedTime": null,
+            "LogSignatureAttributed": true,
+            "Receipts": [
+              {
+                "Status": "does not verify",
+                "Witness": "",
+                "RegistrationTime": null,
+                "Reason": "no accepted witness key verifies the Receipt over this entry"
+              }
+            ]
+          }
+        ],
+        "Countersignatures": []
+      }
+    },
+    {
+      "name": "file-one-stamp-does-not-verify-bad-b64-newline",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "does not verify",
+            "Reason": "not base64url",
+            "Witness": "",
+            "WitnessedTime": null,
+            "LogSignatureAttributed": false,
+            "Receipts": null
+          }
+        ],
+        "Countersignatures": []
+      }
+    },
+    {
+      "name": "file-one-stamp-does-not-verify-wrong-inclusion",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "does not verify",
+            "Reason": "not a stamp of this record: evidencerequest: invalid: the inclusion path reaches no peak of the checkpoint",
+            "Witness": "",
+            "WitnessedTime": null,
+            "LogSignatureAttributed": false,
+            "Receipts": null
+          }
+        ],
+        "Countersignatures": []
+      }
+    },
+    {
+      "name": "file-one-stamp-mixed-receipts-one-number-and-valid",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Witness": "witness-a",
+            "WitnessedTime": "2026-12-05T12:00:30Z",
+            "LogSignatureAttributed": true,
+            "Receipts": [
+              {
+                "Status": "does not verify",
+                "Witness": "",
+                "RegistrationTime": null,
+                "Reason": "a Receipt is not a string"
+              },
+              {
+                "Status": "verified",
+                "Witness": "witness-a",
+                "RegistrationTime": "2026-12-05T12:00:30Z",
+                "Reason": ""
+              },
+              {
+                "Status": "verified",
+                "Witness": "witness-b",
+                "RegistrationTime": null,
+                "Reason": ""
+              }
+            ]
+          }
+        ],
+        "Countersignatures": []
+      }
+    },
+    {
+      "name": "file-one-countersig-verified-unknown-signer",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [],
+        "Countersignatures": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Receiver": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+            "Signer": "",
+            "Attribution": "independence not shown",
+            "ReceivedAt": "2026-12-06T09:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "file-one-countersig-verified-named-directory",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [],
+        "Countersignatures": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Receiver": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+            "Signer": "counterparty-a",
+            "Attribution": "independence not shown",
+            "ReceivedAt": "2026-12-06T09:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "file-one-countersig-verified-merchant-key",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Witness": "witness-a",
+            "WitnessedTime": "2026-12-05T12:00:30Z",
+            "LogSignatureAttributed": true,
+            "Receipts": [
+              {
+                "Status": "verified",
+                "Witness": "witness-a",
+                "RegistrationTime": "2026-12-05T12:00:30Z",
+                "Reason": ""
+              }
+            ]
+          }
+        ],
+        "Countersignatures": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Receiver": "0f39db546354f256c992c7ca54b72073893b8153f9635aa8b2c4a39075fa567e",
+            "Signer": "the shop",
+            "Attribution": "the merchant's own key, not independent",
+            "ReceivedAt": "2026-12-01T10:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "file-one-countersig-does-not-verify-forged-sig",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [],
+        "Countersignatures": [
+          {
+            "Status": "does not verify",
+            "Reason": "signature does not verify",
+            "Receiver": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+            "Signer": "",
+            "Attribution": "",
+            "ReceivedAt": "2026-12-06T09:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "file-both-verified",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Witness": "witness-a",
+            "WitnessedTime": "2026-12-05T12:00:30Z",
+            "LogSignatureAttributed": true,
+            "Receipts": [
+              {
+                "Status": "verified",
+                "Witness": "witness-a",
+                "RegistrationTime": "2026-12-05T12:00:30Z",
+                "Reason": ""
+              },
+              {
+                "Status": "verified",
+                "Witness": "witness-b",
+                "RegistrationTime": null,
+                "Reason": ""
+              }
+            ]
+          }
+        ],
+        "Countersignatures": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Receiver": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+            "Signer": "counterparty-a",
+            "Attribution": "independence not shown",
+            "ReceivedAt": "2026-12-06T09:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "file-both-stamp-not-checked-countersig-verified",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "not checked",
+            "Reason": "",
+            "Witness": "",
+            "WitnessedTime": null,
+            "LogSignatureAttributed": true,
+            "Receipts": [
+              {
+                "Status": "not checked",
+                "Witness": "",
+                "RegistrationTime": null,
+                "Reason": "the witness policy lists no key of the type alg needs"
+              },
+              {
+                "Status": "not checked",
+                "Witness": "",
+                "RegistrationTime": null,
+                "Reason": "the witness policy lists no key of the type alg needs"
+              }
+            ]
+          }
+        ],
+        "Countersignatures": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Receiver": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+            "Signer": "",
+            "Attribution": "independence not shown",
+            "ReceivedAt": "2026-12-06T09:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "file-both-stamp-verified-countersig-does-not-verify",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Witness": "witness-a",
+            "WitnessedTime": "2026-12-05T12:00:30Z",
+            "LogSignatureAttributed": true,
+            "Receipts": [
+              {
+                "Status": "verified",
+                "Witness": "witness-a",
+                "RegistrationTime": "2026-12-05T12:00:30Z",
+                "Reason": ""
+              },
+              {
+                "Status": "verified",
+                "Witness": "witness-b",
+                "RegistrationTime": null,
+                "Reason": ""
+              }
+            ]
+          }
+        ],
+        "Countersignatures": [
+          {
+            "Status": "does not verify",
+            "Reason": "signature does not verify",
+            "Receiver": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+            "Signer": "",
+            "Attribution": "",
+            "ReceivedAt": "2026-12-06T09:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "aac-vector-deal-7f3a1c",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Witness": "witness-a",
+            "WitnessedTime": "2026-12-05T12:00:30Z",
+            "LogSignatureAttributed": true,
+            "Receipts": [
+              {
+                "Status": "verified",
+                "Witness": "witness-a",
+                "RegistrationTime": "2026-12-05T12:00:30Z",
+                "Reason": ""
+              }
+            ]
+          }
+        ],
+        "Countersignatures": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Receiver": "0f39db546354f256c992c7ca54b72073893b8153f9635aa8b2c4a39075fa567e",
+            "Signer": "the shop",
+            "Attribution": "the merchant's own key, not independent",
+            "ReceivedAt": "2026-12-01T10:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "aac-vector-deal-7f3a1c-evt-2",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Witness": "witness-a",
+            "WitnessedTime": "2026-12-05T12:00:30Z",
+            "LogSignatureAttributed": true,
+            "Receipts": [
+              {
+                "Status": "verified",
+                "Witness": "witness-a",
+                "RegistrationTime": "2026-12-05T12:00:30Z",
+                "Reason": ""
+              },
+              {
+                "Status": "verified",
+                "Witness": "witness-b",
+                "RegistrationTime": null,
+                "Reason": ""
+              }
+            ]
+          }
+        ],
+        "Countersignatures": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Receiver": "c6c075a0933418ac09fdac266faa021b1f1ddec2308a9a3809dbf948804d347c",
+            "Signer": "",
+            "Attribution": "independence not shown",
+            "ReceivedAt": "2026-12-03T15:05:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "aac-vector-wrong-record-id",
+      "result": {
+        "Outcome": "proof file not usable",
+        "Reason": "about another record",
+        "Stamps": null,
+        "Countersignatures": null
+      }
+    }
+  ],
+  "wire_mutations": [
+    {
+      "name": "wire-missing-type",
+      "result": {
+        "Outcome": "proof file not usable",
+        "Reason": "not of the record-proofs/1 form",
+        "Stamps": null,
+        "Countersignatures": null
+      }
+    },
+    {
+      "name": "wire-missing-record",
+      "result": {
+        "Outcome": "proof file not usable",
+        "Reason": "not of the record-proofs/1 form",
+        "Stamps": null,
+        "Countersignatures": null
+      }
+    },
+    {
+      "name": "wire-missing-stamps-optional",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [],
+        "Countersignatures": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Receiver": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+            "Signer": "counterparty-a",
+            "Attribution": "independence not shown",
+            "ReceivedAt": "2026-12-06T09:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "wire-missing-countersignatures-optional",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Witness": "witness-a",
+            "WitnessedTime": "2026-12-05T12:00:30Z",
+            "LogSignatureAttributed": true,
+            "Receipts": [
+              {
+                "Status": "verified",
+                "Witness": "witness-a",
+                "RegistrationTime": "2026-12-05T12:00:30Z",
+                "Reason": ""
+              },
+              {
+                "Status": "verified",
+                "Witness": "witness-b",
+                "RegistrationTime": null,
+                "Reason": ""
+              }
+            ]
+          }
+        ],
+        "Countersignatures": []
+      }
+    },
+    {
+      "name": "wire-extra-top-member",
+      "result": {
+        "Outcome": "proof file not usable",
+        "Reason": "not of the record-proofs/1 form",
+        "Stamps": null,
+        "Countersignatures": null
+      }
+    },
+    {
+      "name": "wire-mistyped-type-number",
+      "result": {
+        "Outcome": "proof file not usable",
+        "Reason": "not of the record-proofs/1 form",
+        "Stamps": null,
+        "Countersignatures": null
+      }
+    },
+    {
+      "name": "wire-mistyped-record-string",
+      "result": {
+        "Outcome": "proof file not usable",
+        "Reason": "not of the record-proofs/1 form",
+        "Stamps": null,
+        "Countersignatures": null
+      }
+    },
+    {
+      "name": "wire-mistyped-stamps-object",
+      "result": {
+        "Outcome": "proof file not usable",
+        "Reason": "not of the record-proofs/1 form",
+        "Stamps": null,
+        "Countersignatures": null
+      }
+    },
+    {
+      "name": "wire-mistyped-countersigs-string",
+      "result": {
+        "Outcome": "proof file not usable",
+        "Reason": "not of the record-proofs/1 form",
+        "Stamps": null,
+        "Countersignatures": null
+      }
+    },
+    {
+      "name": "wire-null-type",
+      "result": {
+        "Outcome": "proof file not usable",
+        "Reason": "not of the record-proofs/1 form",
+        "Stamps": null,
+        "Countersignatures": null
+      }
+    },
+    {
+      "name": "wire-null-stamps",
+      "result": {
+        "Outcome": "proof file not usable",
+        "Reason": "not of the record-proofs/1 form",
+        "Stamps": null,
+        "Countersignatures": null
+      }
+    },
+    {
+      "name": "wire-case-variant-top-type",
+      "result": {
+        "Outcome": "proof file not usable",
+        "Reason": "not of the record-proofs/1 form",
+        "Stamps": null,
+        "Countersignatures": null
+      }
+    },
+    {
+      "name": "wire-duplicate-member-name",
+      "result": {
+        "Outcome": "proof file not usable",
+        "Reason": "not JSON, or a member name repeats",
+        "Stamps": null,
+        "Countersignatures": null
+      }
+    },
+    {
+      "name": "wire-not-json-object",
+      "result": {
+        "Outcome": "proof file not usable",
+        "Reason": "not of the record-proofs/1 form",
+        "Stamps": null,
+        "Countersignatures": null
+      }
+    },
+    {
+      "name": "wire-invalid-json",
+      "result": {
+        "Outcome": "proof file not usable",
+        "Reason": "not JSON, or a member name repeats",
+        "Stamps": null,
+        "Countersignatures": null
+      }
+    },
+    {
+      "name": "wire-record-missing-digest",
+      "result": {
+        "Outcome": "proof file not usable",
+        "Reason": "not of the record-proofs/1 form",
+        "Stamps": null,
+        "Countersignatures": null
+      }
+    },
+    {
+      "name": "wire-record-extra-member",
+      "result": {
+        "Outcome": "proof file not usable",
+        "Reason": "not of the record-proofs/1 form",
+        "Stamps": null,
+        "Countersignatures": null
+      }
+    },
+    {
+      "name": "wire-record-mistyped-digest-number",
+      "result": {
+        "Outcome": "proof file not usable",
+        "Reason": "not of the record-proofs/1 form",
+        "Stamps": null,
+        "Countersignatures": null
+      }
+    },
+    {
+      "name": "wire-record-null-digest-alg",
+      "result": {
+        "Outcome": "proof file not usable",
+        "Reason": "not of the record-proofs/1 form",
+        "Stamps": null,
+        "Countersignatures": null
+      }
+    },
+    {
+      "name": "wire-record-case-variant-digest",
+      "result": {
+        "Outcome": "proof file not usable",
+        "Reason": "not of the record-proofs/1 form",
+        "Stamps": null,
+        "Countersignatures": null
+      }
+    },
+    {
+      "name": "wire-stamp-missing-inclusion-proof",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "does not verify",
+            "Reason": "not of the stamp form",
+            "Witness": "",
+            "WitnessedTime": null,
+            "LogSignatureAttributed": false,
+            "Receipts": null
+          }
+        ],
+        "Countersignatures": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Receiver": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+            "Signer": "counterparty-a",
+            "Attribution": "independence not shown",
+            "ReceivedAt": "2026-12-06T09:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "wire-stamp-extra-member",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "does not verify",
+            "Reason": "not of the stamp form",
+            "Witness": "",
+            "WitnessedTime": null,
+            "LogSignatureAttributed": false,
+            "Receipts": null
+          }
+        ],
+        "Countersignatures": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Receiver": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+            "Signer": "counterparty-a",
+            "Attribution": "independence not shown",
+            "ReceivedAt": "2026-12-06T09:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "wire-stamp-mistyped-checkpoint-number",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "does not verify",
+            "Reason": "not of the stamp form, with one or more Receipts",
+            "Witness": "",
+            "WitnessedTime": null,
+            "LogSignatureAttributed": false,
+            "Receipts": null
+          }
+        ],
+        "Countersignatures": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Receiver": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+            "Signer": "counterparty-a",
+            "Attribution": "independence not shown",
+            "ReceivedAt": "2026-12-06T09:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "wire-stamp-mistyped-receipts-string",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "does not verify",
+            "Reason": "not of the stamp form, with one or more Receipts",
+            "Witness": "",
+            "WitnessedTime": null,
+            "LogSignatureAttributed": false,
+            "Receipts": null
+          }
+        ],
+        "Countersignatures": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Receiver": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+            "Signer": "counterparty-a",
+            "Attribution": "independence not shown",
+            "ReceivedAt": "2026-12-06T09:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "wire-stamp-empty-receipts-array",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "does not verify",
+            "Reason": "not of the stamp form, with one or more Receipts",
+            "Witness": "",
+            "WitnessedTime": null,
+            "LogSignatureAttributed": false,
+            "Receipts": null
+          }
+        ],
+        "Countersignatures": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Receiver": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+            "Signer": "counterparty-a",
+            "Attribution": "independence not shown",
+            "ReceivedAt": "2026-12-06T09:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "wire-stamp-receipt-element-number",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "does not verify",
+            "Reason": "",
+            "Witness": "",
+            "WitnessedTime": null,
+            "LogSignatureAttributed": true,
+            "Receipts": [
+              {
+                "Status": "does not verify",
+                "Witness": "",
+                "RegistrationTime": null,
+                "Reason": "a Receipt is not a string"
+              }
+            ]
+          }
+        ],
+        "Countersignatures": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Receiver": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+            "Signer": "counterparty-a",
+            "Attribution": "independence not shown",
+            "ReceivedAt": "2026-12-06T09:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "wire-stamp-null-checkpoint",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "does not verify",
+            "Reason": "not of the stamp form, with one or more Receipts",
+            "Witness": "",
+            "WitnessedTime": null,
+            "LogSignatureAttributed": false,
+            "Receipts": null
+          }
+        ],
+        "Countersignatures": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Receiver": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+            "Signer": "counterparty-a",
+            "Attribution": "independence not shown",
+            "ReceivedAt": "2026-12-06T09:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "wire-stamp-case-variant-checkpoint",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "does not verify",
+            "Reason": "not of the stamp form",
+            "Witness": "",
+            "WitnessedTime": null,
+            "LogSignatureAttributed": false,
+            "Receipts": null
+          }
+        ],
+        "Countersignatures": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Receiver": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+            "Signer": "counterparty-a",
+            "Attribution": "independence not shown",
+            "ReceivedAt": "2026-12-06T09:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "wire-countersig-missing-sig",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Witness": "witness-a",
+            "WitnessedTime": "2026-12-05T12:00:30Z",
+            "LogSignatureAttributed": true,
+            "Receipts": [
+              {
+                "Status": "verified",
+                "Witness": "witness-a",
+                "RegistrationTime": "2026-12-05T12:00:30Z",
+                "Reason": ""
+              },
+              {
+                "Status": "verified",
+                "Witness": "witness-b",
+                "RegistrationTime": null,
+                "Reason": ""
+              }
+            ]
+          }
+        ],
+        "Countersignatures": [
+          {
+            "Status": "does not verify",
+            "Reason": "not of the acceptance receipt form",
+            "Receiver": "",
+            "Signer": "",
+            "Attribution": "",
+            "ReceivedAt": ""
+          }
+        ]
+      }
+    },
+    {
+      "name": "wire-countersig-extra-member",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Witness": "witness-a",
+            "WitnessedTime": "2026-12-05T12:00:30Z",
+            "LogSignatureAttributed": true,
+            "Receipts": [
+              {
+                "Status": "verified",
+                "Witness": "witness-a",
+                "RegistrationTime": "2026-12-05T12:00:30Z",
+                "Reason": ""
+              },
+              {
+                "Status": "verified",
+                "Witness": "witness-b",
+                "RegistrationTime": null,
+                "Reason": ""
+              }
+            ]
+          }
+        ],
+        "Countersignatures": [
+          {
+            "Status": "does not verify",
+            "Reason": "not of the acceptance receipt form",
+            "Receiver": "",
+            "Signer": "",
+            "Attribution": "",
+            "ReceivedAt": ""
+          }
+        ]
+      }
+    },
+    {
+      "name": "wire-countersig-mistyped-received-at-number",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Witness": "witness-a",
+            "WitnessedTime": "2026-12-05T12:00:30Z",
+            "LogSignatureAttributed": true,
+            "Receipts": [
+              {
+                "Status": "verified",
+                "Witness": "witness-a",
+                "RegistrationTime": "2026-12-05T12:00:30Z",
+                "Reason": ""
+              },
+              {
+                "Status": "verified",
+                "Witness": "witness-b",
+                "RegistrationTime": null,
+                "Reason": ""
+              }
+            ]
+          }
+        ],
+        "Countersignatures": [
+          {
+            "Status": "does not verify",
+            "Reason": "not of the acceptance receipt form",
+            "Receiver": "",
+            "Signer": "",
+            "Attribution": "",
+            "ReceivedAt": ""
+          }
+        ]
+      }
+    },
+    {
+      "name": "wire-countersig-mistyped-sig-number",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Witness": "witness-a",
+            "WitnessedTime": "2026-12-05T12:00:30Z",
+            "LogSignatureAttributed": true,
+            "Receipts": [
+              {
+                "Status": "verified",
+                "Witness": "witness-a",
+                "RegistrationTime": "2026-12-05T12:00:30Z",
+                "Reason": ""
+              },
+              {
+                "Status": "verified",
+                "Witness": "witness-b",
+                "RegistrationTime": null,
+                "Reason": ""
+              }
+            ]
+          }
+        ],
+        "Countersignatures": [
+          {
+            "Status": "does not verify",
+            "Reason": "not of the acceptance receipt form",
+            "Receiver": "",
+            "Signer": "",
+            "Attribution": "",
+            "ReceivedAt": ""
+          }
+        ]
+      }
+    },
+    {
+      "name": "wire-countersig-null-receiver",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Witness": "witness-a",
+            "WitnessedTime": "2026-12-05T12:00:30Z",
+            "LogSignatureAttributed": true,
+            "Receipts": [
+              {
+                "Status": "verified",
+                "Witness": "witness-a",
+                "RegistrationTime": "2026-12-05T12:00:30Z",
+                "Reason": ""
+              },
+              {
+                "Status": "verified",
+                "Witness": "witness-b",
+                "RegistrationTime": null,
+                "Reason": ""
+              }
+            ]
+          }
+        ],
+        "Countersignatures": [
+          {
+            "Status": "does not verify",
+            "Reason": "not of the acceptance receipt form",
+            "Receiver": "",
+            "Signer": "",
+            "Attribution": "",
+            "ReceivedAt": ""
+          }
+        ]
+      }
+    },
+    {
+      "name": "wire-countersig-case-variant-profile",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Witness": "witness-a",
+            "WitnessedTime": "2026-12-05T12:00:30Z",
+            "LogSignatureAttributed": true,
+            "Receipts": [
+              {
+                "Status": "verified",
+                "Witness": "witness-a",
+                "RegistrationTime": "2026-12-05T12:00:30Z",
+                "Reason": ""
+              },
+              {
+                "Status": "verified",
+                "Witness": "witness-b",
+                "RegistrationTime": null,
+                "Reason": ""
+              }
+            ]
+          }
+        ],
+        "Countersignatures": [
+          {
+            "Status": "does not verify",
+            "Reason": "not of the acceptance receipt form",
+            "Receiver": "",
+            "Signer": "",
+            "Attribution": "",
+            "ReceivedAt": ""
+          }
+        ]
+      }
+    },
+    {
+      "name": "wire-countersig-wrong-profile-value",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Witness": "witness-a",
+            "WitnessedTime": "2026-12-05T12:00:30Z",
+            "LogSignatureAttributed": true,
+            "Receipts": [
+              {
+                "Status": "verified",
+                "Witness": "witness-a",
+                "RegistrationTime": "2026-12-05T12:00:30Z",
+                "Reason": ""
+              },
+              {
+                "Status": "verified",
+                "Witness": "witness-b",
+                "RegistrationTime": null,
+                "Reason": ""
+              }
+            ]
+          }
+        ],
+        "Countersignatures": [
+          {
+            "Status": "does not verify",
+            "Reason": "profile \"other/1\" is not record-proofs/1",
+            "Receiver": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+            "Signer": "",
+            "Attribution": "",
+            "ReceivedAt": "2026-12-06T09:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "wire-countersig-bad-received-at-text",
+      "result": {
+        "Outcome": "entries",
+        "Reason": "",
+        "Stamps": [
+          {
+            "Status": "verified",
+            "Reason": "",
+            "Witness": "witness-a",
+            "WitnessedTime": "2026-12-05T12:00:30Z",
+            "LogSignatureAttributed": true,
+            "Receipts": [
+              {
+                "Status": "verified",
+                "Witness": "witness-a",
+                "RegistrationTime": "2026-12-05T12:00:30Z",
+                "Reason": ""
+              },
+              {
+                "Status": "verified",
+                "Witness": "witness-b",
+                "RegistrationTime": null,
+                "Reason": ""
+              }
+            ]
+          }
+        ],
+        "Countersignatures": [
+          {
+            "Status": "does not verify",
+            "Reason": "received_at is not a time",
+            "Receiver": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+            "Signer": "",
+            "Attribution": "",
+            "ReceivedAt": "not-a-time"
+          }
+        ]
+      }
+    }
+  ]
+}
