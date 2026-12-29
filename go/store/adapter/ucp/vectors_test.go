@@ -177,23 +177,23 @@ func TestECJWKPublicKeyMatchesUncompressed(t *testing.T) {
 			continue
 		}
 		for _, k := range ks {
-			if k.str("kty") != "EC" {
+			if k.Kty.val != "EC" {
 				continue
 			}
 			pub, err := k.publicKey()
 			if err != nil {
-				t.Fatalf("%s kid=%s: %v", entry.Name(), k.kid, err)
+				t.Fatalf("%s kid=%s: %v", entry.Name(), k.Kid.val, err)
 			}
 			ecPub, ok := pub.(*ecdsa.PublicKey)
 			if !ok {
-				t.Fatalf("%s kid=%s: got %T, want *ecdsa.PublicKey", entry.Name(), k.kid, pub)
+				t.Fatalf("%s kid=%s: got %T, want *ecdsa.PublicKey", entry.Name(), k.Kid.val, pub)
 			}
-			x, _ := b64url.DecodeString(k.str("x"))
-			y, _ := b64url.DecodeString(k.str("y"))
+			x, _ := b64url.DecodeString(k.X.val)
+			y, _ := b64url.DecodeString(k.Y.val)
 			want := append(append([]byte{4}, x...), y...)
 			got, err := ecPub.Bytes()
 			if err != nil || !bytes.Equal(got, want) {
-				t.Fatalf("%s kid=%s: Bytes() = %x (err=%v), want %x", entry.Name(), k.kid, got, err, want)
+				t.Fatalf("%s kid=%s: Bytes() = %x (err=%v), want %x", entry.Name(), k.Kid.val, got, err, want)
 			}
 			checkedVectors++
 		}
@@ -222,12 +222,12 @@ func TestECJWKPublicKeyMatchesUncompressed(t *testing.T) {
 		}
 		xBytes := uncompressed[1 : 1+tc.size]
 		yBytes := uncompressed[1+tc.size:]
-		k := jwk{raw: map[string]any{
-			"kty": "EC",
-			"crv": tc.name,
-			"x":   b64url.EncodeToString(xBytes),
-			"y":   b64url.EncodeToString(yBytes),
-		}}
+		k := jwk{
+			Kty: wireStr{kind: '"', val: "EC"},
+			Crv: wireStr{kind: '"', val: tc.name},
+			X:   wireStr{kind: '"', val: b64url.EncodeToString(xBytes)},
+			Y:   wireStr{kind: '"', val: b64url.EncodeToString(yBytes)},
+		}
 		pub, err := k.publicKey()
 		if err != nil {
 			t.Fatalf("%s valid key failed: %v", tc.name, err)
@@ -249,12 +249,12 @@ func TestECJWKPublicKeyMatchesUncompressed(t *testing.T) {
 			{"zero point", zeros, zeros},
 			{"x >= p", allFF, yBytes},
 		} {
-			bad := jwk{raw: map[string]any{
-				"kty": "EC",
-				"crv": tc.name,
-				"x":   b64url.EncodeToString(invalid.x),
-				"y":   b64url.EncodeToString(invalid.y),
-			}}
+			bad := jwk{
+				Kty: wireStr{kind: '"', val: "EC"},
+				Crv: wireStr{kind: '"', val: tc.name},
+				X:   wireStr{kind: '"', val: b64url.EncodeToString(invalid.x)},
+				Y:   wireStr{kind: '"', val: b64url.EncodeToString(invalid.y)},
+			}
 			if _, err := bad.publicKey(); err == nil || err.Error() != "EC point is not on the curve" {
 				t.Fatalf("%s %s key err = %v, want EC point is not on the curve", tc.name, invalid.label, err)
 			}

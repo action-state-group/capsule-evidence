@@ -8,6 +8,8 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"os"
 	"path/filepath"
 	"strings"
@@ -289,7 +291,9 @@ func TestExtensionExamples(t *testing.T) {
 		// 01: the request half's buyer_card is well formed and is the card the vectors hold.
 		req := parseJSON(t, extFile(t, "examples/01-create-checkout-request.json")).(map[string]any)
 		card := req[ExtensionMember].(map[string]any)["buyer_card"]
-		assert.Empty(t, cardProblem(card))
+		reqObj, err := parseUCPObject(extFile(t, "examples/01-create-checkout-request.json"))
+		require.NoError(t, err)
+		assert.Empty(t, cardProblem(reqObj.checkoutMember().BuyerCard))
 		d, err := canonical.JSONDigest(parseJSON(t, extFile(t, "vectors/buyer-card.json")))
 		require.NoError(t, err)
 		assert.Equal(t, card.(map[string]any)["digest"], d)
@@ -797,7 +801,12 @@ func TestExtensionRound3Cases(t *testing.T) {
 	})
 
 	t.Run("an empty member name is an unexpected member", func(t *testing.T) {
-		k, bad := extraKey(map[string]any{"": 1, "a": 2}, "a")
+		s, err := parseIJSONObject[struct {
+			A     int            `json:"a"`
+			Extra jsontext.Value `json:",embed"`
+		}]([]byte(`{"":1,"a":2}`))
+		require.NoError(t, err)
+		k, bad := firstExtraKey(s.Extra)
 		assert.True(t, bad)
 		assert.Empty(t, k)
 		w2 := w.clone(t)
@@ -806,7 +815,10 @@ func TestExtensionRound3Cases(t *testing.T) {
 	})
 
 	t.Run("a numeric digest is not a hex digest", func(t *testing.T) {
-		assert.False(t, isHex64(json.Number(strings.Repeat("1", 64))))
-		assert.True(t, isHex64(strings.Repeat("a", 64)))
+		var numDigest, strDigest wireStr
+		require.NoError(t, jsonv2.Unmarshal([]byte(strings.Repeat("1", 64)), &numDigest))
+		require.NoError(t, jsonv2.Unmarshal([]byte(`"`+strings.Repeat("a", 64)+`"`), &strDigest))
+		assert.False(t, isHex64(numDigest))
+		assert.True(t, isHex64(strDigest))
 	})
 }

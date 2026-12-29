@@ -125,7 +125,7 @@ func TestSchemasPinned(t *testing.T) {
 	if len(files) != 47 {
 		t.Fatalf("%d vendored schema files, want 47", len(files))
 	}
-	if _, _, err := validate(false, map[string]any{}); err != nil {
+	if _, _, err := validate(false, []byte("{}")); err != nil {
 		t.Fatal(err)
 	}
 }
