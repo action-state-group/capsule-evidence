@@ -64,7 +64,6 @@
   "nountypedmap": 2
  },
  "go/store/proofs": {
-  "nountypedmap": 5,
-  "safetyassert": 6
+  "nountypedmap": 2
  }
 }

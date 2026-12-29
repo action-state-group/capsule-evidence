@@ -70,7 +70,7 @@ func Countersign(key ed25519.PrivateKey, capsuleID string, receivedAt time.Time)
 		Profile:          Type,
 		AcceptanceDigest: capsuleID,
 		ReceivedAt:       evidencerequest.ProfileTime(receivedAt),
-		Receiver:         hex.EncodeToString(key.Public().(ed25519.PublicKey)),
+		Receiver:         hex.EncodeToString(key[ed25519.SeedSize:]), // the public half
 	}
 	msg, err := c.signedBytes()
 	if err != nil {

@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -206,14 +207,18 @@ func parse(data []byte, capsuleID string) (parsedFile, string) {
 	if err != nil {
 		return parsedFile{}, "not JSON, or a member name repeats"
 	}
-	m, ok := v.(map[string]any)
-	if !ok || !hasOnly(m, "type", "record", "stamps", "countersignatures") || m["type"] != Type {
+	file := object{v}
+	if kind, _ := file.text("type"); !file.proofFile("type", "record", "stamps", "countersignatures") || kind != Type {
 		return parsedFile{}, notOfForm
 	}
-	rec, ok := m["record"].(map[string]any)
-	if !ok || !hasExactly(rec, "type", "digest_alg", "digest") || !allStrings(rec) {
+	rec := file.child("record")
+	recType, ok1 := rec.text("type")
+	digestAlg, ok2 := rec.text("digest_alg")
+	digest, ok3 := rec.text("digest")
+	if !rec.exactly("type", "digest_alg", "digest") || !ok1 || !ok2 || !ok3 {
 		return parsedFile{}, notOfForm
 	}
+	m, _ := v.(map[string]any)
 	var stamps, counters []any
 	for _, name := range []string{"stamps", "countersignatures"} {
 		if raw, present := m[name]; present {
@@ -228,7 +233,7 @@ func parse(data []byte, capsuleID string) (parsedFile, string) {
 			}
 		}
 	}
-	if rec["type"] != "agent-action-capsule" || rec["digest_alg"] != "SHA-256" || rec["digest"] != capsuleID {
+	if recType != "agent-action-capsule" || digestAlg != "SHA-256" || digest != capsuleID {
 		return parsedFile{}, "about another record"
 	}
 	var p parsedFile
@@ -242,13 +247,13 @@ func parse(data []byte, capsuleID string) (parsedFile, string) {
 }
 
 func parseStamp(e any) parsedStamp {
-	m, ok := e.(map[string]any)
-	if !ok || !hasExactly(m, "checkpoint", "inclusion_proof", "receipts") {
+	o := object{e}
+	if !o.exactly("checkpoint", "inclusion_proof", "receipts") {
 		return parsedStamp{malformed: "not of the stamp form"}
 	}
-	cp, ok1 := m["checkpoint"].(string)
-	inc, ok2 := m["inclusion_proof"].(string)
-	list, ok3 := m["receipts"].([]any)
+	cp, ok1 := o.text("checkpoint")
+	inc, ok2 := o.text("inclusion_proof")
+	list, ok3 := o.child("receipts").value.([]any)
 	if !ok1 || !ok2 || !ok3 || len(list) == 0 {
 		return parsedStamp{malformed: "not of the stamp form, with one or more Receipts"}
 	}
@@ -256,23 +261,40 @@ func parseStamp(e any) parsedStamp {
 }
 
 func parseCountersignature(e any) parsedCountersignature {
-	m, ok := e.(map[string]any)
-	if !ok || !hasExactly(m, "profile", "acceptance_digest", "received_at", "receiver", "sig") || !allStrings(m) {
+	o := object{e}
+	profile, ok1 := o.text("profile")
+	digest, ok2 := o.text("acceptance_digest")
+	receivedAt, ok3 := o.text("received_at")
+	receiver, ok4 := o.text("receiver")
+	sig, ok5 := o.text("sig")
+	if !o.exactly("profile", "acceptance_digest", "received_at", "receiver", "sig") || !ok1 || !ok2 || !ok3 || !ok4 || !ok5 {
 		return parsedCountersignature{malformed: "not of the acceptance receipt form"}
 	}
 	return parsedCountersignature{Countersignature: Countersignature{
-		Profile: m["profile"].(string), AcceptanceDigest: m["acceptance_digest"].(string),
-		ReceivedAt: m["received_at"].(string), Receiver: m["receiver"].(string), Sig: m["sig"].(string),
+		Profile: profile, AcceptanceDigest: digest, ReceivedAt: receivedAt, Receiver: receiver, Sig: sig,
 	}}
 }
 
-func hasOnly(m map[string]any, allowed ...string) bool {
+// object is a decoded JSON value read as an object, member by member. A value
+// that is no object has no members.
+type object struct{ value any }
+
+func (o object) child(name string) object {
+	m, _ := o.value.(map[string]any)
+	return object{m[name]}
+}
+
+func (o object) text(name string) (string, bool) {
+	s, ok := o.child(name).value.(string)
+	return s, ok
+}
+
+// proofFile reports whether o has type and record and no member besides
+// allowed.
+func (o object) proofFile(allowed ...string) bool {
+	m, _ := o.value.(map[string]any)
 	for k := range m {
-		found := false
-		for _, a := range allowed {
-			found = found || a == k
-		}
-		if !found {
+		if !slices.Contains(allowed, k) {
 			return false
 		}
 	}
@@ -281,21 +303,14 @@ func hasOnly(m map[string]any, allowed ...string) bool {
 	return hasType && hasRecord
 }
 
-func hasExactly(m map[string]any, names ...string) bool {
-	if len(m) != len(names) {
+// exactly reports whether o is an object of these members and no other.
+func (o object) exactly(names ...string) bool {
+	m, ok := o.value.(map[string]any)
+	if !ok || len(m) != len(names) {
 		return false
 	}
 	for _, n := range names {
 		if _, ok := m[n]; !ok {
-			return false
-		}
-	}
-	return true
-}
-
-func allStrings(m map[string]any) bool {
-	for _, v := range m {
-		if _, ok := v.(string); !ok {
 			return false
 		}
 	}
