@@ -8,9 +8,10 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
-	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -124,6 +125,97 @@ func (c carriage) maxMessage() int {
 	return 2*c.book.responder.maxRequestBytes() + 64<<10
 }
 
+type a2aAgentCard struct {
+	Capabilities        a2aCapabilities `json:"capabilities"`
+	DefaultInputModes   []string        `json:"defaultInputModes"`
+	DefaultOutputModes  []string        `json:"defaultOutputModes"`
+	Description         string          `json:"description"`
+	Name                string          `json:"name"`
+	Skills              []struct{}      `json:"skills"`
+	SupportedInterfaces []a2aInterface  `json:"supportedInterfaces"`
+	Version             string          `json:"version"`
+}
+
+type a2aInterface struct {
+	ProtocolBinding string `json:"protocolBinding"`
+	ProtocolVersion string `json:"protocolVersion"`
+	URL             string `json:"url"`
+}
+
+type a2aCapabilities struct {
+	ExtendedAgentCard bool           `json:"extendedAgentCard"`
+	Extensions        []a2aExtension `json:"extensions"`
+	PushNotifications bool           `json:"pushNotifications"`
+	Streaming         bool           `json:"streaming"`
+}
+
+type a2aExtension struct {
+	Description string          `json:"description"`
+	Params      json.RawMessage `json:"params,omitempty"`
+	Required    bool            `json:"required"`
+	URI         string          `json:"uri"`
+}
+
+type a2aSendParamsWire struct {
+	Configuration jsontext.Value `json:"configuration"`
+	Message       jsontext.Value `json:"message"`
+}
+
+type a2aMessageWire struct {
+	ContextID  jsontext.Value `json:"contextId"`
+	Extensions jsontext.Value `json:"extensions"`
+	Parts      jsontext.Value `json:"parts"`
+	Role       jsontext.Value `json:"role"`
+	TaskID     jsontext.Value `json:"taskId"`
+}
+
+type a2aConfigurationWire struct {
+	AcceptedOutputModes        jsontext.Value `json:"acceptedOutputModes"`
+	TaskPushNotificationConfig jsontext.Value `json:"taskPushNotificationConfig"`
+}
+
+type a2aPartWire struct {
+	Data      jsontext.Value `json:"data"`
+	MediaType jsontext.Value `json:"mediaType"`
+	Raw       jsontext.Value `json:"raw"`
+	Text      jsontext.Value `json:"text"`
+	URL       jsontext.Value `json:"url"`
+}
+
+type a2aListTasksResult struct {
+	NextPageToken string     `json:"nextPageToken"`
+	PageSize      int        `json:"pageSize"`
+	Tasks         []struct{} `json:"tasks"`
+	TotalSize     int        `json:"totalSize"`
+}
+
+type a2aTaskResult struct {
+	Task a2aTask `json:"task"`
+}
+
+type a2aTask struct {
+	Artifacts []a2aArtifact `json:"artifacts"`
+	ContextID string        `json:"contextId"`
+	ID        string        `json:"id"`
+	Status    a2aTaskStatus `json:"status"`
+}
+
+type a2aTaskStatus struct {
+	State string `json:"state"`
+}
+
+type a2aArtifact struct {
+	ArtifactID string         `json:"artifactId"`
+	Extensions []string       `json:"extensions"`
+	Parts      []a2aReplyPart `json:"parts"`
+}
+
+type a2aReplyPart struct {
+	Data      *pushAnswerDoc `json:"data,omitempty"`
+	MediaType string         `json:"mediaType"`
+	Raw       *string        `json:"raw,omitempty"`
+}
+
 // A2AServer carries the evidence request exchange over A2A (profile
 // §11.4.4): the Agent Card extension entry, and SendMessage answered with a
 // completed Task holding the reply in one Artifact. It is a carriage only.
@@ -143,7 +235,7 @@ type A2AServer struct {
 	carriage
 	// card is the Agent Card without the extension's params, which AgentCard
 	// fills with the manifest in force.
-	card map[string]any
+	card a2aAgentCard
 }
 
 // A2A returns the A2A carriage of this book's responder.
@@ -169,23 +261,23 @@ func (b *Book) A2A(opts A2AOptions) (*A2AServer, error) {
 		version = "unversioned"
 	}
 	modes := []string{MediaTypeCBOR, MediaTypeJSON}
-	card := map[string]any{
-		"name":        opts.Name,
-		"description": description,
-		"version":     version,
-		"supportedInterfaces": []any{map[string]any{
-			"url": opts.URL, "protocolBinding": A2AProtocolBinding, "protocolVersion": A2AProtocolVersion,
+	card := a2aAgentCard{
+		Name:        opts.Name,
+		Description: description,
+		Version:     version,
+		SupportedInterfaces: []a2aInterface{{
+			URL: opts.URL, ProtocolBinding: A2AProtocolBinding, ProtocolVersion: A2AProtocolVersion,
 		}},
-		"capabilities": map[string]any{
-			"streaming": false, "pushNotifications": false, "extendedAgentCard": false,
-			"extensions": []any{map[string]any{
-				"uri": A2AExtensionURI, "description": a2aDescription, "required": false,
+		Capabilities: a2aCapabilities{
+			Streaming: false, PushNotifications: false, ExtendedAgentCard: false,
+			Extensions: []a2aExtension{{
+				URI: A2AExtensionURI, Description: a2aDescription, Required: false,
 			}},
 		},
-		"defaultInputModes":  modes,
-		"defaultOutputModes": modes,
+		DefaultInputModes:  modes,
+		DefaultOutputModes: modes,
 		// No AgentSkill: the extension entry advertises the exchange (P-37).
-		"skills": []any{},
+		Skills: []struct{}{},
 	}
 	return &A2AServer{carriage: c, card: card}, nil
 }
@@ -207,17 +299,14 @@ func (s *A2AServer) AgentCard() []byte {
 			return nil
 		}
 	}
-	card := maps.Clone(s.card)
-	capabilities := maps.Clone(card["capabilities"].(map[string]any))
+	card := s.card
 	if err != nil {
-		capabilities["extensions"] = []any{}
-		card["capabilities"] = capabilities
+		card.Capabilities.Extensions = []a2aExtension{}
 		return mcpMarshal(card)
 	}
-	extension := maps.Clone(capabilities["extensions"].([]any)[0].(map[string]any))
-	extension["params"] = json.RawMessage(manifest)
-	capabilities["extensions"] = []any{extension}
-	card["capabilities"] = capabilities
+	extension := s.card.Capabilities.Extensions[0]
+	extension.Params = json.RawMessage(manifest)
+	card.Capabilities.Extensions = []a2aExtension{extension}
 	return mcpMarshal(card)
 }
 
@@ -228,30 +317,32 @@ type a2aHandler struct {
 	badMessageMsg   string
 	badModeMsg      string
 	allowEmptyModes bool
-	parse           func(map[string]any) (mediaType string, run func() (map[string]any, error), code int)
+	parse           func(a2aMessageWire) (mediaType string, run func() (a2aReplyPart, error), code int)
 }
 
 func handleA2A(req A2ARequest, h a2aHandler) A2AResponse {
-	id, method, msg, errReply, notify := decodeJSONRPC(req.Body, h.maxMessage)
+	id, method, paramsRaw, errReply, notify := decodeJSONRPC(req.Body, h.maxMessage)
 	if notify {
 		return A2AResponse{} // a notification: never answered
 	}
 	if errReply != nil {
 		return A2AResponse{Body: errReply}
 	}
-	fail := func(code int, message string, data any) A2AResponse {
+	fail := func(code int, message string, data *unsupportedVersionData) A2AResponse {
 		return A2AResponse{Body: mcpError(id, code, message, data)}
 	}
 	// Without A2A-Version a request is read as protocol 0.3 (A2A §3.6.2),
 	// which this carriage does not speak.
 	if req.Version != A2AProtocolVersion {
 		return fail(a2aVersionNotSupported, "unsupported A2A version",
-			map[string]any{"supported": []any{A2AProtocolVersion}, "requested": req.Version})
+			&unsupportedVersionData{Supported: []string{A2AProtocolVersion}, Requested: req.Version})
 	}
-	params := map[string]any{}
-	if p, present := msg["params"]; present {
-		var ok bool
-		if params, ok = p.(map[string]any); !ok {
+	var params a2aSendParamsWire
+	if len(paramsRaw) > 0 {
+		if paramsRaw.Kind() != '{' {
+			return fail(mcpInvalidParams, "params is not an object", nil)
+		}
+		if err := jsonv2.Unmarshal(paramsRaw, &params); err != nil {
 			return fail(mcpInvalidParams, "params is not an object", nil)
 		}
 	}
@@ -263,8 +354,10 @@ func handleA2A(req A2ARequest, h a2aHandler) A2AResponse {
 		return fail(a2aTaskNotFound, "task not found", nil)
 	case "ListTasks":
 		// No task is kept, so none is visible to anyone (§11.4.3).
-		return A2AResponse{Body: mcpMarshal(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{
-			"tasks": []any{}, "nextPageToken": "", "pageSize": 0, "totalSize": 0}})}
+		return A2AResponse{Body: mcpMarshal(jsonRPCEnvelope{
+			ID: id, JSONRPC: "2.0",
+			Result: a2aListTasksResult{Tasks: []struct{}{}},
+		})}
 	case "CreateTaskPushNotificationConfig", "GetTaskPushNotificationConfig",
 		"ListTaskPushNotificationConfigs", "DeleteTaskPushNotificationConfig":
 		return fail(a2aPushNotSupported, "push notifications are not supported", nil)
@@ -274,31 +367,37 @@ func handleA2A(req A2ARequest, h a2aHandler) A2AResponse {
 	if !slices.Contains(req.Extensions, h.extURI) {
 		return fail(mcpInvalidParams, h.notActivatedMsg, nil)
 	}
-	message, ok := params["message"].(map[string]any)
-	if !ok {
+	if params.Message.Kind() != '{' {
 		return fail(mcpInvalidParams, "params has no message", nil)
 	}
-	if _, continues := message["taskId"]; continues {
+	var message a2aMessageWire
+	if err := jsonv2.Unmarshal(params.Message, &message); err != nil {
+		return fail(mcpInvalidParams, "params has no message", nil)
+	}
+	if len(message.TaskID) > 0 {
 		return fail(a2aTaskNotFound, "task not found", nil)
 	}
 	mediaType, run, code := h.parse(message)
 	if code != 0 {
 		return fail(code, h.badMessageMsg, nil)
 	}
-	if configuration, present := params["configuration"]; present {
-		c, ok := configuration.(map[string]any)
-		if !ok {
+	if len(params.Configuration) > 0 {
+		if params.Configuration.Kind() != '{' {
 			return fail(mcpInvalidParams, "configuration is not an object", nil)
 		}
-		if _, push := c["taskPushNotificationConfig"]; push {
+		var c a2aConfigurationWire
+		if err := jsonv2.Unmarshal(params.Configuration, &c); err != nil {
+			return fail(mcpInvalidParams, "configuration is not an object", nil)
+		}
+		if len(c.TaskPushNotificationConfig) > 0 {
 			return fail(a2aPushNotSupported, "push notifications are not supported", nil)
 		}
-		if modes, present := c["acceptedOutputModes"]; present {
-			list, ok := modes.([]any)
-			if !ok {
+		if len(c.AcceptedOutputModes) > 0 {
+			isArray, count, hasMode := jsStringArrayInfo(c.AcceptedOutputModes, mediaType)
+			if !isArray {
 				return fail(mcpInvalidParams, "acceptedOutputModes is not an array", nil)
 			}
-			if (!h.allowEmptyModes || len(list) > 0) && !slices.Contains(list, any(mediaType)) {
+			if (!h.allowEmptyModes || count > 0) && !hasMode {
 				return fail(a2aContentTypeNotSupported, h.badModeMsg, nil)
 			}
 		}
@@ -307,41 +406,51 @@ func handleA2A(req A2ARequest, h a2aHandler) A2AResponse {
 	if err != nil {
 		return fail(mcpInternalError, "internal error", nil)
 	}
-	contextID, _ := message["contextId"].(string)
+	contextID, _ := jsString(message.ContextID)
 	if contextID == "" {
 		contextID = a2aIdentifier()
 	}
-	task := map[string]any{
-		"id":        a2aIdentifier(),
-		"contextId": contextID,
-		"status":    map[string]any{"state": a2aTaskStateCompleted},
-		"artifacts": []any{map[string]any{
-			"artifactId": a2aIdentifier(),
-			"extensions": []any{h.extURI},
-			"parts":      []any{part},
+	task := a2aTask{
+		ID:        a2aIdentifier(),
+		ContextID: contextID,
+		Status:    a2aTaskStatus{State: a2aTaskStateCompleted},
+		Artifacts: []a2aArtifact{{
+			ArtifactID: a2aIdentifier(),
+			Extensions: []string{h.extURI},
+			Parts:      []a2aReplyPart{part},
 		}},
 	}
 	return A2AResponse{
-		Body:       mcpMarshal(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{"task": task}}),
+		Body:       mcpMarshal(jsonRPCEnvelope{ID: id, JSONRPC: "2.0", Result: a2aTaskResult{Task: task}}),
 		Extensions: []string{h.extURI},
 	}
 }
 
-func a2aSinglePart(message map[string]any, extURI, contentField string) (map[string]any, bool) {
-	extensions, _ := message["extensions"].([]any)
-	parts, _ := message["parts"].([]any)
-	if message["role"] != a2aRoleUser || !slices.Contains(extensions, any(extURI)) || len(parts) != 1 {
-		return nil, false
+func a2aSinglePart(message a2aMessageWire, extURI, contentField string) (a2aPartWire, bool) {
+	role, _ := jsString(message.Role)
+	_, _, hasExt := jsStringArrayInfo(message.Extensions, extURI)
+	if role != a2aRoleUser || !hasExt || message.Parts.Kind() != '[' {
+		return a2aPartWire{}, false
 	}
-	part, ok := parts[0].(map[string]any)
-	if !ok {
-		return nil, false
+	var parts []jsontext.Value
+	if err := jsonv2.Unmarshal(message.Parts, &parts); err != nil || len(parts) != 1 || parts[0].Kind() != '{' {
+		return a2aPartWire{}, false
 	}
-	for _, other := range []string{"text", "url", "data", "raw"} {
-		if other != contentField {
-			if _, present := part[other]; present {
-				return nil, false
-			}
+	var part a2aPartWire
+	if err := jsonv2.Unmarshal(parts[0], &part); err != nil {
+		return a2aPartWire{}, false
+	}
+	for _, other := range []struct {
+		name string
+		raw  jsontext.Value
+	}{
+		{"text", part.Text},
+		{"url", part.URL},
+		{"data", part.Data},
+		{"raw", part.Raw},
+	} {
+		if other.name != contentField && len(other.raw) > 0 {
+			return a2aPartWire{}, false
 		}
 	}
 	return part, true
@@ -371,17 +480,18 @@ func (s *A2AServer) Handle(ctx context.Context, req A2ARequest, authenticated st
 		badMessageMsg:   "the message is not an evidence request under the extension",
 		badModeMsg:      "the reply is only in the request's media type",
 		allowEmptyModes: true,
-		parse: func(message map[string]any) (string, func() (map[string]any, error), int) {
+		parse: func(message a2aMessageWire) (string, func() (a2aReplyPart, error), int) {
 			request, code := a2aRequestMessage(message)
 			if code != 0 {
 				return "", nil, code
 			}
-			return request.MediaType, func() (map[string]any, error) {
+			return request.MediaType, func() (a2aReplyPart, error) {
 				reply, _, err := s.book.Respond(ctx, request, RespondOptions{AuthenticatedRequester: authenticated, Policy: s.policy, ConductPacks: s.conduct, OpenPayloads: opened(s.open)})
 				if err != nil {
-					return nil, err
+					return a2aReplyPart{}, err
 				}
-				return map[string]any{"raw": base64.StdEncoding.EncodeToString(reply.Octets), "mediaType": reply.MediaType}, nil
+				raw := base64.StdEncoding.EncodeToString(reply.Octets)
+				return a2aReplyPart{Raw: &raw, MediaType: reply.MediaType}, nil
 			}, 0
 		},
 	})
@@ -392,16 +502,16 @@ func (s *A2AServer) Handle(ctx context.Context, req A2ARequest, authenticated st
 // content is raw and whose mediaType is one of the two. The request is the
 // decoded octets exactly; nothing is parsed or re-encoded here (profile
 // §11.4.1 rule 1). It returns the A2A error code for anything else.
-func a2aRequestMessage(message map[string]any) (Message, int) {
+func a2aRequestMessage(message a2aMessageWire) (Message, int) {
 	part, ok := a2aSinglePart(message, A2AExtensionURI, "raw")
 	if !ok {
 		return Message{}, mcpInvalidParams
 	}
-	text, ok := part["raw"].(string)
+	text, ok := jsString(part.Raw)
 	if !ok {
 		return Message{}, mcpInvalidParams
 	}
-	mediaType, _ := part["mediaType"].(string)
+	mediaType, _ := jsString(part.MediaType)
 	if mediaType != MediaTypeCBOR && mediaType != MediaTypeJSON {
 		// An unknown media type leaves the encoding unknown (P-38).
 		return Message{}, a2aContentTypeNotSupported

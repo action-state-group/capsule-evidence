@@ -6,7 +6,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
+	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 
@@ -178,7 +182,11 @@ func (b *Book) buildArtifact(ctx context.Context, view *bookView, req EvidenceRe
 		if def.def.Proofs {
 			// The requester checks the anchor and each record's place under
 			// it from the material, not from the responder's word.
-			prover, err := b.commitments.(cllMaterialSource).cllProver(ctx, anchor)
+			src, err := b.cllSource()
+			if err != nil {
+				return builtArtifact{}, err
+			}
+			prover, err := src.cllProver(ctx, anchor)
 			if err != nil {
 				return builtArtifact{}, err
 			}
@@ -199,7 +207,11 @@ func (b *Book) buildArtifact(ctx context.Context, view *bookView, req EvidenceRe
 		if !view.disclosureClean(body, nil) {
 			return builtArtifact{declined: true}, nil
 		}
-		prover, err := b.commitments.(cllMaterialSource).cllProver(ctx, anchor)
+		src, err := b.cllSource()
+		if err != nil {
+			return builtArtifact{}, err
+		}
+		prover, err := src.cllProver(ctx, anchor)
 		if err != nil {
 			return builtArtifact{}, err
 		}
@@ -235,6 +247,14 @@ func (b *Book) buildArtifact(ctx context.Context, view *bookView, req EvidenceRe
 	return built, nil
 }
 
+func (b *Book) cllSource() (cllMaterialSource, error) {
+	src, ok := b.commitments.(cllMaterialSource)
+	if !ok {
+		return nil, fmt.Errorf("%w: commitments substrate does not provide CLL proofs", ErrInvalid)
+	}
+	return src, nil
+}
+
 // checkpointsThrough is the stored checkpoints from the first through the
 // anchor, oldest first.
 func checkpointsThrough(history []Checkpoint, anchor Checkpoint) []Checkpoint {
@@ -258,13 +278,48 @@ func checkpointsThrough(history []Checkpoint, anchor Checkpoint) []Checkpoint {
 // no record content. This responder holds no witness receipts for its
 // checkpoints, so none are listed.
 func (b *Book) historyCard(ctx context.Context, chain []Checkpoint, anchor Checkpoint) ([]any, error) {
-	return historyEntries(ctx, b.commitments.(cllMaterialSource), chain, anchor)
+	src, err := b.cllSource()
+	if err != nil {
+		return nil, err
+	}
+	return historyEntries(ctx, src, chain, anchor)
 }
 
 // historyEntries is the history of a card over chain, whose proofs src
 // builds under anchor.
 func historyEntries(ctx context.Context, src cllMaterialSource, chain []Checkpoint, anchor Checkpoint) ([]any, error) {
 	return buildHistoryEntries(ctx, src, nil, chain, anchor)
+}
+
+// walkJSONObject calls fn for each top-level member of a JSON object and
+// reports whether raw was a valid JSON object for which fn returned true on
+// every member.
+func walkJSONObject(raw jsontext.Value, fn func(name string, val jsontext.Value) bool) bool {
+	dec := jsontext.NewDecoder(bytes.NewReader(raw))
+	tok, err := dec.ReadToken()
+	if err != nil || tok.Kind() != '{' {
+		return false
+	}
+	for dec.PeekKind() != '}' {
+		key, err := dec.ReadToken()
+		if err != nil || key.Kind() != '"' {
+			return false
+		}
+		name := key.String()
+		val, err := dec.ReadValue()
+		if err != nil {
+			return false
+		}
+		if !fn(name, val) {
+			return false
+		}
+	}
+	end, err := dec.ReadToken()
+	if err != nil || end.Kind() != '}' {
+		return false
+	}
+	_, err = dec.ReadToken()
+	return errors.Is(err, io.EOF)
 }
 
 // disclosureClean is the byte scan and linkage check run on every artifact
@@ -287,40 +342,60 @@ func (v *bookView) disclosureClean(artifact []byte, declared *declaredFields) bo
 	if declared == nil {
 		return !mentionsAny(artifact, identities)
 	}
-	root, err := evidencerequest.DecodeJSON(artifact)
-	object, ok := root.(map[string]any)
-	if err != nil || !ok {
+	if _, err := evidencerequest.DecodeJSON(artifact); err != nil {
 		return false
 	}
-	for name := range object {
+	var listRaw jsontext.Value
+	if !walkJSONObject(artifact, func(name string, val jsontext.Value) bool {
 		if !slices.Contains(declared.top, name) {
 			return false
 		}
+		if name == declared.list {
+			listRaw = bytes.Clone(val)
+		}
+		return true
+	}) {
+		return false
 	}
-	entries, _ := object[declared.list].([]any)
+	if listRaw.Kind() != '[' {
+		return true
+	}
+	var entries []jsontext.Value
+	if err := jsonv2.Unmarshal(listRaw, &entries); err != nil {
+		return false
+	}
 	for _, item := range entries {
-		entry, isMap := item.(map[string]any)
-		if !isMap {
+		if item.Kind() != '{' {
 			// checkpoints: a hex statement, nothing else.
-			if _, isText := item.(string); !isText || declared.entry != nil {
+			if item.Kind() != '"' || declared.entry != nil {
 				return false
 			}
 			continue
 		}
-		for name := range entry {
+		var digestRaw, bodyRaw jsontext.Value
+		if !walkJSONObject(item, func(name string, val jsontext.Value) bool {
 			if !slices.Contains(declared.entry, name) {
 				return false
 			}
-		}
-		if declared.paths != nil && !withinPaths(entry, declared.paths, true) {
+			switch name {
+			case "digest":
+				digestRaw = bytes.Clone(val)
+			case "body":
+				bodyRaw = bytes.Clone(val)
+			}
+			return true
+		}) {
 			return false
 		}
-		if digest, ok := entry["digest"].(string); ok {
+		if declared.paths != nil && !withinPaths(item, declared.paths, true) {
+			return false
+		}
+		if digest, ok := jsString(digestRaw); ok {
 			if !v.servableDigest(digest) {
 				return false
 			}
 		}
-		if body, ok := entry["body"].(string); ok {
+		if body, ok := jsString(bodyRaw); ok {
 			raw, err := hex.DecodeString(body)
 			if err != nil || mentionsAny(raw, identities) {
 				return false
@@ -336,8 +411,7 @@ func mentionsAny(document []byte, strs map[string]bool) bool {
 	if len(strs) == 0 {
 		return false
 	}
-	root, err := evidencerequest.DecodeJSON(document)
-	if err != nil {
+	if _, err := evidencerequest.DecodeJSON(document); err != nil {
 		// Not JSON: scan the raw bytes.
 		for s := range strs {
 			if strings.Contains(string(document), s) {
@@ -346,23 +420,16 @@ func mentionsAny(document []byte, strs map[string]bool) bool {
 		}
 		return false
 	}
-	var walk func(v any) bool
-	walk = func(v any) bool {
-		switch x := v.(type) {
-		case string:
-			return strs[x]
-		case []any:
-			return slices.ContainsFunc(x, walk)
-		case map[string]any:
-			for k, item := range x {
-				if strs[k] || walk(item) {
-					return true
-				}
-			}
+	dec := jsontext.NewDecoder(bytes.NewReader(document))
+	for {
+		tok, err := dec.ReadToken()
+		if err != nil {
+			return !errors.Is(err, io.EOF)
 		}
-		return false
+		if tok.Kind() == '"' && strs[tok.String()] {
+			return true
+		}
 	}
-	return walk(root)
 }
 
 // project builds a registered derivation's records: each record's
@@ -375,64 +442,146 @@ func (b *Book) project(ctx context.Context, view *bookView, leaves []uint64, def
 		if err != nil {
 			return nil, err
 		}
-		header, err := evidencerequest.DecodeJSON(stored.Header)
-		fields, ok := header.(map[string]any)
+		projected, err := projectJSONFields(stored.Header, def.def.Fields)
+		if err != nil {
+			return nil, fmt.Errorf("%w: header of %s", ErrCorrupt, id)
+		}
+		decoded, err := evidencerequest.DecodeJSON(projected)
+		entry, ok := decoded.(map[string]any)
 		if err != nil || !ok {
 			return nil, fmt.Errorf("%w: header of %s", ErrCorrupt, id)
 		}
-		entry := map[string]any{"digest": id, "leaf_index": leaf}
-		for _, field := range def.def.Fields {
-			names, _ := fieldPath(field)
-			if value, present := lookupPath(fields, names); present {
-				setPath(entry, names, value)
-			}
-		}
+		entry["digest"], entry["leaf_index"] = id, leaf
 		records[i] = entry
 	}
 	return records, nil
 }
 
-// lookupPath reads the member names reach through nested objects, and
-// reports false when one is missing or a step is not an object.
-func lookupPath(object map[string]any, names []string) (any, bool) {
-	var value any = object
-	for _, name := range names {
-		inner, isMap := value.(map[string]any)
-		if !isMap {
-			return nil, false
-		}
-		var present bool
-		if value, present = inner[name]; !present {
-			return nil, false
-		}
-	}
-	return value, true
+// jsonObj is a JSON object decoded once into raw member slices; nested objects
+// are decoded at most once, on demand, when a declared path descends into them.
+type jsonObj struct {
+	members map[string]jsontext.Value
+	nested  map[string]*jsonObj
 }
 
-// setPath puts value at names inside object, creating the objects between.
-// The declared set holds no path that extends another, so no step meets a
-// value another path put there.
-func setPath(object map[string]any, names []string, value any) {
+func decodeJSONObject(raw jsontext.Value) (*jsonObj, bool) {
+	if raw.Kind() != '{' {
+		return nil, false
+	}
+	var members map[string]jsontext.Value
+	if err := jsonv2.Unmarshal(raw, &members); err != nil {
+		return nil, false
+	}
+	return &jsonObj{members: members}, true
+}
+
+func (o *jsonObj) lookup(names []string) (jsontext.Value, bool) {
+	cur := o
+	for i, name := range names {
+		val, ok := cur.members[name]
+		if !ok {
+			return nil, false
+		}
+		if i == len(names)-1 {
+			return val, true
+		}
+		child, cached := cur.nested[name]
+		if !cached {
+			var isObj bool
+			child, isObj = decodeJSONObject(val)
+			if !isObj {
+				return nil, false
+			}
+			if cur.nested == nil {
+				cur.nested = map[string]*jsonObj{}
+			}
+			cur.nested[name] = child
+		}
+		cur = child
+	}
+	return nil, false
+}
+
+// projectedObj builds a nested JSON object from selected field paths.
+type projectedObj struct {
+	leaf     jsontext.Value
+	children map[string]*projectedObj
+}
+
+// set puts value at names inside o, creating the objects between. The
+// declared set holds no path that extends another, so no step meets a value
+// another path put there.
+func (o *projectedObj) set(names []string, value jsontext.Value) {
+	cur := o
 	for _, name := range names[:len(names)-1] {
-		inner, isMap := object[name].(map[string]any)
-		if !isMap {
-			inner = map[string]any{}
-			object[name] = inner
+		if cur.children == nil {
+			cur.children = map[string]*projectedObj{}
 		}
-		object = inner
+		next := cur.children[name]
+		if next == nil || next.leaf != nil {
+			next = &projectedObj{}
+			cur.children[name] = next
+		}
+		cur = next
 	}
-	object[names[len(names)-1]] = value
+	if cur.children == nil {
+		cur.children = map[string]*projectedObj{}
+	}
+	cur.children[names[len(names)-1]] = &projectedObj{leaf: value}
 }
 
-// withinPaths reports whether every member of object is declared: a member
-// named by a whole declared path may hold anything, one named only as the
-// start of longer paths must be an object whose members are, in turn,
+func (o *projectedObj) appendJSON(dst []byte) ([]byte, error) {
+	if o.leaf != nil {
+		return append(dst, o.leaf...), nil
+	}
+	dst = append(dst, '{')
+	if len(o.children) > 0 {
+		keys := make([]string, 0, len(o.children))
+		for k := range o.children {
+			keys = append(keys, k)
+		}
+		slices.Sort(keys)
+		for i, k := range keys {
+			if i > 0 {
+				dst = append(dst, ',')
+			}
+			var err error
+			if dst, err = jsontext.AppendQuote(dst, k); err != nil {
+				return nil, err
+			}
+			dst = append(dst, ':')
+			if dst, err = o.children[k].appendJSON(dst); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return append(dst, '}'), nil
+}
+
+func projectJSONFields(raw []byte, fields []string) ([]byte, error) {
+	root, ok := decodeJSONObject(raw)
+	if !ok {
+		return nil, fmt.Errorf("%w: header is not a JSON object", ErrCorrupt)
+	}
+	out := &projectedObj{}
+	for _, field := range fields {
+		names, _ := fieldPath(field)
+		if value, present := root.lookup(names); present {
+			out.set(names, value)
+		}
+	}
+	return out.appendJSON(nil)
+}
+
+// withinPaths reports whether every member of a JSON object is declared: a
+// member named by a whole declared path may hold anything, one named only as
+// the start of longer paths must be an object whose members are, in turn,
 // within the paths below it. At the top of an entry, digest and leaf_index
 // are the responder's own members, not the record's.
-func withinPaths(object map[string]any, paths [][]string, top bool) bool {
-	for name, value := range object {
+func withinPaths(raw jsontext.Value, paths [][]string, top bool) bool {
+	return walkJSONObject(raw, func(name string, value jsontext.Value) bool {
 		if top && (name == "digest" || name == "leaf_index") {
-			continue
+			return true
 		}
 		var below [][]string
 		whole := false
@@ -448,14 +597,11 @@ func withinPaths(object map[string]any, paths [][]string, top bool) bool {
 		}
 		switch {
 		case whole:
+			return true
 		case len(below) == 0:
 			return false
 		default:
-			inner, isMap := value.(map[string]any)
-			if !isMap || !withinPaths(inner, below, false) {
-				return false
-			}
+			return value.Kind() == '{' && withinPaths(value, below, false)
 		}
-	}
-	return true
+	})
 }

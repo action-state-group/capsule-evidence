@@ -186,7 +186,11 @@ func checkAnswerInclusion(cp signedCheckpoint, entry, proof []byte) error {
 	if err != nil {
 		return fmt.Errorf("%w: inclusion proof: %v", ErrInvalid, err)
 	}
-	if index, ok := evidencerequest.UintValue(decoded.([]any)[0]); !ok || index >= cp.TreeSize {
+	parts, ok := decoded.([]any)
+	if !ok || len(parts) == 0 {
+		return fmt.Errorf("%w: inclusion proof is not a non-empty array", ErrInvalid)
+	}
+	if index, ok := evidencerequest.UintValue(parts[0]); !ok || index >= cp.TreeSize {
 		return fmt.Errorf("%w: inclusion index is not below the checkpoint's log_size", ErrInvalid)
 	}
 	return nil

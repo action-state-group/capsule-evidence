@@ -5,6 +5,7 @@ package store
 import (
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"slices"
 	"testing"
 
@@ -86,7 +87,9 @@ func TestWithinPaths(t *testing.T) {
 		{"a prefix reached whole", map[string]any{"statement": map[string]any{"b": "text"}}, false},
 	}
 	for _, c := range cases {
-		assert.Equal(t, c.want, withinPaths(c.entry, paths, true), c.name)
+		raw, err := json.Marshal(c.entry)
+		require.NoError(t, err)
+		assert.Equal(t, c.want, withinPaths(raw, paths, true), c.name)
 	}
 }
 

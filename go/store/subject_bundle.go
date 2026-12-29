@@ -339,16 +339,13 @@ func (b *Book) subjectProjectionLocked(ctx context.Context, s subjectOf, def der
 		if err != nil {
 			return nil, err
 		}
-		var header map[string]any
-		if err := json.Unmarshal(raw, &header); err != nil {
+		projected, err := projectJSONFields(raw, def.def.Fields)
+		if err != nil {
 			return nil, err
 		}
-		entry := map[string]any{}
-		for _, field := range def.def.Fields {
-			names, _ := fieldPath(field)
-			if value, present := lookupPath(header, names); present {
-				setPath(entry, names, value)
-			}
+		var entry map[string]any
+		if err := json.Unmarshal(projected, &entry); err != nil {
+			return nil, err
 		}
 		return entry, nil
 	}

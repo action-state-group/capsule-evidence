@@ -48,12 +48,11 @@
   "noadhoctypeswitch": 1
  },
  "go/store": {
-  "noadhoctypeswitch": 9,
-  "noanyreturn": 7,
-  "noerrorassert": 1,
+  "noadhoctypeswitch": 7,
+  "noanyreturn": 4,
   "nomonkeypatch": 6,
-  "nountypedmap": 52,
-  "safetyassert": 16
+  "nountypedmap": 18,
+  "safetyassert": 10
  },
  "go/store/adapter/internal/ijson": {
   "noadhoctypeswitch": 1,

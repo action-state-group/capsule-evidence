@@ -383,7 +383,7 @@ func TestMCPToolsListReadsServerInfoAfterTheManifestCheck(t *testing.T) {
 	book, _ := linkedBook(t)
 	server := mcpServer(t, book, policyWith("peers"))
 	book.commitments = swapOnLogFormat{book.commitments, func() {
-		server.serverInfo = map[string]any{"name": "swapped"}
+		server.serverInfo = mcpServerInfo{Name: "swapped"}
 	}}
 	response := mcpCall(t, server, "tools/list", map[string]any{"_meta": mcpMeta}, "")
 	result, ok := response["result"].(map[string]any)
