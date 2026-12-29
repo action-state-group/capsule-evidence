@@ -1,0 +1,3 @@
+### Changed (capsulectl): `ExtensionReader` returns typed structs instead of `map[string]any` (#1531)
+
+In `capsulectl/bundlecheck` and `capsulectl/cli` (re-exported from `capsulectl/internal/bundlecore`), `ExtensionReader.Witnesses`, `ExtensionReader.Read`, `ExtensionReader.Finish`, and `ExtensionContext.Receipts` now use typed structs (`ExtensionEntry`, `ExtensionField`, `ReaderReceipt`, and `WitnessReceipt`) with typed field constructors (`StringField`, `BoolField`, `IntField`, `StringsField`, `JSONField`, and `NewWitnessReceipt`) instead of `map[string]any` and `[]map[string]any`. This is a breaking API change: callers implementing `ExtensionReader` or reading `ExtensionContext.Receipts` must change. The JSON report output is unchanged.
