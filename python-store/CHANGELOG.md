@@ -4,6 +4,10 @@ Entries before the move into capsule-emit (#537) are the distribution's history 
 
 ## Unreleased
 
+For a user of `capsule-evidence-store` 0.0.15.
+
+- Takes `capsule-evidence` up to 0.31.x (0.0.15: below 0.31). Upgrade both in one command: `pip install --upgrade capsule-evidence-store capsule-evidence`.
+
 ## 0.0.15 — 2026-12-28
 
 For a user of `capsule-evidence-store` 0.0.14.
