@@ -1541,11 +1541,14 @@ class LightRunTests(unittest.TestCase):
         self.assertEqual(self._docker_runs(), [])
 
     def _antislop(self, script=None):
-        """A docs change checked with scripts/antislop.py replaced by script."""
+        """A committed docs change on top of origin/main, with scripts/antislop.py replaced there by script."""
         if script is not None:
             (self.repo / "scripts/antislop.py").write_text(script)
             _git("commit", "-q", "-am", "fake linter", cwd=self.repo)
         _git("update-ref", "refs/remotes/origin/main", "HEAD", cwd=self.repo)
+        (self.repo / "README.md").write_text("x\n")
+        _git("add", "README.md", cwd=self.repo)
+        _git("commit", "-q", "-s", "-m", "change", cwd=self.repo)
         return self._check()
 
     def _installed(self, status):
@@ -1563,8 +1566,8 @@ class LightRunTests(unittest.TestCase):
         p = self._installed(0)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertIn("ok    antislop", p.stdout)
-        head = _git("rev-parse", "HEAD", cwd=self.repo)
-        self.assertEqual((self.dir / "antislop-args").read_text(), f"check --base {head}")
+        base = _git("rev-parse", "HEAD~1", cwd=self.repo)
+        self.assertEqual((self.dir / "antislop-args").read_text(), f"check --base {base}")
 
     def test_an_antislop_finding_fails_the_check(self):
         p = self._installed(1)
