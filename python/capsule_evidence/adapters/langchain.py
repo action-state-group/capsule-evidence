@@ -139,7 +139,9 @@ class LangChainCapsuleEmitter(CapsuleEmitterBase, _Base):
         name, inp = self._pending.pop(run_id, ("tool", None))
         model = self._captured_model
         self._captured_model = None
-        self.emit_capsule(name, tool_input=inp, tool_output=output, model=model)
+        self.emit_capsule(
+            name, tool_input=inp, tool_output=output, model=model, effect=self._effect_of_named_tool(name)
+        )
 
     def on_tool_error(self, error: BaseException, *, run_id: Any = None, **kw: Any) -> None:
         name, inp = self._pending.pop(run_id, ("tool", None))

@@ -112,7 +112,7 @@ import os
 import platform
 import socket
 import uuid
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any, Callable
 
@@ -358,6 +358,8 @@ class MCPCapsuleEmitter(CapsuleEmitterBase):
         manifest_artifact_dir: Directory for manifest artifact files.
             Defaults to a sibling of the ledger file
             (``<ledger-stem>.mcp-manifests/``).
+        irreversibility_classes: Whether each tool can be undone, by effect type;
+            see :class:`CapsuleEmitterBase`.
     """
 
     def __init__(
@@ -376,6 +378,7 @@ class MCPCapsuleEmitter(CapsuleEmitterBase):
         seal_reads: bool = True,
         emit_manifest_artifact: bool = True,
         manifest_artifact_dir: str | os.PathLike | None = None,
+        irreversibility_classes: Mapping[str, str] | None = None,
     ) -> None:
         super().__init__(
             operator=operator,
@@ -386,6 +389,7 @@ class MCPCapsuleEmitter(CapsuleEmitterBase):
             anchor_wait=anchor_wait,
             witness=witness,
             model=model,
+            irreversibility_classes=irreversibility_classes,
         )
         self._default_action_type = action_type
         self._host_provenance = host_provenance
@@ -523,7 +527,9 @@ class MCPCapsuleEmitter(CapsuleEmitterBase):
                 anchor_wait=self._anchor_wait,
                 witness=self._witness,
             )
-        return self.emit_capsule(event.name, event.tool_input, event.tool_output)
+        return self.emit_capsule(
+            event.name, event.tool_input, event.tool_output, effect=self._effect_of_named_tool(event.name)
+        )
 
     def tool(
         self,

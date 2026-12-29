@@ -250,7 +250,9 @@ emitter = ADKCapsuleEmitter(
 ```
 
 Now `write_order` capsules carry the effect; every other (read-only) tool stays
-effect-free. Per-call override via the base `emit_capsule(..., effect=...)` still works.
+effect-free, unless you name it in `irreversibility_classes`
+([all adapters](README.md)): then its records have an effect `dispatched` with the class
+you gave. Per-call override via the base `emit_capsule(..., effect=...)` still works.
 
 ## Refusals — `blocked` / `denied`
 
