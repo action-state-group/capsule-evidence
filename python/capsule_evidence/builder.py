@@ -71,7 +71,11 @@ def _require_errored_effect(effect: EffectRecord | None, disposition: Dispositio
     """An errored action may have done something: the caller says what, and
     nothing is filled in."""
     if effect is None and disposition is not None and disposition.verdict_class == "errored":
-        raise InvariantError("an 'errored' verdict needs an effect: pass effect= saying what the errored action did")
+        raise InvariantError(
+            "an 'errored' verdict needs an effect. For an action that threw and may have been sent, write "
+            "effect=EffectRecord(type=<your action's type>, status=\"dispatched\", "
+            "irreversibility_class=<your action's class>, effect_attestation=\"runtime_claimed\")"
+        )
 
 
 def build_capsule(

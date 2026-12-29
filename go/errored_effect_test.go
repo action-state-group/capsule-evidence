@@ -16,7 +16,11 @@ func TestErroredNeedsAnEffect(t *testing.T) {
 		t.Fatalf("Build without an effect: %v", err)
 	}
 	input.Effect = &emit.Effect{Type: "pay", Status: "dispatched", IrreversibilityClass: "reversible", EffectAttestation: "runtime_claimed"}
-	if _, err := emit.Build(input); err != nil {
+	built, err := emit.Build(input)
+	if err != nil {
 		t.Fatalf("Build with an effect: %v", err)
+	}
+	if result, err := emit.VerifyCapsule(built.JSON); err != nil || !result.OK {
+		t.Fatalf("the record does not verify: %v", err)
 	}
 }

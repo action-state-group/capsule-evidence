@@ -9,8 +9,12 @@ import capsule_evidence
 from capsule_evidence.builder import build_capsule
 from capsule_evidence.produce.build import Disposition as ProducedDisposition
 from capsule_evidence.produce.build import Effect, Input, build
+from capsule_evidence.verification import verify_capsule
 
-_EFFECT = {"type": "pay", "status": "dispatched"}
+# The call each message shows, with real values.
+_EFFECT = {"status": "dispatched"}
+_FULL = {"type": "pay", "status": "dispatched", "irreversibility_class": "reversible",
+         "effect_attestation": "runtime_claimed"}
 
 
 def _build_capsule(**kwargs):
@@ -24,16 +28,18 @@ def _build_capsule(**kwargs):
 def test_seal_refuses_errored_without_an_effect(tmp_path, monkeypatch):
     monkeypatch.setenv("CAPSULE_WITNESS", "off")
     ledger = str(tmp_path / "ledger")
-    with pytest.raises(InvariantError, match="needs an effect"):
-        capsule_evidence.seal({"n": 1}, ledger=ledger, verdict="errored")
+    for effect in (None, {}, {"type": "pay"}):
+        with pytest.raises(InvariantError, match='effect={"status": "dispatched"}'):
+            capsule_evidence.seal({"n": 1}, ledger=ledger, verdict="errored", effect=effect)
     sealed = capsule_evidence.seal({"n": 1}, ledger=ledger, verdict="errored", effect=_EFFECT).capsule
     assert sealed["effect"]["status"] == "dispatched"
+    assert verify_capsule(sealed).ok
 
 
 def test_build_capsule_refuses_errored_without_an_effect():
     with pytest.raises(InvariantError, match="needs an effect"):
         _build_capsule()
-    assert _build_capsule(effect=EffectRecord(type="pay", status="dispatched"))["effect"]["type"] == "pay"
+    assert verify_capsule(_build_capsule(effect=EffectRecord(**_FULL))).ok
 
 
 def test_produce_build_refuses_errored_without_an_effect():
@@ -46,5 +52,4 @@ def test_produce_build_refuses_errored_without_an_effect():
 
     with pytest.raises(ValueError, match="needs an effect"):
         produced(None)
-    assert produced(Effect(type="pay", status="dispatched", irreversibility_class="reversible",
-                           effect_attestation="runtime_claimed")).capsule_id
+    assert verify_capsule(dict(produced(Effect(**_FULL)).value, capsule_id=produced(Effect(**_FULL)).capsule_id)).ok

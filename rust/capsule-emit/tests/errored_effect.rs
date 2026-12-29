@@ -38,5 +38,7 @@ fn errored_needs_an_effect() {
         effect_attestation: "runtime_claimed".into(),
         ..Default::default()
     };
-    assert!(build(input(Some(effect))).is_ok());
+    let built = build(input(Some(effect))).unwrap();
+    let record = serde_json::from_slice(&built.json).unwrap();
+    assert!(agent_action_capsule::verify::verify(&record, None).ok);
 }

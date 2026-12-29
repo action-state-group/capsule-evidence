@@ -23,6 +23,7 @@ def stored_errored(monkeypatch):
 
     monkeypatch.setattr(Capsule, "seal", lambda self: {**self.to_dict(), "capsule_id": compute_capsule_id(self.to_dict())})
     monkeypatch.setattr("capsule_evidence.builder._require_errored_effect", lambda effect, disposition: None)
+    monkeypatch.setattr("capsule_evidence.core._require_errored_status", lambda verdict, effect: None)
 
 
 def _json(capsys, path) -> dict:

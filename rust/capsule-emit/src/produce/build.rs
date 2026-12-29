@@ -368,7 +368,10 @@ fn validate_input(input: &Input, binding: Option<&Binding>) -> Result<(), Produc
         .is_some_and(|d| d.verdict_class == "errored")
     {
         return invalid(
-            "an \"errored\" verdict needs an effect: set effect to what the errored action did",
+            "an \"errored\" verdict needs an effect. For an action that threw and may have been sent, write \
+             effect: Some(Effect { effect_type: <your action's type>.into(), status: \"dispatched\".into(), \
+             irreversibility_class: <your action's class>.into(), \
+             effect_attestation: \"runtime_claimed\".into(), ..Default::default() })",
         );
     }
     validate_attestation(input.model.as_ref(), input.compute.as_ref())?;

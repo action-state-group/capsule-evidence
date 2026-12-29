@@ -205,7 +205,11 @@ def _validate_input(input: Input, binding: dict[str, Any] | None) -> None:
     if input.effect is not None:
         _validate_effect(input.effect)
     elif input.disposition is not None and input.disposition.verdict_class == "errored":
-        raise ValueError("an 'errored' verdict needs an effect: set effect to what the errored action did")
+        raise ValueError(
+            "an 'errored' verdict needs an effect. For an action that threw and may have been sent, write "
+            "effect=Effect(type=<your action's type>, status=\"dispatched\", "
+            "irreversibility_class=<your action's class>, effect_attestation=\"runtime_claimed\")"
+        )
     _validate_attestation(input.model, input.compute)
     if binding is not None and input.compute is not None and (
         input.compute.agent_input_digest or input.compute.agent_output_digest

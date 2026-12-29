@@ -111,7 +111,9 @@ function validate(input: Input): void {
     input.disposition?.verdictClass === "errored"
   ) {
     throw new TypeError(
-      'an "errored" verdict needs an effect: set effect to what the errored action did',
+      'an "errored" verdict needs an effect. For an action that threw and may have been sent, write ' +
+        'effect: { type: <your action\'s type>, status: "dispatched", ' +
+        'irreversibilityClass: <your action\'s class>, effectAttestation: "runtime_claimed" }',
     );
   }
   if (input.effect !== undefined) {

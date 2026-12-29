@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { build } from "../src/build.js";
+import { verifyCapsule } from "../src/verify.js";
 
 const input = {
   actionId: "a",
@@ -27,6 +28,7 @@ describe("an errored verdict", () => {
         effectAttestation: "runtime_claimed",
       },
     });
-    expect(built.capsuleId).toBeTruthy();
+    const result = await verifyCapsule(built.json);
+    expect(result.ok).toBe(true);
   });
 });
