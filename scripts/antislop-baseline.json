@@ -6,12 +6,12 @@
   "nountypedmap": 6
  },
  "capsulectl/cli": {
-  "noadhoctypeswitch": 5,
+  "noadhoctypeswitch": 4,
   "noanyreturn": 5,
   "nomonkeypatch": 88,
   "noreflect": 2,
-  "nountypedmap": 55,
-  "safetyassert": 7
+  "nountypedmap": 30,
+  "safetyassert": 5
  },
  "capsulectl/internal/bundlecore": {
   "noreflect": 1,
