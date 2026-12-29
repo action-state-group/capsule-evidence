@@ -1,0 +1,319 @@
+[
+  {
+    "name": "valid-with-digest-pin",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "PASS",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the relying party's pin acp.carried_digest (standalone; no wrapping record)",
+        "detail": "1263 octets, SHA-256 381d4531a0225c5b935530539f4477f664263f6bea72396cb5be8da729724a9c",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"PASS\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the relying party's pin acp.carried_digest (standalone; no wrapping record)\",\"detail\":\"1263 octets, SHA-256 381d4531a0225c5b935530539f4477f664263f6bea72396cb5be8da729724a9c\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "PASS",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "JSON body: CheckoutSessionWithOrder (JS-CHK $defs/CheckoutSessionWithOrder), valid; unsigned",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"PASS\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"JSON body: CheckoutSessionWithOrder (JS-CHK $defs/CheckoutSessionWithOrder), valid; unsigned\"}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "none: ACP 2026-04-17 defines no issuer signature over CheckoutSession",
+        "detail": "acp-v0 §2.1: no issuer signature exists to check; the octets prove possession only",
+        "detail_fields": {
+          "check": "checkout_session_signature",
+          "object": "acp checkout session"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: ACP 2026-04-17 defines no issuer signature over CheckoutSession\",\"detail\":{\"check\":\"checkout_session_signature\",\"object\":\"acp checkout session\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "none: ACP 2026-04-17 defines no issuer signature over Order",
+        "detail": "acp-v0 §2.2, the order member of the completed session: no issuer signature exists to check; the octets prove possession only",
+        "detail_fields": {
+          "check": "order_signature",
+          "object": "acp order (path 1)"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: ACP 2026-04-17 defines no issuer signature over Order\",\"detail\":{\"check\":\"order_signature\",\"object\":\"acp order (path 1)\"}}"
+      }
+    ]
+  },
+  {
+    "name": "valid-without-digest-pin",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "NOT_PRESENT",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the relying party's pin acp.carried_digest (standalone; no wrapping record)",
+        "detail": "no carried digest was supplied (trust policy pin acp.carried_digest); the 1263 octets' SHA-256 is 381d4531a0225c5b935530539f4477f664263f6bea72396cb5be8da729724a9c",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"NOT_PRESENT\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the relying party's pin acp.carried_digest (standalone; no wrapping record)\",\"detail\":\"no carried digest was supplied (trust policy pin acp.carried_digest); the 1263 octets' SHA-256 is 381d4531a0225c5b935530539f4477f664263f6bea72396cb5be8da729724a9c\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "PASS",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "JSON body: CheckoutSessionWithOrder (JS-CHK $defs/CheckoutSessionWithOrder), valid; unsigned",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"PASS\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"JSON body: CheckoutSessionWithOrder (JS-CHK $defs/CheckoutSessionWithOrder), valid; unsigned\"}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "none: ACP 2026-04-17 defines no issuer signature over CheckoutSession",
+        "detail": "acp-v0 §2.1: no issuer signature exists to check; the octets prove possession only",
+        "detail_fields": {
+          "check": "checkout_session_signature",
+          "object": "acp checkout session"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: ACP 2026-04-17 defines no issuer signature over CheckoutSession\",\"detail\":{\"check\":\"checkout_session_signature\",\"object\":\"acp checkout session\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "none: ACP 2026-04-17 defines no issuer signature over Order",
+        "detail": "acp-v0 §2.2, the order member of the completed session: no issuer signature exists to check; the octets prove possession only",
+        "detail_fields": {
+          "check": "order_signature",
+          "object": "acp order (path 1)"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: ACP 2026-04-17 defines no issuer signature over Order\",\"detail\":{\"check\":\"order_signature\",\"object\":\"acp order (path 1)\"}}"
+      }
+    ]
+  },
+  {
+    "name": "edge-missing-member-order-permalink",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "NOT_PRESENT",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the relying party's pin acp.carried_digest (standalone; no wrapping record)",
+        "detail": "no carried digest was supplied (trust policy pin acp.carried_digest); the 1193 octets' SHA-256 is 5ec7641c1ade0ea30c3ab8488e2526f7f79d40510610fdc3d5001cadab7a3638",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"NOT_PRESENT\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the relying party's pin acp.carried_digest (standalone; no wrapping record)\",\"detail\":\"no carried digest was supplied (trust policy pin acp.carried_digest); the 1193 octets' SHA-256 is 5ec7641c1ade0ea30c3ab8488e2526f7f79d40510610fdc3d5001cadab7a3638\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "FAIL",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "JSON body: CheckoutSessionWithOrder (JS-CHK $defs/CheckoutSessionWithOrder) does not validate: at /order: missing property 'permalink_url'; at /order: missing property 'permalink_url'",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"FAIL\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"JSON body: CheckoutSessionWithOrder (JS-CHK $defs/CheckoutSessionWithOrder) does not validate: at /order: missing property 'permalink_url'; at /order: missing property 'permalink_url'\"}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "none: ACP 2026-04-17 defines no issuer signature over CheckoutSession",
+        "detail": "acp-v0 §2.1: no issuer signature exists to check; the octets prove possession only",
+        "detail_fields": {
+          "check": "checkout_session_signature",
+          "object": "acp checkout session"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: ACP 2026-04-17 defines no issuer signature over CheckoutSession\",\"detail\":{\"check\":\"checkout_session_signature\",\"object\":\"acp checkout session\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "none: ACP 2026-04-17 defines no issuer signature over Order",
+        "detail": "acp-v0 §2.2, the order member of the completed session: no issuer signature exists to check; the octets prove possession only",
+        "detail_fields": {
+          "check": "order_signature",
+          "object": "acp order (path 1)"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: ACP 2026-04-17 defines no issuer signature over Order\",\"detail\":{\"check\":\"order_signature\",\"object\":\"acp order (path 1)\"}}"
+      }
+    ]
+  },
+  {
+    "name": "edge-extra-member-on-order",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "NOT_PRESENT",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the relying party's pin acp.carried_digest (standalone; no wrapping record)",
+        "detail": "no carried digest was supplied (trust policy pin acp.carried_digest); the 1288 octets' SHA-256 is cd98964eb8603d82246c0b73e4e36e18c98af12ab2d9c0d69ed852271e5e85cc",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"NOT_PRESENT\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the relying party's pin acp.carried_digest (standalone; no wrapping record)\",\"detail\":\"no carried digest was supplied (trust policy pin acp.carried_digest); the 1288 octets' SHA-256 is cd98964eb8603d82246c0b73e4e36e18c98af12ab2d9c0d69ed852271e5e85cc\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "FAIL",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "JSON body: CheckoutSessionWithOrder (JS-CHK $defs/CheckoutSessionWithOrder) does not validate: at /order: additional properties 'unexpected_field' not allowed; at /order: additional properties 'unexpected_field' not allowed",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"FAIL\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"JSON body: CheckoutSessionWithOrder (JS-CHK $defs/CheckoutSessionWithOrder) does not validate: at /order: additional properties 'unexpected_field' not allowed; at /order: additional properties 'unexpected_field' not allowed\"}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "none: ACP 2026-04-17 defines no issuer signature over CheckoutSession",
+        "detail": "acp-v0 §2.1: no issuer signature exists to check; the octets prove possession only",
+        "detail_fields": {
+          "check": "checkout_session_signature",
+          "object": "acp checkout session"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: ACP 2026-04-17 defines no issuer signature over CheckoutSession\",\"detail\":{\"check\":\"checkout_session_signature\",\"object\":\"acp checkout session\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "none: ACP 2026-04-17 defines no issuer signature over Order",
+        "detail": "acp-v0 §2.2, the order member of the completed session: no issuer signature exists to check; the octets prove possession only",
+        "detail_fields": {
+          "check": "order_signature",
+          "object": "acp order (path 1)"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: ACP 2026-04-17 defines no issuer signature over Order\",\"detail\":{\"check\":\"order_signature\",\"object\":\"acp order (path 1)\"}}"
+      }
+    ]
+  },
+  {
+    "name": "edge-wrong-type-number-for-text",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "NOT_PRESENT",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the relying party's pin acp.carried_digest (standalone; no wrapping record)",
+        "detail": "no carried digest was supplied (trust policy pin acp.carried_digest); the 1252 octets' SHA-256 is 6271b0e5873101a8f7006e4851495aae9e02bfdcbacd84ddb1ccbdf2b1d858bf",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"NOT_PRESENT\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the relying party's pin acp.carried_digest (standalone; no wrapping record)\",\"detail\":\"no carried digest was supplied (trust policy pin acp.carried_digest); the 1252 octets' SHA-256 is 6271b0e5873101a8f7006e4851495aae9e02bfdcbacd84ddb1ccbdf2b1d858bf\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "FAIL",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "JSON body: CheckoutSessionWithOrder (JS-CHK $defs/CheckoutSessionWithOrder) does not validate: at /order/id: got number, want string; at /order/id: got number, want string",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"FAIL\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"JSON body: CheckoutSessionWithOrder (JS-CHK $defs/CheckoutSessionWithOrder) does not validate: at /order/id: got number, want string; at /order/id: got number, want string\"}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "none: ACP 2026-04-17 defines no issuer signature over CheckoutSession",
+        "detail": "acp-v0 §2.1: no issuer signature exists to check; the octets prove possession only",
+        "detail_fields": {
+          "check": "checkout_session_signature",
+          "object": "acp checkout session"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: ACP 2026-04-17 defines no issuer signature over CheckoutSession\",\"detail\":{\"check\":\"checkout_session_signature\",\"object\":\"acp checkout session\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "none: ACP 2026-04-17 defines no issuer signature over Order",
+        "detail": "acp-v0 §2.2, the order member of the completed session: no issuer signature exists to check; the octets prove possession only",
+        "detail_fields": {
+          "check": "order_signature",
+          "object": "acp order (path 1)"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: ACP 2026-04-17 defines no issuer signature over Order\",\"detail\":{\"check\":\"order_signature\",\"object\":\"acp order (path 1)\"}}"
+      }
+    ]
+  },
+  {
+    "name": "edge-wrong-type-text-for-number",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "NOT_PRESENT",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the relying party's pin acp.carried_digest (standalone; no wrapping record)",
+        "detail": "no carried digest was supplied (trust policy pin acp.carried_digest); the 1265 octets' SHA-256 is 82ed2ddaa727f599cc12c73fe823ed143488d31ca1c5a746b64c43732afb1c03",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"NOT_PRESENT\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the relying party's pin acp.carried_digest (standalone; no wrapping record)\",\"detail\":\"no carried digest was supplied (trust policy pin acp.carried_digest); the 1265 octets' SHA-256 is 82ed2ddaa727f599cc12c73fe823ed143488d31ca1c5a746b64c43732afb1c03\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "FAIL",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "JSON body: CheckoutSessionWithOrder (JS-CHK $defs/CheckoutSessionWithOrder) does not validate: at /line_items/0/unit_amount: got string, want integer",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"FAIL\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"JSON body: CheckoutSessionWithOrder (JS-CHK $defs/CheckoutSessionWithOrder) does not validate: at /line_items/0/unit_amount: got string, want integer\"}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "none: ACP 2026-04-17 defines no issuer signature over CheckoutSession",
+        "detail": "acp-v0 §2.1: no issuer signature exists to check; the octets prove possession only",
+        "detail_fields": {
+          "check": "checkout_session_signature",
+          "object": "acp checkout session"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: ACP 2026-04-17 defines no issuer signature over CheckoutSession\",\"detail\":{\"check\":\"checkout_session_signature\",\"object\":\"acp checkout session\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "none: ACP 2026-04-17 defines no issuer signature over Order",
+        "detail": "acp-v0 §2.2, the order member of the completed session: no issuer signature exists to check; the octets prove possession only",
+        "detail_fields": {
+          "check": "order_signature",
+          "object": "acp order (path 1)"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: ACP 2026-04-17 defines no issuer signature over Order\",\"detail\":{\"check\":\"order_signature\",\"object\":\"acp order (path 1)\"}}"
+      }
+    ]
+  },
+  {
+    "name": "edge-null-member-order",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "NOT_PRESENT",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the relying party's pin acp.carried_digest (standalone; no wrapping record)",
+        "detail": "no carried digest was supplied (trust policy pin acp.carried_digest); the 1123 octets' SHA-256 is 2fe9fbbcb7a33a91280be7d3ccb1c23b887ec0780a148f9b02d26c622e9e0e2c",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"NOT_PRESENT\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the relying party's pin acp.carried_digest (standalone; no wrapping record)\",\"detail\":\"no carried digest was supplied (trust policy pin acp.carried_digest); the 1123 octets' SHA-256 is 2fe9fbbcb7a33a91280be7d3ccb1c23b887ec0780a148f9b02d26c622e9e0e2c\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "FAIL",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "JSON body: CheckoutSessionWithOrder (JS-CHK $defs/CheckoutSessionWithOrder) does not validate: at /order: got null, want object; at /order: got null, want object",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"FAIL\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"JSON body: CheckoutSessionWithOrder (JS-CHK $defs/CheckoutSessionWithOrder) does not validate: at /order: got null, want object; at /order: got null, want object\"}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "none: ACP 2026-04-17 defines no issuer signature over CheckoutSession",
+        "detail": "acp-v0 §2.1: no issuer signature exists to check; the octets prove possession only",
+        "detail_fields": {
+          "check": "checkout_session_signature",
+          "object": "acp checkout session"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: ACP 2026-04-17 defines no issuer signature over CheckoutSession\",\"detail\":{\"check\":\"checkout_session_signature\",\"object\":\"acp checkout session\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "none: ACP 2026-04-17 defines no issuer signature over Order",
+        "detail": "acp-v0 §2.2, the order member of the completed session: no issuer signature exists to check; the octets prove possession only",
+        "detail_fields": {
+          "check": "order_signature",
+          "object": "acp order (path 1)"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: ACP 2026-04-17 defines no issuer signature over Order\",\"detail\":{\"check\":\"order_signature\",\"object\":\"acp order (path 1)\"}}"
+      }
+    ]
+  },
+  {
+    "name": "edge-case-variant-order-key",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "NOT_PRESENT",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the relying party's pin acp.carried_digest (standalone; no wrapping record)",
+        "detail": "no carried digest was supplied (trust policy pin acp.carried_digest); the 1263 octets' SHA-256 is 4cc71d6987b9e7b81c9f128dd69982c9854926d29db7218c889205263efd4ca6",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"NOT_PRESENT\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the relying party's pin acp.carried_digest (standalone; no wrapping record)\",\"detail\":\"no carried digest was supplied (trust policy pin acp.carried_digest); the 1263 octets' SHA-256 is 4cc71d6987b9e7b81c9f128dd69982c9854926d29db7218c889205263efd4ca6\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "FAIL",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "JSON body: CheckoutSession (JS-CHK $defs/CheckoutSession) does not validate: at /: additional properties 'Order' not allowed",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"FAIL\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"JSON body: CheckoutSession (JS-CHK $defs/CheckoutSession) does not validate: at /: additional properties 'Order' not allowed\"}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "none: ACP 2026-04-17 defines no issuer signature over CheckoutSession",
+        "detail": "acp-v0 §2.1: no issuer signature exists to check; the octets prove possession only",
+        "detail_fields": {
+          "check": "checkout_session_signature",
+          "object": "acp checkout session"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: ACP 2026-04-17 defines no issuer signature over CheckoutSession\",\"detail\":{\"check\":\"checkout_session_signature\",\"object\":\"acp checkout session\"}}"
+      }
+    ]
+  }
+]

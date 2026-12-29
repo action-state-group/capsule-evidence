@@ -1,0 +1,105 @@
+[
+  {
+    "name": "valid-order-event-with-matching-sig-format-and-digest",
+    "raw_text": "POST /webhooks/acp/orders HTTP/1.1\r\nHost: platform.example\r\nContent-Type: application/json\r\nMerchant-Signature: t=1760702400,v1=abababababababababababababababababababababababababababababababab\r\n\r\n{\n  \"type\": \"order_create\",\n  \"data\": {\n    \"type\": \"order\",\n    \"id\": \"ord_fixed_001\",\n    \"checkout_session_id\": \"cs_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/ord_fixed_001\",\n    \"status\": \"created\",\n    \"line_items\": [\n      {\n        \"id\": \"li_fixed_1\",\n        \"title\": \"Fixed Test Widget\",\n        \"quantity\": {\n          \"ordered\": 1,\n          \"current\": 1,\n          \"fulfilled\": 0\n        },\n        \"unit_price\": 300,\n        \"subtotal\": 300\n      }\n    ],\n    \"totals\": [\n      {\n        \"type\": \"subtotal\",\n        \"display_text\": \"Subtotal\",\n        \"amount\": 300\n      },\n      {\n        \"type\": \"total\",\n        \"display_text\": \"Total\",\n        \"amount\": 300\n      }\n    ]\n  }\n}",
+    "policy": {
+      "pins": {
+        "acp.carried_digest": "f34e4cf1be3f52fe7f6ba49513203bc5855535d598925d71fd2f654e2e604486"
+      }
+    }
+  },
+  {
+    "name": "valid-order-event-malformed-sig-format",
+    "raw_text": "POST /webhooks/acp/orders HTTP/1.1\r\nHost: platform.example\r\nMerchant-Signature: v1=zz\r\n\r\n{\n  \"type\": \"order_create\",\n  \"data\": {\n    \"type\": \"order\",\n    \"id\": \"ord_fixed_001\",\n    \"checkout_session_id\": \"cs_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/ord_fixed_001\",\n    \"status\": \"created\",\n    \"line_items\": [\n      {\n        \"id\": \"li_fixed_1\",\n        \"title\": \"Fixed Test Widget\",\n        \"quantity\": {\n          \"ordered\": 1,\n          \"current\": 1,\n          \"fulfilled\": 0\n        },\n        \"unit_price\": 300,\n        \"subtotal\": 300\n      }\n    ],\n    \"totals\": [\n      {\n        \"type\": \"subtotal\",\n        \"display_text\": \"Subtotal\",\n        \"amount\": 300\n      },\n      {\n        \"type\": \"total\",\n        \"display_text\": \"Total\",\n        \"amount\": 300\n      }\n    ]\n  }\n}",
+    "policy": {}
+  },
+  {
+    "name": "valid-order-event-without-sig-header",
+    "raw_text": "POST /webhooks/acp/orders HTTP/1.1\r\nHost: platform.example\r\nContent-Type: application/json\r\n\r\n{\n  \"type\": \"order_create\",\n  \"data\": {\n    \"type\": \"order\",\n    \"id\": \"ord_fixed_001\",\n    \"checkout_session_id\": \"cs_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/ord_fixed_001\",\n    \"status\": \"created\",\n    \"line_items\": [\n      {\n        \"id\": \"li_fixed_1\",\n        \"title\": \"Fixed Test Widget\",\n        \"quantity\": {\n          \"ordered\": 1,\n          \"current\": 1,\n          \"fulfilled\": 0\n        },\n        \"unit_price\": 300,\n        \"subtotal\": 300\n      }\n    ],\n    \"totals\": [\n      {\n        \"type\": \"subtotal\",\n        \"display_text\": \"Subtotal\",\n        \"amount\": 300\n      },\n      {\n        \"type\": \"total\",\n        \"display_text\": \"Total\",\n        \"amount\": 300\n      }\n    ]\n  }\n}",
+    "policy": {}
+  },
+  {
+    "name": "valid-status-line-lf-only-and-identity-encoding",
+    "raw_text": "HTTP/1.1 200 OK\nContent-Type: application/json\nContent-Encoding: identity\n\n{\n  \"type\": \"order_create\",\n  \"data\": {\n    \"type\": \"order\",\n    \"id\": \"ord_fixed_001\",\n    \"checkout_session_id\": \"cs_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/ord_fixed_001\",\n    \"status\": \"created\",\n    \"line_items\": [\n      {\n        \"id\": \"li_fixed_1\",\n        \"title\": \"Fixed Test Widget\",\n        \"quantity\": {\n          \"ordered\": 1,\n          \"current\": 1,\n          \"fulfilled\": 0\n        },\n        \"unit_price\": 300,\n        \"subtotal\": 300\n      }\n    ],\n    \"totals\": [\n      {\n        \"type\": \"subtotal\",\n        \"display_text\": \"Subtotal\",\n        \"amount\": 300\n      },\n      {\n        \"type\": \"total\",\n        \"display_text\": \"Total\",\n        \"amount\": 300\n      }\n    ]\n  }\n}",
+    "policy": {}
+  },
+  {
+    "name": "valid-header-only-no-start-line",
+    "raw_text": "Merchant-Signature: t=1760702400,v1=abababababababababababababababababababababababababababababababab\r\nContent-Type: application/json\r\n\r\n{\n  \"type\": \"order_create\",\n  \"data\": {\n    \"type\": \"order\",\n    \"id\": \"ord_fixed_001\",\n    \"checkout_session_id\": \"cs_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/ord_fixed_001\",\n    \"status\": \"created\",\n    \"line_items\": [\n      {\n        \"id\": \"li_fixed_1\",\n        \"title\": \"Fixed Test Widget\",\n        \"quantity\": {\n          \"ordered\": 1,\n          \"current\": 1,\n          \"fulfilled\": 0\n        },\n        \"unit_price\": 300,\n        \"subtotal\": 300\n      }\n    ],\n    \"totals\": [\n      {\n        \"type\": \"subtotal\",\n        \"display_text\": \"Subtotal\",\n        \"amount\": 300\n      },\n      {\n        \"type\": \"total\",\n        \"display_text\": \"Total\",\n        \"amount\": 300\n      }\n    ]\n  }\n}",
+    "policy": {
+      "pins": {
+        "acp.carried_digest": "f34e4cf1be3f52fe7f6ba49513203bc5855535d598925d71fd2f654e2e604486"
+      }
+    }
+  },
+  {
+    "name": "valid-header-only-lf-no-sig",
+    "raw_text": "Content-Type: application/json\n\n{\n  \"type\": \"order_create\",\n  \"data\": {\n    \"type\": \"order\",\n    \"id\": \"ord_fixed_001\",\n    \"checkout_session_id\": \"cs_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/ord_fixed_001\",\n    \"status\": \"created\",\n    \"line_items\": [\n      {\n        \"id\": \"li_fixed_1\",\n        \"title\": \"Fixed Test Widget\",\n        \"quantity\": {\n          \"ordered\": 1,\n          \"current\": 1,\n          \"fulfilled\": 0\n        },\n        \"unit_price\": 300,\n        \"subtotal\": 300\n      }\n    ],\n    \"totals\": [\n      {\n        \"type\": \"subtotal\",\n        \"display_text\": \"Subtotal\",\n        \"amount\": 300\n      },\n      {\n        \"type\": \"total\",\n        \"display_text\": \"Total\",\n        \"amount\": 300\n      }\n    ]\n  }\n}",
+    "policy": {}
+  },
+  {
+    "name": "valid-mixed-header-case-merchant-signature",
+    "raw_text": "POST /webhooks/acp/orders HTTP/1.1\r\nHost: platform.example\r\nmerchant-SIGNATURE: t=1760702400,v1=abababababababababababababababababababababababababababababababab\r\n\r\n{\n  \"type\": \"order_create\",\n  \"data\": {\n    \"type\": \"order\",\n    \"id\": \"ord_fixed_001\",\n    \"checkout_session_id\": \"cs_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/ord_fixed_001\",\n    \"status\": \"created\",\n    \"line_items\": [\n      {\n        \"id\": \"li_fixed_1\",\n        \"title\": \"Fixed Test Widget\",\n        \"quantity\": {\n          \"ordered\": 1,\n          \"current\": 1,\n          \"fulfilled\": 0\n        },\n        \"unit_price\": 300,\n        \"subtotal\": 300\n      }\n    ],\n    \"totals\": [\n      {\n        \"type\": \"subtotal\",\n        \"display_text\": \"Subtotal\",\n        \"amount\": 300\n      },\n      {\n        \"type\": \"total\",\n        \"display_text\": \"Total\",\n        \"amount\": 300\n      }\n    ]\n  }\n}",
+    "policy": {}
+  },
+  {
+    "name": "refusal-http-body-json-array",
+    "raw_text": "Content-Type: application/json\r\n\r\n[]",
+    "policy": {}
+  },
+  {
+    "name": "refusal-transfer-encoding-chunked",
+    "raw_text": "POST /webhooks/acp/orders HTTP/1.1\r\nHost: platform.example\r\nTransfer-Encoding: chunked\r\n\r\n{\n  \"type\": \"order_create\",\n  \"data\": {\n    \"type\": \"order\",\n    \"id\": \"ord_fixed_001\",\n    \"checkout_session_id\": \"cs_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/ord_fixed_001\",\n    \"status\": \"created\",\n    \"line_items\": [\n      {\n        \"id\": \"li_fixed_1\",\n        \"title\": \"Fixed Test Widget\",\n        \"quantity\": {\n          \"ordered\": 1,\n          \"current\": 1,\n          \"fulfilled\": 0\n        },\n        \"unit_price\": 300,\n        \"subtotal\": 300\n      }\n    ],\n    \"totals\": [\n      {\n        \"type\": \"subtotal\",\n        \"display_text\": \"Subtotal\",\n        \"amount\": 300\n      },\n      {\n        \"type\": \"total\",\n        \"display_text\": \"Total\",\n        \"amount\": 300\n      }\n    ]\n  }\n}",
+    "policy": {}
+  },
+  {
+    "name": "refusal-content-encoding-gzip",
+    "raw_text": "POST /webhooks/acp/orders HTTP/1.1\r\nHost: platform.example\r\nContent-Encoding: gzip\r\n\r\n{\n  \"type\": \"order_create\",\n  \"data\": {\n    \"type\": \"order\",\n    \"id\": \"ord_fixed_001\",\n    \"checkout_session_id\": \"cs_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/ord_fixed_001\",\n    \"status\": \"created\",\n    \"line_items\": [\n      {\n        \"id\": \"li_fixed_1\",\n        \"title\": \"Fixed Test Widget\",\n        \"quantity\": {\n          \"ordered\": 1,\n          \"current\": 1,\n          \"fulfilled\": 0\n        },\n        \"unit_price\": 300,\n        \"subtotal\": 300\n      }\n    ],\n    \"totals\": [\n      {\n        \"type\": \"subtotal\",\n        \"display_text\": \"Subtotal\",\n        \"amount\": 300\n      },\n      {\n        \"type\": \"total\",\n        \"display_text\": \"Total\",\n        \"amount\": 300\n      }\n    ]\n  }\n}",
+    "policy": {}
+  },
+  {
+    "name": "refusal-duplicate-header",
+    "raw_text": "POST /webhooks/acp/orders HTTP/1.1\r\nMerchant-Signature: a\r\nmerchant-signature: b\r\n\r\n{\n  \"type\": \"order_create\",\n  \"data\": {\n    \"type\": \"order\",\n    \"id\": \"ord_fixed_001\",\n    \"checkout_session_id\": \"cs_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/ord_fixed_001\",\n    \"status\": \"created\",\n    \"line_items\": [\n      {\n        \"id\": \"li_fixed_1\",\n        \"title\": \"Fixed Test Widget\",\n        \"quantity\": {\n          \"ordered\": 1,\n          \"current\": 1,\n          \"fulfilled\": 0\n        },\n        \"unit_price\": 300,\n        \"subtotal\": 300\n      }\n    ],\n    \"totals\": [\n      {\n        \"type\": \"subtotal\",\n        \"display_text\": \"Subtotal\",\n        \"amount\": 300\n      },\n      {\n        \"type\": \"total\",\n        \"display_text\": \"Total\",\n        \"amount\": 300\n      }\n    ]\n  }\n}",
+    "policy": {}
+  },
+  {
+    "name": "refusal-malformed-header-line",
+    "raw_text": "POST /webhooks/acp/orders HTTP/1.1\r\nNotAHeaderLine\r\n\r\n{\n  \"type\": \"order_create\",\n  \"data\": {\n    \"type\": \"order\",\n    \"id\": \"ord_fixed_001\",\n    \"checkout_session_id\": \"cs_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/ord_fixed_001\",\n    \"status\": \"created\",\n    \"line_items\": [\n      {\n        \"id\": \"li_fixed_1\",\n        \"title\": \"Fixed Test Widget\",\n        \"quantity\": {\n          \"ordered\": 1,\n          \"current\": 1,\n          \"fulfilled\": 0\n        },\n        \"unit_price\": 300,\n        \"subtotal\": 300\n      }\n    ],\n    \"totals\": [\n      {\n        \"type\": \"subtotal\",\n        \"display_text\": \"Subtotal\",\n        \"amount\": 300\n      },\n      {\n        \"type\": \"total\",\n        \"display_text\": \"Total\",\n        \"amount\": 300\n      }\n    ]\n  }\n}",
+    "policy": {}
+  },
+  {
+    "name": "refusal-no-blank-line",
+    "raw_text": "POST /webhooks/acp/orders HTTP/1.1\r\nContent-Type: application/json",
+    "policy": {}
+  },
+  {
+    "name": "edge-missing-member-data-status",
+    "raw_text": "POST /webhooks/acp/orders HTTP/1.1\r\nHost: platform.example\r\nContent-Type: application/json\r\nMerchant-Signature: t=1760702400,v1=abababababababababababababababababababababababababababababababab\r\n\r\n{\n  \"type\": \"order_create\",\n  \"data\": {\n    \"type\": \"order\",\n    \"id\": \"ord_fixed_001\",\n    \"checkout_session_id\": \"cs_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/ord_fixed_001\",\n    \"line_items\": [\n      {\n        \"id\": \"li_fixed_1\",\n        \"title\": \"Fixed Test Widget\",\n        \"quantity\": {\n          \"ordered\": 1,\n          \"current\": 1,\n          \"fulfilled\": 0\n        },\n        \"unit_price\": 300,\n        \"subtotal\": 300\n      }\n    ],\n    \"totals\": [\n      {\n        \"type\": \"subtotal\",\n        \"display_text\": \"Subtotal\",\n        \"amount\": 300\n      },\n      {\n        \"type\": \"total\",\n        \"display_text\": \"Total\",\n        \"amount\": 300\n      }\n    ]\n  }\n}",
+    "policy": {}
+  },
+  {
+    "name": "edge-extra-member-body",
+    "raw_text": "POST /webhooks/acp/orders HTTP/1.1\r\nHost: platform.example\r\nContent-Type: application/json\r\nMerchant-Signature: t=1760702400,v1=abababababababababababababababababababababababababababababababab\r\n\r\n{\n  \"type\": \"order_create\", \"unexpected_field\": \"x\",\n  \"data\": {\n    \"type\": \"order\",\n    \"id\": \"ord_fixed_001\",\n    \"checkout_session_id\": \"cs_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/ord_fixed_001\",\n    \"status\": \"created\",\n    \"line_items\": [\n      {\n        \"id\": \"li_fixed_1\",\n        \"title\": \"Fixed Test Widget\",\n        \"quantity\": {\n          \"ordered\": 1,\n          \"current\": 1,\n          \"fulfilled\": 0\n        },\n        \"unit_price\": 300,\n        \"subtotal\": 300\n      }\n    ],\n    \"totals\": [\n      {\n        \"type\": \"subtotal\",\n        \"display_text\": \"Subtotal\",\n        \"amount\": 300\n      },\n      {\n        \"type\": \"total\",\n        \"display_text\": \"Total\",\n        \"amount\": 300\n      }\n    ]\n  }\n}",
+    "policy": {}
+  },
+  {
+    "name": "edge-wrong-type-number-for-text-body",
+    "raw_text": "POST /webhooks/acp/orders HTTP/1.1\r\nHost: platform.example\r\nContent-Type: application/json\r\nMerchant-Signature: t=1760702400,v1=abababababababababababababababababababababababababababababababab\r\n\r\n{\n  \"type\": 42,\n  \"data\": {\n    \"type\": \"order\",\n    \"id\": \"ord_fixed_001\",\n    \"checkout_session_id\": \"cs_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/ord_fixed_001\",\n    \"status\": \"created\",\n    \"line_items\": [\n      {\n        \"id\": \"li_fixed_1\",\n        \"title\": \"Fixed Test Widget\",\n        \"quantity\": {\n          \"ordered\": 1,\n          \"current\": 1,\n          \"fulfilled\": 0\n        },\n        \"unit_price\": 300,\n        \"subtotal\": 300\n      }\n    ],\n    \"totals\": [\n      {\n        \"type\": \"subtotal\",\n        \"display_text\": \"Subtotal\",\n        \"amount\": 300\n      },\n      {\n        \"type\": \"total\",\n        \"display_text\": \"Total\",\n        \"amount\": 300\n      }\n    ]\n  }\n}",
+    "policy": {}
+  },
+  {
+    "name": "edge-wrong-type-text-for-number-body",
+    "raw_text": "POST /webhooks/acp/orders HTTP/1.1\r\nHost: platform.example\r\nContent-Type: application/json\r\nMerchant-Signature: t=1760702400,v1=abababababababababababababababababababababababababababababababab\r\n\r\n{\n  \"type\": \"order_create\",\n  \"data\": {\n    \"type\": \"order\",\n    \"id\": \"ord_fixed_001\",\n    \"checkout_session_id\": \"cs_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/ord_fixed_001\",\n    \"status\": \"created\",\n    \"line_items\": [\n      {\n        \"id\": \"li_fixed_1\",\n        \"title\": \"Fixed Test Widget\",\n        \"quantity\": {\n          \"ordered\": 1,\n          \"current\": 1,\n          \"fulfilled\": 0\n        },\n        \"unit_price\": \"300\",\n        \"subtotal\": 300\n      }\n    ],\n    \"totals\": [\n      {\n        \"type\": \"subtotal\",\n        \"display_text\": \"Subtotal\",\n        \"amount\": 300\n      },\n      {\n        \"type\": \"total\",\n        \"display_text\": \"Total\",\n        \"amount\": 300\n      }\n    ]\n  }\n}",
+    "policy": {}
+  },
+  {
+    "name": "edge-null-member-body-data",
+    "raw_text": "POST /webhooks/acp/orders HTTP/1.1\r\nHost: platform.example\r\nContent-Type: application/json\r\nMerchant-Signature: t=1760702400,v1=abababababababababababababababababababababababababababababababab\r\n\r\n{\"type\":\"order_create\",\"data\":null}",
+    "policy": {}
+  },
+  {
+    "name": "edge-case-variant-body-data-key",
+    "raw_text": "POST /webhooks/acp/orders HTTP/1.1\r\nHost: platform.example\r\nContent-Type: application/json\r\nMerchant-Signature: t=1760702400,v1=abababababababababababababababababababababababababababababababab\r\n\r\n{\n  \"type\": \"order_create\",\n  \"Data\": {\n    \"type\": \"order\",\n    \"id\": \"ord_fixed_001\",\n    \"checkout_session_id\": \"cs_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/ord_fixed_001\",\n    \"status\": \"created\",\n    \"line_items\": [\n      {\n        \"id\": \"li_fixed_1\",\n        \"title\": \"Fixed Test Widget\",\n        \"quantity\": {\n          \"ordered\": 1,\n          \"current\": 1,\n          \"fulfilled\": 0\n        },\n        \"unit_price\": 300,\n        \"subtotal\": 300\n      }\n    ],\n    \"totals\": [\n      {\n        \"type\": \"subtotal\",\n        \"display_text\": \"Subtotal\",\n        \"amount\": 300\n      },\n      {\n        \"type\": \"total\",\n        \"display_text\": \"Total\",\n        \"amount\": 300\n      }\n    ]\n  }\n}",
+    "policy": {}
+  }
+]

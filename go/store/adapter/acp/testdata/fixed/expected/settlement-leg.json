@@ -1,0 +1,576 @@
+[
+  {
+    "name": "valid-checkout-session-ignores-other-pin",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "PASS",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)",
+        "detail": "acp.checkout-session: 1114 octets, SHA-256 0a581fe949cba11af50f2e9577151d6b38d8489ef791d1b261844d9d72537331",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"PASS\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)\",\"detail\":\"acp.checkout-session: 1114 octets, SHA-256 0a581fe949cba11af50f2e9577151d6b38d8489ef791d1b261844d9d72537331\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "PASS",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "settlement-records leg wrapped content: CheckoutSession (JS-CHK $defs/CheckoutSession), valid; unsigned",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"PASS\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"settlement-records leg wrapped content: CheckoutSession (JS-CHK $defs/CheckoutSession), valid; unsigned\"}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "none: ACP 2026-04-17 defines no issuer signature over CheckoutSession",
+        "detail": "acp-v0 §2.1: no issuer signature exists to check; the octets prove possession only",
+        "detail_fields": {
+          "check": "checkout_session_signature",
+          "object": "acp checkout session"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: ACP 2026-04-17 defines no issuer signature over CheckoutSession\",\"detail\":{\"check\":\"checkout_session_signature\",\"object\":\"acp checkout session\"}}"
+      }
+    ]
+  },
+  {
+    "name": "valid-checkout-session-with-order",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "PASS",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)",
+        "detail": "acp.checkout-session: 1263 octets, SHA-256 381d4531a0225c5b935530539f4477f664263f6bea72396cb5be8da729724a9c",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"PASS\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)\",\"detail\":\"acp.checkout-session: 1263 octets, SHA-256 381d4531a0225c5b935530539f4477f664263f6bea72396cb5be8da729724a9c\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "PASS",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "settlement-records leg wrapped content: CheckoutSessionWithOrder (JS-CHK $defs/CheckoutSessionWithOrder), valid; unsigned",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"PASS\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"settlement-records leg wrapped content: CheckoutSessionWithOrder (JS-CHK $defs/CheckoutSessionWithOrder), valid; unsigned\"}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "none: ACP 2026-04-17 defines no issuer signature over CheckoutSession",
+        "detail": "acp-v0 §2.1: no issuer signature exists to check; the octets prove possession only",
+        "detail_fields": {
+          "check": "checkout_session_signature",
+          "object": "acp checkout session"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: ACP 2026-04-17 defines no issuer signature over CheckoutSession\",\"detail\":{\"check\":\"checkout_session_signature\",\"object\":\"acp checkout session\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "none: ACP 2026-04-17 defines no issuer signature over Order",
+        "detail": "acp-v0 §2.2, the order member of the completed session: no issuer signature exists to check; the octets prove possession only",
+        "detail_fields": {
+          "check": "order_signature",
+          "object": "acp order (path 1)"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: ACP 2026-04-17 defines no issuer signature over Order\",\"detail\":{\"check\":\"order_signature\",\"object\":\"acp order (path 1)\"}}"
+      }
+    ]
+  },
+  {
+    "name": "valid-delegate-payment",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "PASS",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)",
+        "detail": "acp.delegate-payment-response: 151 octets, SHA-256 1b9978ba68bad480ac31e0641dee40c5573d93ce65446761f8221b31742f0c56",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"PASS\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)\",\"detail\":\"acp.delegate-payment-response: 151 octets, SHA-256 1b9978ba68bad480ac31e0641dee40c5573d93ce65446761f8221b31742f0c56\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "PASS",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "settlement-records leg wrapped content: DelegatePaymentResponse (JS-DP $defs/DelegatePaymentResponse), valid; unsigned",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"PASS\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"settlement-records leg wrapped content: DelegatePaymentResponse (JS-DP $defs/DelegatePaymentResponse), valid; unsigned\"}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "none: ACP 2026-04-17 defines no issuer signature over DelegatePaymentResponse",
+        "detail": "acp-v0 §2.3: no issuer signature exists to check; the octets prove possession only; the token's Allowance is not in these octets",
+        "detail_fields": {
+          "check": "delegate_payment_signature",
+          "object": "acp delegated payment token"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: ACP 2026-04-17 defines no issuer signature over DelegatePaymentResponse\",\"detail\":{\"check\":\"delegate_payment_signature\",\"object\":\"acp delegated payment token\"}}"
+      }
+    ]
+  },
+  {
+    "name": "valid-order-event",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "PASS",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)",
+        "detail": "acp.order-event: 718 octets, SHA-256 f34e4cf1be3f52fe7f6ba49513203bc5855535d598925d71fd2f654e2e604486",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"PASS\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)\",\"detail\":\"acp.order-event: 718 octets, SHA-256 f34e4cf1be3f52fe7f6ba49513203bc5855535d598925d71fd2f654e2e604486\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "PASS",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "settlement-records leg wrapped content: order event body (OAS-WH WebhookEvent, data as OAS-WH EventDataOrder), valid; unsigned",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"PASS\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"settlement-records leg wrapped content: order event body (OAS-WH WebhookEvent, data as OAS-WH EventDataOrder), valid; unsigned\"}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "none: no Merchant-Signature header was received with the order event body",
+        "detail": "acp-v0 §2.2, postOrderEvents: no Merchant-Signature header was received with the body (supply the HTTP message to report it); it would not be run if it were: the HMAC key is a secret shared by the merchant and the receiving platform: a verifier that is neither party cannot run it, and a PASS by either holder would not attribute the order to the merchant alone (acp-v0 §3.3)",
+        "detail_fields": {
+          "check": "order_event_hmac",
+          "object": "acp order (path 2)"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: no Merchant-Signature header was received with the order event body\",\"detail\":{\"check\":\"order_event_hmac\",\"object\":\"acp order (path 2)\"}}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-digest-mismatch-content-still-read",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "FAIL",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)",
+        "detail": "acp.checkout-session: wrapped_digest_mismatch: content hashes to 0a581fe949cba11af50f2e9577151d6b38d8489ef791d1b261844d9d72537331, digest is ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"FAIL\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)\",\"detail\":\"acp.checkout-session: wrapped_digest_mismatch: content hashes to 0a581fe949cba11af50f2e9577151d6b38d8489ef791d1b261844d9d72537331, digest is ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "PASS",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "settlement-records leg wrapped content: CheckoutSession (JS-CHK $defs/CheckoutSession), valid; unsigned",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"PASS\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"settlement-records leg wrapped content: CheckoutSession (JS-CHK $defs/CheckoutSession), valid; unsigned\"}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "none: ACP 2026-04-17 defines no issuer signature over CheckoutSession",
+        "detail": "acp-v0 §2.1: no issuer signature exists to check; the octets prove possession only",
+        "detail_fields": {
+          "check": "checkout_session_signature",
+          "object": "acp checkout session"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: ACP 2026-04-17 defines no issuer signature over CheckoutSession\",\"detail\":{\"check\":\"checkout_session_signature\",\"object\":\"acp checkout session\"}}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-entry-type-vs-content-kind-mismatch",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "PASS",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)",
+        "detail": "acp.delegate-payment-response: 1114 octets, SHA-256 0a581fe949cba11af50f2e9577151d6b38d8489ef791d1b261844d9d72537331",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"PASS\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)\",\"detail\":\"acp.delegate-payment-response: 1114 octets, SHA-256 0a581fe949cba11af50f2e9577151d6b38d8489ef791d1b261844d9d72537331\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "FAIL",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "settlement-records leg wrapped content: CheckoutSession (JS-CHK $defs/CheckoutSession) does not validate: the wrapped entry's type is acp.delegate-payment-response, but the content is a CheckoutSession (JS-CHK $defs/CheckoutSession)",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"FAIL\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"settlement-records leg wrapped content: CheckoutSession (JS-CHK $defs/CheckoutSession) does not validate: the wrapped entry's type is acp.delegate-payment-response, but the content is a CheckoutSession (JS-CHK $defs/CheckoutSession)\"}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "none: ACP 2026-04-17 defines no issuer signature over CheckoutSession",
+        "detail": "acp-v0 §2.1: no issuer signature exists to check; the octets prove possession only",
+        "detail_fields": {
+          "check": "checkout_session_signature",
+          "object": "acp checkout session"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: ACP 2026-04-17 defines no issuer signature over CheckoutSession\",\"detail\":{\"check\":\"checkout_session_signature\",\"object\":\"acp checkout session\"}}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-missing-wrapped-array",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "FAIL",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)",
+        "detail": "settlement.wrapped is missing or not an array",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"FAIL\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)\",\"detail\":\"settlement.wrapped is missing or not an array\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "NOT_PRESENT",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "no wrapped ACP content to read: settlement.wrapped is missing or not an array",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"NOT_PRESENT\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"no wrapped ACP content to read: settlement.wrapped is missing or not an array\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-no-acp-entries-only-x402",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "NOT_PRESENT",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)",
+        "detail": "no wrapped entry of type acp.checkout-session, acp.delegate-payment-response, acp.order-event (types proposed by acp-v0 A-3, not registered)",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"NOT_PRESENT\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)\",\"detail\":\"no wrapped entry of type acp.checkout-session, acp.delegate-payment-response, acp.order-event (types proposed by acp-v0 A-3, not registered)\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "NOT_PRESENT",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "no wrapped ACP content to read: no wrapped entry of type acp.checkout-session, acp.delegate-payment-response, acp.order-event (types proposed by acp-v0 A-3, not registered)",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"NOT_PRESENT\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"no wrapped ACP content to read: no wrapped entry of type acp.checkout-session, acp.delegate-payment-response, acp.order-event (types proposed by acp-v0 A-3, not registered)\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-two-acp-entries-ambiguous",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "FAIL",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)",
+        "detail": "2 wrapped ACP entries; which one is meant is ambiguous",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"FAIL\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)\",\"detail\":\"2 wrapped ACP entries; which one is meant is ambiguous\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "NOT_PRESENT",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "no wrapped ACP content to read: 2 wrapped ACP entries; which one is meant is ambiguous",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"NOT_PRESENT\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"no wrapped ACP content to read: 2 wrapped ACP entries; which one is meant is ambiguous\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-digest-alg-not-sha256",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "NOT_CHECKED",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)",
+        "detail": "acp.delegate-payment-response: digest_alg \"SHA-1\" is not SHA-256",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"NOT_CHECKED\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)\",\"detail\":\"acp.delegate-payment-response: digest_alg \\\"SHA-1\\\" is not SHA-256\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "NOT_PRESENT",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "no wrapped ACP content to read: acp.delegate-payment-response: digest_alg \"SHA-1\" is not SHA-256",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"NOT_PRESENT\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"no wrapped ACP content to read: acp.delegate-payment-response: digest_alg \\\"SHA-1\\\" is not SHA-256\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-bad-digest-hex",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "FAIL",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)",
+        "detail": "acp.delegate-payment-response: digest \"NOT-HEX\" is not 64 lowercase hex digits",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"FAIL\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)\",\"detail\":\"acp.delegate-payment-response: digest \\\"NOT-HEX\\\" is not 64 lowercase hex digits\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "NOT_PRESENT",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "no wrapped ACP content to read: acp.delegate-payment-response: digest \"NOT-HEX\" is not 64 lowercase hex digits",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"NOT_PRESENT\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"no wrapped ACP content to read: acp.delegate-payment-response: digest \\\"NOT-HEX\\\" is not 64 lowercase hex digits\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-digest-only-missing-content",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "NOT_PRESENT",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)",
+        "detail": "acp.delegate-payment-response: the entry carries the digest only: possession of a digest, no octets to read",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"NOT_PRESENT\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)\",\"detail\":\"acp.delegate-payment-response: the entry carries the digest only: possession of a digest, no octets to read\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "NOT_PRESENT",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "no wrapped ACP content to read: acp.delegate-payment-response: the entry carries the digest only: possession of a digest, no octets to read",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"NOT_PRESENT\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"no wrapped ACP content to read: acp.delegate-payment-response: the entry carries the digest only: possession of a digest, no octets to read\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-content-padded-base64url",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "FAIL",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)",
+        "detail": "acp.delegate-payment-response: content is not base64url without padding: illegal base64 data at input byte 202",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"FAIL\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)\",\"detail\":\"acp.delegate-payment-response: content is not base64url without padding: illegal base64 data at input byte 202\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "NOT_PRESENT",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "no wrapped ACP content to read: acp.delegate-payment-response: content is not base64url without padding: illegal base64 data at input byte 202",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"NOT_PRESENT\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"no wrapped ACP content to read: acp.delegate-payment-response: content is not base64url without padding: illegal base64 data at input byte 202\"}"
+      }
+    ]
+  },
+  {
+    "name": "edge-missing-member-digest",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "FAIL",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)",
+        "detail": "acp.delegate-payment-response: digest \"\" is not 64 lowercase hex digits",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"FAIL\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)\",\"detail\":\"acp.delegate-payment-response: digest \\\"\\\" is not 64 lowercase hex digits\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "NOT_PRESENT",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "no wrapped ACP content to read: acp.delegate-payment-response: digest \"\" is not 64 lowercase hex digits",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"NOT_PRESENT\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"no wrapped ACP content to read: acp.delegate-payment-response: digest \\\"\\\" is not 64 lowercase hex digits\"}"
+      }
+    ]
+  },
+  {
+    "name": "edge-extra-member-on-entry",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "PASS",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)",
+        "detail": "acp.delegate-payment-response: 151 octets, SHA-256 1b9978ba68bad480ac31e0641dee40c5573d93ce65446761f8221b31742f0c56",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"PASS\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)\",\"detail\":\"acp.delegate-payment-response: 151 octets, SHA-256 1b9978ba68bad480ac31e0641dee40c5573d93ce65446761f8221b31742f0c56\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "PASS",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "settlement-records leg wrapped content: DelegatePaymentResponse (JS-DP $defs/DelegatePaymentResponse), valid; unsigned",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"PASS\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"settlement-records leg wrapped content: DelegatePaymentResponse (JS-DP $defs/DelegatePaymentResponse), valid; unsigned\"}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "none: ACP 2026-04-17 defines no issuer signature over DelegatePaymentResponse",
+        "detail": "acp-v0 §2.3: no issuer signature exists to check; the octets prove possession only; the token's Allowance is not in these octets",
+        "detail_fields": {
+          "check": "delegate_payment_signature",
+          "object": "acp delegated payment token"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: ACP 2026-04-17 defines no issuer signature over DelegatePaymentResponse\",\"detail\":{\"check\":\"delegate_payment_signature\",\"object\":\"acp delegated payment token\"}}"
+      }
+    ]
+  },
+  {
+    "name": "edge-wrong-type-number-for-text-digest",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "FAIL",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)",
+        "detail": "acp.delegate-payment-response: digest \"\" is not 64 lowercase hex digits",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"FAIL\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)\",\"detail\":\"acp.delegate-payment-response: digest \\\"\\\" is not 64 lowercase hex digits\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "NOT_PRESENT",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "no wrapped ACP content to read: acp.delegate-payment-response: digest \"\" is not 64 lowercase hex digits",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"NOT_PRESENT\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"no wrapped ACP content to read: acp.delegate-payment-response: digest \\\"\\\" is not 64 lowercase hex digits\"}"
+      }
+    ]
+  },
+  {
+    "name": "edge-wrong-type-number-for-text-content",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "FAIL",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)",
+        "detail": "acp.delegate-payment-response: content is not a string",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"FAIL\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)\",\"detail\":\"acp.delegate-payment-response: content is not a string\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "NOT_PRESENT",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "no wrapped ACP content to read: acp.delegate-payment-response: content is not a string",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"NOT_PRESENT\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"no wrapped ACP content to read: acp.delegate-payment-response: content is not a string\"}"
+      }
+    ]
+  },
+  {
+    "name": "edge-wrong-type-text-for-number-inner-session",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "PASS",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)",
+        "detail": "acp.checkout-session: 1116 octets, SHA-256 b262193ab0f7e5f06eda5208c559e887698f5735fcaf4e7a0287b8e7c2ff2221",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"PASS\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)\",\"detail\":\"acp.checkout-session: 1116 octets, SHA-256 b262193ab0f7e5f06eda5208c559e887698f5735fcaf4e7a0287b8e7c2ff2221\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "FAIL",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "settlement-records leg wrapped content: CheckoutSession (JS-CHK $defs/CheckoutSession) does not validate: at /line_items/0/unit_amount: got string, want integer",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"FAIL\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"settlement-records leg wrapped content: CheckoutSession (JS-CHK $defs/CheckoutSession) does not validate: at /line_items/0/unit_amount: got string, want integer\"}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "none: ACP 2026-04-17 defines no issuer signature over CheckoutSession",
+        "detail": "acp-v0 §2.1: no issuer signature exists to check; the octets prove possession only",
+        "detail_fields": {
+          "check": "checkout_session_signature",
+          "object": "acp checkout session"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: ACP 2026-04-17 defines no issuer signature over CheckoutSession\",\"detail\":{\"check\":\"checkout_session_signature\",\"object\":\"acp checkout session\"}}"
+      }
+    ]
+  },
+  {
+    "name": "edge-null-member-settlement",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "FAIL",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)",
+        "detail": "settlement.wrapped is missing or not an array",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"FAIL\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)\",\"detail\":\"settlement.wrapped is missing or not an array\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "NOT_PRESENT",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "no wrapped ACP content to read: settlement.wrapped is missing or not an array",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"NOT_PRESENT\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"no wrapped ACP content to read: settlement.wrapped is missing or not an array\"}"
+      }
+    ]
+  },
+  {
+    "name": "edge-null-member-wrapped",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "FAIL",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)",
+        "detail": "settlement.wrapped is missing or not an array",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"FAIL\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)\",\"detail\":\"settlement.wrapped is missing or not an array\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "NOT_PRESENT",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "no wrapped ACP content to read: settlement.wrapped is missing or not an array",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"NOT_PRESENT\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"no wrapped ACP content to read: settlement.wrapped is missing or not an array\"}"
+      }
+    ]
+  },
+  {
+    "name": "edge-null-member-content",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "FAIL",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)",
+        "detail": "acp.delegate-payment-response: content is not a string",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"FAIL\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)\",\"detail\":\"acp.delegate-payment-response: content is not a string\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "NOT_PRESENT",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "no wrapped ACP content to read: acp.delegate-payment-response: content is not a string",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"NOT_PRESENT\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"no wrapped ACP content to read: acp.delegate-payment-response: content is not a string\"}"
+      }
+    ]
+  },
+  {
+    "name": "edge-case-variant-settlement-key",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "NOT_PRESENT",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the relying party's pin acp.carried_digest (standalone; no wrapping record)",
+        "detail": "no carried digest was supplied (trust policy pin acp.carried_digest); the 383 octets' SHA-256 is 4214861ed9e094bc902235ae1da4ab2b24c5f5a4317727cddb531a6bf6882adf",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"NOT_PRESENT\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the relying party's pin acp.carried_digest (standalone; no wrapping record)\",\"detail\":\"no carried digest was supplied (trust policy pin acp.carried_digest); the 383 octets' SHA-256 is 4214861ed9e094bc902235ae1da4ab2b24c5f5a4317727cddb531a6bf6882adf\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "FAIL",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "JSON body: a JSON object that is none of CheckoutSession, CheckoutSessionWithOrder, DelegatePaymentResponse or an order event body",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"FAIL\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"JSON body: a JSON object that is none of CheckoutSession, CheckoutSessionWithOrder, DelegatePaymentResponse or an order event body\"}"
+      }
+    ]
+  },
+  {
+    "name": "edge-case-variant-wrapped-key",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "FAIL",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)",
+        "detail": "settlement.wrapped is missing or not an array",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"FAIL\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)\",\"detail\":\"settlement.wrapped is missing or not an array\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "NOT_PRESENT",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "no wrapped ACP content to read: settlement.wrapped is missing or not an array",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"NOT_PRESENT\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"no wrapped ACP content to read: settlement.wrapped is missing or not an array\"}"
+      }
+    ]
+  },
+  {
+    "name": "edge-case-variant-type-key",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "NOT_PRESENT",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)",
+        "detail": "no wrapped entry of type acp.checkout-session, acp.delegate-payment-response, acp.order-event (types proposed by acp-v0 A-3, not registered)",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"NOT_PRESENT\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)\",\"detail\":\"no wrapped entry of type acp.checkout-session, acp.delegate-payment-response, acp.order-event (types proposed by acp-v0 A-3, not registered)\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "NOT_PRESENT",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "no wrapped ACP content to read: no wrapped entry of type acp.checkout-session, acp.delegate-payment-response, acp.order-event (types proposed by acp-v0 A-3, not registered)",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"NOT_PRESENT\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"no wrapped ACP content to read: no wrapped entry of type acp.checkout-session, acp.delegate-payment-response, acp.order-event (types proposed by acp-v0 A-3, not registered)\"}"
+      }
+    ]
+  },
+  {
+    "name": "edge-case-variant-content-key",
+    "rows": [
+      {
+        "property": "octets_digest",
+        "status": "NOT_PRESENT",
+        "method": "SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)",
+        "detail": "acp.delegate-payment-response: the entry carries the digest only: possession of a digest, no octets to read",
+        "wire_json": "{\"property\":\"octets_digest\",\"status\":\"NOT_PRESENT\",\"method\":\"SHA-256 over the octets as delivered, compared with the carried digest: the settlement-records leg's wrapped[] entry digest, over its content (base64url without padding, decoded) (Wrapping Existing Signed Objects rule 2)\",\"detail\":\"acp.delegate-payment-response: the entry carries the digest only: possession of a digest, no octets to read\"}"
+      },
+      {
+        "property": "object_form",
+        "status": "NOT_PRESENT",
+        "method": "one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated",
+        "detail": "no wrapped ACP content to read: acp.delegate-payment-response: the entry carries the digest only: possession of a digest, no octets to read",
+        "wire_json": "{\"property\":\"object_form\",\"status\":\"NOT_PRESENT\",\"method\":\"one JSON value, duplicate members rejected; the ACP 2026-04-17 object identified by its members and validated (JSON Schema 2020-12, formats as annotations, no external references) against ACP's published schema vendored at commit 7fdd78df: JS-CHK $defs/CheckoutSession or $defs/CheckoutSessionWithOrder (whole object; the adapter never validates against OAS-CHK, so acp-v0 A-4 does not arise), JS-DP $defs/DelegatePaymentResponse; or the OAS-WH WebhookEvent body with data as OAS-WH EventDataOrder; the octets are not authenticated\",\"detail\":\"no wrapped ACP content to read: acp.delegate-payment-response: the entry carries the digest only: possession of a digest, no octets to read\"}"
+      }
+    ]
+  }
+]

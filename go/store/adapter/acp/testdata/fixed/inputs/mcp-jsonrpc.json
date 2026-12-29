@@ -1,0 +1,83 @@
+[
+  {
+    "name": "valid-checkout-session-with-result-digest",
+    "raw_text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\n  \"id\": \"cs_fixed_001\",\n  \"protocol\": {\n    \"version\": \"2026-04-17\"\n  },\n  \"capabilities\": {\n    \"payment\": {\n      \"handlers\": []\n    },\n    \"interventions\": {\n      \"supported\": [],\n      \"required\": [],\n      \"enforcement\": \"conditional\"\n    }\n  },\n  \"status\": \"ready_for_payment\",\n  \"currency\": \"usd\",\n  \"line_items\": [\n    {\n      \"id\": \"li_fixed_1\",\n      \"item\": {\n        \"id\": \"item_fixed_1\"\n      },\n      \"quantity\": 1,\n      \"name\": \"Fixed Test Widget\",\n      \"unit_amount\": 300,\n      \"totals\": [\n        {\n          \"type\": \"subtotal\",\n          \"display_text\": \"Subtotal\",\n          \"amount\": 300\n        },\n        {\n          \"type\": \"total\",\n          \"display_text\": \"Total\",\n          \"amount\": 300\n        }\n      ]\n    }\n  ],\n  \"totals\": [\n    {\n      \"type\": \"subtotal\",\n      \"display_text\": \"Subtotal\",\n      \"amount\": 300\n    },\n    {\n      \"type\": \"total\",\n      \"display_text\": \"Total\",\n      \"amount\": 300\n    }\n  ],\n  \"fulfillment_options\": [],\n  \"messages\": [],\n  \"links\": [\n    {\n      \"type\": \"terms_of_use\",\n      \"url\": \"https://merchant.example/legal/terms-of-use\"\n    }\n  ]\n}}",
+    "policy": {
+      "pins": {
+        "acp.carried_digest": "0a581fe949cba11af50f2e9577151d6b38d8489ef791d1b261844d9d72537331"
+      }
+    }
+  },
+  {
+    "name": "valid-checkout-session-with-order",
+    "raw_text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\n  \"id\": \"cs_fixed_001\",\n  \"protocol\": {\n    \"version\": \"2026-04-17\"\n  },\n  \"capabilities\": {\n    \"payment\": {\n      \"handlers\": []\n    },\n    \"interventions\": {\n      \"supported\": [],\n      \"required\": [],\n      \"enforcement\": \"conditional\"\n    }\n  },\n  \"status\": \"completed\",\n  \"currency\": \"usd\",\n  \"line_items\": [\n    {\n      \"id\": \"li_fixed_1\",\n      \"item\": {\n        \"id\": \"item_fixed_1\"\n      },\n      \"quantity\": 1,\n      \"name\": \"Fixed Test Widget\",\n      \"unit_amount\": 300,\n      \"totals\": [\n        {\n          \"type\": \"subtotal\",\n          \"display_text\": \"Subtotal\",\n          \"amount\": 300\n        },\n        {\n          \"type\": \"total\",\n          \"display_text\": \"Total\",\n          \"amount\": 300\n        }\n      ]\n    }\n  ],\n  \"totals\": [\n    {\n      \"type\": \"subtotal\",\n      \"display_text\": \"Subtotal\",\n      \"amount\": 300\n    },\n    {\n      \"type\": \"total\",\n      \"display_text\": \"Total\",\n      \"amount\": 300\n    }\n  ],\n  \"fulfillment_options\": [],\n  \"messages\": [],\n  \"links\": [\n    {\n      \"type\": \"terms_of_use\",\n      \"url\": \"https://merchant.example/legal/terms-of-use\"\n    }\n  ],\n  \"order\": {\n    \"id\": \"ord_fixed_001\",\n    \"checkout_session_id\": \"cs_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/ord_fixed_001\"\n  }\n}}",
+    "policy": {
+      "pins": {
+        "acp.carried_digest": "381d4531a0225c5b935530539f4477f664263f6bea72396cb5be8da729724a9c"
+      }
+    }
+  },
+  {
+    "name": "valid-delegate-payment-spaced-result-digest",
+    "raw_text": "{\n  \"result\" :  \t{\"id\":\"vt_fixed_001\",\"created\":\"2026-10-17T12:00:00Z\",\"metadata\":{\"source\":\"agent_checkout\"}} ,\n  \"jsonrpc\": \"2.0\",\n  \"id\": \"req-1\"\n}",
+    "policy": {
+      "pins": {
+        "acp.carried_digest": "cd751e2d8e5c0ffc1f13339b835b300c751d12c457a1fc61eb843bec08729f14"
+      }
+    }
+  },
+  {
+    "name": "valid-order-event-in-mcp",
+    "raw_text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\n  \"type\": \"order_create\",\n  \"data\": {\n    \"type\": \"order\",\n    \"id\": \"ord_fixed_001\",\n    \"checkout_session_id\": \"cs_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/ord_fixed_001\",\n    \"status\": \"created\",\n    \"line_items\": [\n      {\n        \"id\": \"li_fixed_1\",\n        \"title\": \"Fixed Test Widget\",\n        \"quantity\": {\n          \"ordered\": 1,\n          \"current\": 1,\n          \"fulfilled\": 0\n        },\n        \"unit_price\": 300,\n        \"subtotal\": 300\n      }\n    ],\n    \"totals\": [\n      {\n        \"type\": \"subtotal\",\n        \"display_text\": \"Subtotal\",\n        \"amount\": 300\n      },\n      {\n        \"type\": \"total\",\n        \"display_text\": \"Total\",\n        \"amount\": 300\n      }\n    ]\n  }\n}}",
+    "policy": {}
+  },
+  {
+    "name": "refusal-jsonrpc-error-response",
+    "raw_text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"error\":{\"code\":-32000,\"message\":\"Payment declined\"}}",
+    "policy": {}
+  },
+  {
+    "name": "edge-missing-member-result",
+    "raw_text": "{\"jsonrpc\":\"2.0\",\"id\":1}",
+    "policy": {}
+  },
+  {
+    "name": "edge-extra-member-envelope",
+    "raw_text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"unexpected_envelope\":\"x\",\"result\":{\"id\":\"vt_fixed_001\",\"created\":\"2026-10-17T12:00:00Z\",\"metadata\":{\"source\":\"agent_checkout\"}}}",
+    "policy": {
+      "pins": {
+        "acp.carried_digest": "cd751e2d8e5c0ffc1f13339b835b300c751d12c457a1fc61eb843bec08729f14"
+      }
+    }
+  },
+  {
+    "name": "edge-wrong-type-number-for-text-jsonrpc",
+    "raw_text": "{\"jsonrpc\":2,\"id\":1,\"result\":{\"id\":\"vt_fixed_001\",\"created\":\"2026-10-17T12:00:00Z\",\"metadata\":{\"source\":\"agent_checkout\"}}}",
+    "policy": {}
+  },
+  {
+    "name": "edge-wrong-type-number-for-text-inner",
+    "raw_text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\n  \"id\": \"cs_fixed_001\",\n  \"protocol\": {\n    \"version\": \"2026-04-17\"\n  },\n  \"capabilities\": {\n    \"payment\": {\n      \"handlers\": []\n    },\n    \"interventions\": {\n      \"supported\": [],\n      \"required\": [],\n      \"enforcement\": \"conditional\"\n    }\n  },\n  \"status\": \"ready_for_payment\",\n  \"currency\": 840,\n  \"line_items\": [\n    {\n      \"id\": \"li_fixed_1\",\n      \"item\": {\n        \"id\": \"item_fixed_1\"\n      },\n      \"quantity\": 1,\n      \"name\": \"Fixed Test Widget\",\n      \"unit_amount\": 300,\n      \"totals\": [\n        {\n          \"type\": \"subtotal\",\n          \"display_text\": \"Subtotal\",\n          \"amount\": 300\n        },\n        {\n          \"type\": \"total\",\n          \"display_text\": \"Total\",\n          \"amount\": 300\n        }\n      ]\n    }\n  ],\n  \"totals\": [\n    {\n      \"type\": \"subtotal\",\n      \"display_text\": \"Subtotal\",\n      \"amount\": 300\n    },\n    {\n      \"type\": \"total\",\n      \"display_text\": \"Total\",\n      \"amount\": 300\n    }\n  ],\n  \"fulfillment_options\": [],\n  \"messages\": [],\n  \"links\": [\n    {\n      \"type\": \"terms_of_use\",\n      \"url\": \"https://merchant.example/legal/terms-of-use\"\n    }\n  ]\n}}",
+    "policy": {}
+  },
+  {
+    "name": "edge-wrong-type-text-for-number-inner",
+    "raw_text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\n  \"id\": \"cs_fixed_001\",\n  \"protocol\": {\n    \"version\": \"2026-04-17\"\n  },\n  \"capabilities\": {\n    \"payment\": {\n      \"handlers\": []\n    },\n    \"interventions\": {\n      \"supported\": [],\n      \"required\": [],\n      \"enforcement\": \"conditional\"\n    }\n  },\n  \"status\": \"ready_for_payment\",\n  \"currency\": \"usd\",\n  \"line_items\": [\n    {\n      \"id\": \"li_fixed_1\",\n      \"item\": {\n        \"id\": \"item_fixed_1\"\n      },\n      \"quantity\": 1,\n      \"name\": \"Fixed Test Widget\",\n      \"unit_amount\": \"300\",\n      \"totals\": [\n        {\n          \"type\": \"subtotal\",\n          \"display_text\": \"Subtotal\",\n          \"amount\": 300\n        },\n        {\n          \"type\": \"total\",\n          \"display_text\": \"Total\",\n          \"amount\": 300\n        }\n      ]\n    }\n  ],\n  \"totals\": [\n    {\n      \"type\": \"subtotal\",\n      \"display_text\": \"Subtotal\",\n      \"amount\": 300\n    },\n    {\n      \"type\": \"total\",\n      \"display_text\": \"Total\",\n      \"amount\": 300\n    }\n  ],\n  \"fulfillment_options\": [],\n  \"messages\": [],\n  \"links\": [\n    {\n      \"type\": \"terms_of_use\",\n      \"url\": \"https://merchant.example/legal/terms-of-use\"\n    }\n  ]\n}}",
+    "policy": {}
+  },
+  {
+    "name": "edge-null-member-result",
+    "raw_text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":null}",
+    "policy": {}
+  },
+  {
+    "name": "edge-case-variant-jsonrpc-key",
+    "raw_text": "{\"JsonRPC\":\"2.0\",\"id\":1,\"result\":{\"id\":\"vt_fixed_001\",\"created\":\"2026-10-17T12:00:00Z\",\"metadata\":{\"source\":\"agent_checkout\"}}}",
+    "policy": {}
+  },
+  {
+    "name": "edge-case-variant-result-key",
+    "raw_text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"Result\":{\"id\":\"vt_fixed_001\",\"created\":\"2026-10-17T12:00:00Z\",\"metadata\":{\"source\":\"agent_checkout\"}}}",
+    "policy": {}
+  }
+]
