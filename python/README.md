@@ -33,7 +33,11 @@ as one project with four verbs: **RECORD** what an agent did, **ASK** another pa
 the records you need, **VERIFY** them offline without trusting the sender, and **SHOW** them to
 a person. Six repositories carry it:
 
+<div align="center">
+
 ![Four verbs, six repositories. RECORD seals what an agent did, through a hook in its harness: capsule-evidence. ASK asks the other party for exactly the records it needs: agent-action-capsule, capsule-evidence. VERIFY checks records offline, without trusting the sender: agent-action-capsule, checkpointed-local-log, scitt-cose, scitt-payload-binding, capsule-anchor. SHOW lets a person read the same records: the viewers in capsule-evidence and scitt-cose. Highlighted: capsule-evidence, this repository.](https://raw.githubusercontent.com/action-state-group/capsule-evidence/main/docs/assets/aac-six-repositories.svg)
+
+</div>
 
 | Repository | Use it when |
 |---|---|
