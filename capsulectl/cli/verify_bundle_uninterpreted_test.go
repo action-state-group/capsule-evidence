@@ -194,6 +194,23 @@ func TestDealLineCountsRecordsAndKeepsOtherOutcomesFirst(t *testing.T) {
 	assert.True(t, strings.HasSuffix(say, unread), say)
 }
 
+// A deal file that carries payloads says those contents were not checked, then
+// names the command that checks them.
+func TestDealLineSaysTheCarriedContentsWereNotChecked(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	path := producedBundle(t, func(v map[string]interface{}) {
+		v["extensions"] = map[string]interface{}{
+			"evidencebook/payloads": map[string]interface{}{strings.Repeat("0", 64): "e30"},
+			"x-deal-v1":             map[string]interface{}{},
+		}
+	})
+	out, err := invoke(t, "", "verify", "--bundle", path)
+	require.NoError(t, err, out)
+	result := decodeResult(t, out)
+	assert.Equal(t, "VALID", result["verdict"])
+	assert.Equal(t, "Not checked: the contents this file carries. If one of them was replaced, this tool does not notice. (2 parts this tool does not read: evidencebook/payloads, x-deal-v1.) For a deal file, run capsulectl deal verify --bundle "+shellPath(path)+", which checks the deal's records (needs capsulectl from actionstate 0.47.0 or newer). Checked: the 1 record this file lists is unchanged since locked.", result["say"])
+}
+
 // Every entry to the assessment returns the report `verify --bundle` prints, so
 // each carries not_read, and a kind a reader consumes is not in it.
 func TestAssessBundleListsWhatWasNotRead(t *testing.T) {
