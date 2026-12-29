@@ -243,6 +243,14 @@ type citation struct {
 	Digest    string `json:"digest"`
 }
 
+// readCitationView reads a bundle for the warning. A warning stops nothing: a
+// member of another type is left out, and the rest is still read.
+func readCitationView(bundle []byte) citationView {
+	var view citationView
+	_ = json.Unmarshal(bundle, &view)
+	return view
+}
+
 // unfollowedCitations names each record of this log that the root's closure
 // cites with a digest_alg spelled other than SHA-256. The closure does not
 // follow such a reference (AAC's walk), so the cited record's originals are not
@@ -909,15 +917,11 @@ func bundleCommands() []*cobra.Command {
 				return errMLDSAPage
 			}
 			if disclosure || permalink {
-				var view citationView
 				raw, err := json.Marshal(value)
-				if err == nil {
-					err = json.Unmarshal(raw, &view)
-				}
 				if err != nil {
 					return err
 				}
-				for _, warning := range unfollowedCitations(view, root, closureDepth) {
+				for _, warning := range unfollowedCitations(readCitationView(raw), root, closureDepth) {
 					fmt.Fprintln(c.ErrOrStderr(), "warning: "+warning)
 				}
 			}

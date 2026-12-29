@@ -125,3 +125,10 @@ func TestACitationSpelledOtherThanSHA256IsWarned(t *testing.T) {
 	view.Disclosures = map[string]json.RawMessage{"a": nil}
 	assert.Empty(t, unfollowedCitations(view, "root", 2), "a was disclosed all the same")
 }
+
+// A record's malformed reference does not stop the warning for the others.
+func TestTheCitationViewSkipsAMemberOfAnotherType(t *testing.T) {
+	view := readCitationView([]byte(`{"records":[{"capsule_id":"a","references":[{"digest_alg":123}]},` +
+		`{"capsule_id":"root","references":[{"type":"agent-action-capsule","digest_alg":"sha256","digest":"a"}]}]}`))
+	assert.Len(t, unfollowedCitations(view, "root", 2), 1)
+}
