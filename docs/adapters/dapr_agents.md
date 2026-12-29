@@ -377,6 +377,11 @@ ids that tie the record back to the gate it answers:
 }
 ```
 
+A record of `emit_refused(..., call_id=...)` keeps the id in the same place, as
+`tool_call_id` with the `tool_name`. `capsule-evidence ledger view` then names a
+later record of this adapter that carries that id for that tool, such as an
+approval of the same call.
+
 All values are strings per §5.1.  The block is committed to `capsule_id`;
 receivers that do not recognise it MUST ignore it (Class-1 extensibility).
 
