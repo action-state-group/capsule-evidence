@@ -450,7 +450,9 @@ func checkCapsuleBinding(agentInputDigest string, fields map[string]any, header 
 	if err != nil {
 		return err
 	}
-	committed := agentInputDigest == digestBytes(header)
+	// A marked digest is not of the header's own bytes (salted-pair/1 is of a
+	// salted pair, and a mark unknown here says nothing), so it commits none.
+	committed := !agentInputMarked(fields) && agentInputDigest == digestBytes(header)
 	switch {
 	case inline && committed:
 		return errors.New("it commits its header twice")
@@ -460,6 +462,15 @@ func checkCapsuleBinding(agentInputDigest string, fields map[string]any, header 
 		return errors.New("it does not commit its header")
 	}
 	return nil
+}
+
+// agentInputMarked reports whether the capsule marks how its
+// agent_input_digest was taken.
+func agentInputMarked(fields map[string]any) bool {
+	attestation, _ := fields["model_attestation"].(map[string]any)
+	compute, _ := attestation["compute_attestation"].(map[string]any)
+	_, marked := compute["agent_input_commitment"]
+	return marked
 }
 
 // capsuleBindsHeader requires the capsule (whole, or its preimage without
