@@ -33,7 +33,39 @@ type (
 	ExtensionReaderFactory = bundlecore.ExtensionReaderFactory
 	// ExtensionContext is what the core hands an ExtensionReader.
 	ExtensionContext = bundlecore.ExtensionContext
+	// ExtensionEntry is one extension report entry returned by an ExtensionReader.
+	ExtensionEntry = bundlecore.ExtensionEntry
+	// ExtensionField is one reader-defined JSON member on an ExtensionEntry or ReaderReceipt.
+	ExtensionField = bundlecore.ExtensionField
+	// ReaderReceipt is one witness receipt reported by ExtensionReader.Witnesses.
+	ReaderReceipt = bundlecore.ReaderReceipt
+	// WitnessReceipt is one witness receipt in the core report shape.
+	WitnessReceipt = bundlecore.WitnessReceipt
 )
+
+// StringField returns an ExtensionField holding a JSON string value.
+func StringField(name, value string) ExtensionField { return bundlecore.StringField(name, value) }
+
+// BoolField returns an ExtensionField holding a JSON boolean value.
+func BoolField(name string, value bool) ExtensionField { return bundlecore.BoolField(name, value) }
+
+// IntField returns an ExtensionField holding a JSON integer value.
+func IntField(name string, value int64) ExtensionField { return bundlecore.IntField(name, value) }
+
+// StringsField returns an ExtensionField holding a JSON array of strings.
+func StringsField(name string, values []string) ExtensionField {
+	return bundlecore.StringsField(name, values)
+}
+
+// JSONField marshals value as JSON and returns it as an ExtensionField.
+func JSONField[T any](name string, value T) (ExtensionField, error) {
+	return bundlecore.JSONField(name, value)
+}
+
+// NewWitnessReceipt converts an AAC witness receipt result into the report shape.
+func NewWitnessReceipt(r witness.ReceiptResult) WitnessReceipt {
+	return bundlecore.NewWitnessReceipt(r)
+}
 
 // DecodeBundleJSON decodes an Evidence Bundle file: one JSON object, numbers
 // kept as json.Number. Its errors are of class ErrInput.

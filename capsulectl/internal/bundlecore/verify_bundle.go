@@ -254,7 +254,7 @@ func assessBundle(value map[string]interface{}, result aacbundle.VerificationRes
 	env.noteUnchecked(value, signatureStates)
 	signers := env.NoteKeySources(value, strict)
 	signedCheckpoint, statement := CheckpointClaim(value)
-	witnesses, witnessReceipts := witnessClaim(value, statement, directory)
+	witnesses, witnessReceipts, witnessReceiptMaps := witnessClaim(value, statement, directory)
 	categoryCoverage, coverageClaim := CategoryCoverageClaim(strict)
 	servedRefusals := 0
 	claims := []aacbundle.ClaimResult{result.GraphClosure, signedCheckpoint, result.IntervalCoverage, result.PerRecordMembership, signatures}
@@ -335,7 +335,7 @@ func assessBundle(value map[string]interface{}, result aacbundle.VerificationRes
 	// reader's claims included, would make it INVALID.
 	// Claims are only ever appended, so the core witness claim stays where it
 	// went; a parent chain or a reader may state the same findings.
-	if len(receiptKindAlone) > 0 && coreWitness >= 0 && OnlyReceiptKind(witnesses.Findings, witnessReceipts) && identityOK && disclosuresOK {
+	if len(receiptKindAlone) > 0 && coreWitness >= 0 && OnlyReceiptKind(witnesses.Findings, witnessReceiptMaps) && identityOK && disclosuresOK {
 		others := slices.Delete(slices.Clone(claims), coreWitness, coreWitness+1)
 		*receiptKindAlone[0] = claimsVerdict(others) != "INVALID"
 	}
@@ -368,7 +368,7 @@ func assessBundle(value map[string]interface{}, result aacbundle.VerificationRes
 		"checkpoint":            claim(signedCheckpoint),
 		"producer_signatures":   claim(signatures),
 		"record_signatures":     signatureStates,
-		"witnesses":             map[string]any{"status": witnesses.Status, "findings": nonNilStrings(witnesses.Findings), "receipts": witnessReceipts},
+		"witnesses":             map[string]any{"status": witnesses.Status, "findings": nonNilStrings(witnesses.Findings), "receipts": witnessReceiptMaps},
 	}
 	// Printed only when they apply, so no other bundle's output changes.
 	// The checks that pass but rest on a checkpoint in the earlier form

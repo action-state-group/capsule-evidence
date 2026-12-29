@@ -17,6 +17,18 @@ type ExtensionReaderFactory = bundlecore.ExtensionReaderFactory
 // ExtensionContext: a program imports capsulectl/bundlecheck, the import for checking a bundle.
 type ExtensionContext = bundlecore.ExtensionContext
 
+// ExtensionEntry: a program imports capsulectl/bundlecheck, the import for checking a bundle.
+type ExtensionEntry = bundlecore.ExtensionEntry
+
+// ExtensionField: a program imports capsulectl/bundlecheck, the import for checking a bundle.
+type ExtensionField = bundlecore.ExtensionField
+
+// ReaderReceipt: a program imports capsulectl/bundlecheck, the import for checking a bundle.
+type ReaderReceipt = bundlecore.ReaderReceipt
+
+// WitnessReceipt: a program imports capsulectl/bundlecheck, the import for checking a bundle.
+type WitnessReceipt = bundlecore.WitnessReceipt
+
 // AssessBundle is the verdict, the page verdict and the report `verify --bundle`
 // prints for an Evidence Bundle value, with an optional factory of readers for
 // the extensions the core does not read. A nil factory is exactly the core's
