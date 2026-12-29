@@ -38,6 +38,29 @@ func (n jsonNode) isObject() bool {
 	return ok
 }
 
+func (n jsonNode) objectLen() (int, bool) {
+	m, ok := n.value.(map[string]any)
+	if !ok {
+		return 0, false
+	}
+	return len(m), true
+}
+
+// keysExactly reports whether n is an object holding exactly names and no
+// other member.
+func (n jsonNode) keysExactly(names ...string) bool {
+	m, ok := n.value.(map[string]any)
+	if !ok || len(m) != len(names) {
+		return false
+	}
+	for _, name := range names {
+		if _, present := m[name]; !present {
+			return false
+		}
+	}
+	return true
+}
+
 // get returns the member under exactly key; absent for any other value.
 func (n jsonNode) get(key string) jsonNode {
 	m, ok := n.value.(map[string]any)
@@ -55,21 +78,37 @@ func (n jsonNode) keys() []string {
 	return sortedKeys(m)
 }
 
-func (n jsonNode) items() []jsonNode {
-	out, _ := n.array()
-	return out
-}
-
-func (n jsonNode) array() ([]jsonNode, bool) {
+func (n jsonNode) arrayLen() (int, bool) {
 	list, ok := n.value.([]any)
 	if !ok {
-		return nil, false
+		return 0, false
+	}
+	return len(list), true
+}
+
+func (n jsonNode) elem(i int) (jsonNode, bool) {
+	list, ok := n.value.([]any)
+	if !ok || i < 0 || i >= len(list) {
+		return jsonNode{}, false
+	}
+	return jsonNode{value: list[i]}, true
+}
+
+func (n jsonNode) items() []jsonNode {
+	list, ok := n.value.([]any)
+	if !ok {
+		return nil
 	}
 	out := make([]jsonNode, len(list))
 	for i, item := range list {
 		out[i] = jsonNode{value: item}
 	}
-	return out, true
+	return out
+}
+
+func (n jsonNode) number() (json.Number, bool) {
+	num, ok := n.value.(json.Number)
+	return num, ok
 }
 
 func (n jsonNode) str() (string, bool) {

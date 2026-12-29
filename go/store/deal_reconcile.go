@@ -605,7 +605,7 @@ func resolvePointer(doc jsonNode, pointer string) (value jsonNode, found bool, e
 			value = value.get(token)
 			continue
 		}
-		items, ok := value.array()
+		n, ok := value.arrayLen()
 		if !ok {
 			return jsonNode{}, false, nil
 		}
@@ -615,10 +615,10 @@ func resolvePointer(doc jsonNode, pointer string) (value jsonNode, found bool, e
 			return jsonNode{}, false, nil
 		}
 		index, err := strconv.Atoi(token)
-		if err != nil || index >= len(items) {
+		if err != nil || index >= n {
 			return jsonNode{}, false, nil
 		}
-		value = items[index]
+		value, _ = value.elem(index)
 	}
 	return value, true, nil
 }
