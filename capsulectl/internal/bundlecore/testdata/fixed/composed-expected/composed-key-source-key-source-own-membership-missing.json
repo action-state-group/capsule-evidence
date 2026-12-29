@@ -1,0 +1,255 @@
+{
+ "not_read": null,
+ "page_gate": "no page written: `verify --bundle` calls this bundle INVALID (verification failed: checkpoint withheld, interval_coverage withheld, per_record_membership withheld), and a page must never claim more than that; write the bundle with --out and check it with `capsulectl verify --bundle`",
+ "page_verdict": "INVALID",
+ "report": {
+  "bundle_digest": "9c7e793db30f0701e8c23d036aa0addd3915d121ddda17623e57fae3202b7b1d",
+  "checked_against": {
+   "bundle_draft": "draft-mih-zhang-agent-disclosure-bundle-03",
+   "checks": "aac-strict"
+  },
+  "checkpoint": {
+   "status": "withheld",
+   "findings": [
+    "checkpoint_signature_absent"
+   ]
+  },
+  "countersignatures": [],
+  "disclosures": [],
+  "extensions": [
+   {
+    "composed": {
+     "composed_digest": {
+      "declared": "69ee14abf7e122e1761ca61949f7c52dcac94223d49b8a044ddfa8a2503f3ec9",
+      "matches": true,
+      "recomputed": "69ee14abf7e122e1761ca61949f7c52dcac94223d49b8a044ddfa8a2503f3ec9"
+     },
+     "composition_closure": {
+      "findings": [],
+      "missing": [],
+      "status": "pass"
+     },
+     "corroboration": [
+      {
+       "members": [
+        "responder-a",
+        "responder-b"
+       ],
+       "result": "not_applicable"
+      }
+     ],
+     "findings": [
+      "join_not_derivable:responder-a,responder-b"
+     ],
+     "joins": [
+      {
+       "basis": "controller_binding",
+       "declared": "agree",
+       "derived": null,
+       "members": [
+        "responder-a",
+        "responder-b"
+       ],
+       "result": "not_derivable"
+      }
+     ],
+     "members": [
+      {
+       "body": "carried",
+       "bundle": {
+        "bundle_digest": "ebb0ec25acbe90424350763e4844827143c7adcffd7c10800f398d457a92a2a6",
+        "checked_against": {
+         "bundle_draft": "draft-mih-zhang-agent-disclosure-bundle-03",
+         "checks": "aac-strict"
+        },
+        "checkpoint": {
+         "status": "pass",
+         "findings": [
+          "checkpoint_earlier_form"
+         ]
+        },
+        "countersignatures": [],
+        "disclosures": [
+         {
+          "capsule_id": "443733b4177ab91f01095840e926630209ef37854e398fa22427d66044c6398b",
+          "member": "agent_input",
+          "status": "withheld"
+         },
+         {
+          "capsule_id": "443733b4177ab91f01095840e926630209ef37854e398fa22427d66044c6398b",
+          "member": "agent_output",
+          "status": "withheld"
+         },
+         {
+          "capsule_id": "aebdff7eb6a74fb5605fa4a4b5c5132f5561471da67e92a0ff168ab99a1854ee",
+          "member": "agent_input",
+          "status": "withheld"
+         },
+         {
+          "capsule_id": "aebdff7eb6a74fb5605fa4a4b5c5132f5561471da67e92a0ff168ab99a1854ee",
+          "member": "agent_output",
+          "status": "withheld"
+         }
+        ],
+        "extensions": [],
+        "graph_closure": {
+         "status": "fail",
+         "findings": [
+          "records_mode_mismatch"
+         ]
+        },
+        "interval_coverage": {
+         "status": "pass",
+         "findings": [
+          "checkpoint_earlier_form"
+         ]
+        },
+        "per_record_membership": {
+         "status": "fail",
+         "findings": [
+          "membership_record_missing:1"
+         ]
+        },
+        "producer_signatures": {
+         "status": "withheld",
+         "findings": [
+          "producer_signature_unclaimed:443733b4177ab91f01095840e926630209ef37854e398fa22427d66044c6398b"
+         ]
+        },
+        "record_identity": {
+         "443733b4177ab91f01095840e926630209ef37854e398fa22427d66044c6398b": "passed",
+         "aebdff7eb6a74fb5605fa4a4b5c5132f5561471da67e92a0ff168ab99a1854ee": "passed"
+        },
+        "record_signatures": {
+         "443733b4177ab91f01095840e926630209ef37854e398fa22427d66044c6398b": "unclaimed",
+         "aebdff7eb6a74fb5605fa4a4b5c5132f5561471da67e92a0ff168ab99a1854ee": "authored"
+        },
+        "verdict": "INVALID",
+        "witnesses": {
+         "findings": [
+          "witness_receipt_absent"
+         ],
+         "receipts": [],
+         "status": "withheld"
+        }
+       },
+       "digest": "reproduced",
+       "findings": [],
+       "id": "responder-a",
+       "observer": "obs-a",
+       "outcome": "artifact"
+      },
+      {
+       "body": "carried",
+       "bundle": {
+        "bundle_digest": "2ac7fafd1c69ef9a97e8960762312f4de28e9af112e112f29a817e7ffdc64e4d",
+        "checked_against": {
+         "bundle_draft": "draft-mih-zhang-agent-disclosure-bundle-03",
+         "checks": "aac-strict"
+        },
+        "checkpoint": {
+         "status": "pass",
+         "findings": [
+          "checkpoint_earlier_form"
+         ]
+        },
+        "countersignatures": [],
+        "disclosures": [
+         {
+          "capsule_id": "7692340a11c2c3bb8374e0afbed85408cffd39c41aa262b552948e8a6ff89175",
+          "member": "agent_input",
+          "status": "withheld"
+         },
+         {
+          "capsule_id": "7692340a11c2c3bb8374e0afbed85408cffd39c41aa262b552948e8a6ff89175",
+          "member": "agent_output",
+          "status": "withheld"
+         }
+        ],
+        "extensions": [],
+        "graph_closure": {
+         "status": "pass",
+         "findings": []
+        },
+        "interval_coverage": {
+         "status": "pass",
+         "findings": [
+          "checkpoint_earlier_form"
+         ]
+        },
+        "per_record_membership": {
+         "status": "pass",
+         "findings": [
+          "checkpoint_earlier_form"
+         ]
+        },
+        "producer_signatures": {
+         "status": "pass",
+         "findings": []
+        },
+        "record_identity": {
+         "7692340a11c2c3bb8374e0afbed85408cffd39c41aa262b552948e8a6ff89175": "passed"
+        },
+        "record_signatures": {
+         "7692340a11c2c3bb8374e0afbed85408cffd39c41aa262b552948e8a6ff89175": "authored"
+        },
+        "verdict": "VALID",
+        "witnesses": {
+         "findings": [
+          "witness_receipt_absent"
+         ],
+         "receipts": [],
+         "status": "withheld"
+        }
+       },
+       "digest": "reproduced",
+       "findings": [],
+       "id": "responder-b",
+       "observer": "obs-b",
+       "outcome": "artifact"
+      }
+     ],
+     "scope": "composition closure covers the declared members only; it is not completeness of participation",
+     "status": "withheld"
+    },
+    "kind": "composed/v1",
+    "status": "withheld"
+   }
+  ],
+  "graph_closure": {
+   "status": "pass",
+   "findings": []
+  },
+  "interval_coverage": {
+   "status": "withheld",
+   "findings": [
+    "completeness_evidence_absent"
+   ]
+  },
+  "per_record_membership": {
+   "status": "withheld",
+   "findings": [
+    "completeness_evidence_absent"
+   ]
+  },
+  "producer_signatures": {
+   "status": "pass",
+   "findings": []
+  },
+  "record_identity": {
+   "33e065087e9d96f89b56da191aeb914e1beb57f06566854388759df0e4b96cd5": "passed"
+  },
+  "record_signatures": {
+   "33e065087e9d96f89b56da191aeb914e1beb57f06566854388759df0e4b96cd5": "authored"
+  },
+  "verdict": "INVALID",
+  "witnesses": {
+   "findings": [
+    "witness_receipt_absent"
+   ],
+   "receipts": [],
+   "status": "withheld"
+  }
+ },
+ "verdict": "INVALID"
+}

@@ -1,0 +1,183 @@
+{
+ "not_read": null,
+ "page_gate": "no page written: `verify --bundle` calls this bundle INCOMPLETE (verification incomplete: checkpoint withheld, interval_coverage withheld, per_record_membership withheld), and a page must never claim more than that; write the bundle with --out and check it with `capsulectl verify --bundle`",
+ "page_verdict": "INCOMPLETE",
+ "report": {
+  "bundle_digest": "b3a8e49b8d78ed0b7ca6145c3cfad67ddc4d87d678b81629d5f8259f4f7ba06d",
+  "checked_against": {
+   "bundle_draft": "draft-mih-zhang-agent-disclosure-bundle-03",
+   "checks": "aac-strict"
+  },
+  "checkpoint": {
+   "status": "withheld",
+   "findings": [
+    "checkpoint_signature_absent"
+   ]
+  },
+  "countersignatures": [],
+  "disclosures": [],
+  "extensions": [
+   {
+    "composed": {
+     "composed_digest": {
+      "declared": "6e52f26bb542f226118db99956d6a68bcab7f00bb7f0ad0db30e5490ef396f9a",
+      "matches": true,
+      "recomputed": "6e52f26bb542f226118db99956d6a68bcab7f00bb7f0ad0db30e5490ef396f9a"
+     },
+     "composition_closure": {
+      "findings": [
+       "declared_incomplete"
+      ],
+      "missing": [
+       "responder-b"
+      ],
+      "status": "withheld"
+     },
+     "corroboration": [
+      {
+       "members": [
+        "responder-a",
+        "responder-b"
+       ],
+       "result": "not_applicable"
+      }
+     ],
+     "findings": [
+      "declared_incomplete",
+      "join_not_derivable:responder-a,responder-b"
+     ],
+     "joins": [
+      {
+       "basis": "pre_agreed_identifier",
+       "declared": "agree",
+       "derived": null,
+       "members": [
+        "responder-a",
+        "responder-b"
+       ],
+       "result": "not_derivable"
+      }
+     ],
+     "members": [
+      {
+       "body": "carried",
+       "bundle": {
+        "bundle_digest": "595c070afb10f17aebc088b1eb578d85f82f97904b4c1457177f6a9b8ddb0795",
+        "checked_against": {
+         "bundle_draft": "draft-mih-zhang-agent-disclosure-bundle-03",
+         "checks": "aac-strict"
+        },
+        "checkpoint": {
+         "status": "withheld",
+         "findings": [
+          "checkpoint_signature_absent"
+         ]
+        },
+        "countersignatures": [],
+        "disclosures": [
+         {
+          "capsule_id": "443733b4177ab91f01095840e926630209ef37854e398fa22427d66044c6398b",
+          "member": "agent_input",
+          "status": "withheld"
+         },
+         {
+          "capsule_id": "443733b4177ab91f01095840e926630209ef37854e398fa22427d66044c6398b",
+          "member": "agent_output",
+          "status": "withheld"
+         }
+        ],
+        "extensions": [],
+        "graph_closure": {
+         "status": "pass",
+         "findings": []
+        },
+        "interval_coverage": {
+         "status": "withheld",
+         "findings": [
+          "completeness_evidence_absent"
+         ]
+        },
+        "per_record_membership": {
+         "status": "withheld",
+         "findings": [
+          "completeness_evidence_absent"
+         ]
+        },
+        "producer_signatures": {
+         "status": "pass",
+         "findings": []
+        },
+        "record_identity": {
+         "443733b4177ab91f01095840e926630209ef37854e398fa22427d66044c6398b": "passed"
+        },
+        "record_signatures": {
+         "443733b4177ab91f01095840e926630209ef37854e398fa22427d66044c6398b": "authored"
+        },
+        "verdict": "INCOMPLETE",
+        "witnesses": {
+         "findings": [
+          "witness_receipt_absent"
+         ],
+         "receipts": [],
+         "status": "withheld"
+        }
+       },
+       "digest": "reproduced",
+       "findings": [],
+       "id": "responder-a",
+       "observer": "obs-a",
+       "outcome": "artifact"
+      },
+      {
+       "body": "declared_missing",
+       "digest": "not_shown",
+       "findings": [],
+       "id": "responder-b",
+       "observer": "obs-b",
+       "outcome": "artifact"
+      }
+     ],
+     "scope": "composition closure covers the declared members only; it is not completeness of participation",
+     "status": "withheld"
+    },
+    "kind": "composed/v1",
+    "status": "withheld"
+   }
+  ],
+  "graph_closure": {
+   "status": "pass",
+   "findings": []
+  },
+  "interval_coverage": {
+   "status": "withheld",
+   "findings": [
+    "completeness_evidence_absent"
+   ]
+  },
+  "per_record_membership": {
+   "status": "withheld",
+   "findings": [
+    "completeness_evidence_absent"
+   ]
+  },
+  "producer_signatures": {
+   "status": "pass",
+   "findings": []
+  },
+  "record_identity": {
+   "33e065087e9d96f89b56da191aeb914e1beb57f06566854388759df0e4b96cd5": "passed"
+  },
+  "record_signatures": {
+   "33e065087e9d96f89b56da191aeb914e1beb57f06566854388759df0e4b96cd5": "authored"
+  },
+  "verdict": "INCOMPLETE",
+  "witnesses": {
+   "findings": [
+    "witness_receipt_absent"
+   ],
+   "receipts": [],
+   "status": "withheld"
+  }
+ },
+ "verdict": "INCOMPLETE"
+}

@@ -1,0 +1,122 @@
+{
+ "not_read": null,
+ "page_gate": "no page written: `verify --bundle` calls this bundle INCOMPLETE (verification incomplete: checkpoint withheld, interval_coverage withheld, per_record_membership withheld), and a page must never claim more than that; write the bundle with --out and check it with `capsulectl verify --bundle`",
+ "page_verdict": "INCOMPLETE",
+ "report": {
+  "bundle_digest": "949f1bd0f8acbcb57983ce6d547fd0a0e7e36dd7618debe781e4dcaac67146ef",
+  "checked_against": {
+   "bundle_draft": "draft-mih-zhang-agent-disclosure-bundle-03",
+   "checks": "aac-strict"
+  },
+  "checkpoint": {
+   "status": "withheld",
+   "findings": [
+    "checkpoint_signature_absent"
+   ]
+  },
+  "countersignatures": [],
+  "disclosures": [],
+  "extensions": [
+   {
+    "composed": {
+     "composed_digest": {
+      "declared": "1b1b9d63d5f5cb7ba9b483f73e3c633d07ea4bbcb9bb5ba565686b7f410e848f",
+      "matches": true,
+      "recomputed": "1b1b9d63d5f5cb7ba9b483f73e3c633d07ea4bbcb9bb5ba565686b7f410e848f"
+     },
+     "composition_closure": {
+      "findings": [
+       "declared_incomplete"
+      ],
+      "missing": [
+       "responder-a"
+      ],
+      "status": "withheld"
+     },
+     "corroboration": [
+      {
+       "members": [
+        "responder-a",
+        "responder-b"
+       ],
+       "result": "not_applicable"
+      }
+     ],
+     "findings": [
+      "declared_incomplete",
+      "join_not_derivable:responder-a,responder-b"
+     ],
+     "joins": [
+      {
+       "basis": "pre_agreed_identifier",
+       "declared": "one_sided",
+       "derived": null,
+       "members": [
+        "responder-a",
+        "responder-b"
+       ],
+       "result": "not_derivable"
+      }
+     ],
+     "members": [
+      {
+       "body": "declared_missing",
+       "digest": "not_shown",
+       "findings": [],
+       "id": "responder-a",
+       "observer": "obs-a",
+       "outcome": "artifact"
+      },
+      {
+       "body": "carried",
+       "digest": "reproduced",
+       "findings": [],
+       "id": "responder-b",
+       "observer": "obs-b",
+       "outcome": "absence"
+      }
+     ],
+     "scope": "composition closure covers the declared members only; it is not completeness of participation",
+     "status": "withheld"
+    },
+    "kind": "composed/v1",
+    "status": "withheld"
+   }
+  ],
+  "graph_closure": {
+   "status": "pass",
+   "findings": []
+  },
+  "interval_coverage": {
+   "status": "withheld",
+   "findings": [
+    "completeness_evidence_absent"
+   ]
+  },
+  "per_record_membership": {
+   "status": "withheld",
+   "findings": [
+    "completeness_evidence_absent"
+   ]
+  },
+  "producer_signatures": {
+   "status": "pass",
+   "findings": []
+  },
+  "record_identity": {
+   "33e065087e9d96f89b56da191aeb914e1beb57f06566854388759df0e4b96cd5": "passed"
+  },
+  "record_signatures": {
+   "33e065087e9d96f89b56da191aeb914e1beb57f06566854388759df0e4b96cd5": "authored"
+  },
+  "verdict": "INCOMPLETE",
+  "witnesses": {
+   "findings": [
+    "witness_receipt_absent"
+   ],
+   "receipts": [],
+   "status": "withheld"
+  }
+ },
+ "verdict": "INCOMPLETE"
+}
