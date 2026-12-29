@@ -226,6 +226,9 @@ def seal(*args: Any, action: Any = _ACTION_UNSET, **kwargs: Any) -> Capsule:
     ``NonStringKeyError`` (a ``ValueError``) instead of being coerced. A ``set`` field dumps in an order that varies
     between processes: use a list or a sorted-list serializer.
 
+    **Nothing is stated for you.** A call with no ``decision``, ``approver``
+    or ``verdict`` writes no ``disposition`` block (``action_type`` ``fyi``).
+
     **Dispatch is never guessed.** Raw ``bytes``/``bytearray``/``memoryview``
     are always refused — undeclared foreign bytes are ambiguous (content you
     authored, or someone else's signed artifact?) and the error names the
@@ -261,6 +264,13 @@ def seal(*args: Any, action: Any = _ACTION_UNSET, **kwargs: Any) -> Capsule:
     not sealed twice. In the slot form the block goes on the composition
     only, never on its members.
     """
+    # A call that states no decision, approver or verdict records none. A
+    # disposition_authority or human_disposed has nowhere else to go, so
+    # either one keeps the block and its defaults.
+    if all(kwargs.get(name) is None for name in ("decision", "approver", "verdict")) and not (
+        kwargs.get("disposition_authority") or kwargs.get("human_disposed")
+    ):
+        kwargs.update(decision=None, approver=None, verdict=None)
     if not args:
         raise TypeError(
             "seal() requires a payload (seal(payload)) or one or more slot "

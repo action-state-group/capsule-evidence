@@ -785,8 +785,8 @@ def _emit_capsule_at(
     witness_url: str | list[str] | None = None,
     require_witness: bool = False,
     human_disposed: bool = False,
-    approver: str = "policy",
-    decision: str = "accept",
+    approver: str | None = "policy",
+    decision: str | None = "accept",
     action_type: str | None = None,
     extra_compute: dict[str, Any] | None = None,
     disposition_authority: str | None = None,
@@ -1090,13 +1090,18 @@ def _emit_capsule_at(
             effect_attestation=effect.get("effect_attestation"),
         )
 
-    disposition = Disposition(
-        decision=decision,
-        approver=approver,
-        human_disposed=human_disposed,
-        verdict_class=verdict,
-        authority=disposition_authority,
-    )
+    # All three None is a caller that stated nothing (seal()): no disposition
+    # block, rather than one that says a policy accepted the action.
+    stated = not (decision is None and approver is None and verdict is None)
+    disposition = None
+    if stated:
+        disposition = Disposition(
+            decision=decision,
+            approver=approver,
+            human_disposed=human_disposed,
+            verdict_class=verdict,
+            authority=disposition_authority,
+        )
 
     parent = confirms
     if confirms is not None and not _in_ledger(confirms, ledger):
@@ -1113,9 +1118,12 @@ def _emit_capsule_at(
     _action_type = action_type if action_type is not None else (
         "decide" if verdict in ("executed", "confirmed", "denied", "blocked", "assessed") else "fyi"
     )
+    if _action_type == "decide" and not stated:
+        raise ValueError("decide action requires a disposition: state a decision, approver or verdict")
     capsule = _base_emit(
         action_id=action_id,
         action_type=_action_type,
+        default_disposition=stated,
         spec_version=SPEC_VERSION,
         operator=operator,
         developer=developer,
