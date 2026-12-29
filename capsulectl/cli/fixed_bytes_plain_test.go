@@ -351,6 +351,11 @@ func TestFixedBytesPresentations(t *testing.T) {
 	require.NoError(t, e)
 	pin(t, "plugin ls", plain(out+plainError(err), resolved, "<root>", root, "<root>"))
 
+	// The exported module serializes as it did.
+	whole, err := json.Marshal(discovered(t, "view").presentations)
+	require.NoError(t, err)
+	pin(t, "presentation json", string(whole))
+
 	for _, name := range []string{"view", "zbad"} {
 		got := discovered(t, name)
 		var shown strings.Builder
@@ -371,10 +376,10 @@ func TestFixedBytesPresentations(t *testing.T) {
 func TestATIFReadsPayloadMembersByExactName(t *testing.T) {
 	const none = `[[null,null],null,null,null,null,null]`
 	for name, body := range map[string]string{"no payload": ``, "not an object": `[1]`, "wrong case": `{"Action_ID":"a","Trajectory_ID":"t","TOOL":"x"}`} {
-		assert.Equal(t, none, atifCall([]byte(body)), name)
+		assert.Equal(t, none, atifCall(atifPayloadObject([]byte(body))), name)
 	}
-	assert.Equal(t, `[["t",null],"a",null,1,null,null]`, atifCall([]byte(`{"trajectory_id":"t","action_id":"a","tool":1,"original_trajectory_id":null}`)))
-	assert.Equal(t, `[["o",null],null,null,null,null,null]`, atifCall([]byte(`{"trajectory_id":"t","original_trajectory_id":"o"}`)))
+	assert.Equal(t, `[["t",null],"a",null,1,null,null]`, atifCall(atifPayloadObject([]byte(`{"trajectory_id":"t","action_id":"a","tool":1,"original_trajectory_id":null}`))))
+	assert.Equal(t, `[["o",null],null,null,null,null,null]`, atifCall(atifPayloadObject([]byte(`{"trajectory_id":"t","original_trajectory_id":"o"}`))))
 	quoted := func(v string) string { b, _ := json.Marshal(v); return string(b) }
 	for body, session := range map[string]string{
 		`{"session_id":"s"}`:        `["s",null]`,
@@ -382,7 +387,8 @@ func TestATIFReadsPayloadMembersByExactName(t *testing.T) {
 		`{"Session_ID":"s"}`:        `null`,
 		`{"session_id_digest":"d"}`: `[null,"d"]`,
 	} {
-		assert.Equal(t, `[`+quoted(atifCall([]byte(body)))+`,`+session+`,null,null]`, atifFacts([]byte(body)), body)
+		payload := atifPayloadObject([]byte(body))
+		assert.Equal(t, `[`+quoted(atifCall(payload))+`,`+session+`,null,null]`, atifFacts(payload), body)
 	}
 }
 
@@ -399,6 +405,7 @@ func TestTypedFormsMatchTheKeptOnes(t *testing.T) {
 	root := pluginRoot(t)
 	trustPresentationsIn(t, root)
 	whole := moduleSlotFixture()
+	whole.manifest["requires"] = map[string]any{"bundle_kind": "evidence-bundle/v2", "profiles": []any{}}
 	whole.manifest["forbids"] = map[string]any{"profiles": []any{"result_version:capsule-cli-result/v1"}}
 	declarative := declarativeFixture(map[string]any{"level": "L0", "source": "/a", "kind": "count", "label_key": "heading.l0"})
 	for name, fixture := range map[string]presentationFixture{"view": whole, "shown": declarative} {
@@ -412,6 +419,37 @@ func TestTypedFormsMatchTheKeptOnes(t *testing.T) {
 		require.NoError(t, err)
 		assert.JSONEq(t, string(kept), string(typed), name)
 	}
+}
+
+// Of a repeated member of a manifest the last one counts, whole: nothing of the
+// first is merged into it.
+func TestARepeatedManifestMemberIsNotMerged(t *testing.T) {
+	fixture := moduleSlotFixture()
+	manifest, err := json.Marshal(fixture.manifest)
+	require.NoError(t, err)
+	// The manifest's own executable, which pins a stylesheet, and then a
+	// second one that pins none.
+	second := fmt.Sprintf(`,"executable":{"carrier":"module-slot","script_sha256":%q,"wording_sha256":%q}}`, hexSHA256(fixtureScript), hexSHA256(fixtureWording))
+	manifest = []byte(strings.TrimSuffix(string(manifest), "}") + second)
+	root := pluginRoot(t)
+	trustPresentationsIn(t, root)
+	writeFixtureFiles(t, root, fixture)
+	dir, err := filepath.EvalSymlinks(root)
+	require.NoError(t, err)
+	load := func(roles ...string) (PresentationModule, error) {
+		var files []PluginPresentationFile
+		for _, e := range fixture.entries {
+			if slices.Contains(roles, e["role"].(string)) {
+				files = append(files, PluginPresentationFile{Role: e["role"].(string), Path: e["path"].(string), SHA256: e["sha256"].(string)})
+			}
+		}
+		return loadPresentation(dir, PluginPresentation{Manifest: manifest, Files: files})
+	}
+	got, err := load("script", "wording")
+	require.NoError(t, err)
+	assert.Empty(t, got.Document.Executable.StyleSHA256)
+	_, err = load("script", "style", "wording")
+	require.ErrorContains(t, err, "style_sha256")
 }
 
 // Printed by capsulectl/v0.1.33 (fixed_bytes_plain_test.go).
@@ -555,6 +593,7 @@ exit 2: the manifest's bindings do not list http: this responder is not asked ov
 `,
 	"plugin ls": `{"plugins":[{"name":"view","path":"<root>/capsulectl-view","plugin_api":"cli-plugin/v1","presentations":[{"id":"org.example.view/v0","presentation_api":"aac.presentation-api/v0","runtime_min":"0.1.0","trust_class":"trusted-executable"}],"subcommands":["decide"],"vendor":"Example","version":"1.0.0"},{"name":"zbad","path":"<root>/capsulectl-zbad","plugin_api":"cli-plugin/v1","presentations":[],"presentations_refused":{"reason":"missing_file","file":"missing.js","detail":"presentation 0: org.example.view/v0: cannot resolve missing.js: lstat <root>/missing.js: no such file or directory"},"subcommands":["decide"],"vendor":"Example","version":"1.0.0"}],"refused":[],"roots":["<root>"],"spec_version":"capsule-cli-result/v1","voice":"silent"}
 exit 0`,
+	"presentation json": `[{"ID":"org.example.view/v0","TrustClass":"trusted-executable","Manifest":{"audiences":["*"],"executable":{"carrier":"module-slot","script_sha256":"fac38eb570cb94ad10f0ff7065d25aee75bbc63e6e212f3387fe7163a76e348b","style_sha256":["df1cb3b7bd92cc4b2ff027a3e423550e16043b0e2e6d99fde3f2fe46cacfa7e4"],"wording_sha256":"cb04591c0b3c08ebb8480efd9c834670663bf1e8a32c2ce3e62ff7d328180d87"},"fallback":false,"formats":["html"],"id":"org.example.view/v0","presentation_api":"aac.presentation-api/v0","priority":1,"requires":{"bundle_kind":"evidence-bundle/v2"},"runtime_min":"0.1.0","spec_version":"aac.presentation-manifest/v0","trust_class":"trusted-executable"},"Script":{"SHA256":"fac38eb570cb94ad10f0ff7065d25aee75bbc63e6e212f3387fe7163a76e348b","Bytes":"Z2xvYmFsVGhpcy5leGFtcGxlVmlldyA9IDE7"},"Styles":[{"SHA256":"df1cb3b7bd92cc4b2ff027a3e423550e16043b0e2e6d99fde3f2fe46cacfa7e4","Bytes":"LmV4YW1wbGUgeyBjb2xvcjogaW5oZXJpdDsgfQ=="}],"Wording":{"SHA256":"cb04591c0b3c08ebb8480efd9c834670663bf1e8a32c2ce3e62ff7d328180d87","Bytes":"eyJ3b3JkaW5nX3BhY2tfdmVyc2lvbiI6ICJhYWMud29yZGluZy1wYWNrL3YwIiwgImlkIjogIm9yZy5leGFtcGxlLnZpZXcud29yZGluZy92MCIsICJsb2NhbGUiOiAiZW4iLCAiZW50cmllcyI6IHsiaGVhZGluZy5sMCI6ICJXaGF0IG1hdHRlcnMifX0="},"Plugin":"view"}]`,
 	"presentation view": `org.example.view/v0 trusted-executable view map[string]interface {}{"bundle_kind":"evidence-bundle/v2"} []interface {}{"df1cb3b7bd92cc4b2ff027a3e423550e16043b0e2e6d99fde3f2fe46cacfa7e4"} 1
 `,
 	"presentation zbad": `missing_file missing.js presentation 0: org.example.view/v0: cannot resolve missing.js: lstat <root>/missing.js: no such file or directory`,

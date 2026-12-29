@@ -114,7 +114,7 @@ type PresentationModule struct {
 	TrustClass string
 	Manifest   map[string]interface{} //nolint:antislop // exported field kept, page builders read it; typed form Document
 	// Document is the manifest, typed.
-	Document PresentationManifest
+	Document PresentationManifest `json:"-"`
 	Script   *PresentationFile
 	Styles   []PresentationFile
 	Wording  *PresentationFile
@@ -142,7 +142,7 @@ type PresentationManifest struct {
 // PresentationRequires is the bundles a module shows.
 type PresentationRequires struct {
 	BundleKind string   `json:"bundle_kind"`
-	Profiles   []string `json:"profiles,omitempty"`
+	Profiles   []string `json:"profiles,omitzero"`
 	Extensions *struct {
 		Required []string `json:"required"`
 	} `json:"extensions,omitempty"`
@@ -269,7 +269,13 @@ func loadPresentation(dir string, p PluginPresentation) (PresentationModule, err
 	if err = json.Unmarshal(p.Manifest, &m.Manifest); err != nil {
 		return m, err
 	}
-	if err = json.Unmarshal(p.Manifest, &m.Document); err != nil {
+	// Typed from the map, not the bytes: of a repeated member the map keeps
+	// the last, where decoding into a struct would merge the two.
+	checked, err := json.Marshal(m.Manifest)
+	if err != nil {
+		return m, err
+	}
+	if err = json.Unmarshal(checked, &m.Document); err != nil {
 		return m, err
 	}
 	m.ID, m.TrustClass = m.Document.ID, m.Document.TrustClass

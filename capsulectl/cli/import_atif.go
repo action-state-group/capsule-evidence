@@ -332,14 +332,17 @@ func (imp *atifImport) run(ctx context.Context) (atifReport, error) {
 func (imp *atifImport) scan(ctx context.Context) (atifLog, error) {
 	held := atifLog{ids: map[string]bool{}, facts: map[string]bool{}, calls: map[string]bool{}, others: map[string]bool{}, byCall: map[string][]int{}, byInput: map[string][]int{}}
 	var bad error
-	err := atifEntries(ctx, targetCheckLog{imp.target}, func(id string, rec artifact.Record, body []byte) bool {
+	err := atifEntries(ctx, targetCheckLog{imp.target}, func(id string, rec artifact.Record, read func() atifObject) bool {
 		capsule, err := emit.DecodePayload(rec.Capsule)
 		if err != nil {
 			bad = fmt.Errorf("read record %s: %w", id, err)
 			return true
 		}
-		object := atifPayloadObject(body)
-		text := func(name string) string { return atifText(object, name) }
+		var payload atifObject
+		if read != nil {
+			payload = read()
+		}
+		text := func(name string) string { return atifText(payload, name) }
 		// The signed action_id and source type are read, so that a purged
 		// payload does not make an action look new; the id alone does not make
 		// a record an import.
@@ -348,9 +351,9 @@ func (imp *atifImport) scan(ctx context.Context) (atifLog, error) {
 		if actionID, _ := capsule["action_id"].(string); strings.HasPrefix(actionID, atifActionPrefix) && ref["type"] == atifSourceType {
 			held.ids[actionID] = true
 			if text("kind") == atifActionKind {
-				held.facts[atifFacts(body)] = true
+				held.facts[atifFacts(payload)] = true
 				if !strings.HasPrefix(actionID, atifActionPrefix+imp.doc.SHA256+":") {
-					held.calls[atifCall(body)] = true
+					held.calls[atifCall(payload)] = true
 				}
 			}
 			return false
@@ -372,17 +375,23 @@ func (imp *atifImport) scan(ctx context.Context) (atifLog, error) {
 	return held, errors.Join(err, bad)
 }
 
-// atifEntries calls fn with every record of the log and its payload as JSON,
-// nil when there is none to read (purged, absent, not an object), as checkScan
-// gives its callback a nil map.
-func atifEntries(ctx context.Context, log CheckLog, fn func(id string, rec artifact.Record, payload []byte) bool) error {
+// atifEntries calls fn with every record of the log and, when it has a payload
+// to read, what reads its members; nil for one purged, absent or not an object,
+// as checkScan gives its callback a nil map.
+func atifEntries(ctx context.Context, log CheckLog, fn func(id string, rec artifact.Record, payload func() atifObject) bool) error {
 	return log.Entries(ctx, func(id string, rec artifact.Record) bool {
-		var body []byte
+		var payload func() atifObject
 		if m, err := checkPayloadOf(rec); err == nil && m != nil {
-			// What was decoded from JSON always encodes.
-			body, _ = json.Marshal(m)
+			payload = func() atifObject {
+				o := make(atifObject, len(m))
+				for name, v := range m {
+					// What was decoded from JSON always encodes.
+					o[name], _ = json.Marshal(v)
+				}
+				return o
+			}
 		}
-		return fn(id, rec, body)
+		return fn(id, rec, payload)
 	})
 }
 
@@ -669,18 +678,17 @@ func (a atifAction) facts() string {
 	}
 	a.Trajectory, a.Origin = a.Home, ""
 	body, _ := json.Marshal(atifPayload(atifDocument{}, a))
-	return atifFacts(body)
+	return atifFacts(atifPayloadObject(body))
 }
 
 func (a atifAction) call() string {
 	a.Trajectory, a.Origin = a.Home, ""
 	body, _ := json.Marshal(atifPayload(atifDocument{}, a))
-	return atifCall(body)
+	return atifCall(atifPayloadObject(body))
 }
 
 // atifCall names the call a payload is about, whatever file it came from.
-func atifCall(body []byte) string {
-	payload := atifPayloadObject(body)
+func atifCall(payload atifObject) string {
 	home := []any{payload["trajectory_id"], payload["trajectory_id_digest"]}
 	for _, name := range []string{"original_trajectory_id", "first_trajectory_id"} {
 		if payload.has(name) || payload.has(name+"_digest") {
@@ -697,8 +705,7 @@ func atifCall(body []byte) string {
 // it. A copied step holds the session of its copy, not of the action, so for
 // one the session is left out; a copy and its original from two files are then
 // both recorded, and the note on matching calls says so.
-func atifFacts(body []byte) string {
-	payload := atifPayloadObject(body)
+func atifFacts(payload atifObject) string {
 	var session []any
 	if payload.has("session_id") || payload.has("session_id_digest") {
 		session = []any{payload["session_id"], payload["session_id_digest"]}
@@ -708,7 +715,7 @@ func atifFacts(body []byte) string {
 			session = nil
 		}
 	}
-	b, _ := json.Marshal([]any{atifCall(body), session, payload["time"], payload["result"]})
+	b, _ := json.Marshal([]any{atifCall(payload), session, payload["time"], payload["result"]})
 	return string(b)
 }
 
@@ -818,7 +825,7 @@ func checkATIF(c *cobra.Command, p Profile, path string) (err error) {
 	}
 	report := atifCheckReport{FileSHA256: doc.SHA256}
 	imported, differ, lost := 0, "", ""
-	err = atifEntries(c.Context(), targetCheckLog{t}, func(id string, rec artifact.Record, payload []byte) bool {
+	err = atifEntries(c.Context(), targetCheckLog{t}, func(id string, rec artifact.Record, payload func() atifObject) bool {
 		capsule, err := emit.DecodePayload(rec.Capsule)
 		if err != nil {
 			differ = id
