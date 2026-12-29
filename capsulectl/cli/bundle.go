@@ -413,19 +413,16 @@ func (r bundleRecords) GetRecord(ctx context.Context, id string) ([]byte, []byte
 	}
 	// A padding record is a leaf of the log, not one of the bundle's records:
 	// the builder reads it through bundleSource.LeafContent.
-	if _, padding := paddingContent(record); padding {
+	if isPadding(record) {
 		return nil, nil, fmt.Errorf("%w: %s is a padding record", aacbundle.ErrRecordNotFound, id)
 	}
 	return record.Capsule, record.ProducerEnvelope, nil
 }
 
-// paddingContent is the decoded content of a stored padding record.
-func paddingContent(record artifact.Record) (map[string]interface{}, bool) {
+// isPadding reports whether a stored record is a padding record.
+func isPadding(record artifact.Record) bool {
 	content, err := aacbundle.Decode(record.Capsule)
-	if err != nil || !record.Class.IsZero() || content["record_type"] != artifact.PaddingRecordType {
-		return nil, false
-	}
-	return content, true
+	return err == nil && record.Class.IsZero() && content["record_type"] == artifact.PaddingRecordType
 }
 
 // bundleSource is AAC's CLL proof source with capsulectl's refusals, which
@@ -478,11 +475,11 @@ func (s *bundleSource) Leaves(ctx context.Context) ([][]byte, error) {
 func (s *bundleSource) Record(ctx context.Context, id string) (aacbundle.StoredRecord, bool, error) {
 	record, found, err := s.ProofSource.Record(ctx, id)
 	if err == nil && !found && s.seqOf[id] != 0 {
-		padding, err := s.padding(ctx, id)
+		_, padding, err := s.padding(ctx, id)
 		if err != nil {
 			return record, false, err
 		}
-		if padding == nil {
+		if !padding {
 			return record, false, unheldEntry(s.seqOf[id])
 		}
 	}
@@ -491,24 +488,28 @@ func (s *bundleSource) Record(ctx context.Context, id string) (aacbundle.StoredR
 
 // LeafContent is the padding record at seq, which the bundle carries beside
 // its records; nil when the store holds none there.
-func (s *bundleSource) LeafContent(ctx context.Context, seq uint64) (map[string]interface{}, error) {
+func (s *bundleSource) LeafContent(ctx context.Context, seq uint64) (map[string]interface{}, error) { //nolint:antislop // AAC's LeafContentSource fixes this signature
 	leaves, err := s.Leaves(ctx)
 	if err != nil || seq == 0 || seq > uint64(len(leaves)) {
 		return nil, err
 	}
-	return s.padding(ctx, hex.EncodeToString(leaves[seq-1]))
-}
-
-func (s *bundleSource) padding(ctx context.Context, id string) (map[string]interface{}, error) {
-	stored, err := s.artifacts.Get(ctx, id)
-	if errors.Is(err, artifact.ErrNotFound) {
-		return nil, nil
-	}
-	if err != nil {
+	stored, padding, err := s.padding(ctx, hex.EncodeToString(leaves[seq-1]))
+	if err != nil || !padding {
 		return nil, err
 	}
-	content, _ := paddingContent(stored)
-	return content, nil
+	return aacbundle.Decode(stored.Capsule)
+}
+
+// padding is the padding record stored under id, and whether there is one.
+func (s *bundleSource) padding(ctx context.Context, id string) (artifact.Record, bool, error) {
+	stored, err := s.artifacts.Get(ctx, id)
+	if errors.Is(err, artifact.ErrNotFound) {
+		return artifact.Record{}, false, nil
+	}
+	if err != nil {
+		return artifact.Record{}, false, err
+	}
+	return stored, isPadding(stored), nil
 }
 
 // committedEligibleMembers returns the disclosure-eligible members whose digest
