@@ -30,9 +30,6 @@ const (
 	linesTable   = `CREATE TABLE lines (capsule_id TEXT PRIMARY KEY, offset INTEGER NOT NULL, length INTEGER NOT NULL)`
 )
 
-// waiting is called before a store waits for a lock of the index; tests set it.
-var waiting = func() {}
-
 // NewIndexed is New through a derived index at indexPath, so that opening the
 // store and reading or writing one record do not cost in proportion to the
 // file's length.
@@ -140,7 +137,7 @@ func (s *Store) withIndexOpen(create bool, f func(*sql.Tx) error) (result error)
 		return err
 	}
 	defer func() { result = errors.Join(result, db.Close()) }()
-	waiting()
+	s.aboutToWait()
 	tx, err := db.Begin()
 	if err != nil {
 		if !create {
@@ -270,6 +267,12 @@ func damaged(err error) bool {
 	return errors.Is(err, errIndexDamaged)
 }
 
+func (s *Store) aboutToWait() {
+	if s.beforeWait != nil {
+		s.beforeWait()
+	}
+}
+
 // lockReplacing waits until this store is the only one replacing the index.
 // The lock is SQLite's write lock on a database beside the index, so it is the
 // same on every platform and is let go when the process ends.
@@ -279,7 +282,7 @@ func (s *Store) lockReplacing() (func(), error) {
 	if err != nil {
 		return nil, err
 	}
-	waiting()
+	s.aboutToWait()
 	tx, err := db.Begin()
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("jsonl index: replacement lock: %w", err), db.Close())

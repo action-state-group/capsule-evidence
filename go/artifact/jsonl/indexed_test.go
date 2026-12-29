@@ -721,11 +721,12 @@ func TestIndexedStaleReadersLeaveTheIndex(t *testing.T) {
 		_, err = holder.Exec("BEGIN IMMEDIATE")
 		require.NoError(t, err)
 
-		arrived := arrivals(t)
+		arrived := make(chan struct{}, 16)
 		var wait sync.WaitGroup
 		for range 2 {
 			reader, err := NewIndexed(path, indexPath, "ns", trusted)
 			require.NoError(t, err)
+			reader.beforeWait = arrive(arrived)
 			wait.Add(1)
 			go func() {
 				defer wait.Done()
@@ -742,17 +743,18 @@ func TestIndexedStaleReadersLeaveTheIndex(t *testing.T) {
 	}
 }
 
-// arrivals receives once for each time a store is about to wait for a lock.
-func arrivals(t *testing.T) <-chan struct{} {
-	t.Helper()
-	arrived := make(chan struct{}, 16)
-	waiting = func() { arrived <- struct{}{} }
-	t.Cleanup(func() { waiting = func() {} })
-	return arrived
+// arrive is a store's beforeWait that says on arrived that it has come.
+func arrive(arrived chan<- struct{}) func() {
+	return func() {
+		select {
+		case arrived <- struct{}{}:
+		default:
+		}
+	}
 }
 
 // awaitArrivals waits for n arrivals, and fails rather than hang when a reader
-// stopped before it got there. The hook is cleared once they have come.
+// stopped before it got there.
 func awaitArrivals(t *testing.T, arrived <-chan struct{}, n int) {
 	t.Helper()
 	for range n {
@@ -762,7 +764,6 @@ func awaitArrivals(t *testing.T, arrived <-chan struct{}, n int) {
 			t.Fatal("no reader came to wait for the lock")
 		}
 	}
-	waiting = func() {}
 }
 
 func requireMarker(t *testing.T, s *Store) {
@@ -830,7 +831,8 @@ func TestIndexedWaitingReplacerKeepsTheNewIndex(t *testing.T) {
 	t.Cleanup(unlock)
 	reader, err := NewIndexed(path, indexPath, "ns", trusted)
 	require.NoError(t, err)
-	arrived := arrivals(t)
+	arrived := make(chan struct{}, 16)
+	reader.beforeWait = arrive(arrived)
 	done := make(chan error, 1)
 	go func() {
 		_, err := reader.Get(t.Context(), spurious)

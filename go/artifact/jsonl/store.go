@@ -57,6 +57,9 @@ type Store struct {
 	indexPath string
 	partial   bool
 	caughtUp  bool
+	// beforeWait is called before this store waits for a lock of the index;
+	// tests set it.
+	beforeWait func()
 	// dirSynced reports whether parentDir(s.path) has been synced since the
 	// store was opened or since the last Purge rename.
 	dirSynced bool
