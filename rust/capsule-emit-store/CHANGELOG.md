@@ -5,8 +5,9 @@
 ## 0.0.10 (2026-12-29)
 
 - **Breaking:** takes `agent-action-capsule` 0.26.0, `evidence-request` 0.15.0 and `checkpointed-local-log` 0.19.0 ([#1420](https://github.com/action-state-group/capsule-evidence/issues/1420)). A program that passes their types to this crate needs the same versions.
+- **Breaking:** with the `shelf` feature, a stored Capsule can now be reported as corrupt where it was read before: a record that declares `digest_alg` has no valid signature, and a backfilled record is refused when `source_asserted_at` is not a date-time (one without a UTC offset is still accepted) or `imported_at` is not an RFC 3339 date-time, and a repeated member name is refused.
 - The documentation says that `pad_bucket` does not pad a log of book facts ([#1551](https://github.com/action-state-group/capsule-evidence/pull/1551)).
-- With the `shelf` feature it requires `capsule-evidence-artifact` 0.0.11. A program that passes its types to this crate needs the same version.
+- **Breaking:** with the `shelf` feature it requires `capsule-evidence-artifact` 0.0.11, whose types are part of this crate's API.
 
 ## 0.0.9 (2026-12-28)
 
