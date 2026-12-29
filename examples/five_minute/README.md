@@ -74,6 +74,11 @@ VERIFY  offline, trusting no sender
 
 ## What it uses
 
+To keep what is asked and answered in a store, see
+[`capsule-evidence-store`](../../python-store/README.md) (Python 3.10 or later):
+`Book.request` and `Book.respond`. This example keeps to `capsule-evidence`, so it
+runs on Python 3.9.
+
 Only published packages: `capsule-evidence` seals the records and keeps each
 party's log; `agent-action-capsule` provides the Evidence Request (request,
 answer, signed refusal, recorded absence), the Evidence Bundle and its
