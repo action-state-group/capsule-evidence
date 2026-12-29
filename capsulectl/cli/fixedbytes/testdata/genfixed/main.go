@@ -32,7 +32,9 @@ import (
 	"time"
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/personalhistory"
+	aacwitness "github.com/action-state-group/agent-action-capsule/go/witness"
 	"github.com/action-state-group/capsule-evidence/capsulectl/cli"
 	emit "github.com/action-state-group/capsule-evidence/go"
 	"github.com/action-state-group/capsule-evidence/go/artifact"
@@ -418,6 +420,11 @@ func run(outDir, cliTestdata string) error {
 			"forged":      errRecord(errWitForged),
 		},
 		"witness_diagnostics": witnessDiagOut,
+		"witness_failure_body": map[string]string{
+			"400": cli.WitnessFailureBody(400),
+			"409": cli.WitnessFailureBody(409),
+			"429": cli.WitnessFailureBody(429),
+		},
 	}); err != nil {
 		return err
 	}
@@ -991,9 +998,9 @@ func run(outDir, cliTestdata string) error {
 	_ = writeJSON(witBadRowFile, map[string]any{"witnesses": []map[string]any{{"name": 123}}})
 
 	witDirObj, errWitDirObj := cli.LoadWitnessDirectory(witObjFile)
-	_, witObjFound := witDirObj.RowFor(testWitnessEndpoint)
+	witObjRow, witObjFound := witDirObj.RowFor(testWitnessEndpoint)
 	witDirArr, errWitDirArr := cli.LoadWitnessDirectory(witArrFile)
-	_, witArrFound := witDirArr.RowFor(testWitnessEndpoint)
+	witArrRow, witArrFound := witDirArr.RowFor(testWitnessEndpoint)
 	_, errWitDirMissing := cli.LoadWitnessDirectory(witMissingFile)
 	_, errWitDirBadRow := cli.LoadWitnessDirectory(witBadRowFile)
 
@@ -1033,10 +1040,10 @@ func run(outDir, cliTestdata string) error {
 			"private_wrong_type": errRecord(errPKWrongType),
 			"private_two_block":  errRecord(errPKTwoBlock),
 			"private_bad_hex":    errRecord(errPKBadHex),
-			"parse_keys_ok":      len(parsedEdKeys),
+			"parse_keys_ok":      edKeysHex(parsedEdKeys),
 			"parse_keys_ok_err":  errRecord(errParseKeysOK),
 			"parse_keys_bad":     errRecord(errParseKeysBad),
-			"parse_cose_ok":      len(parsedCOSEKeys),
+			"parse_cose_ok":      coseKeysView(parsedCOSEKeys),
 			"parse_cose_ok_err":  errRecord(errParseCOSEOK),
 			"parse_cose_bad":     errRecord(errParseCOSEBad),
 			"parse_cose_not_hex": errRecord(errParseCOSENotHex),
@@ -1051,8 +1058,8 @@ func run(outDir, cliTestdata string) error {
 			"load_missing":           errRecord(errLoadMissing),
 			"load_bad_name":          errRecord(errLoadBadName),
 			"atomic_replace_missing": errRecord(errAtomicReplaceMissing),
-			"profile_trust_ed_len":   len(ptEd),
-			"profile_trust_cose_len": len(ptCOSE),
+			"profile_trust_ed":       edKeysHex(ptEd),
+			"profile_trust_cose":     coseKeysView(ptCOSE),
 			"profile_trust_err":      errRecord(errProfTrust),
 		},
 		"capsule_file_shape": map[string]any{
@@ -1063,9 +1070,9 @@ func run(outDir, cliTestdata string) error {
 		},
 		"witness_directory": map[string]any{
 			"obj_ok":      errRecord(errWitDirObj),
-			"obj_found":   witObjFound,
+			"obj_row":     witnessRowView(witObjRow, witObjFound),
 			"arr_ok":      errRecord(errWitDirArr),
-			"arr_found":   witArrFound,
+			"arr_row":     witnessRowView(witArrRow, witArrFound),
 			"missing_arr": errRecord(errWitDirMissing),
 			"bad_row":     errRecord(errWitDirBadRow),
 		},
@@ -1409,7 +1416,66 @@ func runVerifyBundleFileWith(bundlePath, dirPath string) (string, error) {
 	cmd.SetOut(&out)
 	cmd.SetErr(&bytes.Buffer{})
 	err := cli.VerifyBundleFileWith(cmd, bundlePath, nil)
-	return strings.TrimSpace(out.String()), err
+	return out.String(), err
+}
+
+func edKeysHex(keys []ed25519.PublicKey) []string {
+	out := make([]string, len(keys))
+	for i, k := range keys {
+		out[i] = hex.EncodeToString(k)
+	}
+	return out
+}
+
+type coseKeySummary struct {
+	Alg    int64  `json:"alg"`
+	Crv    int64  `json:"crv"`
+	Kty    int64  `json:"kty"`
+	PubHex string `json:"pub_hex"`
+}
+
+func coseKeysView(keys []cosekey.Key) []coseKeySummary {
+	out := make([]coseKeySummary, len(keys))
+	for i, k := range keys {
+		out[i] = coseKeySummary{Alg: k.Alg, Crv: k.Crv, Kty: k.Kty, PubHex: hex.EncodeToString(k.Pub)}
+	}
+	return out
+}
+
+type witnessRowSummary struct {
+	Binding  string   `json:"binding"`
+	Endpoint string   `json:"endpoint"`
+	Found    bool     `json:"found"`
+	KeysErr  string   `json:"keys_err"`
+	KeysHex  []string `json:"keys_hex"`
+	Name     string   `json:"name"`
+}
+
+func witnessRowView(row aacwitness.Row, found bool) witnessRowSummary {
+	out := witnessRowSummary{
+		Binding:  row.Binding,
+		Endpoint: row.Endpoint,
+		Found:    found,
+		Name:     row.Name,
+	}
+	if !found {
+		return out
+	}
+	keys, err := row.Keys()
+	if err != nil {
+		out.KeysErr = err.Error()
+		return out
+	}
+	out.KeysHex = make([]string, len(keys))
+	for i, k := range keys {
+		switch pub := k.(type) {
+		case ed25519.PublicKey:
+			out.KeysHex[i] = hex.EncodeToString(pub)
+		default:
+			out.KeysHex[i] = fmt.Sprintf("%T", k)
+		}
+	}
+	return out
 }
 
 func stapleResultView(res cli.StapleResult, err error) map[string]any {

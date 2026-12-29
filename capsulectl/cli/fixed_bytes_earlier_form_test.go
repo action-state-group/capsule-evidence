@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/action-state-group/capsule-evidence/capsulectl/cli"
+	"github.com/stretchr/testify/require"
 )
 
 // These cases compare cli.BundleVerdict, cli.AssessBundle, and
@@ -18,9 +19,14 @@ import (
 // "checkpoint_earlier_form" claim; every other byte matches capsulectl/v0.1.33.
 func TestFixedBytesCLIEarlierForm(t *testing.T) {
 	earlierPath := filepath.Join(cliFixedInputsDir, "earlier-form-bundle.json")
+	earlierRaw := cliReadInputBytes(t, "earlier-form-bundle.json")
 
-	efBV, efBVRep := cli.BundleVerdict(cliLoadBundle(t, "earlier-form-bundle.json"), nil)
-	efABV, efABPV, efABRep, efABErr := cli.AssessBundle(cliLoadBundle(t, "earlier-form-bundle.json"), nil, nil)
+	val1, err := cli.DecodeBundleJSON(earlierRaw)
+	require.NoError(t, err)
+	efBV, efBVRep := cli.BundleVerdict(val1, nil)
+	val2, err := cli.DecodeBundleJSON(earlierRaw)
+	require.NoError(t, err)
+	efABV, efABPV, efABRep, efABErr := cli.AssessBundle(val2, nil, nil)
 	efVBFOut, efVBFErr := cliRunVerifyBundleFileWith(earlierPath, "")
 
 	assertMatchesCLIExpected(t, "earlier-form-cli.json", map[string]any{

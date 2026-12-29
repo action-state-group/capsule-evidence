@@ -21,7 +21,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/personalhistory"
+	aacwitness "github.com/action-state-group/agent-action-capsule/go/witness"
 	"github.com/action-state-group/capsule-evidence/capsulectl/cli"
 	emit "github.com/action-state-group/capsule-evidence/go"
 	"github.com/action-state-group/capsule-evidence/go/artifact"
@@ -56,7 +58,11 @@ var (
 func cliFixedKey(label string) (ed25519.PublicKey, ed25519.PrivateKey) {
 	seed := sha256.Sum256([]byte("TEST-ONLY-CLI-FIXED-KEY:" + label))
 	priv := ed25519.NewKeyFromSeed(seed[:])
-	return priv.Public().(ed25519.PublicKey), priv
+	pub, ok := priv.Public().(ed25519.PublicKey)
+	if !ok {
+		panic("expected ed25519 public key")
+	}
+	return pub, priv
 }
 
 type fixedMemArtifacts map[string]artifact.Record
@@ -78,51 +84,67 @@ func assertMatchesCLIExpected(t *testing.T, expectedFile string, got any) {
 	assert.Equal(t, strings.TrimSuffix(string(wantBytes), "\n"), string(gotBytes), "output mismatch against v0.1.33 expected file %s", expectedFile)
 }
 
-func cliErrRecord(err error) map[string]any {
+type cliErrRecordView struct {
+	Error     string `json:"error"`
+	ExitCode  int    `json:"exit_code"`
+	SafeError string `json:"safe_error"`
+}
+
+func cliErrRecord(err error) cliErrRecordView {
 	if err == nil {
-		return map[string]any{"error": "", "safe_error": "", "exit_code": 0}
+		return cliErrRecordView{}
 	}
-	return map[string]any{
-		"error":      err.Error(),
-		"safe_error": cli.SafeError(err),
-		"exit_code":  cli.ExitCode(err),
+	return cliErrRecordView{
+		Error:     err.Error(),
+		ExitCode:  cli.ExitCode(err),
+		SafeError: cli.SafeError(err),
 	}
 }
 
-func cliRecordView(r artifact.Record) map[string]any {
-	arts := make([]map[string]any, 0, len(r.Artifacts))
+type cliArtifactView struct {
+	Binding string `json:"binding"`
+	Content string `json:"content"`
+	Name    string `json:"name"`
+	State   string `json:"state"`
+}
+
+type cliRecordViewData struct {
+	Artifacts        []cliArtifactView `json:"artifacts"`
+	Capsule          string            `json:"capsule"`
+	CapsuleID        string            `json:"capsule_id"`
+	ProducerEnvelope string            `json:"producer_envelope"`
+}
+
+func cliRecordView(r artifact.Record) cliRecordViewData {
+	arts := make([]cliArtifactView, 0, len(r.Artifacts))
 	for _, a := range r.Artifacts {
-		arts = append(arts, map[string]any{
-			"name":    a.Name,
-			"binding": string(a.Binding),
-			"state":   string(a.State),
-			"content": string(a.Content),
+		arts = append(arts, cliArtifactView{
+			Binding: string(a.Binding),
+			Content: string(a.Content),
+			Name:    a.Name,
+			State:   string(a.State),
 		})
 	}
-	return map[string]any{
-		"capsule_id":        r.CapsuleID,
-		"capsule":           string(r.Capsule),
-		"producer_envelope": hex.EncodeToString(r.ProducerEnvelope),
-		"artifacts":         arts,
+	return cliRecordViewData{
+		Artifacts:        arts,
+		Capsule:          string(r.Capsule),
+		CapsuleID:        r.CapsuleID,
+		ProducerEnvelope: hex.EncodeToString(r.ProducerEnvelope),
 	}
 }
 
-func cliLoadBundle(t *testing.T, name string) map[string]interface{} {
+func cliReadInputBytes(t *testing.T, name string) []byte {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(cliFixedInputsDir, name))
 	require.NoError(t, err)
-	v, err := cli.DecodeBundleJSON(raw)
-	require.NoError(t, err)
-	return v
+	return raw
 }
 
-func cliRoundTripBundle(t *testing.T, b map[string]interface{}) map[string]interface{} {
+func cliMarshalBytes(t *testing.T, v any) []byte {
 	t.Helper()
-	raw, err := json.Marshal(b)
+	raw, err := json.Marshal(v)
 	require.NoError(t, err)
-	v, err := cli.DecodeBundleJSON(raw)
-	require.NoError(t, err)
-	return v
+	return raw
 }
 
 func cliRunVerifyBundleFileWith(bundlePath, dirPath string) (string, error) {
@@ -134,7 +156,66 @@ func cliRunVerifyBundleFileWith(bundlePath, dirPath string) (string, error) {
 	cmd.SetOut(&out)
 	cmd.SetErr(&bytes.Buffer{})
 	err := cli.VerifyBundleFileWith(cmd, bundlePath, nil)
-	return strings.TrimSpace(out.String()), err
+	return out.String(), err
+}
+
+func cliEdKeysHex(keys []ed25519.PublicKey) []string {
+	out := make([]string, len(keys))
+	for i, k := range keys {
+		out[i] = hex.EncodeToString(k)
+	}
+	return out
+}
+
+type cliCOSEKeyView struct {
+	Alg    int64  `json:"alg"`
+	Crv    int64  `json:"crv"`
+	Kty    int64  `json:"kty"`
+	PubHex string `json:"pub_hex"`
+}
+
+func cliCOSEKeysView(keys []cosekey.Key) []cliCOSEKeyView {
+	out := make([]cliCOSEKeyView, len(keys))
+	for i, k := range keys {
+		out[i] = cliCOSEKeyView{Alg: k.Alg, Crv: k.Crv, Kty: k.Kty, PubHex: hex.EncodeToString(k.Pub)}
+	}
+	return out
+}
+
+type cliWitnessRowView struct {
+	Binding  string   `json:"binding"`
+	Endpoint string   `json:"endpoint"`
+	Found    bool     `json:"found"`
+	KeysErr  string   `json:"keys_err"`
+	KeysHex  []string `json:"keys_hex"`
+	Name     string   `json:"name"`
+}
+
+func cliWitnessRow(row aacwitness.Row, found bool) cliWitnessRowView {
+	out := cliWitnessRowView{
+		Binding:  row.Binding,
+		Endpoint: row.Endpoint,
+		Found:    found,
+		Name:     row.Name,
+	}
+	if !found {
+		return out
+	}
+	keys, err := row.Keys()
+	if err != nil {
+		out.KeysErr = err.Error()
+		return out
+	}
+	out.KeysHex = make([]string, len(keys))
+	for i, k := range keys {
+		switch pub := k.(type) {
+		case ed25519.PublicKey:
+			out.KeysHex[i] = hex.EncodeToString(pub)
+		default:
+			out.KeysHex[i] = fmt.Sprintf("%T", k)
+		}
+	}
+	return out
 }
 
 func cliSealFrozenFixturePair(t *testing.T) (parentRec, childRec artifact.Record, producerPub ed25519.PublicKey, producerKey ed25519.PrivateKey) {
@@ -401,6 +482,11 @@ func TestFixedBytesCLICheckpointAndWitness(t *testing.T) {
 			"forged":      cliErrRecord(errWitForged),
 		},
 		"witness_diagnostics": diagOut,
+		"witness_failure_body": map[string]string{
+			"400": cli.WitnessFailureBody(400),
+			"409": cli.WitnessFailureBody(409),
+			"429": cli.WitnessFailureBody(429),
+		},
 	})
 }
 
@@ -463,13 +549,25 @@ func TestFixedBytesCLIAssembleBundleAndDisclosures(t *testing.T) {
 	require.NoError(t, err)
 	_, _, errDiscUnheld := cli.Disclosures(ctx, partialStore, leafBytes, "all", cli.BundleOptions{Root: childRec.CapsuleID})
 
-	bundleAllDecoded := cliRoundTripBundle(t, bundleAll)
+	bundleAllRaw := cliMarshalBytes(t, bundleAll)
+	bundleAllDecoded, err := cli.DecodeBundleJSON(bundleAllRaw)
+	require.NoError(t, err)
 	errVPValid := cli.VerifyProducedBundle(bundleAllDecoded, true)
-	bundleUnsigned := cliRoundTripBundle(t, bundleAll)
-	delete(bundleUnsigned["checkpoint"].(map[string]any), "cose")
+
+	bundleUnsigned, err := cli.DecodeBundleJSON(bundleAllRaw)
+	require.NoError(t, err)
+	cpUnsigned, ok := bundleUnsigned["checkpoint"].(map[string]any)
+	require.True(t, ok)
+	delete(cpUnsigned, "cose")
 	errVPUnsigned := cli.VerifyProducedBundle(bundleUnsigned, false)
-	bundleTamperedDisc := cliRoundTripBundle(t, bundleAll)
-	bundleTamperedDisc["disclosures"].(map[string]any)[childRec.CapsuleID].(map[string]any)["agent_input"] = map[string]any{"tampered": true}
+
+	bundleTamperedDisc, err := cli.DecodeBundleJSON(bundleAllRaw)
+	require.NoError(t, err)
+	discsTampered, ok := bundleTamperedDisc["disclosures"].(map[string]any)
+	require.True(t, ok)
+	childDiscTampered, ok := discsTampered[childRec.CapsuleID].(map[string]any)
+	require.True(t, ok)
+	childDiscTampered["agent_input"] = map[string]any{"tampered": true}
 	errVPTamperedDisc := cli.VerifyProducedBundle(bundleTamperedDisc, true)
 
 	gotCapEd, err := cli.GetCapsule(ctx, artStore, childRec.CapsuleID)
@@ -500,7 +598,9 @@ func TestFixedBytesCLIAssembleBundleAndDisclosures(t *testing.T) {
 	_, errCapMLDSANoKey := cli.GetCapsuleWithKeys(ctx, fixedMemArtifacts{mldsaRec.CapsuleID: mldsaRec}, mldsaRec.CapsuleID, nil)
 
 	dpkValid, dpkValidOK := cli.DeclaredProducerKey(bundleAllDecoded)
-	dpkAbsent, dpkAbsentOK := cli.DeclaredProducerKey(cliRoundTripBundle(t, bundleNone))
+	bundleNoneDecoded, err := cli.DecodeBundleJSON(cliMarshalBytes(t, bundleNone))
+	require.NoError(t, err)
+	dpkAbsent, dpkAbsentOK := cli.DeclaredProducerKey(bundleNoneDecoded)
 	dpkUpper, dpkUpperOK := cli.DeclaredProducerKey(map[string]any{
 		"extensions": map[string]any{cli.ProducerKeyExtensionKind: map[string]any{"public_key": strings.ToUpper(hex.EncodeToString(producerPub))}},
 	})
@@ -598,33 +698,47 @@ func TestFixedBytesCLICountersignatures(t *testing.T) {
 	require.NoError(t, err)
 	sigDefault, err := cli.CountersignSigningInput(entriesDoc.Resolved.Over, wSigner, wStmt, "")
 	require.NoError(t, err)
-	wStmtExtra := wStmt.(map[string]any)
+	wStmtExtra, ok := wStmt.(map[string]any)
+	require.True(t, ok)
 	wStmtExtra["extra_wire_member"] = "preserved"
 	sigExtra, err := cli.CountersignSigningInput(entriesDoc.Resolved.Over, wSigner, wStmtExtra, cli.CountersignAPI)
 	require.NoError(t, err)
 
-	attached := cliLoadBundle(t, "bundle-assembled-none.json")
+	bundleNoneBytes := cliReadInputBytes(t, "bundle-assembled-none.json")
+	attached, err := cli.DecodeBundleJSON(bundleNoneBytes)
+	require.NoError(t, err)
 	require.NoError(t, cli.AttachCountersignatures(attached, []cli.CountersignatureEntry{entriesDoc.Resolved}))
-	attachedOne := cliRoundTripBundle(t, attached)
+	attachedOne, err := cli.DecodeBundleJSON(cliMarshalBytes(t, attached))
+	require.NoError(t, err)
 	require.NoError(t, cli.AttachCountersignatures(attached, []cli.CountersignatureEntry{entriesDoc.Self}))
-	attachedTwo := cliRoundTripBundle(t, attached)
+	attachedTwo, err := cli.DecodeBundleJSON(cliMarshalBytes(t, attached))
+	require.NoError(t, err)
 
-	verifyCS := func(entries []cli.CountersignatureEntry, trusted []ed25519.PublicKey) map[string]any {
-		b := cliLoadBundle(t, "bundle-assembled-none.json")
+	type csVerifyView struct {
+		Digest     string                       `json:"digest"`
+		Error      cliErrRecordView             `json:"error"`
+		InvalidErr cliErrRecordView             `json:"invalid_err"`
+		Reports    []cli.CountersignatureReport `json:"reports"`
+		Summary    string                       `json:"summary"`
+	}
+	verifyCS := func(entries []cli.CountersignatureEntry, trusted []ed25519.PublicKey) csVerifyView {
+		b, decErr := cli.DecodeBundleJSON(bundleNoneBytes)
+		require.NoError(t, decErr)
 		if len(entries) > 0 {
 			require.NoError(t, cli.AttachCountersignatures(b, entries))
 		}
 		dig, reps, sum, vErr := cli.VerifyCountersignatures(ctx, nil, csDirFile, b, trusted)
 		invErr := cli.HasInvalidCountersignature(reps)
-		return map[string]any{
-			"digest":      dig,
-			"reports":     reps,
-			"summary":     sum,
-			"error":       cliErrRecord(vErr),
-			"invalid_err": cliErrRecord(invErr),
+		return csVerifyView{
+			Digest:     dig,
+			Error:      cliErrRecord(vErr),
+			InvalidErr: cliErrRecord(invErr),
+			Reports:    reps,
+			Summary:    sum,
 		}
 	}
-	notArrayBundle := cliLoadBundle(t, "bundle-assembled-none.json")
+	notArrayBundle, err := cli.DecodeBundleJSON(bundleNoneBytes)
+	require.NoError(t, err)
 	notArrayBundle["countersignatures"] = "not-an-array"
 	_, _, _, errCSNotArray := cli.VerifyCountersignatures(ctx, nil, csDirFile, notArrayBundle, nil)
 
@@ -809,9 +923,9 @@ func TestFixedBytesCLIDigestsKeysProfilesAndFailures(t *testing.T) {
 	shapeBad, errShapeBad := cli.CapsuleFileShape("bad.json", []byte(`{"unrelated":true}`))
 
 	witDirObj, errWitDirObj := cli.LoadWitnessDirectory(filepath.Join(cliFixedInputsDir, "witness-dir-obj.json"))
-	_, witObjFound := witDirObj.RowFor(cliFixedWitnessURL)
+	witObjRow, witObjFound := witDirObj.RowFor(cliFixedWitnessURL)
 	witDirArr, errWitDirArr := cli.LoadWitnessDirectory(filepath.Join(cliFixedInputsDir, "witness-dir-arr.json"))
-	_, witArrFound := witDirArr.RowFor(cliFixedWitnessURL)
+	witArrRow, witArrFound := witDirArr.RowFor(cliFixedWitnessURL)
 	_, errWitDirMissing := cli.LoadWitnessDirectory(filepath.Join(cliFixedInputsDir, "witness-dir-no-array.json"))
 	_, errWitDirBadRow := cli.LoadWitnessDirectory(filepath.Join(cliFixedInputsDir, "witness-dir-bad-row.json"))
 
@@ -835,6 +949,11 @@ func TestFixedBytesCLIDigestsKeysProfilesAndFailures(t *testing.T) {
 		}
 	}
 
+	pkHexPub, ok := pkHex.Public().(ed25519.PublicKey)
+	require.True(t, ok)
+	pkPEMPub, ok := pkPEM.Public().(ed25519.PublicKey)
+	require.True(t, ok)
+
 	assertMatchesCLIExpected(t, "digests-keys-profiles-and-failures.json", map[string]any{
 		"artifact_response_signing_body": string(artRespBody),
 		"bytes_digest":                   bytesDig,
@@ -842,18 +961,18 @@ func TestFixedBytesCLIDigestsKeysProfilesAndFailures(t *testing.T) {
 		"check_answers":                  caOut,
 		"guard_metadata":                 guardOut,
 		"keys": map[string]any{
-			"private_hex_pub":    hex.EncodeToString(pkHex.Public().(ed25519.PublicKey)),
+			"private_hex_pub":    hex.EncodeToString(pkHexPub),
 			"private_hex_err":    cliErrRecord(errPKHex),
-			"private_pem_pub":    hex.EncodeToString(pkPEM.Public().(ed25519.PublicKey)),
+			"private_pem_pub":    hex.EncodeToString(pkPEMPub),
 			"private_pem_err":    cliErrRecord(errPKPEM),
 			"private_enc_err":    cliErrRecord(errPKEnc),
 			"private_wrong_type": cliErrRecord(errPKWrongType),
 			"private_two_block":  cliErrRecord(errPKTwoBlock),
 			"private_bad_hex":    cliErrRecord(errPKBadHex),
-			"parse_keys_ok":      len(parsedEdKeys),
+			"parse_keys_ok":      cliEdKeysHex(parsedEdKeys),
 			"parse_keys_ok_err":  cliErrRecord(errParseKeysOK),
 			"parse_keys_bad":     cliErrRecord(errParseKeysBad),
-			"parse_cose_ok":      len(parsedCOSEKeys),
+			"parse_cose_ok":      cliCOSEKeysView(parsedCOSEKeys),
 			"parse_cose_ok_err":  cliErrRecord(errParseCOSEOK),
 			"parse_cose_bad":     cliErrRecord(errParseCOSEBad),
 			"parse_cose_not_hex": cliErrRecord(errParseCOSENotHex),
@@ -868,8 +987,8 @@ func TestFixedBytesCLIDigestsKeysProfilesAndFailures(t *testing.T) {
 			"load_missing":           cliErrRecord(errLoadMissing),
 			"load_bad_name":          cliErrRecord(errLoadBadName),
 			"atomic_replace_missing": cliErrRecord(errAtomicReplaceMissing),
-			"profile_trust_ed_len":   len(ptEd),
-			"profile_trust_cose_len": len(ptCOSE),
+			"profile_trust_ed":       cliEdKeysHex(ptEd),
+			"profile_trust_cose":     cliCOSEKeysView(ptCOSE),
 			"profile_trust_err":      cliErrRecord(errProfTrust),
 		},
 		"capsule_file_shape": map[string]any{
@@ -880,9 +999,9 @@ func TestFixedBytesCLIDigestsKeysProfilesAndFailures(t *testing.T) {
 		},
 		"witness_directory": map[string]any{
 			"obj_ok":      cliErrRecord(errWitDirObj),
-			"obj_found":   witObjFound,
+			"obj_row":     cliWitnessRow(witObjRow, witObjFound),
 			"arr_ok":      cliErrRecord(errWitDirArr),
-			"arr_found":   witArrFound,
+			"arr_row":     cliWitnessRow(witArrRow, witArrFound),
 			"missing_arr": cliErrRecord(errWitDirMissing),
 			"bad_row":     cliErrRecord(errWitDirBadRow),
 		},
@@ -896,16 +1015,36 @@ func TestFixedBytesCLIVerdictsBundleHistoryAndStaple(t *testing.T) {
 	bundleTamperedPath := filepath.Join(cliFixedInputsDir, "bundle-assembled-tampered-sig.json")
 	notBundlePath := filepath.Join(cliFixedInputsDir, "not-a-bundle.json")
 
-	bvValid, bvValidRep := cli.BundleVerdict(cliLoadBundle(t, "bundle-assembled-all.json"), nil)
-	bvUnsigned, bvUnsignedRep := cli.BundleVerdict(cliLoadBundle(t, "bundle-assembled-unsigned.json"), nil)
-	bvTampered, bvTamperedRep := cli.BundleVerdict(cliLoadBundle(t, "bundle-assembled-tampered-sig.json"), nil)
+	allRaw := cliReadInputBytes(t, "bundle-assembled-all.json")
+	unsignedRaw := cliReadInputBytes(t, "bundle-assembled-unsigned.json")
+	tamperedRaw := cliReadInputBytes(t, "bundle-assembled-tampered-sig.json")
 
-	abV, abPV, abRep, abErr := cli.AssessBundle(cliLoadBundle(t, "bundle-assembled-all.json"), nil, nil)
-	abkV, abkPV, abkRep, abkErr := cli.AssessBundleWithKeys(cliLoadBundle(t, "bundle-assembled-all.json"), nil, nil, nil)
+	valAll1, err := cli.DecodeBundleJSON(allRaw)
+	require.NoError(t, err)
+	bvValid, bvValidRep := cli.BundleVerdict(valAll1, nil)
+	valUnsigned1, err := cli.DecodeBundleJSON(unsignedRaw)
+	require.NoError(t, err)
+	bvUnsigned, bvUnsignedRep := cli.BundleVerdict(valUnsigned1, nil)
+	valTampered1, err := cli.DecodeBundleJSON(tamperedRaw)
+	require.NoError(t, err)
+	bvTampered, bvTamperedRep := cli.BundleVerdict(valTampered1, nil)
 
-	pgValid := cli.PageGate(cliLoadBundle(t, "bundle-assembled-all.json"))
-	pgUnsigned := cli.PageGateWith(cliLoadBundle(t, "bundle-assembled-unsigned.json"), nil)
-	pgTampered := cli.PageGateWithKeys(cliLoadBundle(t, "bundle-assembled-tampered-sig.json"), nil, nil)
+	valAll2, err := cli.DecodeBundleJSON(allRaw)
+	require.NoError(t, err)
+	abV, abPV, abRep, abErr := cli.AssessBundle(valAll2, nil, nil)
+	valAll3, err := cli.DecodeBundleJSON(allRaw)
+	require.NoError(t, err)
+	abkV, abkPV, abkRep, abkErr := cli.AssessBundleWithKeys(valAll3, nil, nil, nil)
+
+	valAll4, err := cli.DecodeBundleJSON(allRaw)
+	require.NoError(t, err)
+	pgValid := cli.PageGate(valAll4)
+	valUnsigned2, err := cli.DecodeBundleJSON(unsignedRaw)
+	require.NoError(t, err)
+	pgUnsigned := cli.PageGateWith(valUnsigned2, nil)
+	valTampered2, err := cli.DecodeBundleJSON(tamperedRaw)
+	require.NoError(t, err)
+	pgTampered := cli.PageGateWithKeys(valTampered2, nil, nil)
 
 	vbfValidOut, vbfValidErr := cliRunVerifyBundleFileWith(bundleAllPath, "")
 	vbfUnsignedOut, vbfUnsignedErr := cliRunVerifyBundleFileWith(bundleUnsignedPath, "")
@@ -955,15 +1094,24 @@ func TestFixedBytesCLIVerdictsBundleHistoryAndStaple(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(stapleKeysRaw, &stapleKeys))
 
-	stapleView := func(res cli.StapleResult, sErr error) map[string]any {
-		return map[string]any{
-			"error":            cliErrRecord(sErr),
-			"outcome":          cliErrRecord(res.Outcome),
-			"outcome_exit":     cli.ExitCode(res.Outcome),
-			"counterparty_key": res.CounterpartyKey,
-			"derivations":      res.Derivations,
-			"not_run":          res.NotRun,
-			"report":           res.Report,
+	type stapleViewData struct {
+		CounterpartyKey string           `json:"counterparty_key"`
+		Derivations     []string         `json:"derivations"`
+		Error           cliErrRecordView `json:"error"`
+		NotRun          []string         `json:"not_run"`
+		Outcome         cliErrRecordView `json:"outcome"`
+		OutcomeExit     int              `json:"outcome_exit"`
+		Report          any              `json:"report"`
+	}
+	stapleView := func(res cli.StapleResult, sErr error) stapleViewData {
+		return stapleViewData{
+			CounterpartyKey: res.CounterpartyKey,
+			Derivations:     res.Derivations,
+			Error:           cliErrRecord(sErr),
+			NotRun:          res.NotRun,
+			Outcome:         cliErrRecord(res.Outcome),
+			OutcomeExit:     cli.ExitCode(res.Outcome),
+			Report:          res.Report,
 		}
 	}
 	svBoth, svBothErr := cli.StapleVerdict(stapleRaw, []string{stapleKeys.CounterpartyKey}, []string{stapleKeys.CheckpointKey})

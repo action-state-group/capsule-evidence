@@ -135,5 +135,10 @@
       "pending_reason": "witness_error",
       "pending_text": "pending: the witness answered with an error (HTTP 429); it is tried again on a later capsulectl run, after a wait that grows up to an hour."
     }
+  },
+  "witness_failure_body": {
+    "400": "checkpoint submission failed (answered HTTP 400); response details suppressed",
+    "409": "checkpoint submission failed (answered HTTP 409); response details suppressed",
+    "429": "checkpoint submission failed (answered HTTP 429); response details suppressed"
   }
 }
