@@ -4,13 +4,16 @@ package acp
 
 import (
 	"bytes"
+	"cmp"
 	_ "embed"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
+	jskind "github.com/santhosh-tekuri/jsonschema/v6/kind"
 	"golang.org/x/text/language"
 	"golang.org/x/text/message"
 
@@ -158,12 +161,18 @@ func flatten(err error) string {
 		return err.Error()
 	}
 	p := message.NewPrinter(language.English)
-	var leaves []string
+	type leaf struct {
+		loc string
+		msg string
+	}
+	var leaves []leaf
 	var walk func(e *jsonschema.ValidationError)
 	walk = func(e *jsonschema.ValidationError) {
 		if len(e.Causes) == 0 {
-			loc := "/" + strings.Join(e.InstanceLocation, "/")
-			leaves = append(leaves, fmt.Sprintf("at %s: %s", loc, e.ErrorKind.LocalizedString(p)))
+			leaves = append(leaves, leaf{
+				loc: "/" + strings.Join(e.InstanceLocation, "/"),
+				msg: formatLeafKind(e.ErrorKind, p),
+			})
 			return
 		}
 		for _, c := range e.Causes {
@@ -171,9 +180,29 @@ func flatten(err error) string {
 		}
 	}
 	walk(ve)
+	slices.SortFunc(leaves, func(a, b leaf) int {
+		if c := cmp.Compare(a.loc, b.loc); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.msg, b.msg)
+	})
 	const max = 5
-	if len(leaves) > max {
-		leaves = append(leaves[:max], fmt.Sprintf("and %d more", len(leaves)-max))
+	out := make([]string, 0, min(len(leaves), max)+1)
+	for i, l := range leaves {
+		if i == max {
+			out = append(out, fmt.Sprintf("and %d more", len(leaves)-max))
+			break
+		}
+		out = append(out, fmt.Sprintf("at %s: %s", l.loc, l.msg))
 	}
-	return strings.Join(leaves, "; ")
+	return strings.Join(out, "; ")
+}
+
+func formatLeafKind(k jsonschema.ErrorKind, p *message.Printer) string {
+	if ap, ok := k.(*jskind.AdditionalProperties); ok && len(ap.Properties) > 1 {
+		props := slices.Clone(ap.Properties)
+		slices.Sort(props)
+		return (&jskind.AdditionalProperties{Properties: props}).LocalizedString(p)
+	}
+	return k.LocalizedString(p)
 }
