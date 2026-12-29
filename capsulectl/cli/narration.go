@@ -730,7 +730,8 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 	deal := hasUninterpreted(result, dealExtension)
 	// A plugin that reported every part checked leaves none to name, and a
 	// file checked in part names its parts in its own line.
-	if c != nil && c.Annotations[partsChecked] != "" || errors.As(err, &checkedInPart{}) {
+	// A failed subject statement was checked, and the line is its failure.
+	if c != nil && c.Annotations[partsChecked] != "" || errors.As(err, &checkedInPart{}) || errors.As(err, &errSubjectShort{}) {
 		kinds, deal = nil, false
 	}
 	// A failed --receipt leaves an accepted History accepted, with no finding,

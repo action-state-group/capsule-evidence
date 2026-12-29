@@ -10,10 +10,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 )
 
 // answeringDeal installs a capsulectl-deal that answers every verify with report
@@ -366,8 +369,54 @@ func TestVerifyBundleChecksASubjectStatement(t *testing.T) {
 		result := decodeResult(t, out)
 		assert.Equal(t, want.verdict, result["verdict"], name)
 		if want.code != 0 {
-			assert.Contains(t, result["say"], "every record about its subject", name)
+			assert.Contains(t, result["say"], "about its subject does not agree", name)
 			assert.NotContains(t, result["say"], "changed", name)
+			assert.NotContains(t, strings.ToLower(result["say"].(string)), "not checked", name)
 		}
 	}
+}
+
+func subjectVectorFile(t *testing.T, name string) map[string]any {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "go", "store", "testdata", "subject", name))
+	require.NoError(t, err)
+	var value map[string]any
+	require.NoError(t, json.Unmarshal(raw, &value))
+	return value
+}
+
+// A false subject statement fails in a composed member too; over a bundle that
+// does not verify on its own it is neither passed nor failed.
+func TestSubjectStatementInAMemberAndWithoutItsPrerequisite(t *testing.T) {
+	short := subjectVectorFile(t, "full-field-omits-member.json")
+	composed := map[string]any{"extensions": map[string]any{aacbundle.ComposedKind: map[string]any{
+		"members": []any{map[string]any{"bundle": short}},
+	}}}
+	_, failed := coreChecked(mustMarshal(t, composed), partReport{})
+	assert.True(t, failed)
+
+	delete(short, "checkpoint")
+	core, failed := coreChecked(mustMarshal(t, short), partReport{})
+	assert.False(t, failed)
+	exts, ok := short["extensions"].(map[string]any)
+	require.True(t, ok)
+	for kind := range exts {
+		if strings.HasSuffix(kind, subjectSuffix) {
+			assert.False(t, core[kind], kind)
+		}
+	}
+}
+
+// A deal file whose subject statement is false is not handed to the plugin.
+func TestVerifyBundleHandsNoFalseSubjectStatementOn(t *testing.T) {
+	value := subjectVectorFile(t, "full-field-omits-member.json")
+	exts, ok := value["extensions"].(map[string]any)
+	require.True(t, ok)
+	exts["x-deal-v1"] = map[string]any{}
+	path := filepath.Join(t.TempDir(), "bundle.json")
+	require.NoError(t, os.WriteFile(path, mustMarshal(t, value), 0o600))
+	seen := answeringDeal(t, dealPassed, 0)
+	code, out, errOut := runCapsulectl(t, "verify", "--bundle", path)
+	require.Equal(t, 1, code, out+errOut)
+	assert.NoFileExists(t, filepath.Join(seen, "args"))
 }

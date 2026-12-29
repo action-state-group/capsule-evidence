@@ -149,7 +149,7 @@ func checkBundleFile(c *cobra.Command, path string, newReader ExtensionReaderFac
 		return err
 	}
 	if short {
-		return errSubjectShort{Hint(ErrBundleInvalid, evidencestore.ExtensionSubject+": this file does not hold every record about its subject")}
+		return errSubjectShort{Hint(ErrBundleInvalid, evidencestore.ExtensionSubject+": what this file says about its subject does not agree with the records it carries")}
 	}
 	if partly != nil {
 		return partly.answer()

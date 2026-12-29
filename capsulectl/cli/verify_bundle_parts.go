@@ -81,7 +81,7 @@ var deliveringRelease = map[string]string{dealPlugin: "actionstate 0.53.0"}
 // keys it verifies with or that only name a key, a subject statement it could
 // evaluate, and the carried contents when each one matches its digest and is
 // named by what report, the bundle's verify report, holds as signed. short says
-// a subject statement is false: the file does not hold every record it claims.
+// a subject statement does not agree with the records the file carries.
 func coreChecked(raw []byte, report partReport) (core map[string]bool, short bool) {
 	core = map[string]bool{aacbundle.RecordKeysKind: true, aacbundle.ParentLogWitnessKind: true}
 	var bundle carryingBundle
@@ -261,8 +261,8 @@ func (e checkedInPart) answer() error {
 	return Hint(e, message)
 }
 
-// errSubjectShort is a file whose statement that it holds every record about
-// its subject is false, so its line says that and not that it was changed.
+// errSubjectShort is a file whose statement about its subject does not agree
+// with its records, so its line says that and not that it was changed.
 type errSubjectShort struct{ error }
 
 func (e errSubjectShort) Unwrap() error { return e.error }

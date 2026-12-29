@@ -8,6 +8,6 @@ Before: a file with parts `capsulectl` does not read, such as a deal file, print
 
 - **Not only deal files.** A bundle with a part nothing checks now exits 11 too: a contract report (`contract-report/v1`: nothing recomputes its figures) and a subject statement of a kind `capsulectl` does not evaluate (`*/subject`), or whose bundle it cannot verify on its own. A program that calls `verify --bundle` should read `verdict` (`INCOMPLETE`) and `not_read` (the kinds), not the exit code alone.
 
-- A subject bundle's statement that it holds every record about its subject (`evidencebook/subject`) is now checked: when the records show it is false, the file is `"verdict":"INVALID"` and **exits 1**, with its own line. At the holder-commitment level the records are compared with the holder's own index.
+- A subject bundle's statement that it holds every record about its subject (`evidencebook/subject`) is now checked: when it does not agree with the records the file carries, the file is `"verdict":"INVALID"` and **exits 1**, with its own line. At the holder-commitment level the records are compared with the holder's own index.
 
 A failed check still exits 1. A plugin's own `verify` verb is unchanged.
