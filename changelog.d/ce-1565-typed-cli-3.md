@@ -3,7 +3,7 @@
 - `capsulectl/cli`: typed forms beside the bundle check's map forms. `Bundle`
   has `PageGate`, `PageGateWith`, `PageGateWithKeys`, `ReportRowsShown`,
   `CheckpointClaim`, `Verdict` and `OlderReaderNotice`; `Verdict` returns a
-  `BundleReport`, which marshals as the printed result and has `UnmetClaims`.
+  `BundleReport`, which marshals as the map `BundleVerdict` returns and has `UnmetClaims`.
   The map forms keep their signatures. (#1565)
 
 ### Changed

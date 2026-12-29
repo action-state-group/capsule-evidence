@@ -231,7 +231,8 @@ type BundleReport struct {
 	result map[string]any //nolint:antislop // the core builds it, and its claims keep the core's own types
 }
 
-// MarshalJSON writes the result as it is printed.
+// MarshalJSON writes the result as BundleVerdict returns it, without the
+// spec_version and voice members a command adds when it prints it.
 func (r BundleReport) MarshalJSON() ([]byte, error) { return json.Marshal(r.result) }
 
 // UnmetClaims names each claim that did not pass (see UnmetClaims).
