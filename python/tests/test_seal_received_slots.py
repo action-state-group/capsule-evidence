@@ -387,12 +387,14 @@ def test_seal_is_a_thin_alias_of_the_internal_primitive(tmp_path, monkeypatch):
         mock.patch.object(_base_emit_module.uuid, "uuid4", return_value=fixed_uuid),
         mock.patch.object(_base_emit_module, "_utc_now", return_value=fixed_ts),
     ):
-        via_primitive = _emit_capsule("mint", agent_input={"x": 1}, ledger="via_primitive.jsonl", **kwargs)
+        via_primitive = _emit_capsule(
+            "mint", agent_input={"x": 1}, ledger="via_primitive.jsonl", verdict="executed", **kwargs
+        )
     with (
         mock.patch.object(_base_emit_module.uuid, "uuid4", return_value=fixed_uuid),
         mock.patch.object(_base_emit_module, "_utc_now", return_value=fixed_ts),
     ):
-        via_seal = seal({"x": 1}, action="mint", ledger="via_seal.jsonl", **kwargs)
+        via_seal = seal({"x": 1}, action="mint", ledger="via_seal.jsonl", verdict="executed", **kwargs)
 
     assert via_primitive.capsule_id == via_seal.capsule_id
     assert via_primitive.capsule == via_seal.capsule

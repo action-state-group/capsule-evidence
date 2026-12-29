@@ -6,6 +6,7 @@ from __future__ import annotations
 import io
 
 import pytest
+from agent_action_capsule.contracts import InvariantError
 from agent_action_capsule.verify import verify
 
 from capsule_evidence import did, seal
@@ -45,7 +46,7 @@ def test_a_plain_seal_records_no_disposition(tmp_path, stated):
         ({"decision": "accept"}, ACCEPTED),
         ({"decision": "reject"}, {**ACCEPTED, "decision": "reject"}),
         ({"approver": "human"}, {**ACCEPTED, "approver": "human"}),
-        ({"disposition_authority": "grant-1"}, {**ACCEPTED, "authority": "grant-1"}),
+        ({"verdict": "executed", "disposition_authority": "grant-1"}, {**ACCEPTED, "authority": "grant-1"}),
     ],
 )
 def test_a_seal_that_states_something_is_unchanged(tmp_path, stated, want):
@@ -57,6 +58,21 @@ def test_a_seal_that_states_something_is_unchanged(tmp_path, stated, want):
 def test_a_plain_decide_is_refused(tmp_path):
     with pytest.raises(ValueError, match="requires a disposition"):
         _seal(tmp_path, action_type="decide")
+
+
+def test_a_confirmation_that_states_nothing_has_no_disposition(tmp_path):
+    first = _seal(tmp_path, verdict="executed")
+    capsule = _seal(tmp_path, confirms=first["capsule_id"], effect={"type": "write_po", "status": "confirmed"})
+    assert "disposition" not in capsule
+    assert capsule["action_type"] == "fyi"
+    assert verify(capsule).ok
+
+
+@pytest.mark.parametrize("stated", [{"disposition_authority": "grant-1"}, {"human_disposed": True}])
+def test_a_plain_seal_that_would_lose_what_it_states_is_refused(tmp_path, stated):
+    with pytest.raises((ValueError, InvariantError), match="disposition_authority|approver"):
+        _seal(tmp_path, **stated)
+    assert not (tmp_path / "ledger.jsonl").exists()
 
 
 def test_a_plain_slot_composition_records_no_disposition(tmp_path):

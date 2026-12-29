@@ -1,3 +1,3 @@
 ### Changed: `seal()` states no decision you did not
 
-- A `seal()` call with no `decision`, `approver` or `verdict` writes no `disposition` block, and its `action_type` is `fyi`. It used to record `decision: "accept"`, `approver: "policy"` and `verdict_class: "executed"`. To keep the old record, pass `verdict="executed"`. A call that states any of them is unchanged.
+- A `seal()` call with no `decision`, `approver` or `verdict`, a confirmation included, now writes no `disposition` block and gets `action_type` `fyi`: add `verdict="executed"` (or your own decision) to keep the old record; with `disposition_authority` alone the call is refused.

@@ -28,11 +28,11 @@ from capsule_evidence import seal
 
 # the agent attempts the action
 attempt = seal({"po_id": "PO-7781"}, action="write_po", operator="acme-co", developer="po-agent@v1",
-               effect={"type": "write_po", "status": "dispatched"})
+               verdict="executed", effect={"type": "write_po", "status": "dispatched"})
 
 # later, your system confirms it landed — chained to the attempt
 done = seal({"po_id": "PO-7781"}, action="write_po", operator="acme-co", developer="po-agent@v1",
-            effect={"type": "write_po", "status": "confirmed"},   # verdict stays "executed"
+            verdict="executed", effect={"type": "write_po", "status": "confirmed"},
             confirms=attempt.capsule_id)        # ← chain.parent_capsule_id
 ```
 

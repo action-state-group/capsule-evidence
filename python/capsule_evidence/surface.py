@@ -210,12 +210,13 @@ _ACTION_UNSET = object()
 
 
 def _state_nothing(kwargs: dict[str, Any]) -> None:
-    """A call that states no decision, approver or verdict records none. A
-    disposition_authority or human_disposed has nowhere else to go, so either
-    one keeps the block and its defaults."""
-    if all(kwargs.get(name) is None for name in ("decision", "approver", "verdict")) and not (
-        kwargs.get("disposition_authority") or kwargs.get("human_disposed")
-    ):
+    """A call that states no decision, approver or verdict records no
+    disposition. A disposition_authority would be lost with the block, so
+    such a call is refused. human_disposed=True is refused for its own reason:
+    it needs approver="human"."""
+    if all(kwargs.get(name) is None for name in ("decision", "approver", "verdict")):
+        if kwargs.get("disposition_authority"):
+            raise ValueError("disposition_authority needs a decision, approver or verdict to be recorded with")
         kwargs.update(decision=None, approver=None, verdict=None)
 
 
