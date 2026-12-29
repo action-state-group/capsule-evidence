@@ -59,6 +59,10 @@ It says the same things in fewer words. ([#1259](https://github.com/action-state
 - While `exchange start` waits, the pasted edit refuses to act in a process that lacks the set-up, so a repeated request cannot run the action a second time.
 - The page says the app keeps its own sign-in and agent IDs, and that the record replaces nothing.
 
+### Fixed (capsulectl): the guided set-up names one next step (#1480)
+
+- At a terminal, `profile create --interactive` no longer adds "Next: capsulectl store init" after the lines it printed to paste.
+
 ## capsulectl 0.1.33 — 2026-12-28
 
 For a user of capsulectl 0.1.32: at a terminal, commands now print a few plain lines, with the next command where there is one. What a program reads is unchanged.
