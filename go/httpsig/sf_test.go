@@ -44,7 +44,7 @@ func TestParseDictionaryRefuses(t *testing.T) {
 	}
 }
 
-func TestSerializeRefusesAnUnknownType(t *testing.T) {
+func TestSerializeRefusesZeroBareValue(t *testing.T) {
 	_, err := SerializeBare(BareValue{})
 	require.Error(t, err)
 	_, err = SerializeInnerList([]Item{{Val: BareValue{}}}, nil)
