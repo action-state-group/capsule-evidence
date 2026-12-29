@@ -53,6 +53,8 @@ def test_dapr_ties_a_refusal_to_a_later_record_of_the_same_call(tmp_path, capsys
     assert refusal["model_attestation"]["compute_attestation"]["dapr_agents"] == {"tool_name": "pay", "tool_call_id": "c1"}
     approved("ship", "c1")  # another tool
     approved("admin.pay", "c1")
+    e.emit_refused("admin/pay", call_id="c3")
+    approved("admin/ship", "c3")  # alike up to the slash
     approved("pay", "c2")  # another call
     _ran(_inspect(ledger), "pay", "c1")  # another framework
     assert _SAID not in _view(ledger, capsys)

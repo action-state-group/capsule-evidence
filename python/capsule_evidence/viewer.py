@@ -65,6 +65,13 @@ def _framework_call_id(ca: dict) -> tuple[str, str] | None:
     return next(((key, value) for key, value in found if isinstance(value, str) and value), None)
 
 
+def _tool(ca: dict) -> object:
+    """The tool as the record names it beside its action: Inspect's action is the same for
+    every tool, and Dapr Agents' action is cut at a ``/`` in the row's."""
+    ext = ca.get("dapr_agents")
+    return _id_text(ca.get("inspect_tool_name") or (ext.get("tool_name") if isinstance(ext, dict) else "") or "")
+
+
 def _category(effect_type: str, chain_relation: str | None, disp_decision: str) -> str:
     if effect_type == "memory_write" and chain_relation is None:
         return "rule_change"
@@ -181,8 +188,7 @@ def _row(cap: dict, verify_ok: bool | None = None) -> dict:
         "app_refusal": ca.get("refusal_stated_by") == "application",
         # With its key: another framework's id is another call.
         "framework_call_id": _framework_call_id(ca),
-        # Inspect's action is the same for every tool; the tool is named beside it.
-        "tool": _id_text(ca.get("inspect_tool_name") or "") or action,
+        "tool": _tool(ca) or action,
         "openai_view": (
             (ca.get("openai_span_id"), ca.get("openai_surface")) if ca.get("runtime") == "openai-agents" else None
         ),
