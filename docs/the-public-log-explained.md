@@ -53,7 +53,7 @@ time, and how fast it grows. It learns **nothing** about what any record
 contains. Your vendors, amounts, operator, prompts, and outputs **never leave
 your machine.**
 
-Once the record store stamps its log on a schedule, each stamp adds one entry
+When the record store stamps its log on a schedule, each stamp adds one entry
 of its own, plus one for each record book or journal that changed since the last
 stamp, and no filler entries, so the witness can tell about how many of your
 deals changed in each interval.
