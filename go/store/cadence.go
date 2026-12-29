@@ -59,7 +59,9 @@ type CadenceConfig struct {
 	// so every receipt is NOT_CHECKED and no tick is witnessed.
 	Witnesses aacwitness.Directory
 	// PadBucket pads the cadence log to a multiple of this many entries per
-	// tick, at most 1024; zero is 1 (no padding).
+	// tick, at most 1024; zero is 1 (no padding). It pads only the ticks of a
+	// shelf that is not yet a log of book facts (Migrate): a stamp is never
+	// padded, so on such a log this setting does nothing.
 	PadBucket uint64
 	// Ended is the profile's predicate: whether a log has ended (for a
 	// deal, a close step is sealed). It is evaluated each time it is

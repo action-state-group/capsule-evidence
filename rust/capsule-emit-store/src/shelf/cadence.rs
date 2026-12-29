@@ -50,7 +50,9 @@ pub struct CadenceConfig {
     /// `witnesses.json`); `None` trusts no witness.
     pub witnesses: Option<Value>,
     /// Pad the cadence log to a multiple of this many entries per tick, at
-    /// most 1024; zero is 1 (no padding).
+    /// most 1024; zero is 1 (no padding). It pads only the ticks of a shelf
+    /// that is not yet a log of book facts: a stamp is never padded, so on
+    /// such a log this setting does nothing.
     pub pad_bucket: u64,
     pub ended: Ended,
     /// Each book's profile and fact values once the shelf is a log of book

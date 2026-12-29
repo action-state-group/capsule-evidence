@@ -155,7 +155,9 @@ type Profile struct {
 	// Cadence is when a deal profile publishes to its witness, its checkpoint
 	// cadence: on time alone (Interval, default 5m, each tick moved by a
 	// random amount within +/-Jitter, default 1m), never on activity. PadBucket (default 1) pads
-	// each tick's entries to a multiple of it with padding records.
+	// each tick's entries to a multiple of it with padding records, only while
+	// the cadence log is not yet a log of book facts: the ticks of a log of
+	// book facts are stamps, which are never padded.
 	Cadence struct {
 		Interval  string `yaml:"interval,omitempty" mapstructure:"interval"`
 		Jitter    string `yaml:"jitter,omitempty" mapstructure:"jitter"`
