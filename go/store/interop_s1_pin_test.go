@@ -441,6 +441,14 @@ func TestInteropS1WireEdgePins(t *testing.T) {
 		}
 
 		// A2A ignored-member case variants (uppercase variants of optional/forbidden members do not trigger errors or echo).
+		// Use a dedicated shelf seeded with v.Records["a1"] so this subtest passes when run alone.
+		caseShelf, _ := openPushShelf(t, v)
+		_, err := caseShelf.Receive(ctx, []byte(v.Records["a1"]), nil)
+		require.NoError(t, err)
+		casePushA2A := caseShelf.PushA2A()
+		sendCasePushA2A := func(body string) A2AResponse {
+			return casePushA2A.Handle(ctx, A2ARequest{Version: A2AProtocolVersion, Extensions: []string{A2APushExtensionURI}, Body: []byte(body)})
+		}
 		a2aPushOKCases := []struct {
 			name        string
 			id          int
@@ -492,7 +500,7 @@ func TestInteropS1WireEdgePins(t *testing.T) {
 			},
 		}
 		for _, tc := range a2aPushOKCases {
-			r := sendPushA2A(tc.req)
+			r := sendCasePushA2A(tc.req)
 			require.Equal(t, []string{A2APushExtensionURI}, r.Extensions, tc.name)
 			require.Equal(t, wantA2APushTask(tc.id, tc.wantCtx, wantPushDupRecordJSON), maskA2AIDsRaw(t, r.Body, tc.maskContext), tc.name)
 		}
