@@ -122,3 +122,14 @@ def test_a_marked_field_is_refused_by_its_mark(mark, match):
     }
     with pytest.raises(DisclosureError, match=match):
         build_disclosure_envelope(capsule, agent_input=value)
+
+
+@pytest.mark.parametrize("value", [1.5, 2**53])
+def test_an_unknown_mark_is_unchecked_before_the_value_is_read(value):
+    capsule = {
+        "model_attestation": {
+            "compute_attestation": {"agent_input_digest": "ab" * 32, "agent_input_commitment": "salted-pair/2"}
+        }
+    }
+    with pytest.raises(DisclosureError, match="disclosure_unchecked"):
+        build_disclosure_envelope(capsule, agent_input={"n": value})
