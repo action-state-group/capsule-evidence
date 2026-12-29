@@ -9,8 +9,11 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import hashlib
+import io
 import json
 import os
+import re
+import shutil
 import signal
 import sqlite3
 import subprocess
@@ -30,6 +33,8 @@ from cll.log import sqlite as log_sqlite
 
 if not hasattr(log_sqlite.SqliteStore, "transaction"):
     pytest.fail("the ledger needs checkpointed-local-log 0.10 or later")
+
+from test_witness_bindings import servers  # noqa: F401 -- fixture
 
 from capsule_evidence import signing, sql_ledger
 from capsule_evidence.artifact.memory import MemoryArtifactStore
@@ -460,7 +465,7 @@ def test_deadlock_is_retried(tmp_path, monkeypatch):
 def test_unshareable_pair_is_refused(place, tmp_path):
     ledger = place.open()
     log, records, connection = ledger._log, ledger._records, ledger._records_connection
-    options = {"checkpoint_log_id": "x", "identity": ledger._identity_of}
+    options = {"derived_log_id": "x", "dialect": place.backend, "identity": ledger._identity_of}
 
     def compose(log=log, records=records, connection=connection, name=ledger.name):
         SqlLedger._compose(name, log, records, records_connection=connection, **options)
@@ -483,7 +488,8 @@ def test_unshareable_pair_is_refused(place, tmp_path):
             log,
             other_store,
             records_connection=elsewhere,
-            checkpoint_log_id="x",
+            derived_log_id="x",
+            dialect=place.backend,
             identity=log_sqlite.database_identity,
         )
     elsewhere.close()
@@ -1261,3 +1267,109 @@ def test_a_ledger_that_lost_a_store_table_is_refused(tmp_path):
         c.execute("DROP TABLE capsule_store_artifacts")
     with pytest.raises(sql_ledger.RefusedError, match="missing capsule_store_artifacts"):
         SqlLedger.open(tmp_path)
+
+
+# -- the public log_id (#1507, #1520) ---------------------------------------
+
+
+def _published(ledger: SqlLedger, signer, label: str):
+    ledger.append(entry(label))
+    return ledger.publish_checkpoint(signer, cadence_entries=1)
+
+
+def test_a_new_ledger_signs_under_its_own_random_log_id(place):
+    ledger = place.open()
+    log_id = ledger.checkpoint_log_id
+    assert re.fullmatch("[0-9a-f]{64}", log_id)
+    assert log_id != ledger._derived_log_id
+    assert _published(ledger, place.signer, "a").log_id == log_id
+    assert place.open().checkpoint_log_id == log_id
+
+
+def test_a_ledger_that_has_published_under_its_path_or_name_keeps_it(place):
+    old = place.open(new_log_id=False)  # as an earlier release, or an import, makes it
+    first = _published(old, place.signer, "a")
+    assert first.log_id == old._derived_log_id
+    later = _published(place.open(), place.signer, "b")
+    assert (later.log_id, later.prev_size) == (first.log_id, first.mmr_size)
+
+
+def test_two_new_ledgers_at_one_path_both_publish(tmp_path, monkeypatch, servers):  # noqa: F811
+    """A witness binds a log_id to the first key it sees (#1520)."""
+    from _stub_receipt import checkpoint_dict_from_cose
+    from cll.checkpoint import register_checkpoint
+    from test_witness_bindings import _CllHandler
+
+    class _FirstKey(_CllHandler):
+        keys: dict = {}
+        refused: list = []
+
+        def do_POST(self):
+            raw = self.rfile.read(int(self.headers["Content-Length"]))
+            body = checkpoint_dict_from_cose(raw)
+            if self.keys.setdefault(body["log_id"], body["key_id"]) != body["key_id"]:
+                self.refused.append(body["log_id"])
+                self.send_response(403)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            self.rfile = io.BytesIO(raw)
+            super().do_POST()
+
+    url = servers(_FirstKey)
+    accepted = []
+    for owner in ("first", "second"):
+        directory = tmp_path / "app" / "ledger"
+        ledger = SqlLedger.open(directory)
+        signer = signing.LocalKeypairSigner(tmp_path / f"{owner}.pem")
+        checkpoint = _published(ledger, signer, owner)
+        statement = stamps(ledger)[-1][1]["checkpoint_cose"]
+        ledger.close()
+        shutil.rmtree(directory)
+        register_checkpoint(bytes.fromhex(statement), url)
+        accepted.append(checkpoint.log_id)
+    assert accepted[0] != accepted[1]
+    assert not _FirstKey.refused
+
+
+def test_a_restored_backup_goes_on_in_the_same_chain(tmp_path):
+    directory, backup = tmp_path / "ledger", tmp_path / "backup"
+    signer = signing.LocalKeypairSigner(tmp_path / "key.pem")
+    with SqlLedger.open(directory) as ledger:
+        first = _published(ledger, signer, "a")
+    shutil.copytree(directory, backup)
+    shutil.rmtree(directory)
+    shutil.copytree(backup, directory)
+    with SqlLedger.open(directory) as ledger:
+        later = _published(ledger, signer, "b")
+    assert (later.log_id, later.prev_size) == (first.log_id, first.mmr_size)
+
+
+def test_a_ledger_opened_at_another_path_starts_its_own_chain(tmp_path):
+    directory, moved = tmp_path / "ledger", tmp_path / "moved"
+    signer = signing.LocalKeypairSigner(tmp_path / "key.pem")
+    with SqlLedger.open(directory) as ledger:
+        first = _published(ledger, signer, "a")
+    shutil.copytree(directory, moved)
+    with SqlLedger.open(moved) as ledger:
+        copied = _published(ledger, signer, "b")
+    assert copied.log_id != first.log_id and copied.prev_size == 0
+    assert re.fullmatch("[0-9a-f]{64}", copied.log_id)
+    with SqlLedger.open(moved) as ledger:
+        assert ledger.checkpoint_log_id == copied.log_id
+    with SqlLedger.open(directory) as ledger:
+        assert ledger.checkpoint_log_id == first.log_id
+
+
+def test_a_log_key_mismatch_says_what_to_do(monkeypatch):
+    from cll.checkpoint import CheckpointError
+
+    from capsule_evidence import witness
+
+    def refused(*_args, **_kwargs):
+        raise CheckpointError('TS returned HTTP 403: {"detail": {"error": "log_key_mismatch"}}')
+
+    monkeypatch.setattr("cll.checkpoint.register_checkpoint", refused)
+    checkpoint = type("Checkpoint", (), {"log_id": "a" * 64})()
+    with pytest.raises(CheckpointError, match="log_key_mismatch.*move the ledger to a folder of its own"):
+        witness._register_with(b"", "http://witness.invalid", checkpoint)

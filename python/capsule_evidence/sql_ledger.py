@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import sqlite3
 import threading
 import time
@@ -269,6 +270,33 @@ _NO_LEDGER = (
 )
 
 
+_ID_TABLE = (
+    "CREATE TABLE IF NOT EXISTS capsule_ledger_id"
+    " (namespace VARCHAR(64) NOT NULL PRIMARY KEY, log_id VARCHAR(64) NOT NULL, made_at VARCHAR(64) NOT NULL)"
+)
+_ID_TABLE_PRESENT = {
+    "sqlite": "SELECT 1 FROM sqlite_master WHERE type='table' AND name='capsule_ledger_id'",
+    "mysql": "SELECT 1 FROM information_schema.tables"
+    " WHERE table_schema=DATABASE() AND table_name='capsule_ledger_id'",
+    "postgres": "SELECT 1 WHERE to_regclass('capsule_ledger_id') IS NOT NULL",
+}
+_ID_INSERT = {
+    "sqlite": "INSERT OR IGNORE INTO capsule_ledger_id (namespace, log_id, made_at) VALUES (%s, %s, %s)",
+    "mysql": "INSERT IGNORE INTO capsule_ledger_id (namespace, log_id, made_at) VALUES (%s, %s, %s)",
+    "postgres": "INSERT INTO capsule_ledger_id (namespace, log_id, made_at) VALUES (%s, %s, %s)"
+    " ON CONFLICT DO NOTHING",
+}
+
+
+def _run(connection: Any, query: str, arguments: tuple = ()) -> list:
+    """One statement on any of the three drivers' connections."""
+    if isinstance(connection, sqlite3.Connection):
+        return connection.execute(query.replace("%s", "?"), arguments).fetchall()
+    with connection.cursor() as cursor:
+        cursor.execute(query, arguments or None)
+        return list(cursor.fetchall()) if cursor.description else []
+
+
 def _holds_nothing(rows: Callable[[str, tuple], Any], present: set, name: str) -> bool:
     """Whether a database holds no part of the ledger: none of the log's tables
     or all of them, and no row under its name. Anything else is a damaged
@@ -511,7 +539,8 @@ class SqlLedger:
         log: Any,
         records: Any,
         *,
-        checkpoint_log_id: str,
+        derived_log_id: str,
+        dialect: str,
         identity: Callable[[Any], tuple],
         records_connection: Any,
         reconnect: Callable[[], Any] | None = None,
@@ -530,7 +559,11 @@ class SqlLedger:
             raise RefusedError("the log's id is not the ledger name")
         self = object.__new__(cls)
         self.name = name
-        self.checkpoint_log_id = checkpoint_log_id
+        # What a ledger with no stored id signs under: the folder path's hash,
+        # or the name. A stored id names the one it was made beside.
+        self._derived_log_id = derived_log_id
+        self._dialect = dialect
+        self._log_id_read = derived_log_id
         self._log = log
         self._records = records
         self._identity_of = identity
@@ -558,6 +591,54 @@ class SqlLedger:
         config = self._records.config
         return (*config.keys, *config.trusted, *self._signed_with)
 
+    @property
+    def checkpoint_log_id(self) -> str:
+        """The ``log_id`` this ledger's checkpoints carry. A new ledger has a
+        random one, stored beside what it was made at; a directory opened at
+        another path takes a new one, so a copy starts its own chain. A ledger
+        with no stored id keeps the folder path's hash, or the name."""
+        with self._lock:
+            if not self._closed:
+                self._log_id_read = self._transaction(
+                    lambda transaction: self._stored_log_id(transaction.connection)
+                )
+            return self._log_id_read
+
+    def _stored_log_id(self, connection: Any) -> str:
+        if not _run(connection, _ID_TABLE_PRESENT[self._dialect]):
+            return self._derived_log_id
+        select = "SELECT log_id, made_at FROM capsule_ledger_id WHERE namespace=%s"
+        rows = _run(connection, select, (self.name,))
+        if not rows:
+            return self._derived_log_id
+        log_id, made_at = rows[0]
+        if made_at == self._derived_log_id:
+            return log_id
+        _run(
+            connection,
+            "UPDATE capsule_ledger_id SET log_id=%s, made_at=%s WHERE namespace=%s AND made_at=%s",
+            (secrets.token_hex(32), self._derived_log_id, self.name, made_at),
+        )
+        return _run(connection, select, (self.name,))[0][0]
+
+    def _assign_log_id(self) -> None:
+        """Gives a ledger that holds nothing yet its own random ``log_id``."""
+        if self.count() or self.checkpoint_state().checkpoint is not None:
+            return
+        connection = self._log_connection() if self._one_session else self._records_connection
+        try:
+            _run(connection, _ID_TABLE)
+        except Exception:
+            # Another opener made it, or this user may not: then it has none.
+            if not _run(connection, _ID_TABLE_PRESENT[self._dialect]):
+                return
+
+        def work(transaction: Any) -> None:
+            insert = _ID_INSERT[self._dialect]
+            _run(transaction.connection, insert, (self.name, secrets.token_hex(32), self._derived_log_id))
+
+        self._transaction(work)
+
     def _log_connection(self) -> Any:
         # PostgreSQL only: the artifact store reads on the log's one session, as
         # CLL's public session() hands it out; a reconnect shows as a new object.
@@ -577,6 +658,7 @@ class SqlLedger:
         trusted: Iterable[bytes] | None = None,
         keys: Iterable[bytes] = (),
         create: bool = True,
+        new_log_id: bool = True,
     ) -> SqlLedger:
         """A directory is the SQLite ledger in ``<directory>/ledger.db``. A
         ``mysql://`` or ``postgres://`` (``postgresql://``) URL needs the
@@ -584,7 +666,10 @@ class SqlLedger:
         producer keys; without it any verifying signer is admitted. ``create``
         provisions what is missing; ``False`` writes no schema. The log is not
         replayed. ``keys`` are public keys that resolve an ML-DSA signature
-        and authorize nothing; a record normally carries its own."""
+        and authorize nothing; a record normally carries its own.
+        ``new_log_id`` gives a ledger that holds nothing its own random
+        checkpoint ``log_id``; an import passes ``False``, to go on under the
+        one its path or name gives."""
         text = os.fspath(locator)
         # Anything that looks like a URL must be one: a mistyped one holds a
         # password and must not become a directory name.
@@ -608,10 +693,18 @@ class SqlLedger:
             "max_record_bytes": MAX_RECORD_BYTES_CEILING,
         }
         if text.startswith(_POSTGRES_URLS):
-            return cls._open_postgres(text, name, options, create)
-        if is_url:
-            return cls._open_mysql(text, name, options, create)
-        return _retry(lambda: cls._open_sqlite(Path(text), name, options, create))
+            ledger = cls._open_postgres(text, name, options, create)
+        elif is_url:
+            ledger = cls._open_mysql(text, name, options, create)
+        else:
+            ledger = _retry(lambda: cls._open_sqlite(Path(text), name, options, create))
+        if create and new_log_id:
+            try:
+                _retry(ledger._assign_log_id)
+            except BaseException:
+                ledger.close()
+                raise
+        return ledger
 
     @classmethod
     def _open_sqlite(cls, directory: Path, name: str, options: dict, create: bool) -> SqlLedger:
@@ -654,7 +747,8 @@ class SqlLedger:
                 name,
                 log,
                 records,
-                checkpoint_log_id=witness._public_log_id(witness._resolve_key(str(directory))),
+                derived_log_id=witness._public_log_id(witness._resolve_key(str(directory))),
+                dialect="sqlite",
                 identity=log_sqlite.database_identity,
                 records_connection=connection,
             )
@@ -690,7 +784,8 @@ class SqlLedger:
                 name,
                 log,
                 records,
-                checkpoint_log_id=name,
+                derived_log_id=name,
+                dialect="mysql",
                 identity=log_mysql.database_identity,
                 records_connection=connection,
                 reconnect=connect,
@@ -738,7 +833,8 @@ class SqlLedger:
                 name,
                 log,
                 records,
-                checkpoint_log_id=name,
+                derived_log_id=name,
+                dialect="postgres",
                 identity=log_postgres.database_identity,
                 records_connection=connection,
                 one_session=True,

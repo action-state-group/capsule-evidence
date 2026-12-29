@@ -1305,6 +1305,14 @@ def _backfill_entry(cp: Any, witness_record: Any) -> dict:
     }
 
 
+#: What a ledger's owner does when a witness holds its log_id under another key.
+_SHARED_LOG_ID = (
+    "The witness holds this log_id under another key. A ledger made before log_ids were random takes "
+    "it from its folder path, or a server ledger from its name, so another ledger can have the same one: "
+    "move the ledger to a folder of its own, or seal to a server ledger with a new name"
+)
+
+
 def _register_with(
     checkpoint_cose: bytes,
     url: str,
@@ -1335,7 +1343,12 @@ def _register_with(
         # Passed only for an ML-DSA key, which needs cll's Checkpoint-Key.
         trusted = checkpoint_trust(checkpoint.log_id, keys)
         extra = {"checkpoint_keys": trusted} if trusted else {}
-        return register_checkpoint(checkpoint_cose, url, **limit, **extra)
+        try:
+            return register_checkpoint(checkpoint_cose, url, **limit, **extra)
+        except Exception as exc:
+            if "log_key_mismatch" not in str(exc):
+                raise
+            raise type(exc)(f"{exc}. {_SHARED_LOG_ID}") from exc
     entry_hash = hashlib.sha256(bytes.fromhex(checkpoint.digest())).hexdigest()
     if binding == wb.BINDING_REKOR:
         if is_ml_dsa_statement(checkpoint_cose):
