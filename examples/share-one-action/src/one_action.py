@@ -211,7 +211,7 @@ def _prepare():
     export(GOOD)
 
 
-NOTICE = "Public and linkable at https://witness.agentactioncapsule.org: signed checkpoint, stable log ID (hash of the ledger path), current and previous sizes and root hashes, consistency proof, timestamp, signing key ID, signature and ML-DSA public key. Registration adds the log time and inclusion receipt. No action contents or private key are sent."
+NOTICE = "Public and linkable at https://witness.agentactioncapsule.org: signed checkpoint, stable log ID (random for a new ledger), current and previous sizes and root hashes, consistency proof, timestamp, signing key ID, signature and ML-DSA public key. Registration adds the log time and inclusion receipt. No action contents or private key are sent."
 
 
 def witness():
@@ -315,7 +315,7 @@ def repair(state):
     if state == "write":
         return "The last write failed. Check the server log, restart, then run `python ../guide/ready.py ADDRESS`."
     if state == "package":
-        return "Run `python -m pip install --upgrade --only-binary=:all: 'capsule-evidence>=0.29.1'` in the server environment and restart."
+        return "Run `python -m pip install --upgrade --only-binary=:all: 'capsule-evidence>=0.31.0'` in the server environment and restart."
     return "Restore write access to the private kit folder and restart the server. Run `python ../guide/ready.py ADDRESS` again."
 
 
