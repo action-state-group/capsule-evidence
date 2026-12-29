@@ -19,7 +19,7 @@ use crate::canonical;
 use crate::log_format::LogFormat;
 use crate::record::{record_types, EpistemicType, Link, LinkType};
 use crate::retention::RetentionState;
-use crate::seal::{self, Producer, DEFAULT_DEVELOPER};
+use crate::seal::{self, DEFAULT_DEVELOPER};
 use crate::store::{CheckpointedLog, ConsistencyParts, Record, RecordSource};
 use crate::subject::{
     correlation_ids, SubjectCloseStatement, SubjectRootStatement, Subjects,
@@ -69,6 +69,14 @@ pub struct BookEntry {
     pub statement: Value,
     /// Payload bytes, kept as originals `payload-1`, `payload-2`, ...
     pub payloads: Vec<Vec<u8>>,
+    /// Further top-level members of the record's Capsule, by name, each a
+    /// JSON value (a profile's own member; Go `Entry.Members`). The Capsule's
+    /// id and signature cover them, the header does not. What
+    /// [`crate::seal::seal_record_with_members`] refuses is refused. Only a
+    /// record the book seals carries them: [`super::Shelf::seal_sent`]
+    /// refuses them, since its journal record's Capsule carries none (its own
+    /// `members` argument is the standalone Capsule's).
+    pub members: BTreeMap<String, Value>,
 }
 
 impl BookEntry {
@@ -85,6 +93,7 @@ impl BookEntry {
             event_time_claim: None,
             statement: Value::Null,
             payloads: Vec::new(),
+            members: BTreeMap::new(),
         }
     }
 }
@@ -710,14 +719,17 @@ impl BookCore {
         } else {
             &self.shared.developer
         };
-        let sealed = seal::seal_record(
-            &header,
-            &Producer {
-                operator: &self.shared.operator,
-                developer,
-                signer: self.shared.signer.as_ref(),
-            },
-        )?;
+        // A member the Capsule cannot carry is the caller's input; a failure
+        // of the signing is not.
+        let sealed = seal::build_record(&header, &entry.members, &self.shared.operator, developer)
+            .map_err(|e| {
+                if entry.members.is_empty() {
+                    ShelfError::Seal(e)
+                } else {
+                    ShelfError::Invalid(format!("seal the record: {e}"))
+                }
+            })?
+            .sign(self.shared.signer.as_ref())?;
         // Originals are written after sealing, with the record they belong
         // to, in one put: the artifact store never holds bytes no record
         // commits.
@@ -838,7 +850,7 @@ fn header_map(header: &[u8]) -> Result<Map<String, Value>, ShelfError> {
 
 /// The top-level Capsule member through which a capsule its caller sealed
 /// carries its own record header (Go `RecordHeaderMember`).
-pub const RECORD_HEADER_MEMBER: &str = "evidence_record_header";
+pub const RECORD_HEADER_MEMBER: &str = seal::RECORD_HEADER_MEMBER;
 
 /// Re-derive a record from its durable form and check that the header bytes
 /// are canonical and are what the capsule commits (Go `decodeStored`): as
@@ -858,8 +870,9 @@ pub(crate) fn decode_stored(sr: &StoredRecord) -> Result<BookRecord, ShelfError>
     if header.get("seq").and_then(Value::as_u64) != Some(sr.seq) {
         return Err(corrupt("header seq disagrees with store"));
     }
-    let capsule: Value =
-        serde_json::from_slice(&sr.capsule).map_err(|_| corrupt("capsule is not JSON"))?;
+    // Decoded strictly, once: a member's own value must be read as written.
+    let capsule: Value = agent_action_capsule::verify::decode_capsule_json(&sr.capsule)
+        .map_err(|_| corrupt("capsule is not strict JSON"))?;
     // The capsule verifies as Go's capsule-evidence `VerifyCapsule` checks it: AAC
     // format 4 under JCS only, then Class 1 verification.
     if capsule.get("format_version").and_then(Value::as_str) != Some(seal::FORMAT_VERSION)
@@ -868,9 +881,7 @@ pub(crate) fn decode_stored(sr: &StoredRecord) -> Result<BookRecord, ShelfError>
     {
         return Err(corrupt("capsule is not AAC format 4 under JCS"));
     }
-    let strict = agent_action_capsule::verify::decode_capsule_json(&sr.capsule)
-        .map_err(|_| corrupt("capsule is not strict JSON"))?;
-    let class1 = agent_action_capsule::verify::verify(&strict, None);
+    let class1 = agent_action_capsule::verify::verify(&capsule, None);
     if !class1.ok {
         let codes: Vec<&str> = class1.findings.iter().map(|f| f.code.as_str()).collect();
         return Err(corrupt(&format!(

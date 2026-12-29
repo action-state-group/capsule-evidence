@@ -31,6 +31,7 @@ use crate::substrate::Signer;
 use crate::time_marker::{
     check_time_marker_header, read_time_marker, time_marker_for, TIME_MARKER_MEMBER,
 };
+use agent_action_capsule::verify::{self, decode_capsule_json};
 use ciborium::Value as Cbor;
 use evidence_request::time::parse_utc;
 use serde_json::{json, Map, Value};
@@ -242,6 +243,12 @@ fn canonical_header(header: &Header) -> Result<Vec<u8>, SealRecordError> {
     Ok(canonical::jcs(&value)?)
 }
 
+/// The top-level Capsule member through which a capsule its caller sealed
+/// carries its own record header (Go `RecordHeaderMember`). A record the
+/// book seals commits its header through `agent_input_digest` instead, so no
+/// member an entry adds may be this one.
+pub const RECORD_HEADER_MEMBER: &str = "evidence_record_header";
+
 /// The top-level member names the base profile defines (capsule-evidence Go
 /// `baseMembers`), including the ones never written here and the local-only
 /// envelope fields `capsule_id` derivation strips: no extension may use one.
@@ -354,7 +361,24 @@ fn record_capsule(
     operator: &str,
     developer: &str,
     marker: Option<&Value>,
+    members: &BTreeMap<String, Value>,
 ) -> Result<(Vec<u8>, String, Vec<u8>), SealRecordError> {
+    // Refused alike when sealing and when verifying: the header's member (a
+    // book record never also carries its header inline) and the sealer's.
+    if members.contains_key(RECORD_HEADER_MEMBER) {
+        return Err(invalid(format!(
+            "{RECORD_HEADER_MEMBER} is the record header's member, not a Capsule member an entry adds"
+        )));
+    }
+    if members.contains_key(TIME_MARKER_MEMBER) {
+        return Err(invalid(format!(
+            "{TIME_MARKER_MEMBER} is set by the sealer, not a Capsule member an entry adds"
+        )));
+    }
+    let mut extensions = members.clone();
+    if let Some(marker) = marker {
+        extensions.insert(TIME_MARKER_MEMBER.to_string(), marker.clone());
+    }
     // Each link is also a reference, with no citation_purpose: a link type
     // is an Evidence Layer link type, carried and committed in the header.
     let references: Vec<Value> = header
@@ -362,17 +386,50 @@ fn record_capsule(
         .iter()
         .map(|l| json!({"type": "agent-action-capsule", "digest_alg": "SHA-256", "digest": l.target}))
         .collect();
-    fyi_capsule(
+    let sealed = fyi_capsule(
         &format!("{}#{}", header.book_id, header.seq),
         &capsule_timestamp(&header.committed_at),
         &sha256_hex(header_bytes),
         references,
-        &marker
-            .map(|m| BTreeMap::from([(TIME_MARKER_MEMBER.to_string(), m.clone())]))
-            .unwrap_or_default(),
+        &extensions,
         operator,
         developer,
-    )
+    )?;
+    if !members.is_empty() {
+        check_member_capsule(members, &sealed.2)?;
+    }
+    Ok(sealed)
+}
+
+/// What capsule-evidence Go `Build` holds a capsule with further members to,
+/// so no record is stored that the book would then call corrupt: a
+/// `decision_id` is non-empty text, and the capsule decodes strictly and
+/// passes Class 1 verification.
+fn check_member_capsule(
+    members: &BTreeMap<String, Value>,
+    capsule: &[u8],
+) -> Result<(), SealRecordError> {
+    if let Some(id) = members.get("decision_id") {
+        if id.as_str().is_none_or(str::is_empty) {
+            return Err(invalid(
+                "extension \"decision_id\" must be a non-empty string",
+            ));
+        }
+    }
+    let decoded = decode_capsule_json(capsule).map_err(|e| {
+        invalid(format!(
+            "the capsule with these members does not decode: {e}"
+        ))
+    })?;
+    let class1 = verify::verify(&decoded, None);
+    if !class1.ok {
+        let codes: Vec<&str> = class1.findings.iter().map(|f| f.code.as_str()).collect();
+        return Err(invalid(format!(
+            "the capsule with these members fails Class 1 verification: {}",
+            codes.join(", ")
+        )));
+    }
+    Ok(())
 }
 
 /// The Producer Envelope (tagged COSE_Sign1) over the raw 32-byte
@@ -410,8 +467,39 @@ pub fn seal_record(
     header: &Header,
     producer: &Producer<'_>,
 ) -> Result<SealedRecord, SealRecordError> {
+    seal_record_with_members(header, &BTreeMap::new(), producer)
+}
+
+/// [`seal_record`] with further top-level members of the record's Capsule, by
+/// name (Go `Entry.Members`): the Capsule's id and signature cover them, the
+/// header does not. A base-profile member, [`RECORD_HEADER_MEMBER`], the time
+/// marker member, a null value, or a name that is not lowercase letters,
+/// digits and underscores starting with a letter is refused. With no members
+/// this is exactly [`seal_record`].
+pub fn seal_record_with_members(
+    header: &Header,
+    members: &BTreeMap<String, Value>,
+    producer: &Producer<'_>,
+) -> Result<SealedRecord, SealRecordError> {
+    build_record(header, members, producer.operator, producer.developer)?.sign(producer.signer)
+}
+
+/// A record's capsule before it is signed, so a caller can tell what it
+/// cannot build (its input) from what it cannot sign.
+pub(crate) struct UnsignedRecord {
+    header: Vec<u8>,
+    body: Vec<u8>,
+    record_id: String,
+    capsule: Vec<u8>,
+}
+
+pub(crate) fn build_record(
+    header: &Header,
+    members: &BTreeMap<String, Value>,
+    operator: &str,
+    developer: &str,
+) -> Result<UnsignedRecord, SealRecordError> {
     let header_bytes = canonical_header(header)?;
-    public_key_of(producer.signer)?;
     // Every record is sealed with the Capsule member that states its time
     // markers (evidencebook#1330): `{"rule":1}` alone for an unmarked header,
     // so a record without the member is one sealed before the rule
@@ -420,18 +508,30 @@ pub fn seal_record(
     let (body, record_id, capsule) = record_capsule(
         header,
         &header_bytes,
-        producer.operator,
-        producer.developer,
+        operator,
+        developer,
         marker.as_ref(),
+        members,
     )?;
-    let envelope = producer_envelope(&record_id, producer.signer)?;
-    Ok(SealedRecord {
-        record_id,
+    Ok(UnsignedRecord {
         header: header_bytes,
-        capsule,
         body,
-        envelope,
+        record_id,
+        capsule,
     })
+}
+
+impl UnsignedRecord {
+    pub(crate) fn sign(self, signer: &dyn Signer) -> Result<SealedRecord, SealRecordError> {
+        let envelope = producer_envelope(&self.record_id, signer)?;
+        Ok(SealedRecord {
+            record_id: self.record_id,
+            header: self.header,
+            capsule: self.capsule,
+            body: self.body,
+            envelope,
+        })
+    }
 }
 
 /// A standalone `fyi` Capsule that carries a payload (capsule-evidence Go
@@ -498,7 +598,8 @@ impl SealedRecord {
     /// over that id, signed by `public_key` and verified strictly. Any other
     /// capsule fails, including one that also carries its header inline (Go
     /// `AppendCapsule`), which a Go book refuses as committing its header
-    /// twice.
+    /// twice. Further members ([`seal_record_with_members`]) are read back
+    /// from the capsule and checked as the sealing checks them.
     pub fn verify(&self, public_key: &[u8; 32]) -> Result<(), SealRecordError> {
         let mismatch =
             |why: &str| SealRecordError::Mismatch(format!("record {}: {why}", self.record_id));
@@ -507,8 +608,9 @@ impl SealedRecord {
         if canonical_header(&header).ok().as_deref() != Some(self.header.as_slice()) {
             return Err(mismatch("the header is not one a book seals, in JCS"));
         }
-        let capsule: Value = serde_json::from_slice(&self.capsule)
-            .map_err(|_| mismatch("the capsule is not JSON"))?;
+        // Decoded strictly: a member's own value must be read back as written.
+        let capsule: Value = decode_capsule_json(&self.capsule)
+            .map_err(|_| mismatch("the capsule is not strict JSON"))?;
         let named = |member: &str| capsule.get(member).and_then(Value::as_str).unwrap_or("");
         // The member, when the capsule has one, must be well formed and say
         // what the header says; the capsule is then rebuilt with exactly it.
@@ -521,12 +623,23 @@ impl SealedRecord {
         } else {
             None
         };
+        // Every other top-level name that is not a base-profile member is one
+        // an entry added. A time marker member the header does not call for
+        // was refused above.
+        let members: BTreeMap<String, Value> = capsule
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(k, _)| !BASE_MEMBERS.contains(&k.as_str()) && k != &TIME_MARKER_MEMBER)
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
         let (body, record_id, expected) = record_capsule(
             &header,
             &self.header,
             named("operator"),
             named("developer"),
             marker.as_ref(),
+            &members,
         )
         .map_err(|e| mismatch(&format!("no record capsule of this header: {e}")))?;
         if expected != self.capsule || body != self.body || record_id != self.record_id {
@@ -566,7 +679,7 @@ mod tests {
         });
         let bytes = canonical_header(&header).unwrap();
         let (body, record_id, capsule) =
-            record_capsule(&header, &bytes, "op", "dev", None).unwrap();
+            record_capsule(&header, &bytes, "op", "dev", None, &BTreeMap::new()).unwrap();
         let envelope = producer_envelope(&record_id, &key).unwrap();
         let legacy = SealedRecord {
             record_id,

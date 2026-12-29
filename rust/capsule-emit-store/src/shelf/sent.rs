@@ -77,6 +77,13 @@ impl Shelf {
                 "a sent record carries exactly one payload, its record".into(),
             ));
         };
+        if !entry.members.is_empty() {
+            return Err(ShelfError::Invalid(
+                "a sent record's entry carries no members: the journal record's Capsule has none, \
+                 and the standalone Capsule's are the `members` argument"
+                    .into(),
+            ));
+        }
         if members.contains_key(RECORD_HEADER_MEMBER) {
             return Err(ShelfError::Invalid(format!(
                 "a sent Capsule carries no {RECORD_HEADER_MEMBER}"

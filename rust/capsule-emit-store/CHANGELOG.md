@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Breaking:** book entries carry further Capsule members, as Go's `Entry.Members` does ([actionstate#857](https://github.com/action-state-group/actionstate/issues/857)). `BookEntry` gains `members`, so a struct literal must name it (or end with `..BookEntry::new(..)`). The Capsule's id and signature cover the members, the header does not; `seal::seal_record_with_members` seals them and `SealedRecord::verify` reads them back. `Shelf::seal_sent` refuses an entry that sets them.
+
 ## 0.0.10 (2026-12-29)
 
 - **Breaking:** takes `agent-action-capsule` 0.26.0, `evidence-request` 0.15.0 and `checkpointed-local-log` 0.19.0 ([#1420](https://github.com/action-state-group/capsule-evidence/issues/1420)). A program that passes their types to this crate needs the same versions.
