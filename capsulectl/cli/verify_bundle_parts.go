@@ -93,18 +93,20 @@ func (b *carryingBundle) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
-// memberBundles are the bundles of a composition, by their exact names.
+// memberBundles are the members' bundles of a composition, in member order, by
+// their exact names.
 func memberBundles(block json.RawMessage) []carryingBundle {
 	var composed map[string]json.RawMessage
 	var members []map[string]json.RawMessage
 	if json.Unmarshal(block, &composed) != nil || json.Unmarshal(composed["members"], &members) != nil {
 		return nil
 	}
-	var bundles []carryingBundle
-	for _, member := range members {
+	// A member without a bundle keeps its place, as in the report.
+	bundles := make([]carryingBundle, len(members))
+	for i, member := range members {
 		var bundle carryingBundle
 		if json.Unmarshal(member["bundle"], &bundle) == nil {
-			bundles = append(bundles, bundle)
+			bundles[i] = bundle
 		}
 	}
 	return bundles

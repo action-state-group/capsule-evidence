@@ -324,3 +324,16 @@ func TestVerifyBundleReadsAStoreBundlesContentsAsChecked(t *testing.T) {
 	code, out, errOut := runCapsulectl(t, "verify", "--bundle", filepath.Join("..", "..", "go", "store", "testdata", "earlier-form", "v0.15.0", "bundle.json"))
 	require.Equal(t, 0, code, out+errOut)
 }
+
+// A member without a bundle does not shift the members after it off their
+// reports.
+func TestContentsOfAMemberAfterAnAbsentOne(t *testing.T) {
+	sum := sha256.Sum256([]byte(`{}`))
+	digest := hex.EncodeToString(sum[:])
+	member := map[string]any{"records": []any{}, "disclosures": map[string]any{"c": map[string]any{"agent_input": digest}},
+		"extensions": map[string]any{"x/payloads": map[string]any{digest: "e30"}}}
+	raw := mustMarshal(t, map[string]any{"extensions": map[string]any{"composed/v1": map[string]any{"members": []any{map[string]any{}, map[string]any{"bundle": member}}}}})
+	var report partReport
+	require.NoError(t, json.Unmarshal([]byte(`{"extensions":[{"kind":"composed/v1","composed":{"members":[{},{"bundle":{"disclosures":[{"capsule_id":"c","member":"agent_input","status":"disclosure_match"}]}}]}}]}`), &report))
+	assert.True(t, coreChecked(raw, report)["x/payloads"])
+}
