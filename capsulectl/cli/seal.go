@@ -253,6 +253,17 @@ func readInputCapped(path string, limit int) ([]byte, error) {
 	}
 	return b, nil
 }
+
+// requirePath refuses a command run without the file it reads, naming the flag
+// or argument that takes it. Every command that can reach ReadInput with no
+// path calls it.
+func requirePath(name, path string) error {
+	if path != "" {
+		return nil
+	}
+	return InputErrorActions(name+" is required: the file to read (see --help)", actionHelp)
+}
+
 func ParseRequest(raw []byte) (Request, error) {
 	var r Request
 	e := DecodeJSONAs("--request", raw, &r)

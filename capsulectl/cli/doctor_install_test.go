@@ -46,3 +46,15 @@ func TestInstallCheckFollowsTheProfilesLogOwner(t *testing.T) {
 	require.ErrorIs(t, err, ErrPartial)
 	assert.Contains(t, check["issues"], "profile "+legacy.Name+" has no declared log owner: capsulectl profile update --profile "+legacy.Name+" --log <cll or the plugin that keeps its log>")
 }
+
+// A refused plugin is installed: the check names the refusal, not an install.
+func TestInstallCheckNamesARefusedPlugin(t *testing.T) {
+	root := pluginRoot(t)
+	writeLauncher(t, root, "capsulectl-deal", "#!/bin/sh\nexit 2\n", 0o755)
+	check, issue := pluginInstallCheck("deal")
+	assert.Equal(t, true, check["installed"])
+	assert.Equal(t, true, check["refused"])
+	assert.Contains(t, issue, "capsulectl-deal plugin at")
+	assert.Contains(t, issue, "is refused")
+	assert.NotContains(t, issue, "is not installed")
+}

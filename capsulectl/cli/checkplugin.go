@@ -248,6 +248,11 @@ func (w *capWriter) Write(p []byte) (int, error) {
 	return total, nil
 }
 
+// errCheckPluginChanged is shown to the person as it is: it holds no path and
+// no hash, and it says what to do, as after every upgrade of the plugin.
+var errCheckPluginChanged = Hint(errors.New("the check plugin changed since it was pinned"),
+	"a person has to pin it again (also after an upgrade): capsulectl profile update --profile NAME --rules-checker FILE")
+
 // checkExecutableCopy reads the pinned executable once from its checked
 // trusted path, hashes those bytes against the pin and writes them to a
 // private directory: the copy runs, so what runs is what was hashed.
@@ -273,7 +278,7 @@ func checkExecutableCopy(pin ProfileRulesChecker) (path string, cleanup func(), 
 		return "", cleanup, errors.New("the pinned check plugin is too large")
 	}
 	if BytesDigest(raw) != pin.SHA256 {
-		return "", cleanup, errors.New("the check plugin changed since it was pinned")
+		return "", cleanup, errCheckPluginChanged
 	}
 	dir, err := os.MkdirTemp("", "capsulectl-check-")
 	if err != nil {
@@ -571,6 +576,9 @@ func runRecordAction(c *cobra.Command, args []string) (err error) {
 		if _, e := checker.approverKeys(); e != nil {
 			return e
 		}
+		if e := requirePath("--approval", path); e != nil {
+			return e
+		}
 		approval, e := readRecord(path)
 		if e != nil {
 			return e
@@ -755,6 +763,9 @@ func newRecordAnswerCommand() *cobra.Command {
 			}
 			operator, developer, e := requireCheckOperator(c, p, "record answer")
 			if e != nil {
+				return e
+			}
+			if e := requirePath("--check", checkPath); e != nil {
 				return e
 			}
 			rec, e := readRecord(checkPath)

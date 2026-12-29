@@ -416,6 +416,9 @@ func RemoteCommand() *cobra.Command {
 
 	request := &cobra.Command{Use: "request", Short: "Send an evidence request (record, range, chain_segment or correlation) and return the classified answer", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		path, _ := c.Flags().GetString("request")
+		if e := requirePath("--request", path); e != nil {
+			return e
+		}
 		body, e := ReadInput(path)
 		if e != nil {
 			return e

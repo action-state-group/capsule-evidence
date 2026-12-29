@@ -4,6 +4,7 @@ package cli
 
 import (
 	"encoding/hex"
+	"encoding/json"
 	"testing"
 
 	"github.com/action-state-group/agent-action-capsule/go/disclosure"
@@ -107,4 +108,27 @@ func TestPayloadsAllNeedsTheClosuresOriginalsOnly(t *testing.T) {
 	drop(first)
 	_, err = AssembleBundle(t.Context(), store, log, profile.LogID, options)
 	require.ErrorContains(t, err, "not retained")
+}
+
+func TestACitationSpelledOtherThanSHA256IsWarned(t *testing.T) {
+	ref := func(alg, id string) citation {
+		return citation{Type: "agent-action-capsule", DigestAlg: alg, Digest: id}
+	}
+	view := citationView{Records: []citedRecord{
+		{CapsuleID: "a"}, {CapsuleID: "b"},
+		{CapsuleID: "root", References: []citation{ref("sha256", "a"), ref("SHA-256", "b"), ref("sha-256", "b"), ref("sha256", "absent")}},
+	}}
+	warnings := unfollowedCitations(view, "root", 2)
+	require.Len(t, warnings, 1, "b is followed by its other citation, and no record is absent")
+	assert.Contains(t, warnings[0], "record root cites a ")
+	assert.Empty(t, unfollowedCitations(view, "root", 0), "no citation is followed at depth 0")
+	view.Disclosures = map[string]json.RawMessage{"a": nil}
+	assert.Empty(t, unfollowedCitations(view, "root", 2), "a was disclosed all the same")
+}
+
+// A record's malformed reference does not stop the warning for the others.
+func TestTheCitationViewSkipsAMemberOfAnotherType(t *testing.T) {
+	view := readCitationView([]byte(`{"records":[{"capsule_id":"a","references":[{"digest_alg":123}]},` +
+		`{"capsule_id":"root","references":[{"type":"agent-action-capsule","digest_alg":"sha256","digest":"a"}]}]}`))
+	assert.Len(t, unfollowedCitations(view, "root", 2), 1)
 }

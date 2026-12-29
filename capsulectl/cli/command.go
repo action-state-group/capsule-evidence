@@ -84,6 +84,9 @@ func keyCommands() *cobra.Command {
 	}}
 	generate.Flags().StringP("output", "o", "", "path to write the 32-byte seed (hex, mode 0600)")
 	showPublic := &cobra.Command{Use: "show-public KEY_FILE", Short: "Print the public key for an existing Ed25519 key file (hex seed or PEM)", Args: OneArg, RunE: func(c *cobra.Command, args []string) error {
+		if e := requirePath("KEY_FILE", args[0]); e != nil {
+			return e
+		}
 		raw, e := ReadInput(args[0])
 		if e != nil {
 			return e
@@ -242,6 +245,9 @@ The request is a capsule-seal-request/v1 file. It may carry a top-level "decisio
 		path, _ := c.Flags().GetString(outputFlag)
 		if path == "" {
 			return InputError("--" + outputFlag + " is required")
+		}
+		if e := requirePath("--request", request); e != nil {
+			return e
 		}
 		raw, e := ReadInput(request)
 		if e != nil {
@@ -879,6 +885,9 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 			return e
 		}
 		path, _ := c.Flags().GetString("capsule")
+		if e := requirePath("--capsule", path); e != nil {
+			return e
+		}
 		r, e := readRecord(path)
 		if e != nil {
 			return e

@@ -223,6 +223,81 @@ func citationClosure(ctx context.Context, source aacbundle.ProofSource, options 
 	return ids, nil
 }
 
+// citationView is what unfollowedCitations reads of a bundle.
+type citationView struct {
+	Records     []citedRecord              `json:"records"`
+	Disclosures map[string]json.RawMessage `json:"disclosures"`
+}
+
+type citedRecord struct {
+	CapsuleID string `json:"capsule_id"`
+	Chain     struct {
+		Parent string `json:"parent_capsule_id"`
+	} `json:"chain"`
+	References []citation `json:"references"`
+}
+
+type citation struct {
+	Type      string `json:"type"`
+	DigestAlg string `json:"digest_alg"`
+	Digest    string `json:"digest"`
+}
+
+// readCitationView reads a bundle for the warning. A warning stops nothing: a
+// member of another type is left out, and the rest is still read.
+func readCitationView(bundle []byte) citationView {
+	var view citationView
+	_ = json.Unmarshal(bundle, &view)
+	return view
+}
+
+// unfollowedCitations names each record of this log that the root's closure
+// cites with a digest_alg spelled other than SHA-256. The closure does not
+// follow such a reference (AAC's walk), so the cited record's originals are not
+// disclosed for it.
+func unfollowedCitations(view citationView, root string, depth int) []string {
+	if depth < 0 {
+		depth = 2
+	}
+	records := make(map[string]citedRecord, len(view.Records))
+	for _, record := range view.Records {
+		records[record.CapsuleID] = record
+	}
+	closure := map[string]bool{root: true}
+	var other [][2]string
+	for level := []string{root}; depth > 0 && len(level) > 0; depth-- {
+		var next []string
+		follow := func(target string) {
+			if _, held := records[target]; held && !closure[target] {
+				closure[target] = true
+				next = append(next, target)
+			}
+		}
+		for _, id := range level {
+			follow(records[id].Chain.Parent)
+			for _, reference := range records[id].References {
+				if reference.Type != "agent-action-capsule" {
+					continue
+				}
+				if reference.DigestAlg == "SHA-256" {
+					follow(reference.Digest)
+				} else if _, held := records[reference.Digest]; held {
+					other = append(other, [2]string{id, reference.Digest})
+				}
+			}
+		}
+		level = next
+	}
+	// What was disclosed decides: a plugin's log may follow such a reference.
+	var warnings []string
+	for _, pair := range other {
+		if _, ok := view.Disclosures[pair[1]]; !ok && !closure[pair[1]] {
+			warnings = append(warnings, fmt.Sprintf("record %s cites %s with a digest_alg other than \"SHA-256\", which is not followed: the cited record's originals are not disclosed", pair[0], pair[1]))
+		}
+	}
+	return warnings
+}
+
 // disclosures is the overlay a disclosing bundle carries: the retained
 // originals of the records in options.cited (AssembleBundle sets the root's
 // citationClosure; nil is every leaf, as a plugin's Disclosures call asks).
@@ -840,6 +915,15 @@ func bundleCommands() []*cobra.Command {
 			// A permalink opens the same page, hosted.
 			if permalink && hasMLDSARecord(value, cose) {
 				return errMLDSAPage
+			}
+			if disclosure || permalink {
+				raw, err := json.Marshal(value)
+				if err != nil {
+					return err
+				}
+				for _, warning := range unfollowedCitations(readCitationView(raw), root, closureDepth) {
+					fmt.Fprintln(c.ErrOrStderr(), "warning: "+warning)
+				}
 			}
 			// A disclose, and any bundle a plugin's log builds, is on record
 			// before its files are written.

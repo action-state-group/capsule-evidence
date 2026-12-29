@@ -182,7 +182,8 @@ func (c *Cadence) hostReceiptFor(ctx context.Context, n uint64, proofs []HostMem
 }
 
 // OldestUnwitnessed is the MMR size of the oldest finished checkpoint of the
-// shelf that no witness has registered, false when there is none.
+// shelf that no witness covers, by direct registration or through a host chain
+// (AdoptHostProofs), false when there is none.
 func (c *Cadence) OldestUnwitnessed(ctx context.Context) (size uint64, ok bool, err error) {
 	c.shelf.mu.Lock()
 	defer c.shelf.mu.Unlock()

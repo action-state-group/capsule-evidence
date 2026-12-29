@@ -1138,6 +1138,9 @@ func addCheckpointCommands(logs *cobra.Command) {
 			return e
 		}
 		path, _ := c.Flags().GetString("proof")
+		if e := requirePath("--proof", path); e != nil {
+			return e
+		}
 		raw, e := ReadInput(path)
 		if e != nil {
 			return e

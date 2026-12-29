@@ -316,3 +316,32 @@ func TestErrorsMarshalEmpty(t *testing.T) {
 		assert.Equal(t, "{}", string(out))
 	}
 }
+
+// assertNamesTheFile runs a command without the file it reads: the refusal
+// names the flag or argument that takes it.
+func assertNamesTheFile(t *testing.T, name string, args ...string) {
+	t.Helper()
+	_, err := invoke(t, "", args...)
+	require.Error(t, err, "%v", args)
+	assert.Equal(t, 2, ExitCode(err), "%v", args)
+	assert.Contains(t, SafeError(err), name+" is required", "%v", args)
+}
+
+func TestACommandWithoutItsInputFileNamesTheFlag(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	p, _ := profileFixture(t)
+	require.NoError(t, SaveProfile(p, false))
+	assertNamesTheFile(t, "--request", "seal", "--profile", p.Name, "--output", "out.json")
+	assertNamesTheFile(t, "--request", "respond", "--profile", p.Name, "--output", "out.json")
+	assertNamesTheFile(t, "--capsule", "cll", "append", "--profile", p.Name)
+	assertNamesTheFile(t, "--proof", "cll", "verify", "--profile", p.Name)
+	assertNamesTheFile(t, "BUNDLE", "countersign", "verify", "", "--profile", p.Name, "--directory", "d.json")
+	assertNamesTheFile(t, "KEY_FILE", "key", "show-public", "")
+
+	// A plugin mounts remote; its request names its own flag.
+	remote := RemoteCommand()
+	remote.SetArgs([]string{"request"})
+	remote.SilenceErrors, remote.SilenceUsage = true, true
+	err := remote.Execute()
+	assert.Contains(t, SafeError(err), "--request is required")
+}
