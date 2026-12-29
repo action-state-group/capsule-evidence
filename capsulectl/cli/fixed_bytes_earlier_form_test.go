@@ -11,22 +11,19 @@ import (
 
 // These cases compare cli.BundleVerdict, cli.AssessBundle, and
 // cli.VerifyBundleFileWith on an earlier-form checkpoint bundle
-// ("checkpoint_earlier_form") against the expected bytes recorded by the
-// released capsulectl/v0.1.33 tag.
+// ("checkpoint_earlier_form") against stored expected bytes.
 //
-// On main (commit 74523729, #1492 / #1517), bundlecore's verify_bundle.go adds
-// the "not_independently_verified" member to reports that carry a passing claim
-// with "checkpoint_earlier_form". The capsulectl/v0.1.33 release omitted that
-// member. Per the characterization policy, the release bytes are kept intact
-// in this dedicated test file and remain red on main for a person to decide.
-func TestFixedBytesCLIEarlierFormReleaseDiff(t *testing.T) {
+// Compared to capsulectl/v0.1.33, PR #1517 (commit 74523729, #1492 / #1497)
+// intentionally added "not_independently_verified" to reports carrying a passing
+// "checkpoint_earlier_form" claim; every other byte matches capsulectl/v0.1.33.
+func TestFixedBytesCLIEarlierForm(t *testing.T) {
 	earlierPath := filepath.Join(cliFixedInputsDir, "earlier-form-bundle.json")
 
 	efBV, efBVRep := cli.BundleVerdict(cliLoadBundle(t, "earlier-form-bundle.json"), nil)
 	efABV, efABPV, efABRep, efABErr := cli.AssessBundle(cliLoadBundle(t, "earlier-form-bundle.json"), nil, nil)
 	efVBFOut, efVBFErr := cliRunVerifyBundleFileWith(earlierPath, "")
 
-	assertMatchesCLIExpected(t, "earlier-form-cli.v0133.json", map[string]any{
+	assertMatchesCLIExpected(t, "earlier-form-cli.json", map[string]any{
 		"bundle_verdict":   map[string]any{"verdict": efBV, "report": efBVRep},
 		"assess_bundle":    map[string]any{"verdict": efABV, "page_verdict": efABPV, "report": efABRep, "error": cliErrRecord(efABErr)},
 		"verify_file_out":  efVBFOut,

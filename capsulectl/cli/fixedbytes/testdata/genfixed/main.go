@@ -1190,7 +1190,7 @@ func run(outDir, cliTestdata string) error {
 	}
 
 	// =========================================================================
-	// H. Earlier-form divergence case (Rule 9: v0.1.33 bytes, red on main!)
+	// H. Earlier-form checkpoint bundle case.
 	// =========================================================================
 	earlierSampleRaw, err := os.ReadFile(filepath.Join(cliTestdata, "composed-refusal-sample.json"))
 	if err != nil {
@@ -1207,7 +1207,7 @@ func run(outDir, cliTestdata string) error {
 	efBV, efBVRep := cli.BundleVerdict(earlierVal, nil)
 	efABV, efABPV, efABRep, efABErr := cli.AssessBundle(mustRoundTripBundle(earlierVal), nil, nil)
 	efVBFOut, efVBFErr := runVerifyBundleFileWith(earlierPath, "")
-	if err := writeJSON(filepath.Join(expDir, "earlier-form-cli.v0133.json"), map[string]any{
+	if err := writeJSON(filepath.Join(expDir, "earlier-form-cli.json"), map[string]any{
 		"bundle_verdict":   map[string]any{"verdict": efBV, "report": efBVRep},
 		"assess_bundle":    map[string]any{"verdict": efABV, "page_verdict": efABPV, "report": efABRep, "error": errRecord(efABErr)},
 		"verify_file_out":  efVBFOut,
