@@ -18,4 +18,6 @@ func TestVerifyHistoryHelpStatesTheMessageShape(t *testing.T) {
 	usage := verify.Flags().Lookup("history").Usage
 	assert.Contains(t, usage, "{media_type, octets_text}")
 	assert.Contains(t, usage, `"media_type": "application/json"`)
+	// The printed staple holds the JSON itself: wrapping it would change what is checked.
+	assert.Contains(t, usage, "given unchanged")
 }

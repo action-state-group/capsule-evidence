@@ -4,5 +4,5 @@
 
 ### Fixed: small documentation and help gaps (#1078, #978, #1438, #939)
 
-- `capsulectl verify --history` help states that the file's messages are `{media_type, octets_text}` objects.
+- `capsulectl verify --history` help states that a `{history, request, reply}` file's messages are `{media_type, octets_text}` objects, and that a printed staple is given unchanged.
 - The changelog's `ledger import` sentences say when a checkpoint chain continues or is refused, and name the library in the 0.19.0 note.
