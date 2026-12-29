@@ -58,9 +58,6 @@
   "nountypedmap": 52,
   "safetyassert": 16
  },
- "go/store/adapter/acp": {
-  "noerrorassert": 1
- },
  "go/store/adapter/internal/ijson": {
   "noadhoctypeswitch": 1,
   "noanyreturn": 2
