@@ -6,6 +6,12 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+### Changed (rust): agent-action-capsule 0.26, evidence-request 0.15 and checkpointed-local-log 0.19
+
+The three Rust crates take `agent-action-capsule` 0.26.0, `evidence-request` 0.15.0 and `checkpointed-local-log` 0.19.0, so an application that passes types of these crates to them must take the same versions. A record that declares `digest_alg` has no valid signature in these crates, and a backfilled record whose times are not RFC 3339 date-times fails verification ([#1452](https://github.com/action-state-group/capsule-evidence/issues/1452)). A checkpoint of an older book, in the draft -01 claims form, is still read and verifies. A repeated member name is still refused, but the error text is now `repeated object member name`. A checkpoint whose log id is empty gets no signed COSE statement: the log library signs none without an issuer. ([#1420](https://github.com/action-state-group/capsule-evidence/issues/1420))
+
+## 0.31.0 — 2026-12-29
+
 ### Added: `answer()` on a database ledger
 
 - `answer()` and `answering_public_key()` take `answering_key_path=`, so a `mysql://` or `postgres://` ledger can answer an Evidence Request (#1393).
@@ -60,10 +66,6 @@ With this release, a Python program that already passes `salt_digests=True` writ
 ### Changed (adapters): the Dapr adapter's libraries
 
 `adapters/dapr` takes `capsule-evidence/go` v0.19.0 and, through it, `agent-action-capsule/go` v0.39.0 (v0.40.0 with the commitment mark). Its two committed examples export and verify with the same output as before. ([#1420](https://github.com/action-state-group/capsule-evidence/issues/1420))
-
-### Changed (rust): agent-action-capsule 0.26, evidence-request 0.15 and checkpointed-local-log 0.19
-
-The three Rust crates take `agent-action-capsule` 0.26.0, `evidence-request` 0.15.0 and `checkpointed-local-log` 0.19.0, so an application that passes types of these crates to them must take the same versions. A record that declares `digest_alg` has no valid signature in these crates, and a backfilled record whose times are not RFC 3339 date-times fails verification ([#1452](https://github.com/action-state-group/capsule-evidence/issues/1452)). A checkpoint of an older book, in the draft -01 claims form, is still read and verifies. A repeated member name is still refused, but the error text is now `repeated object member name`. A checkpoint whose log id is empty gets no signed COSE statement: the log library signs none without an issuer. ([#1420](https://github.com/action-state-group/capsule-evidence/issues/1420))
 
 ### Fixed: what a witness is sent, and four stops in the share-one-action starter
 
