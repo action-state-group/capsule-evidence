@@ -249,6 +249,36 @@ func TestAValueSpelledLikeTheSwitchIsNotTheSwitch(t *testing.T) {
 	assert.Empty(t, out)
 }
 
+// After the guided set-up printed the lines to paste, the result names no
+// other next step; where it printed none, the next step stays
+// (capsule-evidence#1480).
+func TestTheGuidedSetUpNamesOneNextStep(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(resultJSONEnv, "")
+	for name, answers := range map[string]string{"cll": "me\n" + t.TempDir() + "\nmy-log\ncll\n\n", "none": "bare\n" + t.TempDir() + "\n\n\n"} {
+		out, err := os.CreateTemp(t.TempDir(), "stdout")
+		require.NoError(t, err)
+		args := []string{"profile", "create", "--interactive"}
+		root := NewCommandFor(args)
+		root.SetArgs(args)
+		root.SetIn(strings.NewReader(answers))
+		var stderr strings.Builder
+		code := runTo((&shell{terminal: true}).context(), root, "capsulectl", out, &stderr)
+		require.NoError(t, out.Close())
+		printed, err := os.ReadFile(out.Name())
+		require.NoError(t, err)
+		require.Equal(t, 0, code, stderr.String())
+		if name == "cll" {
+			assert.Contains(t, stderr.String(), "paste these lines")
+			assert.Equal(t, "Saved profile me.\n", string(printed))
+		} else {
+			assert.NotContains(t, stderr.String(), "paste these lines")
+			assert.Equal(t, "Saved profile bare.\nNext: capsulectl store init --profile bare\n", string(printed))
+		}
+		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	}
+}
+
 func TestPlainFormRegisteredByACommand(t *testing.T) {
 	cmd := &cobra.Command{Use: "mine"}
 	PlainForm(cmd, func(result []byte) string {

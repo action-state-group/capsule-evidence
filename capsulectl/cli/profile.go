@@ -1135,6 +1135,11 @@ func profileCommands() *cobra.Command {
 					if _, e := fmt.Fprint(c.ErrOrStderr(), next); e != nil {
 						return e
 					}
+					// The plain result then names no other next step.
+					if c.Annotations == nil {
+						c.Annotations = map[string]string{}
+					}
+					c.Annotations[stepsPrinted] = "yes"
 				}
 			}
 			result := map[string]string{"profile": p.Name, "status": "saved"}

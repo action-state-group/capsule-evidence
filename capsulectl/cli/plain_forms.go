@@ -132,13 +132,19 @@ func shellWord(s string) string {
 
 var plainWord = regexp.MustCompile(`^[A-Za-z0-9_./][A-Za-z0-9_./-]*$`)
 
-func savedProfile(_ *cobra.Command, result []byte) string {
+// stepsPrinted marks a command that already printed the next lines to paste.
+const stepsPrinted = "capsulectl/next-steps-printed"
+
+func savedProfile(c *cobra.Command, result []byte) string {
 	var r struct {
 		Name   string `json:"profile"`
 		Status string `json:"status"`
 	}
 	if !readOnly(result, &r) || r.Name == "" || r.Status != "saved" {
 		return ""
+	}
+	if c.Annotations[stepsPrinted] != "" {
+		return "Saved profile " + r.Name + "."
 	}
 	return "Saved profile " + r.Name + ".\nNext: capsulectl store init --profile " + r.Name
 }
