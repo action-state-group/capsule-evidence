@@ -449,10 +449,8 @@ class DaprAgentsCapsuleEmitter(CapsuleEmitterBase):
 
         Note on effect status (inherited from :meth:`record_hitl`): approval
         seals effect status ``dispatched``, rejection seals ``planned`` with
-        verdict ``blocked``. ``capsule_evidence.approval.list_pending`` treats a
-        ``blocked``/``planned`` record as awaiting resolution, so a definitive
-        human "no" still shows as pending there until a resolving record
-        follows; the disposition block itself is unambiguous.
+        verdict ``blocked``. ``capsule_evidence.approval.list_pending`` does not
+        list it: a person's "no" is final.
         """
         outcome: dict[str, Any] = {"approved": bool(approved)}
         if reason is not None:

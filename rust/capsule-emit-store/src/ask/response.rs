@@ -154,7 +154,18 @@ pub fn record_response(
         });
     }
     let digest = sha256_hex(reply);
-    let parsed = match parse_reply(reply, binding) {
+    let mut unread = false;
+    let read = match parse_reply(reply, binding) {
+        Err(e) => match without_unread_detail(reply, binding) {
+            Some(refusal) => {
+                unread = true;
+                Ok(refusal)
+            }
+            None => Err(e),
+        },
+        parsed => parsed,
+    };
+    let parsed = match read {
         Ok(parsed) => parsed,
         Err(e) => {
             let why = AskError::Invalid(format!("reply: {e}"));
@@ -171,7 +182,7 @@ pub fn record_response(
     };
     let carried = carried_receipts(reply, binding, anchor)?;
     let sent = sent_request(book, request_record_id)?;
-    let statement = match verify_reply(&sent, &parsed, keys, &carried) {
+    let mut statement = match verify_reply(&sent, &parsed, keys, &carried) {
         Ok(statement) => statement,
         Err(why) => {
             return Err(if claims_an_answer(reply, binding) {
@@ -181,6 +192,9 @@ pub fn record_response(
             })
         }
     };
+    if unread {
+        statement.insert("unread".into(), json!(["detail"]));
+    }
     let entry = Entry {
         record_type: record_types::RESPONSE.into(),
         epistemic_type: EpistemicType::ObservedEvent,
@@ -192,6 +206,51 @@ pub fn record_response(
     };
     let seal = book.seal_outcome(request_record_id, &entry, Some(reply))?;
     sealed_outcome(seal, &sent.digest)
+}
+
+/// A refusal whose `detail` is not a text string, read as the refusal without
+/// it; `detail` is outside the signed members (profile §6.3).
+fn without_unread_detail(reply: &[u8], binding: Binding) -> Option<Reply> {
+    // Strictly first: no repeated member, nothing trailing.
+    clean_names(reply, binding)?;
+    let mut members = Map::new();
+    let mut detail = false;
+    // Every other member is text as carried: re-encoding would turn a CBOR
+    // byte string into text and so mend a reply that is wrong elsewhere.
+    match binding {
+        Binding::Json => {
+            for (name, value) in decode_syntax(reply).ok()?.as_object()? {
+                match value {
+                    _ if name == "detail" => detail = !value.is_string(),
+                    Value::String(_) => {
+                        members.insert(name.clone(), value.clone());
+                    }
+                    _ => return None,
+                }
+            }
+        }
+        Binding::Cbor => {
+            let ciborium::Value::Map(entries) = ciborium::from_reader(reply).ok()? else {
+                return None;
+            };
+            for (name, value) in entries {
+                let name = name.into_text().ok()?;
+                if name == "detail" {
+                    detail = !value.is_text();
+                } else {
+                    members.insert(name, Value::String(value.into_text().ok()?));
+                }
+            }
+        }
+    }
+    if !detail || members.contains_key("artifact_digest") {
+        return None;
+    }
+    let octets = serde_json::to_vec(&members).ok()?;
+    match parse_reply(&octets, Binding::Json) {
+        Ok(refusal @ Reply::Refusal(_)) => Some(refusal),
+        _ => None,
+    }
 }
 
 /// The `profile` member of a recorded request, `None` when it has none.

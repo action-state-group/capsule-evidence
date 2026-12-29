@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -510,5 +511,37 @@ func TestABundleWithAWithheldClaimIsNotAVerifiedAnswer(t *testing.T) {
 	}
 	if _, err := VerifyBundleAnswer(bundle.JSON, ResponderKeys{Checkpoint: checkpointKeyID(77)}); !errors.Is(err, ErrInvalid) {
 		t.Fatal("a bundle anchored under another checkpoint key verified")
+	}
+}
+
+// A signed refusal whose one unsigned member cannot be read is the refusal it
+// signed; the record says which member it does not state.
+func TestARefusalWithAnUnreadableDetailIsStillTheOutcome(t *testing.T) {
+	ctx := context.Background()
+	responder, records := linkedBookOf(t, "requester")
+	requester := newFixture(t, "requester", 30).open(t)
+	sent, err := requester.Request(ctx, EvidenceRequest{Subject: Subject{Kind: SubjectRecord, Digest: records[0].RecordID}, Coverage: fresh()}, "book-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reply := respondAs(t, responder, sent.Message(), "a-stranger")
+	mustRefusal(t, reply, ReasonNotAuthorized)
+	var members map[string]json.RawMessage
+	if err = json.Unmarshal(reply.Message.Octets, &members); err != nil {
+		t.Fatal(err)
+	}
+	members["detail"] = json.RawMessage(`7`)
+	octets, err := json.Marshal(members)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorded, err := requester.RecordResponse(ctx, sent.RecordID, Message{Octets: octets, MediaType: MediaTypeJSON}, responderKeys(responder, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var statement ResponseStatement
+	if err = json.Unmarshal(recorded.Header.Statement, &statement); err != nil || statement.Outcome != OutcomeRefusal ||
+		statement.Failure != "" || !slices.Equal(statement.Unread, []string{"detail"}) {
+		t.Fatalf("the refusal as signed, detail unread: %+v %v", statement, err)
 	}
 }

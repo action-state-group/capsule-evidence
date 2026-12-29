@@ -273,6 +273,9 @@ type ResponseStatement struct {
 	// and absent otherwise.
 	Witness string `json:"witness,omitempty"`
 	Failure string `json:"failure,omitempty"`
+	// Unread names the unsigned members of a signed refusal that could not
+	// be read and are not stated here. The signed members verified.
+	Unread []string `json:"unread,omitempty"`
 }
 
 // Response outcomes as recorded by a requester. Artifact and refusal are two
@@ -468,7 +471,13 @@ func (b *Book) RecordResponse(ctx context.Context, requestRecordID string, reply
 		}
 		return Record{}, err
 	}
+	var unread []string
 	parsed, err := ParseReply(reply)
+	if err != nil {
+		if refusal, ok := withoutUnreadDetail(reply); ok {
+			parsed, unread, err = refusal, []string{"detail"}, nil
+		}
+	}
 	if err != nil {
 		if claimsAnAnswer(reply) {
 			err = b.noteUnverified(ctx, requestRecordID, digestBytes(reply.Octets), err)
@@ -498,6 +507,7 @@ func (b *Book) RecordResponse(ctx context.Context, requestRecordID string, reply
 		}
 		return Record{}, err
 	}
+	statement.Unread = unread
 	body, err := json.Marshal(statement)
 	if err != nil {
 		return Record{}, err
@@ -1045,4 +1055,37 @@ func (b *Book) ReplyOctets(ctx context.Context, responseRecordID string) ([]byte
 		return nil, fmt.Errorf("%w: response %s was recorded without its reply octets", ErrNotFound, responseRecordID)
 	}
 	return b.resolveLocked(ctx, responseRecordID, record.Header.PayloadCommitments[0])
+}
+
+// withoutUnreadDetail reads a refusal whose detail is not a text string as the
+// refusal without it. detail is outside the signed members (profile §6.3), so
+// the signature is still checked over everything it covers.
+func withoutUnreadDetail(reply Message) (Reply, bool) {
+	// Strictly first, as the other two stores do: in CBOR, deterministic encoding.
+	if cleanFields(reply) == nil {
+		return Reply{}, false
+	}
+	value, err := evidencerequest.Decode(reply)
+	members, ok := value.(map[string]any)
+	if err != nil || !ok || members["artifact_digest"] != nil {
+		return Reply{}, false
+	}
+	detail, present := members["detail"]
+	if _, text := detail.(string); !present || text {
+		return Reply{}, false
+	}
+	delete(members, "detail")
+	// Every other member is text, as decoded: re-encoding would turn a CBOR
+	// byte string into text and so mend a reply that is wrong elsewhere.
+	for _, member := range members {
+		if _, text := member.(string); !text {
+			return Reply{}, false
+		}
+	}
+	octets, err := evidencerequest.EncodeJCS(members)
+	if err != nil {
+		return Reply{}, false
+	}
+	parsed, err := ParseReply(Message{Octets: octets, MediaType: MediaTypeJSON})
+	return parsed, err == nil && parsed.Refusal != nil
 }

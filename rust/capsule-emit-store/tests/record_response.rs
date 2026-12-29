@@ -1401,7 +1401,6 @@ fn a_refusal_outside_its_wire_form_records_nothing() {
     let upper = good["sig"].as_str().unwrap().to_ascii_uppercase();
     for (member, value) in [
         ("sig", json!(upper)),
-        ("detail", json!(5)),
         ("policy_digest", json!(5)),
         ("policy_digest", json!("")),
     ] {
@@ -1880,4 +1879,21 @@ fn which_refused_replies_are_noted() {
             );
         }
     }
+}
+
+/// A signed refusal whose one unsigned member cannot be read is the refusal it
+/// signed; the record says which member it does not state.
+#[test]
+fn a_refusal_with_an_unreadable_detail_is_still_the_outcome() {
+    let pin = "0".repeat(64);
+    let request = checkpoints_request(&pin);
+    let mut holder = Holder::new();
+    let mut refusal: Value =
+        serde_json::from_slice(&holder.reply(&request, Binding::Json)).unwrap();
+    assert!(refusal.get("reason").is_some(), "{refusal}");
+    refusal["detail"] = json!(7);
+    let octets = serde_json::to_vec(&refusal).unwrap();
+    let statement = record(&request, &octets, Binding::Json, &keys());
+    assert_eq!(statement["outcome"], "refusal");
+    assert_eq!(statement["unread"], json!(["detail"]));
 }
