@@ -4,7 +4,6 @@ package store
 
 import (
 	"context"
-	"encoding/json"
 	"encoding/json/jsontext"
 	"testing"
 	"time"
@@ -14,15 +13,21 @@ import (
 
 func TestAMarkedAgentInputDigestCommitsNoHeader(t *testing.T) {
 	header := []byte(`{"a":1}`)
-	for _, mark := range []string{"", "salted-pair/1", "salted-pair/2"} {
-		var binding capsuleBinding
-		binding.ModelAttestation.ComputeAttestation.AgentInputDigest = digestBytes(header)
-		if mark != "" {
-			binding.ModelAttestation.ComputeAttestation.AgentInputCommitment = json.RawMessage(`"` + mark + `"`)
+	for compute, commits := range map[string]bool{
+		`{}`: true,
+		`{"AGENT_INPUT_COMMITMENT":"salted-pair/1"}`: true,
+		`{"agent_input_commitment":"salted-pair/1"}`: false,
+		`{"agent_input_commitment":"salted-pair/2"}`: false,
+		`{"agent_input_commitment":null}`:            false,
+		`{"agent_input_commitment":7}`:               false,
+	} {
+		decoded, err := decodeJSON([]byte(`{"model_attestation":{"compute_attestation":` + compute + `}}`))
+		if err != nil {
+			t.Fatal(err)
 		}
-		err := checkCapsuleBinding(binding, map[string]any{}, header)
-		if (err == nil) != (mark == "") {
-			t.Errorf("mark %q: %v", mark, err)
+		err = checkCapsuleBinding(digestBytes(header), decoded.(map[string]any), header)
+		if (err == nil) != commits {
+			t.Errorf("%s: %v", compute, err)
 		}
 	}
 }
