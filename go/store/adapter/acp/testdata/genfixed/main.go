@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Standalone generator for fixed-bytes characterization inputs and expected
-// outputs of package acp. Run explicitly against the pinned release tag
-// (go/v0.19.0), never from `go test`:
+// outputs of package acp. Run explicitly in a checkout of the pinned release
+// tag (go/v0.19.0), never from `go test`:
 //
-//	cd go && go run ./store/adapter/acp/testdata/genfixed -out ./store/adapter/acp/testdata/fixed
+//	git worktree add --detach /tmp/acp-v0190 go/v0.19.0
+//	cd /tmp/acp-v0190/go && go run ./store/adapter/acp/testdata/genfixed -out <repo>/go/store/adapter/acp/testdata/fixed
 package main
 
 import (
@@ -45,7 +46,7 @@ type fixedPropertyRow struct {
 	Method       string            `json:"method"`
 	Detail       string            `json:"detail"`
 	DetailFields map[string]string `json:"detail_fields,omitempty"`
-	WireJSON     json.RawMessage   `json:"wire_json"`
+	WireJSON     string            `json:"wire_json"`
 }
 
 type fixedCheckExpected struct {
@@ -299,7 +300,7 @@ func snapshotRows(rs []adapter.PropertyResult) []fixedPropertyRow {
 			Method:       r.Method,
 			Detail:       r.Detail,
 			DetailFields: r.DetailFields,
-			WireJSON:     json.RawMessage(wire),
+			WireJSON:     string(wire),
 		}
 	}
 	return out
@@ -459,7 +460,10 @@ func buildHTTPMessageCases() []fixedCheckInput {
 		{Name: "valid-order-event-malformed-sig-format", RawText: httpPost([]string{"Host: platform.example", "Merchant-Signature: v1=zz"}, baseOrderEvent, false), Policy: emptyP},
 		{Name: "valid-order-event-without-sig-header", RawText: httpPost([]string{"Host: platform.example", "Content-Type: application/json"}, baseOrderEvent, false), Policy: emptyP},
 		{Name: "valid-status-line-lf-only-and-identity-encoding", RawText: "HTTP/1.1 200 OK\nContent-Type: application/json\nContent-Encoding: identity\n\n" + baseOrderEvent, Policy: emptyP},
+		{Name: "valid-header-only-no-start-line", RawText: "Merchant-Signature: " + validSig + "\r\nContent-Type: application/json\r\n\r\n" + baseOrderEvent, Policy: pinDigest([]byte(baseOrderEvent))},
+		{Name: "valid-header-only-lf-no-sig", RawText: "Content-Type: application/json\n\n" + baseOrderEvent, Policy: emptyP},
 		{Name: "valid-mixed-header-case-merchant-signature", RawText: httpPost([]string{"Host: platform.example", "merchant-SIGNATURE: " + validSig}, baseOrderEvent, false), Policy: emptyP},
+		{Name: "refusal-http-body-json-array", RawText: "Content-Type: application/json\r\n\r\n[]", Policy: emptyP},
 		{Name: "refusal-transfer-encoding-chunked", RawText: httpPost([]string{"Host: platform.example", "Transfer-Encoding: chunked"}, baseOrderEvent, false), Policy: emptyP},
 		{Name: "refusal-content-encoding-gzip", RawText: httpPost([]string{"Host: platform.example", "Content-Encoding: gzip"}, baseOrderEvent, false), Policy: emptyP},
 		{Name: "refusal-duplicate-header", RawText: httpPost([]string{"Merchant-Signature: a", "merchant-signature: b"}, baseOrderEvent, false), Policy: emptyP},

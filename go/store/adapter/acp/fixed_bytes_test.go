@@ -18,9 +18,10 @@ import (
 // Fixed-bytes characterization tests for package acp.
 //
 // Inputs and expected outputs under testdata/fixed/ are generated separately
-// against the pinned release tag (go/v0.19.0) by:
+// in a checkout of the pinned release tag (go/v0.19.0) by:
 //
-//	cd go && go run ./store/adapter/acp/testdata/genfixed
+//	git worktree add --detach /tmp/acp-v0190 go/v0.19.0
+//	cd /tmp/acp-v0190/go && go run ./store/adapter/acp/testdata/genfixed -out <repo>/go/store/adapter/acp/testdata/fixed
 //
 // These tests only read those files and never rewrite them.
 
@@ -45,7 +46,7 @@ type fixedPropertyRow struct {
 	Method       string            `json:"method"`
 	Detail       string            `json:"detail"`
 	DetailFields map[string]string `json:"detail_fields,omitempty"`
-	WireJSON     json.RawMessage   `json:"wire_json"`
+	WireJSON     string            `json:"wire_json"`
 }
 
 type fixedCheckExpected struct {
@@ -115,7 +116,7 @@ func fixedSnapshotRows(t *testing.T, rs []adapter.PropertyResult) []fixedPropert
 			Method:       r.Method,
 			Detail:       r.Detail,
 			DetailFields: r.DetailFields,
-			WireJSON:     json.RawMessage(wire),
+			WireJSON:     string(wire),
 		}
 	}
 	return out
