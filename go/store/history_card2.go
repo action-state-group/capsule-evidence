@@ -6,8 +6,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/hex"
-	"encoding/json/jsontext"
-	jsonv2 "encoding/json/v2"
 	"fmt"
 	"slices"
 
@@ -141,36 +139,9 @@ func (b *Book) checkpointsRange(ctx context.Context, chain []Checkpoint, anchor 
 	return history, toAnchor, nil
 }
 
-type checkpointRangeWire struct {
-	History             jsontext.Value `json:"history"`
-	ConsistencyToAnchor jsontext.Value `json:"consistency_to_anchor"`
-}
-
-type historyCard2Wire struct {
-	Anchor         jsontext.Value `json:"anchor"`
-	Derivation     jsontext.Value `json:"derivation"`
-	EvidenceStream jsontext.Value `json:"evidence_stream"`
-	History        jsontext.Value `json:"history"`
-	Subject        jsontext.Value `json:"subject"`
-	Window         jsontext.Value `json:"window"`
-}
-
-type historyCard2EntryWire struct {
-	Position                jsontext.Value `json:"position"`
-	Checkpoint              jsontext.Value `json:"checkpoint"`
-	Receipts                jsontext.Value `json:"receipts"`
-	ConsistencyFromPrevious jsontext.Value `json:"consistency_from_previous"`
-}
-
-func decodeHistoryCard2Entry(item jsontext.Value) (historyCard2EntryWire, bool) {
-	if !jsKeysExactly(item, "position", "checkpoint", "receipts", "consistency_from_previous") {
-		return historyCard2EntryWire{}, false
-	}
-	var entry historyCard2EntryWire
-	if err := jsonv2.Unmarshal(item, &entry); err != nil {
-		return historyCard2EntryWire{}, false
-	}
-	return entry, true
+func historyCard2Entry(history jsonNode, i int) (jsonNode, bool) {
+	entry, _ := history.elem(i)
+	return entry, entry.keysExactly("position", "checkpoint", "receipts", "consistency_from_previous")
 }
 
 // freshnessOfStatement binds the envelope's stated freshness to the anchor's
@@ -194,46 +165,39 @@ func verifyCheckpointRange(req EvidenceRequest, e Envelope, checkpointKey string
 	bad := func(why string) error {
 		return fmt.Errorf("%w: anchor_inclusion: the checkpoint range %s", ErrInvalid, why)
 	}
-	if _, err := evidencerequest.DecodeJSON(e.Artifact); err != nil || !jsKeysExactly(e.Artifact, "history", "consistency_to_anchor") {
+	decoded, err := evidencerequest.DecodeJSON(e.Artifact)
+	card := jsonNode{value: decoded}
+	if err != nil || !card.keysExactly("history", "consistency_to_anchor") {
 		return nil, bad("is not a map with the members history and consistency_to_anchor")
 	}
-	var card checkpointRangeWire
-	if err := jsonv2.Unmarshal(e.Artifact, &card); err != nil {
-		return nil, bad("is not a map with the members history and consistency_to_anchor")
-	}
-	var history []jsontext.Value
-	if card.History.Kind() == '[' {
-		_ = jsonv2.Unmarshal(card.History, &history)
-	}
+	history := card.get("history")
+	historyLen, _ := history.arrayLen()
 	first, last := req.Subject.Range[0], req.Subject.Range[1]
-	if uint64(len(history)) != last-first+1 {
+	if uint64(historyLen) != last-first+1 {
 		return nil, bad("does not hold one entry per position")
 	}
 	var previous signedCheckpoint
 	var raw []byte
 	var listed []Checkpoint
-	for i, item := range history {
-		entry, ok := decodeHistoryCard2Entry(item)
+	for i := 0; i < historyLen; i++ {
+		entry, ok := historyCard2Entry(history, i)
 		if !ok {
 			return nil, bad(fmt.Sprintf("entry %d has members other than a position, checkpoint, receipts and consistency proof", i))
 		}
-		if entry.Position.Kind() != '0' {
+		if position, ok := evidencerequest.UintValue(entry.get("position").value); !ok || position != first+uint64(i) {
 			return nil, bad(fmt.Sprintf("entry %d is not at position %d", i, first+uint64(i)))
 		}
-		if position, ok := evidencerequest.UintValue(evidencerequest.JSONNumber(entry.Position)); !ok || position != first+uint64(i) {
-			return nil, bad(fmt.Sprintf("entry %d is not at position %d", i, first+uint64(i)))
-		}
-		var receipts []jsontext.Value
-		if entry.Receipts.Kind() != '[' || jsonv2.Unmarshal(entry.Receipts, &receipts) != nil {
+		receiptLen, ok := entry.get("receipts").arrayLen()
+		if !ok {
 			return nil, bad(fmt.Sprintf("entry %d's receipts are not a list", i))
 		}
 		// A receipt's check is the card checker's (evidencerequest), which
 		// takes a whole card; this requester cannot judge one in a range, so
 		// it fails closed rather than accept one unread.
-		if len(receipts) > 0 {
+		if receiptLen > 0 {
 			return nil, bad(fmt.Sprintf("entry %d lists receipts, which this requester cannot check in a range", i))
 		}
-		text, _ := jsString(entry.Checkpoint)
+		text, _ := entry.get("checkpoint").str()
 		if !lowerHex(text) {
 			return nil, bad(fmt.Sprintf("entry %d's checkpoint is not hex", i))
 		}
@@ -242,8 +206,9 @@ func verifyCheckpointRange(req EvidenceRequest, e Envelope, checkpointKey string
 		if err != nil {
 			return nil, fmt.Errorf("anchor_inclusion: entry %d: %w", i, err)
 		}
-		proof, isText := jsString(entry.ConsistencyFromPrevious)
-		if (i == 0) != (entry.ConsistencyFromPrevious.Kind() == 'n') || (i > 0 && (!isText || !lowerHex(proof))) {
+		proofNode := entry.get("consistency_from_previous")
+		proof, isText := proofNode.str()
+		if (i == 0) != !proofNode.present() || (i > 0 && (!isText || !lowerHex(proof))) {
 			return nil, bad(fmt.Sprintf("entry %d is not a checkpoint with its consistency proof", i))
 		}
 		if i > 0 {
@@ -267,13 +232,14 @@ func verifyCheckpointRange(req EvidenceRequest, e Envelope, checkpointKey string
 	// consistency_to_anchor binds the answer to the coverage anchor: null
 	// when the last entry is the anchor, else a proof to the anchor's
 	// checkpoint, which the envelope carries as material.
-	if card.ConsistencyToAnchor.Kind() == 'n' {
+	toAnchor := card.get("consistency_to_anchor")
+	if !toAnchor.present() {
 		if digestBytes(raw) != e.Anchor.Digest {
 			return nil, bad("ends before its anchor and carries no consistency_to_anchor")
 		}
 		return raw, freshnessOfStatement(e, raw)
 	}
-	text, isText := jsString(card.ConsistencyToAnchor)
+	text, isText := toAnchor.str()
 	if !isText || !lowerHex(text) {
 		return nil, bad("has a consistency_to_anchor that is not hex")
 	}
@@ -359,36 +325,30 @@ func checkHistoryCard2(artifact []byte, anchor, checkpointKey string) ([]byte, e
 	if err != nil || !ok {
 		return nil, bad("is not a JSON object")
 	}
-	if !jsKeysExactly(artifact, "anchor", "derivation", "evidence_stream", "history", "subject", "window") {
+	cardNode := jsonNode{value: decoded}
+	if !cardNode.keysExactly("anchor", "derivation", "evidence_stream", "history", "subject", "window") {
 		return nil, bad("has members other than the card's")
 	}
-	var wire historyCard2Wire
-	if err := jsonv2.Unmarshal(artifact, &wire); err != nil {
-		return nil, bad("is not a JSON object")
-	}
-	derivation, _ := jsString(wire.Derivation)
-	cardAnchor, _ := jsString(wire.Anchor)
-	stream, _ := jsString(wire.EvidenceStream)
-	var subject historyCardSubjectWire
-	subjectOK := wire.Subject.Kind() == '{' && jsonv2.Unmarshal(wire.Subject, &subject) == nil &&
-		((jsKeysExactly(wire.Subject, "checkpoints") && subject.Checkpoints.Kind() == 'n') ||
-			(jsKeysExactly(wire.Subject, "full_history") && subject.FullHistory.Kind() == 'n'))
-	if derivation != DerivationHistoryCard2 || cardAnchor != anchor || stream == "" || !subjectOK {
+	derivation, _ := cardNode.get("derivation").str()
+	cardAnchor, anchorOK := cardNode.get("anchor").str()
+	stream, _ := cardNode.get("evidence_stream").str()
+	subject := cardNode.get("subject")
+	subjectOK := (subject.keysExactly("checkpoints") && !subject.get("checkpoints").present()) ||
+		(subject.keysExactly("full_history") && !subject.get("full_history").present())
+	if derivation != DerivationHistoryCard2 || !anchorOK || cardAnchor != anchor || stream == "" || !subjectOK {
 		return nil, bad("does not name its derivation, anchor, stream and subject")
 	}
 	// The profile's artifact carries these members of an entry and no other,
 	// the disclosure scan's declared field set.
-	var entries []jsontext.Value
-	if wire.History.Kind() == '[' {
-		_ = jsonv2.Unmarshal(wire.History, &entries)
-	}
-	checkpoints := make([]string, len(entries))
-	for i, item := range entries {
-		entry, ok := decodeHistoryCard2Entry(item)
+	history := cardNode.get("history")
+	historyLen, _ := history.arrayLen()
+	checkpoints := make([]string, historyLen)
+	for i := 0; i < historyLen; i++ {
+		entry, ok := historyCard2Entry(history, i)
 		if !ok {
 			return nil, bad(fmt.Sprintf("entry %d has members other than a position, checkpoint, receipts and consistency proof", i))
 		}
-		checkpoints[i], _ = jsString(entry.Checkpoint)
+		checkpoints[i], _ = entry.get("checkpoint").str()
 	}
 	key := checkpointKey
 	if key == "" && len(checkpoints) > 0 {
