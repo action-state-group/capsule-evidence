@@ -12,7 +12,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"reflect"
+	"reflect" //nolint:antislop // json.UnmarshalTypeError names the destination as a reflect.Type
 	"regexp"
 	"strings"
 

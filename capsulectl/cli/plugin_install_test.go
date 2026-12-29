@@ -1411,12 +1411,12 @@ func TestDriftWarningAndDoctorCompareCoreVersion(t *testing.T) {
 	launcher("v0.2.0")
 	check, issue := pluginInstallCheck("deal")
 	assert.Empty(t, issue)
-	assert.Equal(t, "matches", check["version_check"])
-	assert.Equal(t, "v1.4.0", check["version"], "doctor reports the plugin's own version")
+	assert.Equal(t, "matches", check.VersionCheck)
+	assert.Equal(t, "v1.4.0", *check.Version, "doctor reports the plugin's own version")
 
 	launcher("v0.1.9")
 	check, issue = pluginInstallCheck("deal")
-	assert.Equal(t, "mismatch", check["version_check"])
+	assert.Equal(t, "mismatch", check.VersionCheck)
 	assert.Contains(t, issue, "is built for capsulectl v0.1.9, this capsulectl is v0.2.0")
 	assert.Contains(t, issue, "use capsulectl v0.1.9 with it, or install a build of the plugin for v0.2.0 if one is published")
 }

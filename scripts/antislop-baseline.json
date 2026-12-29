@@ -2,16 +2,13 @@
  "adapters/dapr/aacexport": {
   "nountypedmap": 1
  },
- "capsulectl/bundlecheck": {
-  "nountypedmap": 6
- },
  "capsulectl/cli": {
   "noadhoctypeswitch": 4,
-  "noanyreturn": 5,
+  "noanyreturn": 4,
   "nomonkeypatch": 88,
-  "noreflect": 2,
-  "nountypedmap": 30,
-  "safetyassert": 5
+  "noreflect": 1,
+  "nountypedmap": 25,
+  "safetyassert": 4
  },
  "capsulectl/internal/bundlecore": {
   "noreflect": 1,
