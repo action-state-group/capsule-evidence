@@ -96,6 +96,7 @@ from typing import Any
 
 from .core import (
     _DEFAULT_LEDGER,
+    _NOTHING_STATED,
     _UNSET,
     EmitResult,
     LogEntry,
@@ -219,7 +220,7 @@ def _state_nothing(kwargs: dict[str, Any]) -> None:
             raise ValueError("disposition_authority needs a decision, approver or verdict to be recorded with")
         kwargs.pop("decision", None)
         kwargs.pop("approver", None)
-        kwargs.update(verdict=None, _states_nothing=True)
+        kwargs.update(verdict=None, _states_nothing=_NOTHING_STATED)
 
 
 def seal(*args: Any, action: Any = _ACTION_UNSET, **kwargs: Any) -> Capsule:

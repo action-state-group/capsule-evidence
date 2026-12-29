@@ -661,6 +661,10 @@ class LogEntry:
         return f"LogEntry(capsule_id={self.capsule_id!r}) #logged @ leaf {self.seq}"
 
 
+#: What seal() passes as _states_nothing; no caller's own value equals it.
+_NOTHING_STATED = object()
+
+
 def _require_errored_status(verdict: str | None, effect: Any) -> None:
     """An errored action may have done something: the caller says it was sent,
     and the status is never filled in for them."""
@@ -798,7 +802,7 @@ def _emit_capsule_at(
     payload_members: dict[str, Any] | None = None,
     provenance_mode: ProvenanceMode | None = None,
     provenance: str | None = None,
-    _states_nothing: bool = False,
+    _states_nothing: object = None,
     action_id: str | None = None,
     decision_id: Any = _UNSET,
 ) -> EmitResult:
@@ -1093,7 +1097,7 @@ def _emit_capsule_at(
 
     # seal() sets _states_nothing when its caller stated no disposition: none is
     # written, rather than one that says a policy accepted the action.
-    stated = not _states_nothing
+    stated = _states_nothing is not _NOTHING_STATED
     disposition = None
     if stated:
         disposition = Disposition(

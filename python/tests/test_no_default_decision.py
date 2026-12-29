@@ -88,6 +88,11 @@ def test_other_callers_that_pass_none_are_still_refused(tmp_path):
         received(b"abc", type="example", ledger=tmp_path / "ledger.jsonl", anchor=False, **nothing)
 
 
+def test_a_callers_own_value_cannot_drop_what_it_states(tmp_path):
+    capsule = _seal(tmp_path, decision="reject", verdict=None, _states_nothing=True)
+    assert capsule["disposition"]["decision"] == "reject"
+
+
 def test_a_plain_slot_composition_records_no_disposition(tmp_path):
     ledger = tmp_path / "ledger.jsonl"
     capsule = seal(did({"a": "1"}), ledger=ledger, anchor=False).capsule
