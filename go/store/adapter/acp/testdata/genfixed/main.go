@@ -4,7 +4,7 @@
 // outputs of package acp. Run explicitly in a checkout of the pinned release
 // tag (go/v0.19.0), never from `go test`:
 //
-//	git worktree add --detach /tmp/acp-v0190 go/v0.19.0
+//	mkdir -p /tmp/acp-v0190 && git archive go/v0.19.0 | tar -x -C /tmp/acp-v0190
 //	cd /tmp/acp-v0190/go && go run ./store/adapter/acp/testdata/genfixed -out <repo>/go/store/adapter/acp/testdata/fixed
 package main
 
