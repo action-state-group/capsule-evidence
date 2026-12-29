@@ -1,0 +1,74 @@
+{
+  "decode_bundle_json": {
+    "bad_error": {
+      "error": "the bundle file is not valid JSON",
+      "exit_code": 2,
+      "safe_error": "the bundle file is not valid JSON"
+    },
+    "valid_error": {
+      "error": "",
+      "exit_code": 0,
+      "safe_error": ""
+    },
+    "valid_n": "json.Number:9007199254740993"
+  },
+  "decode_json_ok": {
+    "error": {
+      "error": "",
+      "exit_code": 0,
+      "safe_error": ""
+    },
+    "value": {
+      "name": "fixed",
+      "count": 7
+    }
+  },
+  "decode_refusals": {
+    "empty": {
+      "error": "--sample is empty or ends before its JSON value is complete",
+      "exit_code": 2,
+      "safe_error": "--sample is empty or ends before its JSON value is complete"
+    },
+    "syntax": {
+      "error": "--sample is empty or ends before its JSON value is complete",
+      "exit_code": 2,
+      "safe_error": "--sample is empty or ends before its JSON value is complete"
+    },
+    "trailing": {
+      "error": "--sample must hold exactly one JSON value; more follows it",
+      "exit_code": 2,
+      "safe_error": "--sample must hold exactly one JSON value; more follows it"
+    },
+    "type": {
+      "error": "--sample: field count must be an integer, not string",
+      "exit_code": 2,
+      "safe_error": "--sample: field count must be an integer, not string"
+    },
+    "unknown": {
+      "error": "--sample has a field this command does not accept: \"extra\" (run the command with --help to see the fields it accepts)",
+      "exit_code": 2,
+      "safe_error": "--sample has a field this command does not accept: \"extra\" (run the command with --help to see the fields it accepts)"
+    }
+  },
+  "json_decode_reason_eof": "--flag could not be read as this command's JSON format (see --help)",
+  "json_value": {
+    "error": {
+      "error": "",
+      "exit_code": 0,
+      "safe_error": ""
+    },
+    "value": {
+      "big": 9007199254740993
+    }
+  },
+  "preserve_numbers": {
+    "big": "json.Number:9007199254740993",
+    "error": {
+      "error": "",
+      "exit_code": 0,
+      "safe_error": ""
+    },
+    "float_lit": "json.Number:700000.0",
+    "int_lit": "json.Number:700000"
+  }
+}

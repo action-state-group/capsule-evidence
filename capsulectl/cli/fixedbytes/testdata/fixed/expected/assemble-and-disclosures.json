@@ -1,0 +1,870 @@
+{
+  "assemble_refusals": {
+    "all_withhold": {
+      "error": "--payloads all discloses the root and everything it cites, so it cannot withhold any: a shared copy uses --payloads selected",
+      "exit_code": 2,
+      "safe_error": "--payloads all discloses the root and everything it cites, so it cannot withhold any: a shared copy uses --payloads selected"
+    },
+    "bad_payloads": {
+      "error": "--payloads must be all, selected, or none",
+      "exit_code": 2,
+      "safe_error": "--payloads must be all, selected, or none"
+    },
+    "bad_prod_key": {
+      "error": "producer key must be a 32-byte Ed25519 public key",
+      "exit_code": 2,
+      "safe_error": "producer key must be a 32-byte Ed25519 public key"
+    },
+    "bad_root": {
+      "error": "--root is required: the Capsule ID (64 hex) the bundle is built around",
+      "exit_code": 2,
+      "safe_error": "--root is required: the Capsule ID (64 hex) the bundle is built around"
+    },
+    "none_with_disc": {
+      "error": "--payloads none cannot be combined with disclosure",
+      "exit_code": 2,
+      "safe_error": "--payloads none cannot be combined with disclosure"
+    },
+    "unheld_artifact": {
+      "error": "log entry 1 is checkpointed but not in this profile's store: either a disclosure an earlier release appended as a bare digest, or a lost record; no bundle over this log can include it; start a new profile (or log id) for new reports",
+      "exit_code": 2,
+      "safe_error": "log entry 1 is checkpointed but not in this profile's store: either a disclosure an earlier release appended as a bare digest, or a lost record; no bundle over this log can include it; start a new profile (or log id) for new reports"
+    },
+    "wrong_log_id": {
+      "error": "the log's checkpoint names log cli-fixed-log-01, not wrong-log-id",
+      "exit_code": 1,
+      "safe_error": "operation failed; check input, selected profile, permissions and service availability (sensitive details suppressed)"
+    }
+  },
+  "bundle_all": {
+    "bundle_kind": "evidence-bundle/v2",
+    "bundle_version": "2",
+    "checkpoint": {
+      "cose": "0oRYbqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCAssHImMSHG_Ob2DQR6sAb1CPQ80_UIAixtHc_s_c03nA-iAXBjbGktZml4ZWQtbG9nLTAxAnBjbGktZml4ZWQtbG9nLTAxoFiHpmRraW5kbmNsbC1jaGVja3BvaW50aGxvZ19zaXplA2lpc3N1ZWRfYXR0MjAyNi0wMS0wMVQwMDowMjowMFppcHJldl9zaXplAGpjb21taXRtZW50WCBryhnkzVg3j_HcrYIVEELT_2aXjHXMxckDIfVti20qjW9wcmV2X2NvbW1pdG1lbnRAWEAI_BMc31OFjUWYw0fW1ZG5r3B0JDbdXJxSNoQIF0hGidL-0m_5YbGxgtP9Z4wv9EkErQcNyfa_LfLO4tSN83UP",
+      "key_id": "2cb072263121c6fce6f60d047ab006f508f43cd3f508022c6d1dcfecfdcd379c",
+      "log_id": "cli-fixed-log-01",
+      "mmr_size": 3,
+      "prev_root": "",
+      "prev_size": 0,
+      "root": "6bca19e4cd58378ff1dcad82151042d3ff66978c75ccc5c90321f56d8b6d2a8d",
+      "timestamp": "2026-01-01T00:02:00Z"
+    },
+    "completeness": {
+      "closure_depth": 2,
+      "missing": [],
+      "payloads_mode": "selected",
+      "records_mode": "complete",
+      "suppressed_fields": []
+    },
+    "completeness_certificate": {
+      "body_digests": [
+        "a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c",
+        "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c"
+      ],
+      "first_seq": 1,
+      "last_seq": 2,
+      "log_id": "cli-fixed-log-01",
+      "memberships": {
+        "a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c": {
+          "inclusion_proof": {
+            "kind": "inclusion",
+            "leaf_index": 0,
+            "peaks_left": [],
+            "peaks_right": [],
+            "size": 3,
+            "v": 1,
+            "witness": [
+              "1451bbce4ad180e8438e971477de6fa97d53979ed1c6c9866199289c3c2236a7"
+            ]
+          },
+          "log_coordinates": {
+            "leaf_index": 0,
+            "log_id": "cli-fixed-log-01",
+            "seq": 1
+          }
+        },
+        "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c": {
+          "inclusion_proof": {
+            "kind": "inclusion",
+            "leaf_index": 1,
+            "peaks_left": [],
+            "peaks_right": [],
+            "size": 3,
+            "v": 1,
+            "witness": [
+              "76798bf88af152d0169fd862f0201aaac48a1281ddd9309a68208a65e6af7ee2"
+            ]
+          },
+          "log_coordinates": {
+            "leaf_index": 1,
+            "log_id": "cli-fixed-log-01",
+            "seq": 2
+          }
+        }
+      },
+      "range_proof": {
+        "from_index": 0,
+        "from_seq": 1,
+        "size": 3,
+        "to_index": 1,
+        "to_seq": 2,
+        "witness": []
+      },
+      "range_root": "6bca19e4cd58378ff1dcad82151042d3ff66978c75ccc5c90321f56d8b6d2a8d"
+    },
+    "disclosures": {
+      "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c": {
+        "agent_input": {
+          "choice": "proceed",
+          "step": "child"
+        },
+        "agent_output": {
+          "verdict": "ok"
+        }
+      }
+    },
+    "extensions": {
+      "producer-key/v1": {
+        "public_key": "41f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b588"
+      }
+    },
+    "records": [
+      {
+        "action_id": "cli-fixed-act-0001",
+        "action_type": "fyi",
+        "assurance": {
+          "attestation_mode": "self_attested",
+          "effect_mode": "not_applicable",
+          "ledger_mode": "standalone"
+        },
+        "canonicalization_id": "jcs",
+        "capsule_id": "a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c",
+        "developer": "test-only-developer",
+        "format_version": "4",
+        "key_id": "41f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b588",
+        "model_attestation": {
+          "compute_attestation": {
+            "agent_input_digest": "4ba43cc60eafba5fc597cf64c87841c57dbfd40417fc1cdfa8c59a7cde563e79"
+          }
+        },
+        "operator": "test-only-operator",
+        "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582041f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b5880127a05820a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c5840060d9e57c63b61820b1d4bcbe95508a71495912461cb5b255582398b6161a63f150297f856200d1758b487c1dec6061a514db483848be2c875eae451b3143c0f",
+        "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+        "timestamp": "2026-01-01T00:00:00Z"
+      },
+      {
+        "action_id": "cli-fixed-act-0002",
+        "action_type": "fyi",
+        "assurance": {
+          "attestation_mode": "self_attested",
+          "effect_mode": "not_applicable",
+          "ledger_mode": "standalone"
+        },
+        "canonicalization_id": "jcs",
+        "capsule_id": "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c",
+        "decision_id": "dec-fixed-0001",
+        "developer": "test-only-developer",
+        "format_version": "4",
+        "key_id": "41f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b588",
+        "model_attestation": {
+          "compute_attestation": {
+            "agent_input_digest": "f21271497b1259336af64290aa8bf0f6964d80b1a83ef8cdfe8eba81c5fa30a5",
+            "agent_output_digest": "3d378d2165b6bdd03b38eec377f6351b5c67f754191952706f7fb9fa55ad40ee"
+          }
+        },
+        "operator": "test-only-operator",
+        "references": [
+          {
+            "citation_purpose": "acted_on",
+            "digest": "a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c",
+            "digest_alg": "sha256",
+            "type": "agent-action-capsule"
+          }
+        ],
+        "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582041f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b5880127a05820f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c5840e6243a389f313a504b20e09bd307a3aa7029a3c6a7876bbe3e6a863afdc8a24a06434a3cf8d418e0d581e3a3ed2f8af0747ed6a75335f65aad3f791833a6940b",
+        "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+        "timestamp": "2026-01-01T00:01:00Z"
+      }
+    ],
+    "root": "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c",
+    "verification": {
+      "checks": [
+        "graph_closure",
+        "interval_coverage",
+        "per_record_membership"
+      ],
+      "producer": "capsulectl"
+    }
+  },
+  "bundle_depth_0": {
+    "bundle_kind": "evidence-bundle/v2",
+    "bundle_version": "2",
+    "checkpoint": {
+      "cose": "0oRYbqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCAssHImMSHG_Ob2DQR6sAb1CPQ80_UIAixtHc_s_c03nA-iAXBjbGktZml4ZWQtbG9nLTAxAnBjbGktZml4ZWQtbG9nLTAxoFiHpmRraW5kbmNsbC1jaGVja3BvaW50aGxvZ19zaXplA2lpc3N1ZWRfYXR0MjAyNi0wMS0wMVQwMDowMjowMFppcHJldl9zaXplAGpjb21taXRtZW50WCBryhnkzVg3j_HcrYIVEELT_2aXjHXMxckDIfVti20qjW9wcmV2X2NvbW1pdG1lbnRAWEAI_BMc31OFjUWYw0fW1ZG5r3B0JDbdXJxSNoQIF0hGidL-0m_5YbGxgtP9Z4wv9EkErQcNyfa_LfLO4tSN83UP",
+      "key_id": "2cb072263121c6fce6f60d047ab006f508f43cd3f508022c6d1dcfecfdcd379c",
+      "log_id": "cli-fixed-log-01",
+      "mmr_size": 3,
+      "prev_root": "",
+      "prev_size": 0,
+      "root": "6bca19e4cd58378ff1dcad82151042d3ff66978c75ccc5c90321f56d8b6d2a8d",
+      "timestamp": "2026-01-01T00:02:00Z"
+    },
+    "completeness": {
+      "closure_depth": 0,
+      "missing": [],
+      "payloads_mode": "selected",
+      "records_mode": "complete",
+      "suppressed_fields": []
+    },
+    "completeness_certificate": {
+      "body_digests": [
+        "a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c",
+        "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c"
+      ],
+      "first_seq": 1,
+      "last_seq": 2,
+      "log_id": "cli-fixed-log-01",
+      "memberships": {
+        "a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c": {
+          "inclusion_proof": {
+            "kind": "inclusion",
+            "leaf_index": 0,
+            "peaks_left": [],
+            "peaks_right": [],
+            "size": 3,
+            "v": 1,
+            "witness": [
+              "1451bbce4ad180e8438e971477de6fa97d53979ed1c6c9866199289c3c2236a7"
+            ]
+          },
+          "log_coordinates": {
+            "leaf_index": 0,
+            "log_id": "cli-fixed-log-01",
+            "seq": 1
+          }
+        },
+        "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c": {
+          "inclusion_proof": {
+            "kind": "inclusion",
+            "leaf_index": 1,
+            "peaks_left": [],
+            "peaks_right": [],
+            "size": 3,
+            "v": 1,
+            "witness": [
+              "76798bf88af152d0169fd862f0201aaac48a1281ddd9309a68208a65e6af7ee2"
+            ]
+          },
+          "log_coordinates": {
+            "leaf_index": 1,
+            "log_id": "cli-fixed-log-01",
+            "seq": 2
+          }
+        }
+      },
+      "range_proof": {
+        "from_index": 0,
+        "from_seq": 1,
+        "size": 3,
+        "to_index": 1,
+        "to_seq": 2,
+        "witness": []
+      },
+      "range_root": "6bca19e4cd58378ff1dcad82151042d3ff66978c75ccc5c90321f56d8b6d2a8d"
+    },
+    "disclosures": {
+      "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c": {
+        "agent_input": {
+          "choice": "proceed",
+          "step": "child"
+        },
+        "agent_output": {
+          "verdict": "ok"
+        }
+      }
+    },
+    "records": [
+      {
+        "action_id": "cli-fixed-act-0001",
+        "action_type": "fyi",
+        "assurance": {
+          "attestation_mode": "self_attested",
+          "effect_mode": "not_applicable",
+          "ledger_mode": "standalone"
+        },
+        "canonicalization_id": "jcs",
+        "capsule_id": "a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c",
+        "developer": "test-only-developer",
+        "format_version": "4",
+        "key_id": "41f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b588",
+        "model_attestation": {
+          "compute_attestation": {
+            "agent_input_digest": "4ba43cc60eafba5fc597cf64c87841c57dbfd40417fc1cdfa8c59a7cde563e79"
+          }
+        },
+        "operator": "test-only-operator",
+        "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582041f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b5880127a05820a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c5840060d9e57c63b61820b1d4bcbe95508a71495912461cb5b255582398b6161a63f150297f856200d1758b487c1dec6061a514db483848be2c875eae451b3143c0f",
+        "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+        "timestamp": "2026-01-01T00:00:00Z"
+      },
+      {
+        "action_id": "cli-fixed-act-0002",
+        "action_type": "fyi",
+        "assurance": {
+          "attestation_mode": "self_attested",
+          "effect_mode": "not_applicable",
+          "ledger_mode": "standalone"
+        },
+        "canonicalization_id": "jcs",
+        "capsule_id": "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c",
+        "decision_id": "dec-fixed-0001",
+        "developer": "test-only-developer",
+        "format_version": "4",
+        "key_id": "41f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b588",
+        "model_attestation": {
+          "compute_attestation": {
+            "agent_input_digest": "f21271497b1259336af64290aa8bf0f6964d80b1a83ef8cdfe8eba81c5fa30a5",
+            "agent_output_digest": "3d378d2165b6bdd03b38eec377f6351b5c67f754191952706f7fb9fa55ad40ee"
+          }
+        },
+        "operator": "test-only-operator",
+        "references": [
+          {
+            "citation_purpose": "acted_on",
+            "digest": "a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c",
+            "digest_alg": "sha256",
+            "type": "agent-action-capsule"
+          }
+        ],
+        "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582041f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b5880127a05820f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c5840e6243a389f313a504b20e09bd307a3aa7029a3c6a7876bbe3e6a863afdc8a24a06434a3cf8d418e0d581e3a3ed2f8af0747ed6a75335f65aad3f791833a6940b",
+        "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+        "timestamp": "2026-01-01T00:01:00Z"
+      }
+    ],
+    "root": "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c",
+    "verification": {
+      "checks": [
+        "graph_closure",
+        "interval_coverage",
+        "per_record_membership"
+      ],
+      "producer": "capsulectl"
+    }
+  },
+  "bundle_none": {
+    "bundle_kind": "evidence-bundle/v2",
+    "bundle_version": "2",
+    "checkpoint": {
+      "cose": "0oRYbqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCAssHImMSHG_Ob2DQR6sAb1CPQ80_UIAixtHc_s_c03nA-iAXBjbGktZml4ZWQtbG9nLTAxAnBjbGktZml4ZWQtbG9nLTAxoFiHpmRraW5kbmNsbC1jaGVja3BvaW50aGxvZ19zaXplA2lpc3N1ZWRfYXR0MjAyNi0wMS0wMVQwMDowMjowMFppcHJldl9zaXplAGpjb21taXRtZW50WCBryhnkzVg3j_HcrYIVEELT_2aXjHXMxckDIfVti20qjW9wcmV2X2NvbW1pdG1lbnRAWEAI_BMc31OFjUWYw0fW1ZG5r3B0JDbdXJxSNoQIF0hGidL-0m_5YbGxgtP9Z4wv9EkErQcNyfa_LfLO4tSN83UP",
+      "key_id": "2cb072263121c6fce6f60d047ab006f508f43cd3f508022c6d1dcfecfdcd379c",
+      "log_id": "cli-fixed-log-01",
+      "mmr_size": 3,
+      "prev_root": "",
+      "prev_size": 0,
+      "root": "6bca19e4cd58378ff1dcad82151042d3ff66978c75ccc5c90321f56d8b6d2a8d",
+      "timestamp": "2026-01-01T00:02:00Z"
+    },
+    "completeness": {
+      "closure_depth": 2,
+      "missing": [],
+      "payloads_mode": "selected",
+      "records_mode": "complete",
+      "suppressed_fields": []
+    },
+    "completeness_certificate": {
+      "body_digests": [
+        "a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c",
+        "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c"
+      ],
+      "first_seq": 1,
+      "last_seq": 2,
+      "log_id": "cli-fixed-log-01",
+      "memberships": {
+        "a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c": {
+          "inclusion_proof": {
+            "kind": "inclusion",
+            "leaf_index": 0,
+            "peaks_left": [],
+            "peaks_right": [],
+            "size": 3,
+            "v": 1,
+            "witness": [
+              "1451bbce4ad180e8438e971477de6fa97d53979ed1c6c9866199289c3c2236a7"
+            ]
+          },
+          "log_coordinates": {
+            "leaf_index": 0,
+            "log_id": "cli-fixed-log-01",
+            "seq": 1
+          }
+        },
+        "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c": {
+          "inclusion_proof": {
+            "kind": "inclusion",
+            "leaf_index": 1,
+            "peaks_left": [],
+            "peaks_right": [],
+            "size": 3,
+            "v": 1,
+            "witness": [
+              "76798bf88af152d0169fd862f0201aaac48a1281ddd9309a68208a65e6af7ee2"
+            ]
+          },
+          "log_coordinates": {
+            "leaf_index": 1,
+            "log_id": "cli-fixed-log-01",
+            "seq": 2
+          }
+        }
+      },
+      "range_proof": {
+        "from_index": 0,
+        "from_seq": 1,
+        "size": 3,
+        "to_index": 1,
+        "to_seq": 2,
+        "witness": []
+      },
+      "range_root": "6bca19e4cd58378ff1dcad82151042d3ff66978c75ccc5c90321f56d8b6d2a8d"
+    },
+    "records": [
+      {
+        "action_id": "cli-fixed-act-0001",
+        "action_type": "fyi",
+        "assurance": {
+          "attestation_mode": "self_attested",
+          "effect_mode": "not_applicable",
+          "ledger_mode": "standalone"
+        },
+        "canonicalization_id": "jcs",
+        "capsule_id": "a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c",
+        "developer": "test-only-developer",
+        "format_version": "4",
+        "key_id": "41f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b588",
+        "model_attestation": {
+          "compute_attestation": {
+            "agent_input_digest": "4ba43cc60eafba5fc597cf64c87841c57dbfd40417fc1cdfa8c59a7cde563e79"
+          }
+        },
+        "operator": "test-only-operator",
+        "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582041f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b5880127a05820a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c5840060d9e57c63b61820b1d4bcbe95508a71495912461cb5b255582398b6161a63f150297f856200d1758b487c1dec6061a514db483848be2c875eae451b3143c0f",
+        "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+        "timestamp": "2026-01-01T00:00:00Z"
+      },
+      {
+        "action_id": "cli-fixed-act-0002",
+        "action_type": "fyi",
+        "assurance": {
+          "attestation_mode": "self_attested",
+          "effect_mode": "not_applicable",
+          "ledger_mode": "standalone"
+        },
+        "canonicalization_id": "jcs",
+        "capsule_id": "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c",
+        "decision_id": "dec-fixed-0001",
+        "developer": "test-only-developer",
+        "format_version": "4",
+        "key_id": "41f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b588",
+        "model_attestation": {
+          "compute_attestation": {
+            "agent_input_digest": "f21271497b1259336af64290aa8bf0f6964d80b1a83ef8cdfe8eba81c5fa30a5",
+            "agent_output_digest": "3d378d2165b6bdd03b38eec377f6351b5c67f754191952706f7fb9fa55ad40ee"
+          }
+        },
+        "operator": "test-only-operator",
+        "references": [
+          {
+            "citation_purpose": "acted_on",
+            "digest": "a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c",
+            "digest_alg": "sha256",
+            "type": "agent-action-capsule"
+          }
+        ],
+        "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582041f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b5880127a05820f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c5840e6243a389f313a504b20e09bd307a3aa7029a3c6a7876bbe3e6a863afdc8a24a06434a3cf8d418e0d581e3a3ed2f8af0747ed6a75335f65aad3f791833a6940b",
+        "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+        "timestamp": "2026-01-01T00:01:00Z"
+      }
+    ],
+    "root": "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c",
+    "verification": {
+      "checks": [
+        "graph_closure",
+        "interval_coverage",
+        "per_record_membership"
+      ],
+      "producer": "capsulectl"
+    }
+  },
+  "bundle_selected": {
+    "bundle_kind": "evidence-bundle/v2",
+    "bundle_version": "2",
+    "checkpoint": {
+      "cose": "0oRYbqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCAssHImMSHG_Ob2DQR6sAb1CPQ80_UIAixtHc_s_c03nA-iAXBjbGktZml4ZWQtbG9nLTAxAnBjbGktZml4ZWQtbG9nLTAxoFiHpmRraW5kbmNsbC1jaGVja3BvaW50aGxvZ19zaXplA2lpc3N1ZWRfYXR0MjAyNi0wMS0wMVQwMDowMjowMFppcHJldl9zaXplAGpjb21taXRtZW50WCBryhnkzVg3j_HcrYIVEELT_2aXjHXMxckDIfVti20qjW9wcmV2X2NvbW1pdG1lbnRAWEAI_BMc31OFjUWYw0fW1ZG5r3B0JDbdXJxSNoQIF0hGidL-0m_5YbGxgtP9Z4wv9EkErQcNyfa_LfLO4tSN83UP",
+      "key_id": "2cb072263121c6fce6f60d047ab006f508f43cd3f508022c6d1dcfecfdcd379c",
+      "log_id": "cli-fixed-log-01",
+      "mmr_size": 3,
+      "prev_root": "",
+      "prev_size": 0,
+      "root": "6bca19e4cd58378ff1dcad82151042d3ff66978c75ccc5c90321f56d8b6d2a8d",
+      "timestamp": "2026-01-01T00:02:00Z"
+    },
+    "completeness": {
+      "closure_depth": 2,
+      "missing": [],
+      "payloads_mode": "selected",
+      "records_mode": "complete",
+      "suppressed_fields": [
+        "agent_output"
+      ]
+    },
+    "completeness_certificate": {
+      "body_digests": [
+        "a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c",
+        "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c"
+      ],
+      "first_seq": 1,
+      "last_seq": 2,
+      "log_id": "cli-fixed-log-01",
+      "memberships": {
+        "a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c": {
+          "inclusion_proof": {
+            "kind": "inclusion",
+            "leaf_index": 0,
+            "peaks_left": [],
+            "peaks_right": [],
+            "size": 3,
+            "v": 1,
+            "witness": [
+              "1451bbce4ad180e8438e971477de6fa97d53979ed1c6c9866199289c3c2236a7"
+            ]
+          },
+          "log_coordinates": {
+            "leaf_index": 0,
+            "log_id": "cli-fixed-log-01",
+            "seq": 1
+          }
+        },
+        "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c": {
+          "inclusion_proof": {
+            "kind": "inclusion",
+            "leaf_index": 1,
+            "peaks_left": [],
+            "peaks_right": [],
+            "size": 3,
+            "v": 1,
+            "witness": [
+              "76798bf88af152d0169fd862f0201aaac48a1281ddd9309a68208a65e6af7ee2"
+            ]
+          },
+          "log_coordinates": {
+            "leaf_index": 1,
+            "log_id": "cli-fixed-log-01",
+            "seq": 2
+          }
+        }
+      },
+      "range_proof": {
+        "from_index": 0,
+        "from_seq": 1,
+        "size": 3,
+        "to_index": 1,
+        "to_seq": 2,
+        "witness": []
+      },
+      "range_root": "6bca19e4cd58378ff1dcad82151042d3ff66978c75ccc5c90321f56d8b6d2a8d"
+    },
+    "disclosures": {
+      "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c": {
+        "agent_input": {
+          "choice": "proceed",
+          "step": "child"
+        }
+      }
+    },
+    "records": [
+      {
+        "action_id": "cli-fixed-act-0001",
+        "action_type": "fyi",
+        "assurance": {
+          "attestation_mode": "self_attested",
+          "effect_mode": "not_applicable",
+          "ledger_mode": "standalone"
+        },
+        "canonicalization_id": "jcs",
+        "capsule_id": "a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c",
+        "developer": "test-only-developer",
+        "format_version": "4",
+        "key_id": "41f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b588",
+        "model_attestation": {
+          "compute_attestation": {
+            "agent_input_digest": "4ba43cc60eafba5fc597cf64c87841c57dbfd40417fc1cdfa8c59a7cde563e79"
+          }
+        },
+        "operator": "test-only-operator",
+        "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582041f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b5880127a05820a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c5840060d9e57c63b61820b1d4bcbe95508a71495912461cb5b255582398b6161a63f150297f856200d1758b487c1dec6061a514db483848be2c875eae451b3143c0f",
+        "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+        "timestamp": "2026-01-01T00:00:00Z"
+      },
+      {
+        "action_id": "cli-fixed-act-0002",
+        "action_type": "fyi",
+        "assurance": {
+          "attestation_mode": "self_attested",
+          "effect_mode": "not_applicable",
+          "ledger_mode": "standalone"
+        },
+        "canonicalization_id": "jcs",
+        "capsule_id": "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c",
+        "decision_id": "dec-fixed-0001",
+        "developer": "test-only-developer",
+        "format_version": "4",
+        "key_id": "41f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b588",
+        "model_attestation": {
+          "compute_attestation": {
+            "agent_input_digest": "f21271497b1259336af64290aa8bf0f6964d80b1a83ef8cdfe8eba81c5fa30a5",
+            "agent_output_digest": "3d378d2165b6bdd03b38eec377f6351b5c67f754191952706f7fb9fa55ad40ee"
+          }
+        },
+        "operator": "test-only-operator",
+        "references": [
+          {
+            "citation_purpose": "acted_on",
+            "digest": "a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c",
+            "digest_alg": "sha256",
+            "type": "agent-action-capsule"
+          }
+        ],
+        "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582041f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b5880127a05820f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c5840e6243a389f313a504b20e09bd307a3aa7029a3c6a7876bbe3e6a863afdc8a24a06434a3cf8d418e0d581e3a3ed2f8af0747ed6a75335f65aad3f791833a6940b",
+        "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+        "timestamp": "2026-01-01T00:01:00Z"
+      }
+    ],
+    "root": "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c",
+    "verification": {
+      "checks": [
+        "graph_closure",
+        "interval_coverage",
+        "per_record_membership"
+      ],
+      "producer": "capsulectl"
+    }
+  },
+  "declared_producer_key": {
+    "absent": "",
+    "absent_ok": false,
+    "upper": "",
+    "upper_ok": false,
+    "valid_hex": "41f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b588",
+    "valid_ok": true
+  },
+  "disclosure_overlay": {
+    "filtered": {
+      "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c": {
+        "agent_input": {
+          "choice": "proceed",
+          "step": "child"
+        }
+      }
+    },
+    "full": {
+      "a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c": {
+        "agent_input": {
+          "amount": 42,
+          "step": "parent"
+        }
+      },
+      "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c": {
+        "agent_input": {
+          "choice": "proceed",
+          "step": "child"
+        },
+        "agent_output": {
+          "verdict": "ok"
+        }
+      }
+    },
+    "missing": {
+      "error": "capsule not found",
+      "exit_code": 1,
+      "safe_error": "operation failed; check input, selected profile, permissions and service availability (sensitive details suppressed)"
+    }
+  },
+  "disclosure_record": {
+    "all": {
+      "payloads_mode": "selected",
+      "revealed": {
+        "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c": {
+          "agent_input": "f21271497b1259336af64290aa8bf0f6964d80b1a83ef8cdfe8eba81c5fa30a5",
+          "agent_output": "3d378d2165b6bdd03b38eec377f6351b5c67f754191952706f7fb9fa55ad40ee"
+        }
+      },
+      "root": "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c",
+      "suppressed_fields": [],
+      "type": "disclosure_record"
+    },
+    "float_refuse": {
+      "error": "digest disclosed agent_input of f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c: unsupported type float64 in JCS serialization",
+      "exit_code": 1,
+      "safe_error": "operation failed; check input, selected profile, permissions and service availability (sensitive details suppressed)"
+    },
+    "none": {
+      "payloads_mode": "selected",
+      "revealed": {},
+      "root": "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c",
+      "suppressed_fields": [],
+      "type": "disclosure_record"
+    },
+    "selected": {
+      "payloads_mode": "selected",
+      "revealed": {
+        "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c": {
+          "agent_input": "f21271497b1259336af64290aa8bf0f6964d80b1a83ef8cdfe8eba81c5fa30a5"
+        }
+      },
+      "root": "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c",
+      "suppressed_fields": [
+        "agent_output"
+      ],
+      "type": "disclosure_record"
+    }
+  },
+  "disclosures_fn": {
+    "all_map": {
+      "a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c": {
+        "agent_input": {
+          "amount": 42,
+          "step": "parent"
+        }
+      },
+      "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c": {
+        "agent_input": {
+          "choice": "proceed",
+          "step": "child"
+        },
+        "agent_output": {
+          "verdict": "ok"
+        }
+      }
+    },
+    "all_mode": "all",
+    "selected_map": {
+      "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c": {
+        "agent_input": {
+          "choice": "proceed",
+          "step": "child"
+        },
+        "agent_output": {
+          "verdict": "ok"
+        }
+      }
+    },
+    "selected_mode": "selected",
+    "unheld": {
+      "error": "log entry 1 is checkpointed but not in this profile's store: either a disclosure an earlier release appended as a bare digest, or a lost record; no bundle over this log can include it; start a new profile (or log id) for new reports",
+      "exit_code": 2,
+      "safe_error": "log entry 1 is checkpointed but not in this profile's store: either a disclosure an earlier release appended as a bare digest, or a lost record; no bundle over this log can include it; start a new profile (or log id) for new reports"
+    }
+  },
+  "get_capsule": {
+    "ed25519": {
+      "action_id": "cli-fixed-act-0002",
+      "action_type": "fyi",
+      "assurance": {
+        "attestation_mode": "self_attested",
+        "effect_mode": "not_applicable",
+        "ledger_mode": "standalone"
+      },
+      "canonicalization_id": "jcs",
+      "capsule_id": "f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c",
+      "decision_id": "dec-fixed-0001",
+      "developer": "test-only-developer",
+      "format_version": "4",
+      "key_id": "41f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b588",
+      "model_attestation": {
+        "compute_attestation": {
+          "agent_input_digest": "f21271497b1259336af64290aa8bf0f6964d80b1a83ef8cdfe8eba81c5fa30a5",
+          "agent_output_digest": "3d378d2165b6bdd03b38eec377f6351b5c67f754191952706f7fb9fa55ad40ee"
+        }
+      },
+      "operator": "test-only-operator",
+      "references": [
+        {
+          "citation_purpose": "acted_on",
+          "digest": "a422510bce9360ab8faeaddab5b26c3317fdf6a6d09814f00f995c38e9089c8c",
+          "digest_alg": "sha256",
+          "type": "agent-action-capsule"
+        }
+      ],
+      "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582041f1b4721e414884c499cef7b05feeff340f5ff2a0affdbd358cfb40dec2b5880127a05820f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c5840e6243a389f313a504b20e09bd307a3aa7029a3c6a7876bbe3e6a863afdc8a24a06434a3cf8d418e0d581e3a3ed2f8af0747ed6a75335f65aad3f791833a6940b",
+      "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+      "timestamp": "2026-01-01T00:01:00Z"
+    },
+    "id_mismatch": {
+      "error": "artifact capsule identity does not match requested id",
+      "exit_code": 1,
+      "safe_error": "operation failed; check input, selected profile, permissions and service availability (sensitive details suppressed)"
+    },
+    "missing": {
+      "error": "capsule not found",
+      "exit_code": 1,
+      "safe_error": "operation failed; check input, selected profile, permissions and service availability (sensitive details suppressed)"
+    },
+    "mldsa65": {
+      "action_id": "reanchor-vector",
+      "action_type": "decide",
+      "canonicalization_id": "jcs",
+      "capsule_id": "3190abf4f97a17b4334cc0f578b3dfa4ea861e4e86993688e9ccf96fe85c1a21",
+      "developer": "agent@v1",
+      "disposition": {
+        "approver": "policy",
+        "decision": "accept",
+        "human_disposed": false,
+        "verdict_class": "executed"
+      },
+      "format_version": "4",
+      "key_id": "70431913f9f448a3aa00241a9ba0be391b205c244a4dfd3fe30ca7c946fcf8fd",
+      "operator": "EXAMPLE-OPERATOR",
+      "provenance": "gate",
+      "signature": "d284584da30138300378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582070431913f9f448a3aa00241a9ba0be391b205c244a4dfd3fe30ca7c946fcf8fda058203190abf4f97a17b4334cc0f578b3dfa4ea861e4e86993688e9ccf96fe85c1a21590ced1bcb14b6f5053049825a2658d030df60986b235aeea147d1e00d9d6366d0ec4228f5eb7f159a0765a2971a74ee9ac3f11bf79af816ecf546c5023e2995287ee3e1f8f0ff463e8e75f2b78f377efdab5f7a282aaef73a029aa72db203f71f84222bc13b6eea639a3d165ea0db5aff114cd9f550916d6394b82c49fcff6ae08340061279f9b5dede31d2e99ed58599d1f9317dcadc7c1ca54bafd4bd3a3a61ab41ec693263d4200368743c6f3e02bbed97b00f3387d99cc5d47108c0b0505b98aa13840d351fb451301e4297c2260e6983cbcf7e5498b2badcf1a28bccb1d3fa495253e2de80ac571fc14608ec55238b178f4b74595948cbc45a36884f8128e3ccb87fa766169c19af39c04a2621f9303ef3dcb2895f2db5c4aa254d71a0bb23bad7aeb8cee3fc57fa545ddad7f3ceb3257e1fbff3c17ba7a88186b2e3838fbc7f8dc7cbcbd60604d5ab097e0aa3a21976497f6ff8bbdbacc361972859f069fd1a01be34bce8d77f9345c1b6602a0f0f885ffee75d4b480cf47826919cd1919652d975863873b94d7b977a00852dd8a627016969ee239e08d6bc34276f4dfeeaae083f99d165a4114b7ba08e019b512163b4422452950206e1e271f2b28e94a409fbc9b2b084f9bb79250ee2c8bd799668255a76206623632ae8329ddc584b9bdf5b188637034c6370c4cf71f1a3a09e29bd8acfb9554005d822dab2137921ecc3db9be2c4c98f65715044bfeaf060c3acdf1aed67d00dab1000b6b24cf595ff8167cd5e6dcc3d6e5d8ac039df2942b4fca802626d3c6ad53c24a57c70748d37e6836aa2d8cde4129153e005ead895674d70b09e1f1958354fe45a6b64a69eb3bc652f319b643a56f4ac33cbbc5e8d8a4dc33d0d515a1c6a5974ed41db4be8beeba8a1b1690f2a94d4f5e8ab5894f7c31c37d8f8ecfce81cc5fa9b772f44260b61495adb4d0f8bc43a7b4929f28ae9eef19a82432e0c568c0ca515d35e0ce458271fd571b05b0e2326d314456c9af3d2305f55c994304e14aa684c7f2af68a91a8ff1e50ac29133c46e8edcc72480158fbd32e100aa67811281ab621d4003a2b55e6564a7ece2a4ae3f122ca3dea6fc989c9269818dd4adcd7565ec18097c87d49923d2ddcae13c52f196109c470909217673f14c644f41d95fd495b2e0a6f1e1cd99c4387a8525bb0bf2a09f38fc4ede4210aa4582cac630727e7faf497d9af2b61ca164fc2c588b5b6d0d4adf19d9ec47f6713dc8a054055f3aab748747ac68074560221dbacb422ecb3f255b69ac77eefa0a9c17bdf912d307db04199b1a0a5fd0ca5422d01f6931a93f3722ec6b78e2d1c914aa99e6eccacaf4237835c1c82ea04accb7fefcdfd3e8ae0f264f03789d4d5945b2295a4eaeb06bb12d7d1713749ef73c1e0def16bcf4f1e2e7cb9e2e9db95e96f368ea21ec3f44408f9ac9dedc5784db8d9439fa1c47ded6c5e32cdee567766f3e94f0efd13a365e3d832f8e56d6e7cc3114fc92e61f9906a31c4315de65387884f236747e58e736f4cea3cdb84b70ee6e5b41772c501e36cf8a5dfeb0fafad328e7fa4c018da2acbdb6dbd27b1330b7f8f64ba3abfed84604e8a4a6aeaa7e315dd93a7fdc7985fd4828515f565f52fb631d0c90c985578cf4911eb3e5a04b38a429751bf5527f3b5242efb43ac3d264dc9fa88e75a25f1ead767916f99d084bc2397a3f40067fead70ea0591b547cdf2ac7c307200a8a179642cebe4077298e6577127ee38720be7c13c780e6baab577133e3ffccd882f3b826a539c8900b8b07896da4470082763886b36c09c2bf3f0044d91ba004c164a511a909ff1c66528b1fae778c8334397b7a4ad77231f4f7cae869caaa6e3bdf332ab4b55c3851d0c84d35a7d28d740c502c6f25ebb94bdb50f585a7592270a7156891b54d52f27bee461fbe6ac0e2657a0668a0f070a6ae11b94d528f779b34c06875c8660703356231dbde47b03479ceb82e0ea892bf414dc2e60a927f6c098b1531f877060434178a0375272ea3b676c3cefd0c24d59e45fb9fe0487953ebfe5ba0fd6b10984dcd5ff7275f3057eb7a03b4426dc2d72006a36849280af3d7ce16ef65ceb6675537fc668869366a556b33ce1487255f5fcb99b4bdfcb1977d2ed37a73b848a0f59e7fe297c3d61d0208685b2f2537d9965e6c9fd7681488e022c6ba9031eadbc9025e79caffc710e80d16ce85d4a1c21a0b09705b24926bcfe5596b03454e2e47e330d6ad3dedd6aeb576a15c775c58ed91474eb0758e64878577f37e4f83683f6ae1b3c582823e63d9a4e2dbcac8d58ceefef0739824e17386ffaa58c4b39e0b80149663dfaf73ff4d6c775d7a27087f9d74fa5c2169878e5e995f817857a28100164f6ad83c567829697e5b2983130153a8680c24a0695c0fa99bc3265b60c07c314d4ae50dc83590f619691739ff352c5cea1811b402a5f43af236bd525e0f6a370197807fca339b44563b9d511a3f52f80f4f87c579a461272b50721281aac28ee681cad96d0c6eb177b03ee28500288bd9e893ce4779b33ca418e01fa1869b05770280c118d20b0a9ab9733028e10b36748eb530558ae5521786f397b2198b7a9525c87c59713480783c89c7459f857204652fc8592a6d4e884a1cfe7a4cdada26cd0eea9206d97c18068040177869c5164a49d80f9ffb686d9908d72fd999f589d72dce689945f80a818d171042bf8dc759fd1eb3fc93973db0449213baf8c8a7c8985bdba2a1d03bd3fc2ac03797c5178b0bdef3f58a254b706e256ef783f0da885751115d3eb768c61b310fe6de65cbc8809f60034168aad34a4991b74d1e5298e56e0346be4ad0d566323a7a995c095c9595458a12157e92e2c88c981b7bbd74998b8ceb0dd1cf5f632627af1aac93e32469613b703d3f58a8c13f236339d20ad68c7748e2b8b6e256b35bb5e496c27041676d9b8b6790daf5509c36ee7a5b9517e573bcfd110291b190c48677f28ce98c16427bd9ad2cf2dcdbc93d5e820de303c3afd50dceae3d09c2789433248427a0a91dc1a9d47de925f8796d6f30c0b5d6348fae2203cdeedff5105af98c30484f445def073c9f638ee509ebf9d42b084ddf78d496650b27697aaea7e67c77c5d288260fe88280959bcc45f07eb51682712c263005527fd1128dec45a8a15a6088f40ce5858a879e8750740e375f0ad714680cc027dd09edf6864e90f902fa6ddd1e076c3ab5ff21f01d5e2beb310d0f85e438d155c8d469a2886eb4a58934d34609da17a24af4f105042843693deb45be4df4a7ea32d8cb460936d7f7c8861cd49481136d8ae75f038072e3ec6d5a1365153d6ae89e86eeb392d4049870003e6f7534286c7f15e1176893da34f225e5620a041f8eee1fe3969424cdae271d94c06b11134669f7749e1c6a0a338904859d6dbe78166f4ee35ed97b75fbcf01d9499b46aa56584797c357f3091772090ba4903f8af0c46be0cde17fafc3e6b255ce4e068829c7c14a97c9eaf2a43dc3627f9c2791cefaa2dd04cc88df0ae52e4a6157c1f9656f9253bd3bb592adc05a893a620f21b89b746f42ac96786a61b0bbf6b10f328ef59c24d699488d796ea181c5262699d8eef32f58647120e36c2807b2ec608e95683605866b3b4a4e2b4994d59bb17f2ba368dfdacfb02a4791a89efeeb97e8fce664e3cfb91624a74caa95566532e171e83bf49262a63e723afd3d7e7f776bce184e6d1dedf6952f345c3ef33c9fdda3b5ff335845ac662e8f793f51a00fe5c9fa58c4dadcb16fceab81c948e574e184fe5a82993a367d21443caba0bd1c9021d8416891a8d9a9427b159ea4fb9a013e7ad56e80d6d47f2a40aea1bbfc44b8b18eb03432e132ac3ed4014ea02ce9df334565cc64d4bfae0f3ec43d381d65fbd014918993e38f1d65893bc898adc90aa38b2122dbb3fd3ff9fd94161ec5aa10d89e22f334f1e96086416ce32dc4d9f6cb41a454782227df3bbb239cbcbcc15ef3ac4cf05fa4a6039c45aa60b18f831f6b093f42b53b2e04d55b8fef0dae249caec018619d2f79bfe9ef8a59ff45d10faa8435c10bc971cd244203bd8d5f15fcf635d9ead75d6b2080cdd4490e9b97bafe31c3e66fbf9b24888c3500c636c17610972b5d17c66497bd8b629e4cc8d4c521569162eb2836b8db8a342ddc77149c13e657b1f26d2b85cc756e13ad36e374f02c18a06f0c193ce2004ea7270a7a69caca0b7bbb0b16389fe210e2a1e5031fc760cc8da6d3230fc5c54785ba282992651382ededaf2195bc8c95705e398d827e625e08776248247bac81c1edf3ea22a3aaad3659d4b0781d16a76848e7c8745f52bffc639c2dd54d4b2c82df771432973ab3015316a3f8c166f21472b73b1b625f721ff8d7639796a94396c9c6db516aa85031925a01fd4f568fbf6c79a7239e6da9decc74b7a0156fb81d0f15a4d6c2af9592c2c6468ec1da8860194b26ee43ff08c7aba95353059dd3cc23325dae7fb41c0120b71b38d59e9b1586a5c3f17503ea669cdd62ce27edd5dae5ec60e272067ce8da9b665f0221e4cd03ce3b61eca7b77948788cb3bf4e3e0b13fc01f79e02e03831a5366c9f47d91c1d7fb4f5f6aa2bdfb033f457c859598d62231485e6844718fe900000000000000000000000000000000000000000000050a10181d21",
+      "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+      "timestamp": "2026-01-15T00:00:00Z"
+    },
+    "mldsa_no_key": {
+      "error": "stored producer envelope for 3190abf4f97a17b4334cc0f578b3dfa4ea861e4e86993688e9ccf96fe85c1a21 does not verify",
+      "exit_code": 1,
+      "safe_error": "operation failed; check input, selected profile, permissions and service availability (sensitive details suppressed)"
+    },
+    "tampered_env": {
+      "error": "stored producer envelope for f7e5df481774453d6650d4dd76559b51252b59e34ee9a9ad29da9b997af9278c does not verify",
+      "exit_code": 1,
+      "safe_error": "operation failed; check input, selected profile, permissions and service availability (sensitive details suppressed)"
+    }
+  },
+  "integer": {
+    "forty": "42",
+    "max_u64": "18446744073709551615",
+    "zero": "0"
+  },
+  "older_reader_notice": {
+    "cll_v02": "",
+    "mmr_profile_01": "Readers older than capsulectl v0.1.27 or actionstate v0.47.0 will call this file invalid. It is not: they need to update.",
+    "unstated": ""
+  },
+  "verify_produced_bundle": {
+    "tampered_disc": {
+      "error": "authoritative bundle verification rejected disclosures",
+      "exit_code": 1,
+      "safe_error": "operation failed; check input, selected profile, permissions and service availability (sensitive details suppressed)"
+    },
+    "unsigned": {
+      "error": "authoritative bundle verification rejected produced evidence: graph=pass interval=withheld(checkpoint_unverified) membership=withheld(checkpoint_unverified)",
+      "exit_code": 1,
+      "safe_error": "operation failed; check input, selected profile, permissions and service availability (sensitive details suppressed)"
+    },
+    "valid": {
+      "error": "",
+      "exit_code": 0,
+      "safe_error": ""
+    }
+  }
+}

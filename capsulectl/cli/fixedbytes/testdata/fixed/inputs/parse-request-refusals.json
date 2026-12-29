@@ -1,0 +1,11 @@
+{
+  "both_chain": "{\"spec_version\":\"capsule-seal-request/v1\",\"chain\":{\"parent_capsule_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"relation\":\"follows\"},\"capsule\":{\"ActionID\":\"a\",\"ActionType\":\"fyi\",\"Operator\":\"o\",\"Developer\":\"d\",\"Timestamp\":\"2026-01-01T00:00:00Z\",\"Chain\":{\"ParentCapsuleID\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"Relation\":\"follows\"}}}",
+  "both_dec_id": "{\"spec_version\":\"capsule-seal-request/v1\",\"decision_id\":\"d1\",\"capsule\":{\"ActionID\":\"a\",\"ActionType\":\"fyi\",\"Operator\":\"o\",\"Developer\":\"d\",\"Timestamp\":\"2026-01-01T00:00:00Z\",\"DecisionID\":\"d2\"}}",
+  "both_prov_mode": "{\"spec_version\":\"capsule-seal-request/v1\",\"provenance_mode\":{\"mode\":\"live\"},\"capsule\":{\"ActionID\":\"a\",\"ActionType\":\"fyi\",\"Operator\":\"o\",\"Developer\":\"d\",\"Timestamp\":\"2026-01-01T00:00:00Z\",\"ProvenanceMode\":{\"Mode\":\"live\"}}}",
+  "duplicate_dec_id": "{\"spec_version\":\"capsule-seal-request/v1\",\"decision_id\":\"d1\",\"decision_id\":\"d2\",\"capsule\":{\"ActionID\":\"a\",\"ActionType\":\"fyi\",\"Operator\":\"o\",\"Developer\":\"d\",\"Timestamp\":\"2026-01-01T00:00:00Z\"}}",
+  "empty_dec_id": "{\"spec_version\":\"capsule-seal-request/v1\",\"decision_id\":\"\",\"capsule\":{\"ActionID\":\"a\",\"ActionType\":\"fyi\",\"Operator\":\"o\",\"Developer\":\"d\",\"Timestamp\":\"2026-01-01T00:00:00Z\"}}",
+  "null_dec_id": "{\"spec_version\":\"capsule-seal-request/v1\",\"decision_id\":null,\"capsule\":{\"ActionID\":\"a\",\"ActionType\":\"fyi\",\"Operator\":\"o\",\"Developer\":\"d\",\"Timestamp\":\"2026-01-01T00:00:00Z\"}}",
+  "unknown_field": "{\"spec_version\":\"capsule-seal-request/v1\",\"extra\":true}",
+  "uppercase_dec_id": "{\"spec_version\":\"capsule-seal-request/v1\",\"Decision_ID\":\"d1\",\"capsule\":{\"ActionID\":\"a\",\"ActionType\":\"fyi\",\"Operator\":\"o\",\"Developer\":\"d\",\"Timestamp\":\"2026-01-01T00:00:00Z\"}}",
+  "wrong_spec_version": "{\"spec_version\":\"wrong/v1\",\"capsule\":{\"ActionID\":\"a\",\"ActionType\":\"fyi\",\"Operator\":\"o\",\"Developer\":\"d\",\"Timestamp\":\"2026-01-01T00:00:00Z\"}}"
+}

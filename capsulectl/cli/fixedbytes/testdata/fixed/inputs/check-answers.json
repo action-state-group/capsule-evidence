@@ -1,0 +1,13 @@
+{
+  "allow": "{\"schema\":\"capsule-check-result/v1\",\"decision\":\"allow\",\"reasons\":[],\"plugin\":{\"name\":\"rules\",\"version\":\"1.0.0\"}}",
+  "ask_human": "{\"schema\":\"capsule-check-result/v1\",\"decision\":\"ask_human\",\"reasons\":[{\"code\":\"H1\",\"text\":\"needs approval\"}],\"plugin\":{\"name\":\"rules\",\"version\":\"1.0.0\"}}",
+  "bad_decision": "{\"schema\":\"capsule-check-result/v1\",\"decision\":\"maybe\",\"reasons\":[],\"plugin\":{\"name\":\"rules\",\"version\":\"1.0.0\"}}",
+  "bad_schema": "{\"schema\":\"wrong/v1\",\"decision\":\"allow\",\"reasons\":[],\"plugin\":{\"name\":\"rules\",\"version\":\"1.0.0\"}}",
+  "duplicate_key": "{\"schema\":\"capsule-check-result/v1\",\"decision\":\"allow\",\"decision\":\"refuse\",\"reasons\":[],\"plugin\":{\"name\":\"rules\",\"version\":\"1.0.0\"}}",
+  "empty_reason_text": "{\"schema\":\"capsule-check-result/v1\",\"decision\":\"refuse\",\"reasons\":[{\"code\":\"R1\",\"text\":\"\"}],\"plugin\":{\"name\":\"rules\",\"version\":\"1.0.0\"}}",
+  "missing_plugin_ver": "{\"schema\":\"capsule-check-result/v1\",\"decision\":\"allow\",\"reasons\":[],\"plugin\":{\"name\":\"rules\",\"version\":\"\"}}",
+  "refuse": "{\"schema\":\"capsule-check-result/v1\",\"decision\":\"refuse\",\"reasons\":[{\"code\":\"R1\",\"text\":\"blocked by rule\"}],\"plugin\":{\"name\":\"rules\",\"version\":\"1.0.0\"}}",
+  "refuse_no_reason": "{\"schema\":\"capsule-check-result/v1\",\"decision\":\"refuse\",\"reasons\":[],\"plugin\":{\"name\":\"rules\",\"version\":\"1.0.0\"}}",
+  "unknown_member": "{\"schema\":\"capsule-check-result/v1\",\"decision\":\"allow\",\"reasons\":[],\"plugin\":{\"name\":\"rules\",\"version\":\"1.0.0\"},\"extra\":1}",
+  "wrong_case_member": "{\"schema\":\"capsule-check-result/v1\",\"Decision\":\"allow\",\"reasons\":[],\"plugin\":{\"name\":\"rules\",\"version\":\"1.0.0\"}}"
+}

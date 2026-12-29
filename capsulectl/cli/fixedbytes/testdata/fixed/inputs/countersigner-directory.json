@@ -1,0 +1,17 @@
+{
+  "countersigners": [
+    {
+      "independent_of": [
+        "test-only-operator"
+      ],
+      "key_ids": [
+        "679f9f92eefd7856b7472ee8b0ad7342ce0ea3bbe1a59c1311b5db9a9a5b43a2"
+      ],
+      "name": "Fixed Test Countersigner",
+      "since": "2026-01-01",
+      "statement_types_issued": [
+        "countersign/v1"
+      ]
+    }
+  ]
+}
