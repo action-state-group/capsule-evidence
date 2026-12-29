@@ -456,6 +456,13 @@ class BilateralHandshake:
 # ---------------------------------------------------------------------------
 
 
+def _effect(action: str, status: str, irreversibility_class: str | None) -> dict[str, str | None]:
+    """The effect of a handshake capsule. *irreversibility_class* says whether
+    the action can be undone, e.g. ``"two_way"`` or ``"one_way_consequential"``;
+    with ``None`` the record does not state it."""
+    return {"type": action, "status": status, "irreversibility_class": irreversibility_class}
+
+
 def seal_request(
     requester_org: str,
     developer: str,
@@ -465,6 +472,7 @@ def seal_request(
     ledger: str | None = None,
     anchor: bool = False,
     extra_compute: dict | None = None,
+    irreversibility_class: str | None = None,
 ) -> EmitResult:  # type: ignore[name-defined]
     """Emit a capsule recording Org A's request attestation.
 
@@ -472,6 +480,10 @@ def seal_request(
     verifier can confirm both parties attested over the same action.
     ``verdict="executed"`` reflects that A committed to the request;
     ``effect.status="dispatched"`` signals the action is in flight.
+
+    ``irreversibility_class``, here and in the other ``seal_*`` functions, says
+    whether the action can be undone, e.g. ``"two_way"``. Left out, the record
+    does not state it.
     """
     from capsule_evidence.core import _emit_capsule
 
@@ -483,7 +495,7 @@ def seal_request(
         operator=requester_org,
         developer=developer,
         verdict="executed",
-        effect={"type": action, "status": "dispatched"},
+        effect=_effect(action, "dispatched", irreversibility_class),
         anchor=anchor,
         extra_compute=compute,
     )
@@ -505,6 +517,7 @@ def seal_action(
     anchor: bool = False,
     gate_checks: list | None = None,
     extra_compute: dict | None = None,
+    irreversibility_class: str | None = None,
 ) -> EmitResult:  # type: ignore[name-defined]
     """Emit a capsule recording Org B's action attestation.
 
@@ -526,7 +539,7 @@ def seal_action(
         operator=responder_org,
         developer=developer,
         verdict=verdict,
-        effect={"type": action, "status": effect_status},
+        effect=_effect(action, effect_status, irreversibility_class),
         confirms=requester_capsule_id,
         relation="confirms",
         anchor=anchor,
@@ -547,6 +560,7 @@ def seal_bilateral(
     ledger: str | None = None,
     anchor: bool = False,
     extra_compute: dict | None = None,
+    irreversibility_class: str | None = None,
 ) -> EmitResult:  # type: ignore[name-defined]
     """Emit a capsule recording bilateral completion (both parties confirmed).
 
@@ -569,7 +583,7 @@ def seal_bilateral(
         operator=party_org,
         developer=developer,
         verdict="executed",
-        effect={"type": action, "status": "confirmed"},
+        effect=_effect(action, "confirmed", irreversibility_class),
         confirms=prior_capsule_id,
         relation="confirms",
         anchor=anchor,
@@ -590,6 +604,7 @@ def seal_ghost(
     ledger: str | None = None,
     anchor: bool = False,
     extra_compute: dict | None = None,
+    irreversibility_class: str | None = None,
 ) -> EmitResult:  # type: ignore[name-defined]
     """Emit a countersign_refused capsule — seals the provable asymmetry.
 
@@ -619,7 +634,7 @@ def seal_ghost(
         operator=requester_org,
         developer=developer,
         verdict="countersign_refused",
-        effect={"type": action, "status": "planned"},
+        effect=_effect(action, "planned", irreversibility_class),
         confirms=request_capsule_id,
         relation="supersedes",
         anchor=anchor,

@@ -185,6 +185,7 @@ def run() -> None:
         effect=EffectRecord(
             type="pay_invoice",
             status=effect_status,
+            irreversibility_class="one_way_consequential",
         ),
         disposition=Disposition(
             decision="accept" if gate_passed else "reject",

@@ -120,6 +120,7 @@ def capsule_record(
     operator: str = _OPERATOR,
     developer: str = _DEVELOPER,
     ledger: str | None = _LEDGER,
+    irreversibility_class: str | None = None,
 ) -> str:
     """Seal a tool call as a verifiable Agent Action Capsule.
 
@@ -130,6 +131,9 @@ def capsule_record(
         operator: Tenant / org identifier (default: CAPSULE_OPERATOR env).
         developer: Agent name + version (default: CAPSULE_DEVELOPER env).
         ledger: Ledger path (default: CAPSULE_LEDGER, else ./capsule-ledger/).
+        irreversibility_class: Whether the action can be undone: "two_way",
+            "one_way_recoverable", "one_way_consequential" or
+            "one_way_terminal". Leave it out if you do not know; do not guess.
     """
     try:
         inp = json.loads(tool_input) if isinstance(tool_input, str) else tool_input
@@ -148,7 +152,11 @@ def capsule_record(
             developer=developer,
             agent_output=out,
             verdict="executed",
-            effect={"type": action, "status": "dispatched"},
+            effect={
+                "type": action,
+                "status": "dispatched",
+                "irreversibility_class": irreversibility_class,
+            },
             anchor=_ANCHOR,
             ledger=ledger,
             runtime="mcp",

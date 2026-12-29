@@ -99,7 +99,8 @@ def main() -> int:
             {"claim_id": decision.claim_id, "amount": f"{decision.payout:.2f}", "currency": "USD"},
             action="pay_claim",
             agent_output=payment,
-            effect={"type": "pay_claim", "status": "confirmed"},
+            effect={"type": "pay_claim", "status": "confirmed",
+                    "irreversibility_class": "one_way_consequential"},
             extra_compute={OTEL_BLOCK_KEY: otel_block(span, "payments.pay")},
             **common,
         )

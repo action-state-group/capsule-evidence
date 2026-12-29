@@ -164,6 +164,11 @@ class SealRequest(BaseModel):
     effect_status: str = "dispatched"
     """'dispatched' (MAY), 'confirmed' (DID), or 'planned' (refusal)."""
 
+    irreversibility_class: Optional[str] = None  # noqa: UP045 -- as for `confirms`
+    """Whether the action can be undone: 'two_way', 'one_way_recoverable',
+    'one_way_consequential' or 'one_way_terminal'.  Left out, the record does
+    not state it."""
+
     confirms: Optional[str] = None  # noqa: UP045 -- pydantic evaluates it, and Python 3.9 has no `str | None`
     """capsule_id of the prior MAY capsule.  Required for DID capsules."""
 
@@ -212,7 +217,11 @@ def seal(req: SealRequest) -> JSONResponse:
             developer=req.developer,
             agent_output=req.output,
             verdict=req.verdict,
-            effect={"type": req.action, "status": eff_status},
+            effect={
+                "type": req.action,
+                "status": eff_status,
+                "irreversibility_class": req.irreversibility_class,
+            },
             confirms=req.confirms,
             ledger=req.ledger,
         )

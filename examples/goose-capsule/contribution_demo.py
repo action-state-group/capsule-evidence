@@ -104,7 +104,7 @@ def main() -> int:
                 "output_sha256": hashlib.sha256(repro_output.encode()).hexdigest(),
             },
             action_type="fyi",
-            effect={"status": "dispatched", "type": "reproduce"},
+            effect={"status": "dispatched", "type": "reproduce", "irreversibility_class": "two_way"},
         )
 
         diff = "--- a/capsule_evidence/ledger.py\n+++ b/capsule_evidence/ledger.py\n@@ -30 +30 @@ ..."
@@ -113,7 +113,7 @@ def main() -> int:
             tool_input={"issue": ISSUE_URL, "path": "capsule_evidence/ledger.py"},
             tool_output={"diff_sha256": hashlib.sha256(diff.encode()).hexdigest()},
             action_type="decide",
-            effect={"status": "dispatched", "type": "patch"},
+            effect={"status": "dispatched", "type": "patch", "irreversibility_class": "two_way"},
             prior_capsule_id=r1.capsule_id,
             relation="follows",
         )
@@ -127,7 +127,7 @@ def main() -> int:
                 "results_sha256": hashlib.sha256(json.dumps(results, sort_keys=True).encode()).hexdigest(),
             },
             action_type="decide",
-            effect={"status": "dispatched", "type": "test_run"},
+            effect={"status": "dispatched", "type": "test_run", "irreversibility_class": "two_way"},
             prior_capsule_id=r2.capsule_id,
             relation="follows",
         )
