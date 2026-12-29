@@ -1,0 +1,516 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package cli
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/action-state-group/checkpointed-local-log/go/cll"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// The expected text in plainPinned was printed by these same tests run against
+// the released capsulectl/v0.1.33, not against the code under test. Paths,
+// server addresses, record ids and times of the run are replaced by names.
+
+var (
+	plainTime = regexp.MustCompile(`\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z`)
+	plainLink = regexp.MustCompile(`hook:goose:([0-9a-f]+|missed):\d+`)
+)
+
+// plain replaces each old string with its name and every time with <time>.
+func plain(s string, names ...string) string {
+	for i := 0; i+1 < len(names); i += 2 {
+		if names[i] != "" {
+			s = strings.ReplaceAll(s, names[i], names[i+1])
+		}
+	}
+	return plainLink.ReplaceAllString(plainTime.ReplaceAllString(s, "<time>"), "hook:goose:$1:<n>")
+}
+
+func pin(t *testing.T, name, got string) {
+	t.Helper()
+	assert.Equal(t, plainPinned[name], got, name)
+}
+
+func plainError(err error) string {
+	if err == nil {
+		return "exit 0"
+	}
+	return fmt.Sprintf("exit %d: %v", ExitCode(err), err)
+}
+
+// plainRecords is the payload and the originals of every record of the log, in
+// log order.
+func plainRecords(t *testing.T, p Profile) (string, []string) {
+	t.Helper()
+	target, err := OpenTarget(t.Context(), p, UseRead)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, target.Close()) }()
+	entries, err := target.Log.ScanEntries(t.Context(), 0, cll.MaxScanLimit)
+	require.NoError(t, err)
+	var out strings.Builder
+	var ids []string
+	for i, e := range entries {
+		id := hex.EncodeToString(e.Value)
+		ids = append(ids, id, fmt.Sprintf("<record %d>", i))
+		rec, err := target.Artifacts.Get(t.Context(), id)
+		require.NoError(t, err)
+		for _, a := range rec.Artifacts {
+			fmt.Fprintf(&out, "%d %s %s\n", i, a.Name, a.Content)
+		}
+	}
+	return out.String(), ids
+}
+
+func TestFixedBytesATIF(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("testdata", "atif-v2", "*.atif*.jsonl"))
+	require.NoError(t, err)
+	require.Len(t, files, 12)
+	for _, path := range files {
+		name := "atif " + filepath.Base(path)
+		t.Run(filepath.Base(path), func(t *testing.T) {
+			r := newATIFRig(t, "jsonl")
+			first, firstErr := r.try(path)
+			records, ids := plainRecords(t, r.profile)
+			check, checkErr := r.try(path, "--check")
+			again, againErr := r.try(path)
+			all := plain(strings.Join([]string{first, plainError(firstErr), records, check, plainError(checkErr), again, plainError(againErr)}, "\n"), append(ids, filepath.Dir(r.profile.Connection.Database), "<store>")...)
+			sum := sha256.Sum256([]byte(all))
+			pin(t, name, hex.EncodeToString(sum[:]))
+		})
+	}
+}
+
+// The members only some actions have, each written plain or as a digest.
+func TestFixedBytesATIFMembers(t *testing.T) {
+	r := newATIFRig(t, "jsonl")
+	doc := atifRun(
+		`{"action_id":"a","name":"Bash","canonical_type":"shell","parent_action_id":"p","task_id":"task one","approval":{"decision":"rejected","authority":"a person <x>"},"input":{"command":"é <>& \u2028"}}`,
+		`{"action_id":"long id with spaces é","name":"tool with spaces","approval":{"authority":"user"}}`,
+		`{"action_id":"c","name":"Write","result":{"status":"error","error":"no"}}`,
+	)
+	path := writeATIF(t, doc)
+	out, err := r.try(path)
+	records, ids := plainRecords(t, r.profile)
+	check, checkErr := r.try(path, "--check")
+	pin(t, "atif members", plain(strings.Join([]string{out, plainError(err), records, check, plainError(checkErr)}, "\n"), ids...))
+}
+
+func TestFixedBytesHook(t *testing.T) {
+	pre := func(id string) string { return gooseMessage("PreToolUse", id, "shell", shellInput("make <é>")) }
+	post := func(id string) string {
+		return gooseMessage("PostToolUse", id, "shell", shellOutput("make <é>", "ok"))
+	}
+	for name, run := range map[string]func(r *hookRig){
+		"paired": func(r *hookRig) { r.must(pre("a")); r.must(post("a")) },
+		"failed": func(r *hookRig) {
+			r.must(pre("a"))
+			r.must(gooseMessage("PostToolUseFailure", "a", "shell", map[string]any{"tool_error": "boom"}))
+		},
+		"unmatched": func(r *hookRig) { r.must(post("a")) },
+		"unresolved": func(r *hookRig) {
+			for _, m := range []string{pre(""), pre(""), post("")} {
+				r.must(m)
+			}
+		},
+		"unresolved without candidates": func(r *hookRig) {
+			for _, m := range []string{pre(""), pre(""), gooseMessage("PostToolUseFailure", "", "shell", shellInput("make <é>"))} {
+				r.must(m, "--self-sealing-tool", "shell")
+			}
+		},
+		"self sealed not found": func(r *hookRig) {
+			r.must(gooseMessage("PreToolUse", "a", "shell", shellInput("capsulectl publish --profile goose")))
+			r.must(gooseMessage("PostToolUse", "a", "shell", shellOutput("capsulectl publish --profile goose", "nothing")))
+		},
+		"content names": func(r *hookRig) {
+			r.must(gooseMessage("PreToolUse", "an id with spaces é", "a tool with spaces", nil))
+		},
+		"missed": func(r *hookRig) {
+			require.Error(r.t, r.send(`not json`))
+			r.must(pre("a"))
+			require.Error(r.t, r.send(`not json`))
+			r.must(gooseMessage("SessionEnd", "", "", nil))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newHookRig(t, "sqlite")
+			run(r)
+			records, ids := plainRecords(t, r.profile)
+			pin(t, "hook "+name, plain(records, ids...))
+		})
+	}
+}
+
+// doctorNames replaces what differs between runs and between builds.
+func doctorNames(out string, names ...string) string {
+	quoted := func(v string) string { b, _ := json.Marshal(v); return string(b) }
+	out = strings.ReplaceAll(out, `"binary_version":`+quoted(CLIVersion), `"binary_version":"<version>"`)
+	out = strings.ReplaceAll(out, `"binary_commit":`+quoted(CLICommit), `"binary_commit":"<commit>"`)
+	return plain(out, names...)
+}
+
+func TestFixedBytesDoctor(t *testing.T) {
+	root := pluginRoot(t)
+	config := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", config)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	writeLauncher(t, root, "capsulectl-audit", strings.ReplaceAll(strings.ReplaceAll(fakePlugin, `"guard"`, `"audit"`), `["decide"]`, `["close","doctor"]`), 0o755)
+	keys := t.TempDir()
+	doctor := func(name string, args ...string) {
+		out, err := invoke(t, "", append([]string{"doctor"}, args...)...)
+		pin(t, "doctor "+name, doctorNames(out+plainError(err), home, "<home>", root, "<root>", config, "<config>", keys, "<keys>"))
+	}
+	doctor("no profile")
+	doctor("no such profile", "--profile", "nope")
+
+	good, wide := filepath.Join(keys, "good"), filepath.Join(keys, "wide")
+	require.NoError(t, os.WriteFile(good, []byte("x"), 0o600))
+	require.NoError(t, os.WriteFile(wide, []byte("x"), 0o644))
+	require.NoError(t, os.Chmod(wide, 0o644))
+	t.Setenv("PLAIN_PINNED_KEY", "x")
+	save := func(change func(p *Profile)) {
+		p, _ := profileFixture(t)
+		p.TrustedKeys = []string{strings.Repeat("ab", 32)}
+		change(&p)
+		require.NoError(t, SaveProfile(p, true))
+	}
+	require.NoError(t, func() error { p, _ := profileFixture(t); return SaveProfile(p, false) }())
+	for name, secret := range map[string]Secret{
+		"file": {File: good}, "wide file": {File: wide}, "no file": {File: filepath.Join(keys, "none")}, "directory": {File: keys},
+		"environment": {Env: "PLAIN_PINNED_KEY"}, "environment unset": {Env: "PLAIN_PINNED_UNSET"}, "inline": {Value: strings.Repeat("cd", 32)},
+	} {
+		save(func(p *Profile) { p.Signing = secret })
+		doctor("key "+name, "--profile", "test")
+	}
+
+	digest := strings.Repeat("12", 32)
+	for name, checker := range map[string]ProfileRulesChecker{
+		"checker":            {Command: []string{"/opt/rules"}, SHA256: digest, DefinitionDigest: digest},
+		"checker unpinned":   {Command: []string{"/opt/rules"}, SHA256: digest},
+		"checker roles":      {Command: []string{"/opt/rules"}, SHA256: digest, DefinitionDigest: digest, Roles: map[string]ProfileRulesRole{"buyer": {Pack: "b", DefinitionDigest: digest}, "seller": {Pack: "s"}}},
+		"checker role alone": {Command: []string{"/opt/rules"}, SHA256: digest, DefinitionDigests: []string{digest, strings.Repeat("34", 32)}, Roles: map[string]ProfileRulesRole{"seller": {Pack: "s"}}},
+	} {
+		save(func(p *Profile) { p.RulesChecker = checker })
+		doctor(name, "--profile", "test")
+	}
+	save(func(p *Profile) {
+		p.Wording = ProfileWording{Path: filepath.Join(keys, "none.json"), SHA256: digest}
+	})
+	doctor("wording unusable", "--profile", "test")
+}
+
+func TestFixedBytesDoctorWitness(t *testing.T) {
+	root := pluginRoot(t)
+	config := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", config)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	old := witnessProbeTimeout
+	witnessProbeTimeout = 500 * time.Millisecond
+	t.Cleanup(func() { witnessProbeTimeout = old })
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/bad/"):
+			w.WriteHeader(http.StatusInternalServerError)
+		case strings.HasPrefix(r.URL.Path, "/slow/"):
+			<-release
+		}
+	}))
+	defer server.Close()
+	defer close(release)
+	dead := httptest.NewServer(http.NotFoundHandler())
+	dead.Close()
+	key := strings.Repeat("ab", 32)
+	for name, checkpoint := range map[string][2]string{
+		"ok": {server.URL, key}, "status 500": {server.URL + "/bad", key}, "slow": {server.URL + "/slow", key},
+		"closed": {dead.URL, key}, "no key": {server.URL, ""}, "no endpoint": {"", key},
+	} {
+		p, _ := profileFixture(t)
+		p.TrustedKeys = []string{key}
+		p.Signing = Secret{Env: "PLAIN_PINNED_UNSET"}
+		p.Checkpoint.Endpoint, p.Checkpoint.PublicKey = checkpoint[0], checkpoint[1]
+		p.Name = strings.ReplaceAll(name, " ", "-")
+		require.NoError(t, SaveProfile(p, false))
+		out, err := invoke(t, "", "doctor", "--profile", p.Name, "--check-witness")
+		pin(t, "doctor witness "+name, doctorNames(out+plainError(err), home, "<home>", root, "<root>", server.URL, "<server>", dead.URL, "<closed>"))
+	}
+}
+
+func TestFixedBytesHTTPManifest(t *testing.T) {
+	const url = `,"request_url":"/evidence/request"`
+	for name, manifest := range map[string]string{
+		"good":               `{"bindings":["http"],"drafts":"d1","profiles":["p1","p2"]` + url + `}`,
+		"string binding":     `{"bindings":"http"` + url + `}`,
+		"members absent":     `{"bindings":["http"]` + url + `}`,
+		"bindings absent":    `{"request_url":"/evidence/request"}`,
+		"url absent":         `{"bindings":["http"]}`,
+		"url number":         `{"bindings":["http"],"request_url":1}`,
+		"wrong case":         `{"Bindings":["http"]` + url + `}`,
+		"null bindings":      `{"bindings":null` + url + `}`,
+		"null drafts":        `{"bindings":["http"],"drafts":null` + url + `}`,
+		"null profiles":      `{"bindings":["http"],"profiles":null` + url + `}`,
+		"null binding":       `{"bindings":["http",null]` + url + `}`,
+		"number binding":     `{"bindings":["http",42]` + url + `}`,
+		"object drafts":      `{"bindings":["http"],"drafts":{}` + url + `}`,
+		"number profile":     `{"bindings":["http"],"profiles":[1]` + url + `}`,
+		"duplicate url":      `{"bindings":["http"]` + url + url + `}`,
+		"unpaired surrogate": `{"bindings":["http"],"drafts":"\ud800"` + url + `}`,
+		"not an object":      `["http"]`,
+		"not json":           `nope`,
+		"url is not http":    `{"bindings":["http"],"request_url":"ftp://x/y"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newHTTPAskFixture(t)
+			answer := answerFor(t, f.key, f.octets)
+			r := newHTTPResponder(t, func(string) string { return manifest }, reply200(answer))
+			out, err := invoke(t, "", "http", "ask", "--request", f.request, "--allow-private-network", "--origin", r.URL, "--output", f.output)
+			sum := sha256.Sum256(answer)
+			pin(t, "manifest "+name, plain(fmt.Sprintf("%sposted %d\n%s", out, len(r.posted), plainError(err)), r.URL, "<server>", f.dir, "<dir>", hex.EncodeToString(sum[:]), "<reply>"))
+		})
+	}
+}
+
+func TestFixedBytesMergedFailure(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	p, _ := profileFixture(t)
+	p.RulesChecker.Command = []string{"/opt/checks/house<rules>"}
+	require.NoError(t, SaveProfile(p, false))
+	merge := func(name, printed string, failure error, policy bool) {
+		file, err := os.Create(filepath.Join(t.TempDir(), "out"))
+		require.NoError(t, err)
+		h := &heldStdout{File: file}
+		markResult(h)
+		_, err = io.WriteString(h, printed+"\n")
+		require.NoError(t, err)
+		if policy {
+			require.NoError(t, h.mergeFailure(failure, localPolicy("test")))
+		} else {
+			require.NoError(t, h.mergeFailure(failure, localPolicy("")))
+		}
+		require.NoError(t, file.Close())
+		merged, err := os.ReadFile(file.Name())
+		require.NoError(t, err)
+		pin(t, "merged "+name, string(merged))
+	}
+	printed := `{"z":1.50,"spec_version":"capsule-cli-result/v1","a":"é<>&"}`
+	merge("refused with policy", printed, ErrRefused, true)
+	merge("pending", printed, ErrPending, false)
+	merge("actions", printed, InputErrorActions("no profile <yet>", "profile list", "help"), false)
+	merge("fields already set", `{"spec_version":"capsule-cli-result/v1","retryable":"mine","policy":1,"status":null}`, ErrPartial, true)
+}
+
+func TestFixedBytesProfileRetire(t *testing.T) {
+	retireOn(t, "2026-10-07")
+	for name, flags := range map[string][]string{"plain": nil, "new log": {"--new-log", "next-log"}, "move data": {"--move-data"}} {
+		t.Run(name, func(t *testing.T) {
+			p, _ := jsonlWithARecord(t)
+			args := append([]string{"profile", "retire", p.Name}, flags...)
+			moved := filepath.Join(t.TempDir(), "moved")
+			if name == "move data" {
+				args = append(args, moved)
+			}
+			out, err := invoke(t, "", args...)
+			names := []string{moved, "<moved>", p.Connection.Database, "<data>"}
+			if next, e := LoadProfile(p.Name); e == nil {
+				names = append(names, next.Connection.Database, "<new data>")
+			}
+			pin(t, "retire "+name, plain(out+plainError(err), names...))
+		})
+	}
+}
+
+func TestFixedBytesPresentations(t *testing.T) {
+	root := pluginRoot(t)
+	trustPresentationsIn(t, root)
+	presentationPlugin(t, root, "view", moduleSlotFixture())
+	bad := moduleSlotFixture()
+	bad.entries = slices.Clone(bad.entries)
+	bad.entries[0] = map[string]any{"role": "script", "path": "missing.js", "sha256": strings.Repeat("0", 64)}
+	bad.files = map[string][]byte{}
+	presentationPlugin(t, root, "zbad", bad)
+
+	out, err := invoke(t, "", "plugin", "ls")
+	resolved, e := filepath.EvalSymlinks(root)
+	require.NoError(t, e)
+	pin(t, "plugin ls", plain(out+plainError(err), resolved, "<root>", root, "<root>"))
+
+	for _, name := range []string{"view", "zbad"} {
+		got := discovered(t, name)
+		var shown strings.Builder
+		for _, m := range got.presentations {
+			// The exported manifest stays a tree of maps and lists, which its
+			// readers assert on.
+			fmt.Fprintf(&shown, "%s %s %s %#v %#v %#v\n", m.ID, m.TrustClass, m.Plugin, m.Manifest["requires"], m.Manifest["executable"].(map[string]any)["style_sha256"], m.Manifest["priority"])
+		}
+		if got.refusal != nil {
+			fmt.Fprintf(&shown, "%s %s %s", got.refusal.Reason, got.refusal.File, got.refusal.Detail)
+		}
+		pin(t, "presentation "+name, plain(shown.String(), resolved, "<root>", root, "<root>"))
+	}
+}
+
+// Printed by capsulectl/v0.1.33 (fixed_bytes_plain_test.go).
+var plainPinned = map[string]string{
+	"atif claude-code-compaction-cancel.atif.jsonl":   `c7f19d53536143b1ed3aef1ae0352b1df36468252ac468efd312a7018da3f6d9`,
+	"atif claude-code-minimal.atif.jsonl":             `9c821fa7a50e8c7545022ad9a15d3716cd10941febdecc9915fd23b74c06f5a4`,
+	"atif claude-code-streaming-parallel.atif.jsonl":  `5c1357c75acd7c2b31b590be92d1845e09c114ea04d1a936b2a9a497b9bc8a26`,
+	"atif claude-code-subagent-skills-mcp.atif.jsonl": `5d5d6920df4e29564bbcb5c5ccc8fe0b5a21f7a8edbebe4bbb85f95b1ebff8f6`,
+	"atif codex-exec-json.atif.jsonl":                 `bb9a5829eaca21c3ef19caf2a7d1400fdd552787697718db28f77c3ef32bcac7`,
+	"atif codex-legacy-chat.atif.jsonl":               `2ca6df344995eb6a896065c9e290240474145470545528cde9a8af894cbdf5b3`,
+	"atif codex-minimal.atif.jsonl":                   `9b16e6a72a65f9b115785caba1f3bfb2f740085e9812285d647e6ebf7e1786b7`,
+	"atif codex-rollout-full.atif.jsonl":              `c86bafd287660b5e4d375fa9fce05a7c08f767fc05f23531b3fd405b98731cef`,
+	"atif members": `{"actions":3,"already_recorded":0,"copied_steps":0,"file_sha256":"2e990fb9723ee4250bde2ec710e5989bf1f1c4b8433e915cd803789084aa1435","notes":[],"outcomes":{"no_result":1,"rejected":1,"unclear":1},"possible_duplicates":[],"recorded":3,"recorded_live":0,"schema_version":"ATIF-v2.0","skipped_reads":0,"spec_version":"capsule-cli-result/v1","trajectories":1,"voice":"silent"}
+
+exit 0
+0 payload {"action_id":"a","agent":"my-agent","approval":{"authority":"jcs-sha256:a477fd282ae4a0150d7558adb3f376205fab0a752299c24925516cda8f402b22","decision":"rejected"},"kind":"atif-action/v0","parent_action_id":"p","result":{"outcome":"rejected"},"session_id":"s1","source":{"format":"ATIF-v2.0","index":0,"line":3,"sha256":"2e990fb9723ee4250bde2ec710e5989bf1f1c4b8433e915cd803789084aa1435"},"statement":"Made from a harness log after the run, not observed live. It shows what the file said when it was imported, not that the log is true.","step_id":1,"step_source":"agent","task_id_digest":"jcs-sha256:6ed67bf3c8aaf779c74cfe24706b6c350385f174034b3013b835880ab4ed2641","time":{"asserted_at":"<time>","from":"trajectory.start_time"},"tool":"Bash","trajectory_id":"t1"}
+1 payload {"action_id_digest":"jcs-sha256:d5127a10235acb8257b06d025b84497c7abdea9cbf9e6ea8bcbc9b8d1df8bd83","agent":"my-agent","approval":{"authority":"user","decision":""},"kind":"atif-action/v0","result":{"outcome":"unclear"},"session_id":"s1","source":{"format":"ATIF-v2.0","index":0,"line":4,"sha256":"2e990fb9723ee4250bde2ec710e5989bf1f1c4b8433e915cd803789084aa1435"},"statement":"Made from a harness log after the run, not observed live. It shows what the file said when it was imported, not that the log is true.","step_id":2,"step_source":"agent","time":{"asserted_at":"<time>","from":"trajectory.start_time"},"tool_digest":"jcs-sha256:5639a9bf1dc6699bc47e63fe011ae9d8727396be2304fdfaa0a2097af8d5c632","trajectory_id":"t1"}
+2 payload {"action_id":"c","agent":"my-agent","kind":"atif-action/v0","result":{"outcome":"no_result"},"session_id":"s1","source":{"format":"ATIF-v2.0","index":0,"line":5,"sha256":"2e990fb9723ee4250bde2ec710e5989bf1f1c4b8433e915cd803789084aa1435"},"statement":"Made from a harness log after the run, not observed live. It shows what the file said when it was imported, not that the log is true.","step_id":3,"step_source":"agent","time":{"asserted_at":"<time>","from":"trajectory.start_time"},"tool":"Write","trajectory_id":"t1"}
+
+{"actions_without_record":0,"file_sha256":"2e990fb9723ee4250bde2ec710e5989bf1f1c4b8433e915cd803789084aa1435","payloads_purged":0,"records_checked":3,"spec_version":"capsule-cli-result/v1","voice":"silent"}
+
+exit 0`,
+	"atif mid-step-fork-self-contained.atif.jsonl": `e541a6c416cec283a32c32d98eedb2256f9ad8cfcc62ad24cb94b5f5adbd4e17`,
+	"atif multi-trajectory-manifest.atif.jsonl":    `fa1567f4c19b697bebe571888ae33efbdb95f247e0e7311999c7b87b351865c0`,
+	"atif session.atif-e.jsonl":                    `7edaf808f03a15fd28856c53bbe6310fefe576a05df318c9b7e60e2be4d61407`,
+	"atif session.atif.jsonl":                      `3a9d47ec3517b8d50a8ae1223cf86b416222a352205c38c47bac88ce55152106`,
+	"doctor checker": `{"binary_commit":"<commit>","binary_version":"<version>","plugins":{"discovered":[{"name":"audit","plugin_api":"cli-plugin/v1","vendor":"ACME Compliance","version":"1.2.3"}],"doctors":["capsulectl audit doctor"],"roots":["<root>"],"user_root":{"state":"absent","reason":"<home>/.local/lib/capsulectl/plugins is not one of the plugin roots"}},"profile":{"present":true,"rules_checker":{"definition_digests":["1212121212121212121212121212121212121212121212121212121212121212"],"sha256":"1212121212121212121212121212121212121212121212121212121212121212"},"selected":"test","signing_key":{"note":"stored directly in the profile file (owner-only permissions already required to load the profile)","source":"inline_value"},"type":"mysql"},"spec_version":"capsule-cli-result/v1","witness":{"checked":false,"reason":"opt-in: pass --check-witness"},"voice":"silent"}
+exit 0`,
+	"doctor checker role alone": `{"binary_commit":"<commit>","binary_version":"<version>","plugins":{"discovered":[{"name":"audit","plugin_api":"cli-plugin/v1","vendor":"ACME Compliance","version":"1.2.3"}],"doctors":["capsulectl audit doctor"],"roots":["<root>"],"user_root":{"state":"absent","reason":"<home>/.local/lib/capsulectl/plugins is not one of the plugin roots"}},"profile":{"present":true,"rules_checker":{"definition_digests":["1212121212121212121212121212121212121212121212121212121212121212","3434343434343434343434343434343434343434343434343434343434343434"],"roles":{"buyer":{"definition_digests":["1212121212121212121212121212121212121212121212121212121212121212","3434343434343434343434343434343434343434343434343434343434343434"],"pack":""},"seller":{"definition_digests":["1212121212121212121212121212121212121212121212121212121212121212","3434343434343434343434343434343434343434343434343434343434343434"],"pack":"s"}},"sha256":"1212121212121212121212121212121212121212121212121212121212121212"},"selected":"test","signing_key":{"note":"stored directly in the profile file (owner-only permissions already required to load the profile)","source":"inline_value"},"type":"mysql"},"spec_version":"capsule-cli-result/v1","witness":{"checked":false,"reason":"opt-in: pass --check-witness"},"voice":"silent"}
+exit 0`,
+	"doctor checker roles": `{"binary_commit":"<commit>","binary_version":"<version>","plugins":{"discovered":[{"name":"audit","plugin_api":"cli-plugin/v1","vendor":"ACME Compliance","version":"1.2.3"}],"doctors":["capsulectl audit doctor"],"roots":["<root>"],"user_root":{"state":"absent","reason":"<home>/.local/lib/capsulectl/plugins is not one of the plugin roots"}},"profile":{"present":true,"rules_checker":{"definition_digests":["1212121212121212121212121212121212121212121212121212121212121212"],"roles":{"buyer":{"definition_digests":["1212121212121212121212121212121212121212121212121212121212121212"],"pack":"b"},"seller":{"definition_digests":["1212121212121212121212121212121212121212121212121212121212121212"],"pack":"s"}},"sha256":"1212121212121212121212121212121212121212121212121212121212121212"},"selected":"test","signing_key":{"note":"stored directly in the profile file (owner-only permissions already required to load the profile)","source":"inline_value"},"type":"mysql"},"spec_version":"capsule-cli-result/v1","witness":{"checked":false,"reason":"opt-in: pass --check-witness"},"voice":"silent"}
+exit 0`,
+	"doctor checker unpinned": `{"binary_commit":"<commit>","binary_version":"<version>","plugins":{"discovered":[{"name":"audit","plugin_api":"cli-plugin/v1","vendor":"ACME Compliance","version":"1.2.3"}],"doctors":["capsulectl audit doctor"],"roots":["<root>"],"user_root":{"state":"absent","reason":"<home>/.local/lib/capsulectl/plugins is not one of the plugin roots"}},"profile":{"present":true,"rules_checker":{"definition_digests":[],"notice":"no definition digest pinned: whatever ruleset the checker reports is evaluated","sha256":"1212121212121212121212121212121212121212121212121212121212121212"},"selected":"test","signing_key":{"note":"stored directly in the profile file (owner-only permissions already required to load the profile)","source":"inline_value"},"type":"mysql"},"spec_version":"capsule-cli-result/v1","witness":{"checked":false,"reason":"opt-in: pass --check-witness"},"voice":"silent"}
+exit 0`,
+	"doctor key directory": `{"binary_commit":"<commit>","binary_version":"<version>","plugins":{"discovered":[{"name":"audit","plugin_api":"cli-plugin/v1","vendor":"ACME Compliance","version":"1.2.3"}],"doctors":["capsulectl audit doctor"],"roots":["<root>"],"user_root":{"state":"absent","reason":"<home>/.local/lib/capsulectl/plugins is not one of the plugin roots"}},"profile":{"present":true,"selected":"test","signing_key":{"file":{"ok":false,"path":"<keys>","reason":"not a regular file"},"source":"file"},"type":"mysql"},"spec_version":"capsule-cli-result/v1","witness":{"checked":false,"reason":"opt-in: pass --check-witness"},"voice":"silent"}
+exit 0`,
+	"doctor key environment": `{"binary_commit":"<commit>","binary_version":"<version>","plugins":{"discovered":[{"name":"audit","plugin_api":"cli-plugin/v1","vendor":"ACME Compliance","version":"1.2.3"}],"doctors":["capsulectl audit doctor"],"roots":["<root>"],"user_root":{"state":"absent","reason":"<home>/.local/lib/capsulectl/plugins is not one of the plugin roots"}},"profile":{"present":true,"selected":"test","signing_key":{"env_var":"PLAIN_PINNED_KEY","set":true,"source":"environment"},"type":"mysql"},"spec_version":"capsule-cli-result/v1","witness":{"checked":false,"reason":"opt-in: pass --check-witness"},"voice":"silent"}
+exit 0`,
+	"doctor key environment unset": `{"binary_commit":"<commit>","binary_version":"<version>","plugins":{"discovered":[{"name":"audit","plugin_api":"cli-plugin/v1","vendor":"ACME Compliance","version":"1.2.3"}],"doctors":["capsulectl audit doctor"],"roots":["<root>"],"user_root":{"state":"absent","reason":"<home>/.local/lib/capsulectl/plugins is not one of the plugin roots"}},"profile":{"present":true,"selected":"test","signing_key":{"env_var":"PLAIN_PINNED_UNSET","set":false,"source":"environment"},"type":"mysql"},"spec_version":"capsule-cli-result/v1","witness":{"checked":false,"reason":"opt-in: pass --check-witness"},"voice":"silent"}
+exit 0`,
+	"doctor key file": `{"binary_commit":"<commit>","binary_version":"<version>","plugins":{"discovered":[{"name":"audit","plugin_api":"cli-plugin/v1","vendor":"ACME Compliance","version":"1.2.3"}],"doctors":["capsulectl audit doctor"],"roots":["<root>"],"user_root":{"state":"absent","reason":"<home>/.local/lib/capsulectl/plugins is not one of the plugin roots"}},"profile":{"present":true,"selected":"test","signing_key":{"file":{"ok":true,"path":"<keys>/good"},"source":"file"},"type":"mysql"},"spec_version":"capsule-cli-result/v1","witness":{"checked":false,"reason":"opt-in: pass --check-witness"},"voice":"silent"}
+exit 0`,
+	"doctor key inline": `{"binary_commit":"<commit>","binary_version":"<version>","plugins":{"discovered":[{"name":"audit","plugin_api":"cli-plugin/v1","vendor":"ACME Compliance","version":"1.2.3"}],"doctors":["capsulectl audit doctor"],"roots":["<root>"],"user_root":{"state":"absent","reason":"<home>/.local/lib/capsulectl/plugins is not one of the plugin roots"}},"profile":{"present":true,"selected":"test","signing_key":{"note":"stored directly in the profile file (owner-only permissions already required to load the profile)","source":"inline_value"},"type":"mysql"},"spec_version":"capsule-cli-result/v1","witness":{"checked":false,"reason":"opt-in: pass --check-witness"},"voice":"silent"}
+exit 0`,
+	"doctor key no file": `{"binary_commit":"<commit>","binary_version":"<version>","plugins":{"discovered":[{"name":"audit","plugin_api":"cli-plugin/v1","vendor":"ACME Compliance","version":"1.2.3"}],"doctors":["capsulectl audit doctor"],"roots":["<root>"],"user_root":{"state":"absent","reason":"<home>/.local/lib/capsulectl/plugins is not one of the plugin roots"}},"profile":{"present":true,"selected":"test","signing_key":{"file":{"ok":false,"path":"<keys>/none","reason":"cannot stat file"},"source":"file"},"type":"mysql"},"spec_version":"capsule-cli-result/v1","witness":{"checked":false,"reason":"opt-in: pass --check-witness"},"voice":"silent"}
+exit 0`,
+	"doctor key wide file": `{"binary_commit":"<commit>","binary_version":"<version>","plugins":{"discovered":[{"name":"audit","plugin_api":"cli-plugin/v1","vendor":"ACME Compliance","version":"1.2.3"}],"doctors":["capsulectl audit doctor"],"roots":["<root>"],"user_root":{"state":"absent","reason":"<home>/.local/lib/capsulectl/plugins is not one of the plugin roots"}},"profile":{"present":true,"selected":"test","signing_key":{"file":{"ok":false,"path":"<keys>/wide","reason":"accessible beyond its owner"},"source":"file"},"type":"mysql"},"spec_version":"capsule-cli-result/v1","witness":{"checked":false,"reason":"opt-in: pass --check-witness"},"voice":"silent"}
+exit 0`,
+	"doctor no profile": `{"binary_commit":"<commit>","binary_version":"<version>","plugins":{"discovered":[{"name":"audit","plugin_api":"cli-plugin/v1","vendor":"ACME Compliance","version":"1.2.3"}],"doctors":["capsulectl audit doctor"],"roots":["<root>"],"user_root":{"state":"absent","reason":"<home>/.local/lib/capsulectl/plugins is not one of the plugin roots"}},"profile":{"configured_profiles":0,"present":false,"selected":""},"spec_version":"capsule-cli-result/v1","witness":{"checked":false,"reason":"no --profile selected"},"voice":"silent"}
+exit 0`,
+	"doctor no such profile": "{\"binary_commit\":\"<commit>\",\"binary_version\":\"<version>\",\"plugins\":{\"discovered\":[{\"name\":\"audit\",\"plugin_api\":\"cli-plugin/v1\",\"vendor\":\"ACME Compliance\",\"version\":\"1.2.3\"}],\"doctors\":[\"capsulectl audit doctor\"],\"roots\":[\"<root>\"],\"user_root\":{\"state\":\"absent\",\"reason\":\"<home>/.local/lib/capsulectl/plugins is not one of the plugin roots\"}},\"profile\":{\"issue\":\"profile nope was not found, or its file is readable by others than its owner (chmod 600): see `capsulectl profile list`, or create it with `capsulectl profile create`\",\"present\":false,\"selected\":\"nope\"},\"spec_version\":\"capsule-cli-result/v1\",\"witness\":{\"checked\":false,\"reason\":\"profile did not load\"},\"voice\":\"line\",\"say\":\"Setup check found 1 problem.\"}\nexit 0",
+	"doctor witness closed": `{"binary_commit":"<commit>","binary_version":"<version>","plugins":{"discovered":[],"doctors":[],"roots":["<root>"],"user_root":{"state":"absent","reason":"<home>/.local/lib/capsulectl/plugins is not one of the plugin roots"}},"profile":{"present":true,"selected":"closed","signing_key":{"env_var":"PLAIN_PINNED_UNSET","set":false,"source":"environment"},"type":"mysql"},"spec_version":"capsule-cli-result/v1","witness":{"checked":true,"consent":"pending: network consent needed, or no network. The request did not reach the witness. Ticks run on a schedule, with nobody present to answer a network prompt, so they need a standing grant (\"Always allow this site\") for 127.0.0.1, not a one-time one (\"allow once\"). The witness is 127.0.0.1; a grant for 127.0.0.1 covers it and all its subdomains.","issue":"the checkpoint endpoint did not answer the probe: check the URL and the network","ok":false,"public_key":{"ok":true},"reachable":false,"request":{"method":"GET","url":"<closed>/health"}},"voice":"line","say":"Setup check found 1 problem."}
+exit 0`,
+	"doctor witness no endpoint": `{"binary_commit":"<commit>","binary_version":"<version>","plugins":{"discovered":[],"doctors":[],"roots":["<root>"],"user_root":{"state":"absent","reason":"<home>/.local/lib/capsulectl/plugins is not one of the plugin roots"}},"profile":{"present":true,"selected":"no-endpoint","signing_key":{"env_var":"PLAIN_PINNED_UNSET","set":false,"source":"environment"},"type":"mysql"},"spec_version":"capsule-cli-result/v1","witness":{"checked":false,"reason":"profile has no checkpoint.endpoint configured"},"voice":"silent"}
+exit 0`,
+	"doctor witness no key": `{"binary_commit":"<commit>","binary_version":"<version>","plugins":{"discovered":[],"doctors":[],"roots":["<root>"],"user_root":{"state":"absent","reason":"<home>/.local/lib/capsulectl/plugins is not one of the plugin roots"}},"profile":{"present":true,"selected":"no-key","signing_key":{"env_var":"PLAIN_PINNED_UNSET","set":false,"source":"environment"},"type":"mysql"},"spec_version":"capsule-cli-result/v1","witness":{"checked":true,"consent":"Reached from this command. Ticks run on a schedule, with nobody present to answer a network prompt, so they need a standing grant (\"Always allow this site\") for 127.0.0.1, not a one-time one (\"allow once\"). The witness is 127.0.0.1; a grant for 127.0.0.1 covers it and all its subdomains.","ok":false,"public_key":{"issue":"checkpoint.public_key is required when checkpoint.endpoint is set: capsulectl profile update --profile no-key --checkpoint-public-key <64-hex Ed25519 key>","ok":false},"reachable":true,"request":{"method":"GET","url":"<server>/health"},"status_code":200},"voice":"line","say":"Setup check found 1 problem."}
+exit 3: verification incomplete`,
+	"doctor witness ok": `{"binary_commit":"<commit>","binary_version":"<version>","plugins":{"discovered":[],"doctors":[],"roots":["<root>"],"user_root":{"state":"absent","reason":"<home>/.local/lib/capsulectl/plugins is not one of the plugin roots"}},"profile":{"present":true,"selected":"ok","signing_key":{"env_var":"PLAIN_PINNED_UNSET","set":false,"source":"environment"},"type":"mysql"},"spec_version":"capsule-cli-result/v1","witness":{"checked":true,"consent":"Reached from this command. Ticks run on a schedule, with nobody present to answer a network prompt, so they need a standing grant (\"Always allow this site\") for 127.0.0.1, not a one-time one (\"allow once\"). The witness is 127.0.0.1; a grant for 127.0.0.1 covers it and all its subdomains.","ok":true,"public_key":{"ok":true},"reachable":true,"request":{"method":"GET","url":"<server>/health"},"status_code":200},"voice":"silent"}
+exit 0`,
+	"doctor witness slow": `{"binary_commit":"<commit>","binary_version":"<version>","plugins":{"discovered":[],"doctors":[],"roots":["<root>"],"user_root":{"state":"absent","reason":"<home>/.local/lib/capsulectl/plugins is not one of the plugin roots"}},"profile":{"present":true,"selected":"slow","signing_key":{"env_var":"PLAIN_PINNED_UNSET","set":false,"source":"environment"},"type":"mysql"},"spec_version":"capsule-cli-result/v1","witness":{"checked":true,"consent":"Reached from this command. Ticks run on a schedule, with nobody present to answer a network prompt, so they need a standing grant (\"Always allow this site\") for 127.0.0.1, not a one-time one (\"allow once\"). The witness is 127.0.0.1; a grant for 127.0.0.1 covers it and all its subdomains.","issue":"the checkpoint endpoint was reached but did not answer the probe within 500ms: the witness or the network to it is slow","ok":false,"public_key":{"ok":true},"reachable":false,"request":{"method":"GET","url":"<server>/slow/health"},"timed_out":true},"voice":"line","say":"Setup check found 1 problem."}
+exit 0`,
+	"doctor witness status 500": `{"binary_commit":"<commit>","binary_version":"<version>","plugins":{"discovered":[],"doctors":[],"roots":["<root>"],"user_root":{"state":"absent","reason":"<home>/.local/lib/capsulectl/plugins is not one of the plugin roots"}},"profile":{"present":true,"selected":"status-500","signing_key":{"env_var":"PLAIN_PINNED_UNSET","set":false,"source":"environment"},"type":"mysql"},"spec_version":"capsule-cli-result/v1","witness":{"checked":true,"consent":"Reached from this command. Ticks run on a schedule, with nobody present to answer a network prompt, so they need a standing grant (\"Always allow this site\") for 127.0.0.1, not a one-time one (\"allow once\"). The witness is 127.0.0.1; a grant for 127.0.0.1 covers it and all its subdomains.","issue":"the checkpoint endpoint answered HTTP 500 to GET <server>/bad/health: a witness that works answers it with success; check the URL","ok":false,"public_key":{"ok":true},"reachable":true,"request":{"method":"GET","url":"<server>/bad/health"},"status_code":500},"voice":"line","say":"Setup check found 1 problem."}
+exit 0`,
+	"doctor wording unusable": `{"binary_commit":"<commit>","binary_version":"<version>","plugins":{"discovered":[{"name":"audit","plugin_api":"cli-plugin/v1","vendor":"ACME Compliance","version":"1.2.3"}],"doctors":["capsulectl audit doctor"],"roots":["<root>"],"user_root":{"state":"absent","reason":"<home>/.local/lib/capsulectl/plugins is not one of the plugin roots"}},"profile":{"present":true,"selected":"test","signing_key":{"note":"stored directly in the profile file (owner-only permissions already required to load the profile)","source":"inline_value"},"type":"mysql","wording":{"issue":"the pinned wording pack cannot be read: <keys>/none.json","pinned":"<keys>/none.json","sha256":"1212121212121212121212121212121212121212121212121212121212121212","used":"built-in"}},"spec_version":"capsule-cli-result/v1","witness":{"checked":false,"reason":"opt-in: pass --check-witness"},"voice":"line","say":"Setup check found 1 problem.","wording":"built-in"}
+exit 0`,
+	"hook content names": `0 payload {"call_id_digest":"jcs-sha256:39523f0fce83919eb5a40766c037f49a6ac650cc013e8ab8c936fe9fc9ddd8a4","host":"goose","kind":"hook-tool-call/v0","phase":"before","session_id":"20261219_1","tool_digest":"jcs-sha256:4d9e063b9bed0c78e419d3fa633a035f3903674f0d6917e53342f00040358e58"}
+`,
+	"hook failed": `0 payload {"call_id":"a","host":"goose","input_digest":"jcs-sha256:5dd261daae3f9f97f890c94f19359341718a1ace9f0f828e24076bd3a5c169fd","kind":"hook-tool-call/v0","phase":"before","session_id":"20261219_1","tool":"shell"}
+1 payload {"call_id":"a","host":"goose","kind":"hook-tool-call/v0","pairing":{"status":"paired"},"phase":"after","session_id":"20261219_1","tool":"shell"}
+1 tool_outcome {"host_reported":"failed","kind":"hook-tool-outcome/v0"}
+`,
+	"hook missed": `0 payload {"call_id":"a","host":"goose","input_digest":"jcs-sha256:5dd261daae3f9f97f890c94f19359341718a1ace9f0f828e24076bd3a5c169fd","kind":"hook-tool-call/v0","missed_events":1,"phase":"before","session_id":"20261219_1","tool":"shell"}
+1 payload {"host":"goose","kind":"hook-missed-events/v0","missed_events":1}
+`,
+	"hook paired": `0 payload {"call_id":"a","host":"goose","input_digest":"jcs-sha256:5dd261daae3f9f97f890c94f19359341718a1ace9f0f828e24076bd3a5c169fd","kind":"hook-tool-call/v0","phase":"before","session_id":"20261219_1","tool":"shell"}
+1 payload {"call_id":"a","host":"goose","input_digest":"jcs-sha256:5dd261daae3f9f97f890c94f19359341718a1ace9f0f828e24076bd3a5c169fd","kind":"hook-tool-call/v0","pairing":{"status":"paired"},"phase":"after","session_id":"20261219_1","tool":"shell"}
+1 tool_outcome {"host_reported":"succeeded","kind":"hook-tool-outcome/v0","output_digest":"jcs-sha256:d2f2c65cec8c8df72244baa58ad45e0e2fbceeb0e96eaa86cd7fa2ad652ed485"}
+`,
+	"hook self sealed not found": `0 payload {"call_id":"a","host":"goose","input_digest":"jcs-sha256:5846187a74a00fca4636a5a764f0b132f834812ae0458220adab7507b5d0fa05","kind":"hook-tool-call/v0","pairing":{"self_sealed":"not_found","status":"unmatched"},"phase":"after","session_id":"20261219_1","tool":"shell"}
+0 tool_outcome {"host_reported":"succeeded","kind":"hook-tool-outcome/v0","output_digest":"jcs-sha256:4bec5adc8726181bc3005a5ee9b2b27c27d282adf43d142e125098f3707fb075"}
+`,
+	"hook unmatched": `0 payload {"call_id":"a","host":"goose","input_digest":"jcs-sha256:5dd261daae3f9f97f890c94f19359341718a1ace9f0f828e24076bd3a5c169fd","kind":"hook-tool-call/v0","pairing":{"status":"unmatched"},"phase":"after","session_id":"20261219_1","tool":"shell"}
+0 tool_outcome {"host_reported":"succeeded","kind":"hook-tool-outcome/v0","output_digest":"jcs-sha256:d2f2c65cec8c8df72244baa58ad45e0e2fbceeb0e96eaa86cd7fa2ad652ed485"}
+`,
+	"hook unresolved": `0 payload {"host":"goose","input_digest":"jcs-sha256:5dd261daae3f9f97f890c94f19359341718a1ace9f0f828e24076bd3a5c169fd","kind":"hook-tool-call/v0","phase":"before","session_id":"20261219_1","tool":"shell"}
+1 payload {"host":"goose","input_digest":"jcs-sha256:5dd261daae3f9f97f890c94f19359341718a1ace9f0f828e24076bd3a5c169fd","kind":"hook-tool-call/v0","phase":"before","session_id":"20261219_1","tool":"shell"}
+2 payload {"host":"goose","input_digest":"jcs-sha256:5dd261daae3f9f97f890c94f19359341718a1ace9f0f828e24076bd3a5c169fd","kind":"hook-tool-call/v0","pairing":{"candidates":["<record 0>","<record 1>"],"open_calls":2,"status":"unresolved"},"phase":"after","session_id":"20261219_1","tool":"shell"}
+2 tool_outcome {"host_reported":"succeeded","kind":"hook-tool-outcome/v0","output_digest":"jcs-sha256:d2f2c65cec8c8df72244baa58ad45e0e2fbceeb0e96eaa86cd7fa2ad652ed485"}
+`,
+	"hook unresolved without candidates": `0 payload {"host":"goose","input_digest":"jcs-sha256:5dd261daae3f9f97f890c94f19359341718a1ace9f0f828e24076bd3a5c169fd","kind":"hook-tool-call/v0","pairing":{"candidates":[],"open_calls":2,"status":"unresolved"},"phase":"after","session_id":"20261219_1","tool":"shell"}
+0 tool_outcome {"host_reported":"failed","kind":"hook-tool-outcome/v0"}
+`,
+	"manifest bindings absent": `posted 0
+exit 2: the manifest's bindings do not list http: this responder is not asked over HTTP here`,
+	"manifest duplicate url": `posted 0
+exit 1: the manifest is not a well-formed JSON object`,
+	"manifest good": `{"content_type":"application/json","http_status":200,"manifest_drafts":["d1"],"manifest_profiles":["p1","p2"],"outcome":"envelope","output":"<dir>/reply.json","reply_digest":"<reply>","request_digest":"aab6f7005037594db8072be1ac82a390e2bf776dad31ccbbace6c0ba78ba43b8","request_url":"<server>/evidence/request","spec_version":"capsule-cli-result/v1","status":"answered","voice":"silent"}
+posted 1
+exit 0`,
+	"manifest members absent": `{"content_type":"application/json","http_status":200,"outcome":"envelope","output":"<dir>/reply.json","reply_digest":"<reply>","request_digest":"aab6f7005037594db8072be1ac82a390e2bf776dad31ccbbace6c0ba78ba43b8","request_url":"<server>/evidence/request","spec_version":"capsule-cli-result/v1","status":"answered","voice":"silent"}
+posted 1
+exit 0`,
+	"manifest not an object": `posted 0
+exit 1: the manifest is not a well-formed JSON object`,
+	"manifest not json": `posted 0
+exit 1: the manifest is not a well-formed JSON object`,
+	"manifest null binding": `posted 0
+exit 1: the manifest's bindings are not text strings: the manifest is malformed`,
+	"manifest null bindings": `posted 0
+exit 1: the manifest's bindings is null: the manifest is malformed`,
+	"manifest null drafts": `posted 0
+exit 1: the manifest's drafts is null: the manifest is malformed`,
+	"manifest null profiles": `posted 0
+exit 1: the manifest's profiles is null: the manifest is malformed`,
+	"manifest number binding": `posted 0
+exit 1: the manifest's bindings are not text strings: the manifest is malformed`,
+	"manifest number profile": `posted 0
+exit 1: the manifest's drafts or profiles are not text strings: the manifest is malformed`,
+	"manifest object drafts": `posted 0
+exit 1: the manifest's drafts or profiles are not text strings: the manifest is malformed`,
+	"manifest string binding": `{"content_type":"application/json","http_status":200,"outcome":"envelope","output":"<dir>/reply.json","reply_digest":"<reply>","request_digest":"aab6f7005037594db8072be1ac82a390e2bf776dad31ccbbace6c0ba78ba43b8","request_url":"<server>/evidence/request","spec_version":"capsule-cli-result/v1","status":"answered","voice":"silent"}
+posted 1
+exit 0`,
+	"manifest unpaired surrogate": `posted 0
+exit 1: the manifest is not a well-formed JSON object`,
+	"manifest url absent": `posted 0
+exit 2: the manifest lists http but names no request_url`,
+	"manifest url is not http": `posted 0
+exit 2: the manifest's request_url must be an https URL`,
+	"manifest url number": `posted 0
+exit 2: the manifest lists http but names no request_url`,
+	"manifest wrong case": `posted 0
+exit 2: the manifest's bindings do not list http: this responder is not asked over HTTP here`,
+	"merged actions": `{"z":1.50,"spec_version":"capsule-cli-result/v1","a":"é<>&","available_actions":[{"action":"profile list"},{"action":"help"}],"error_class":"invalid_input","reason":"Something in the request was not right.","requirement":"input","retryable":false}
+`,
+	"merged fields already set": `{"spec_version":"capsule-cli-result/v1","retryable":"mine","policy":1,"status":null,"available_actions":[],"reason":"Part of it could not be checked.","requirement":"partial"}
+`,
+	"merged pending": `{"z":1.50,"spec_version":"capsule-cli-result/v1","a":"é<>&","available_actions":[],"reason":"It is still waiting on something.","requirement":"pending","retryable":true,"status":"UNRESOLVED"}
+`,
+	"merged refused with policy": `{"z":1.50,"spec_version":"capsule-cli-result/v1","a":"é<>&","available_actions":[],"error_class":"refused","policy":{"name":"house<rules>"},"reason":"The rules did not allow it.","requirement":"refused","retryable":false}
+`,
+	"plugin ls": `{"plugins":[{"name":"view","path":"<root>/capsulectl-view","plugin_api":"cli-plugin/v1","presentations":[{"id":"org.example.view/v0","presentation_api":"aac.presentation-api/v0","runtime_min":"0.1.0","trust_class":"trusted-executable"}],"subcommands":["decide"],"vendor":"Example","version":"1.0.0"},{"name":"zbad","path":"<root>/capsulectl-zbad","plugin_api":"cli-plugin/v1","presentations":[],"presentations_refused":{"reason":"missing_file","file":"missing.js","detail":"presentation 0: org.example.view/v0: cannot resolve missing.js: lstat <root>/missing.js: no such file or directory"},"subcommands":["decide"],"vendor":"Example","version":"1.0.0"}],"refused":[],"roots":["<root>"],"spec_version":"capsule-cli-result/v1","voice":"silent"}
+exit 0`,
+	"presentation view": `org.example.view/v0 trusted-executable view map[string]interface {}{"bundle_kind":"evidence-bundle/v2"} []interface {}{"df1cb3b7bd92cc4b2ff027a3e423550e16043b0e2e6d99fde3f2fe46cacfa7e4"} 1
+`,
+	"presentation zbad": `missing_file missing.js presentation 0: org.example.view/v0: cannot resolve missing.js: lstat <root>/missing.js: no such file or directory`,
+	"retire move data":  "{\"data\":\"<moved>\",\"log_id\":\"test-log\",\"note\":\"nothing it recorded changed; `capsulectl --profile test-retired-20261007` still bundles and verifies it. Anything that ran with --profile test (a scheduled checkpoint cadence, a plugin) now refers to a free name: point it at the new profile or at test-retired-20261007\",\"now\":\"test-retired-20261007\",\"retired\":\"test\",\"spec_version\":\"capsule-cli-result/v1\",\"voice\":\"silent\"}\nexit 0",
+	"retire new log":    "{\"data\":\"<data>\",\"log_id\":\"test-log\",\"new_data\":\"<data>-2\",\"new_log_id\":\"next-log\",\"note\":\"nothing the old log recorded changed; `capsulectl --profile test-retired-20261007` still bundles and verifies it. Profile test now writes to the new, empty log next-log, so what ran with --profile test needs no change; restart any process that has the old log open\",\"now\":\"test-retired-20261007\",\"retired\":\"test\",\"spec_version\":\"capsule-cli-result/v1\",\"voice\":\"silent\"}\nexit 0",
+	"retire plain":      "{\"data\":\"<data>\",\"log_id\":\"test-log\",\"note\":\"nothing it recorded changed; `capsulectl --profile test-retired-20261007` still bundles and verifies it. Anything that ran with --profile test (a scheduled checkpoint cadence, a plugin) now refers to a free name: point it at the new profile or at test-retired-20261007\",\"now\":\"test-retired-20261007\",\"retired\":\"test\",\"spec_version\":\"capsule-cli-result/v1\",\"voice\":\"silent\"}\nexit 0",
+}
