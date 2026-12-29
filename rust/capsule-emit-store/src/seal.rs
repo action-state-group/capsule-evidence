@@ -31,6 +31,7 @@ use crate::substrate::Signer;
 use crate::time_marker::{
     check_time_marker_header, read_time_marker, time_marker_for, TIME_MARKER_MEMBER,
 };
+use agent_action_capsule::verify::{self, decode_capsule_json};
 use ciborium::Value as Cbor;
 use evidence_request::time::parse_utc;
 use serde_json::{json, Map, Value};
@@ -385,7 +386,7 @@ fn record_capsule(
         .iter()
         .map(|l| json!({"type": "agent-action-capsule", "digest_alg": "SHA-256", "digest": l.target}))
         .collect();
-    fyi_capsule(
+    let sealed = fyi_capsule(
         &format!("{}#{}", header.book_id, header.seq),
         &capsule_timestamp(&header.committed_at),
         &sha256_hex(header_bytes),
@@ -393,7 +394,61 @@ fn record_capsule(
         &extensions,
         operator,
         developer,
+    )?;
+    if !members.is_empty() {
+        check_member_capsule(members, &sealed.2)?;
+    }
+    Ok(sealed)
+}
+
+/// What capsule-evidence Go `Build` holds a capsule with further members to,
+/// so no record is stored that the book would then call corrupt: a
+/// `decision_id` is non-empty text, and the capsule decodes strictly and
+/// passes Class 1 verification.
+fn check_member_capsule(
+    members: &BTreeMap<String, Value>,
+    capsule: &[u8],
+) -> Result<(), SealRecordError> {
+    if let Some(id) = members.get("decision_id") {
+        if id.as_str().is_none_or(str::is_empty) {
+            return Err(invalid(
+                "extension \"decision_id\" must be a non-empty string",
+            ));
+        }
+    }
+    let decoded = decode_capsule_json(capsule).map_err(|e| {
+        invalid(format!(
+            "the capsule with these members does not decode: {e}"
+        ))
+    })?;
+    let class1 = verify::verify(&decoded, None);
+    if !class1.ok {
+        let codes: Vec<&str> = class1.findings.iter().map(|f| f.code.as_str()).collect();
+        return Err(invalid(format!(
+            "the capsule with these members fails Class 1 verification: {}",
+            codes.join(", ")
+        )));
+    }
+    Ok(())
+}
+
+/// Whether a record of `header` can be sealed with `members`, and why not.
+pub(crate) fn check_record_members(
+    header: &Header,
+    members: &BTreeMap<String, Value>,
+    operator: &str,
+    developer: &str,
+) -> Result<(), SealRecordError> {
+    let marker = time_marker_for(header, true);
+    record_capsule(
+        header,
+        &canonical_header(header)?,
+        operator,
+        developer,
+        marker.as_ref(),
+        members,
     )
+    .map(drop)
 }
 
 /// The Producer Envelope (tagged COSE_Sign1) over the raw 32-byte
@@ -544,8 +599,9 @@ impl SealedRecord {
         if canonical_header(&header).ok().as_deref() != Some(self.header.as_slice()) {
             return Err(mismatch("the header is not one a book seals, in JCS"));
         }
-        let capsule: Value = serde_json::from_slice(&self.capsule)
-            .map_err(|_| mismatch("the capsule is not JSON"))?;
+        // Decoded strictly: a member's own value must be read back as written.
+        let capsule: Value = decode_capsule_json(&self.capsule)
+            .map_err(|_| mismatch("the capsule is not strict JSON"))?;
         let named = |member: &str| capsule.get(member).and_then(Value::as_str).unwrap_or("");
         // The member, when the capsule has one, must be well formed and say
         // what the header says; the capsule is then rebuilt with exactly it.

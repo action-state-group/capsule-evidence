@@ -719,6 +719,12 @@ impl BookCore {
         } else {
             &self.shared.developer
         };
+        // A member the Capsule cannot carry is the caller's input; a failure
+        // of the sealing itself stays one.
+        if !entry.members.is_empty() {
+            seal::check_record_members(&header, &entry.members, &self.shared.operator, developer)
+                .map_err(|e| ShelfError::Invalid(format!("seal the record: {e}")))?;
+        }
         let sealed = seal::seal_record_with_members(
             &header,
             &entry.members,
@@ -727,14 +733,7 @@ impl BookCore {
                 developer,
                 signer: self.shared.signer.as_ref(),
             },
-        )
-        .map_err(|e| match e {
-            // A member the Capsule cannot carry is the caller's input.
-            seal::SealRecordError::Invalid(why) if !entry.members.is_empty() => {
-                ShelfError::Invalid(format!("seal the record: {why}"))
-            }
-            other => ShelfError::Seal(other),
-        })?;
+        )?;
         // Originals are written after sealing, with the record they belong
         // to, in one put: the artifact store never holds bytes no record
         // commits.
@@ -875,8 +874,9 @@ pub(crate) fn decode_stored(sr: &StoredRecord) -> Result<BookRecord, ShelfError>
     if header.get("seq").and_then(Value::as_u64) != Some(sr.seq) {
         return Err(corrupt("header seq disagrees with store"));
     }
-    let capsule: Value =
-        serde_json::from_slice(&sr.capsule).map_err(|_| corrupt("capsule is not JSON"))?;
+    // Decoded strictly, once: a member's own value must be read as written.
+    let capsule: Value = agent_action_capsule::verify::decode_capsule_json(&sr.capsule)
+        .map_err(|_| corrupt("capsule is not strict JSON"))?;
     // The capsule verifies as Go's capsule-evidence `VerifyCapsule` checks it: AAC
     // format 4 under JCS only, then Class 1 verification.
     if capsule.get("format_version").and_then(Value::as_str) != Some(seal::FORMAT_VERSION)
@@ -885,9 +885,7 @@ pub(crate) fn decode_stored(sr: &StoredRecord) -> Result<BookRecord, ShelfError>
     {
         return Err(corrupt("capsule is not AAC format 4 under JCS"));
     }
-    let strict = agent_action_capsule::verify::decode_capsule_json(&sr.capsule)
-        .map_err(|_| corrupt("capsule is not strict JSON"))?;
-    let class1 = agent_action_capsule::verify::verify(&strict, None);
+    let class1 = agent_action_capsule::verify::verify(&capsule, None);
     if !class1.ok {
         let codes: Vec<&str> = class1.findings.iter().map(|f| f.code.as_str()).collect();
         return Err(corrupt(&format!(

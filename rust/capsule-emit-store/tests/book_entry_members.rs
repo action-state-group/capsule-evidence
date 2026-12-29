@@ -170,10 +170,13 @@ fn a_member_a_capsule_cannot_carry_appends_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let shelf = open(&dir.path().join("shelf.db"));
     let book = shelf.open("deal/members").unwrap();
-    let refused = REFUSED
-        .iter()
-        .map(|name| (*name, json!(1)))
-        .chain([("null_member", Value::Null), ("a_float", json!(1.5))]);
+    let refused = REFUSED.iter().map(|name| (*name, json!(1))).chain([
+        ("null_member", Value::Null),
+        ("a_float", json!(1.5)),
+        ("decision_id", json!(7)),
+        ("decision_id", json!("")),
+        ("digest_alg", json!("SHA-256")),
+    ]);
     for (name, value) in refused {
         let e = book.append(&entry(&[(name, value)])).unwrap_err();
         assert!(matches!(e, ShelfError::Invalid(_)), "{name}: {e}");
@@ -200,4 +203,31 @@ fn seal_sent_refuses_an_entry_that_sets_members() {
             .contains("a sent record's entry carries no members"),
         "{e}"
     );
+}
+
+// serde_json reads the first as a number unless it is decoded strictly, and
+// refuses the second, nested past its default depth.
+#[test]
+fn a_member_is_read_back_as_written() {
+    let number = json!({"$serde_json::private::Number": "1"});
+    let deep = (0..127).fold(json!(1), |inner, _| json!([inner]));
+    for value in [number, deep] {
+        let sealed = seal(&[("x", value.clone())]).unwrap();
+        sealed
+            .verify(&go_signer().verifying_key().to_bytes())
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shelf.db");
+        let shelf = open(&path);
+        let book = shelf.open("deal/members").unwrap();
+        let record = book.append(&entry(&[("x", value)])).unwrap();
+        shelf.release().unwrap();
+        let again = open(&path);
+        let reread = again
+            .open("deal/members")
+            .unwrap()
+            .record_by_seq(1)
+            .unwrap();
+        assert_eq!(reread.capsule, record.capsule);
+    }
 }
