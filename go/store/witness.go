@@ -9,14 +9,10 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"encoding/json/jsontext"
-	jsonv2 "encoding/json/v2"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 
-	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/checkpointed-local-log/go/witness"
 )
 
@@ -219,14 +215,6 @@ type carriedReceiptWire struct {
 	TSURL      string          `json:"ts_url"`
 }
 
-type exactReceiptWire struct {
-	TSURL      jsontext.Value `json:"ts_url"`
-	EntryHash  jsontext.Value `json:"entry_hash"`
-	ReceiptB64 jsontext.Value `json:"receipt_b64"`
-	LeafIndex  jsontext.Value `json:"leaf_index"`
-	TreeSize   jsontext.Value `json:"tree_size"`
-}
-
 // exactBundleReceipt is a receipt a caller gave for checkpoint.witnesses,
 // rebuilt from exactly its five members: the three texts as texts (the
 // receipt as canonical standard base64) and the two positions as numbers or
@@ -235,35 +223,30 @@ type exactReceiptWire struct {
 // emits is what every reader reads. The result is verified by
 // verifyCarriedReceipts like any carried receipt.
 func exactBundleReceipt(raw json.RawMessage) (json.RawMessage, error) {
-	if err := canonical.CheckJSONText(raw); err != nil {
+	node, err := decodeStrictJSON(raw)
+	if err != nil {
 		return nil, fmt.Errorf("%w: witness receipt: %v", ErrInvalid, err)
 	}
-	if _, err := decodeJSON(raw); err != nil {
-		return nil, fmt.Errorf("%w: witness receipt: %v", ErrInvalid, err)
-	}
-	if jsontext.Value(raw).Kind() != '{' {
+	nKeys, ok := node.objectLen()
+	if !ok {
 		return nil, fmt.Errorf("%w: witness receipt is not an object", ErrInvalid)
 	}
-	var wire exactReceiptWire
-	if err := jsonv2.Unmarshal(raw, &wire, jsontext.AllowDuplicateNames(true)); err != nil {
-		return nil, fmt.Errorf("%w: witness receipt: %v", ErrInvalid, err)
-	}
-	requireText := func(name string, v jsontext.Value) (string, error) {
-		text, ok := jsString(v)
+	requireText := func(name string) (string, error) {
+		text, ok := node.get(name).str()
 		if !ok || text == "" {
 			return "", fmt.Errorf("%w: witness receipt: %s must be a non-empty text", ErrInvalid, name)
 		}
 		return text, nil
 	}
-	tsURL, err := requireText("ts_url", wire.TSURL)
+	tsURL, err := requireText("ts_url")
 	if err != nil {
 		return nil, err
 	}
-	entryHash, err := requireText("entry_hash", wire.EntryHash)
+	entryHash, err := requireText("entry_hash")
 	if err != nil {
 		return nil, err
 	}
-	receiptB64, err := requireText("receipt_b64", wire.ReceiptB64)
+	receiptB64, err := requireText("receipt_b64")
 	if err != nil {
 		return nil, err
 	}
@@ -271,36 +254,29 @@ func exactBundleReceipt(raw json.RawMessage) (json.RawMessage, error) {
 	if err != nil || base64.StdEncoding.EncodeToString(decoded) != receiptB64 {
 		return nil, fmt.Errorf("%w: witness receipt: receipt_b64 is not canonical standard base64", ErrInvalid)
 	}
-	requirePos := func(name string, v jsontext.Value) (json.RawMessage, error) {
-		switch v.Kind() {
-		case '0':
-			return json.RawMessage(bytes.Clone(v)), nil
-		case '"':
-			text, ok := jsString(v)
-			if !ok {
-				return nil, fmt.Errorf("%w: witness receipt: %s must be a number or a text", ErrInvalid, name)
-			}
+	requirePos := func(name string) (json.RawMessage, error) {
+		v := node.get(name)
+		if num, ok := v.number(); ok {
+			return json.RawMessage(num), nil
+		}
+		if text, ok := v.str(); ok {
 			encoded, err := json.Marshal(text)
 			if err != nil {
 				return nil, fmt.Errorf("%w: witness receipt: %v", ErrInvalid, err)
 			}
 			return encoded, nil
-		default:
-			return nil, fmt.Errorf("%w: witness receipt: %s must be a number or a text", ErrInvalid, name)
 		}
+		return nil, fmt.Errorf("%w: witness receipt: %s must be a number or a text", ErrInvalid, name)
 	}
-	leafIndex, err := requirePos("leaf_index", wire.LeafIndex)
+	leafIndex, err := requirePos("leaf_index")
 	if err != nil {
 		return nil, err
 	}
-	treeSize, err := requirePos("tree_size", wire.TreeSize)
+	treeSize, err := requirePos("tree_size")
 	if err != nil {
 		return nil, err
 	}
-	allowed := []string{"ts_url", "entry_hash", "receipt_b64", "leaf_index", "tree_size"}
-	if !walkJSONObject(jsontext.Value(raw), func(name string, _ jsontext.Value) bool {
-		return slices.Contains(allowed, name)
-	}) {
+	if nKeys != 5 {
 		return nil, fmt.Errorf("%w: witness receipt has a member besides ts_url, entry_hash, receipt_b64, leaf_index and tree_size", ErrInvalid)
 	}
 	return json.Marshal(carriedReceiptWire{
