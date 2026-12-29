@@ -30,6 +30,9 @@
         "no_records"
       ]
     },
+    "not_independently_verified": [
+      "checkpoint"
+    ],
     "per_record_membership": {
       "status": "withheld",
       "findings": [

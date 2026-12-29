@@ -483,7 +483,7 @@ func run(outDir, cliTestdata, existingFixedBundle string) error {
 		}
 	}
 
-	// B. Earlier-form sample from existing testdata/fixed-bundle.json (for Rule 9 diff test!).
+	// B. Earlier-form sample from existing testdata/fixed-bundle.json.
 	earlierRaw, err := os.ReadFile(existingFixedBundle)
 	if err != nil {
 		return err
@@ -493,7 +493,7 @@ func run(outDir, cliTestdata, existingFixedBundle string) error {
 		return err
 	}
 	eVerdict, ePage, eReport, eErr := bundlecore.AssessBundleWithKeys(earlierVal, nil, nil, nil)
-	if err := writeJSON(filepath.Join(expDir, "earlier-form-assess.v0133.json"), map[string]any{
+	if err := writeJSON(filepath.Join(expDir, "earlier-form-assess.json"), map[string]any{
 		"verdict":      eVerdict,
 		"page_verdict": ePage,
 		"report":       eReport,

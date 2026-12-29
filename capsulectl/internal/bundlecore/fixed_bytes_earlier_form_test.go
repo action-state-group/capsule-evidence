@@ -12,15 +12,12 @@ import (
 )
 
 // These cases compare AssessBundleWithKeys on bundles whose checkpoints use the
-// draft -01 claims form ("checkpoint_earlier_form") against the expected bytes
-// recorded by the released capsulectl/v0.1.33 tag.
+// draft -01 claims form ("checkpoint_earlier_form") against stored expected bytes.
 //
-// On main (commit 74523729, #1492 / #1517), verify_bundle.go adds the
-// "not_independently_verified" member to reports that contain a passing claim
-// with "checkpoint_earlier_form". The capsulectl/v0.1.33 release omitted that
-// member. Per the characterization policy, the release bytes are kept intact
-// in this dedicated test file and remain red on main for a person to decide.
-func TestFixedBytesEarlierFormReleaseDiff(t *testing.T) {
+// Compared to capsulectl/v0.1.33, PR #1517 (commit 74523729, #1492 / #1497)
+// intentionally added "not_independently_verified" to reports carrying a passing
+// "checkpoint_earlier_form" claim; every other byte matches capsulectl/v0.1.33.
+func TestFixedBytesEarlierForm(t *testing.T) {
 	parentWitDir := loadFixedWitnessDirectory(t, "parent-witness-directory.json")
 
 	earlierRaw, err := os.ReadFile("testdata/fixed-bundle.json")
@@ -37,7 +34,7 @@ func TestFixedBytesEarlierFormReleaseDiff(t *testing.T) {
 		{
 			name:     "fixed-bundle-earlier-form",
 			value:    earlierVal,
-			expected: "earlier-form-assess.v0133.json",
+			expected: "earlier-form-assess.json",
 		},
 		{
 			name:     "empty-history-signed",

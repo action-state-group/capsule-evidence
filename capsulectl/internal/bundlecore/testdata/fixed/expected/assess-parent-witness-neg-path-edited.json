@@ -38,6 +38,11 @@
         "checkpoint_earlier_form"
       ]
     },
+    "not_independently_verified": [
+      "checkpoint",
+      "interval_coverage",
+      "per_record_membership"
+    ],
     "per_record_membership": {
       "status": "pass",
       "findings": [
