@@ -1,0 +1,111 @@
+{
+  "lifecycle": [
+    {
+      "name": "new-empty-path"
+    },
+    {
+      "name": "new-bad-namespace",
+      "err": "invalid artifact record: namespace"
+    },
+    {
+      "name": "new-indexed-empty-index-path"
+    },
+    {
+      "name": "new-indexed-same-path",
+      "err": "invalid artifact record: the index path is the store's file"
+    },
+    {
+      "name": "new-indexed-wal-collision",
+      "err": "invalid artifact record: the index path is the store's file"
+    },
+    {
+      "name": "init",
+      "namespace": "ns-jsonl"
+    },
+    {
+      "name": "put-and-get-capsule",
+      "disk_bytes": "{\"capsule_id\":\"47445d6bc1259c35576f09b4886e223da3014a2d7b9dea4dd39b52799fdc8bc6\",\"capsule\":\"eyJhY3Rpb25faWQiOiJhY3QtMSIsImFjdGlvbl90eXBlIjoiZnlpIiwiYXNzdXJhbmNlIjp7ImF0dGVzdGF0aW9uX21vZGUiOiJzZWxmX2F0dGVzdGVkIiwiZWZmZWN0X21vZGUiOiJub3RfYXBwbGljYWJsZSIsImxlZGdlcl9tb2RlIjoic3RhbmRhbG9uZSJ9LCJjYW5vbmljYWxpemF0aW9uX2lkIjoiamNzIiwiY2Fwc3VsZV9pZCI6IjQ3NDQ1ZDZiYzEyNTljMzU1NzZmMDliNDg4NmUyMjNkYTMwMTRhMmQ3YjlkZWE0ZGQzOWI1Mjc5OWZkYzhiYzYiLCJkZXZlbG9wZXIiOiJ0ZXN0LWRldkAxIiwiZm9ybWF0X3ZlcnNpb24iOiI0IiwibW9kZWxfYXR0ZXN0YXRpb24iOnsiY29tcHV0ZV9hdHRlc3RhdGlvbiI6eyJhZ2VudF9pbnB1dF9kaWdlc3QiOiI0NjU3M2FmNTBlZGRhMWQ1OWMzYjk5MmY0ZDliZjAzODBkNGExMmViMGVmOTVjN2FiZjViM2ZlZGMyZjUwZjA1In19LCJvcGVyYXRvciI6InRlc3Qtb3BlcmF0b3IuZXhhbXBsZSIsInNwZWNfdmVyc2lvbiI6ImRyYWZ0LW1paC1zY2l0dC1hZ2VudC1hY3Rpb24tY2Fwc3VsZS0wNSIsInRpbWVzdGFtcCI6IjIwMjYtMTAtMDFUMTI6MDA6MDBaIn0=\",\"producer_envelope\":\"0oRYTKMDeCNhcHBsaWNhdGlvbi9hZ2VudC1hY3Rpb24tY2Fwc3VsZS1pZARYINuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+dASegWCBHRF1rwSWcNVdvCbSIbiI9owFKLXud6k3Tm1J5n9yLxlhA5IaOknbUG1744IgBiVz7h9SnUgBvdWxzwGnB2Nz3lDJvOGoH+SZI7kcH7IrkE8f06+cAiEpYv7rXJTqQJRLMCw==\",\"artifacts\":[{\"name\":\"payload\",\"binding\":\"model_attestation.compute_attestation.agent_input_digest\",\"content\":\"eyJrIjoidjEifQ==\",\"state\":\"present\",\"content_sha256\":\"46573af50edda1d59c3b992f4d9bf0380d4a12eb0ef95c7abf5b3fedc2f50f05\"},{\"name\":\"agent_output\",\"state\":\"never_retained\"},{\"name\":\"note\",\"content\":\"dW5ib3VuZA==\",\"state\":\"present\",\"content_sha256\":\"0e2a58cbed86012305595b865bcee8336c718c4f6658a667354dbb26f5f5662f\"}]}\n",
+      "record_json": "{\"capsule_id\":\"47445d6bc1259c35576f09b4886e223da3014a2d7b9dea4dd39b52799fdc8bc6\",\"capsule\":\"eyJhY3Rpb25faWQiOiJhY3QtMSIsImFjdGlvbl90eXBlIjoiZnlpIiwiYXNzdXJhbmNlIjp7ImF0dGVzdGF0aW9uX21vZGUiOiJzZWxmX2F0dGVzdGVkIiwiZWZmZWN0X21vZGUiOiJub3RfYXBwbGljYWJsZSIsImxlZGdlcl9tb2RlIjoic3RhbmRhbG9uZSJ9LCJjYW5vbmljYWxpemF0aW9uX2lkIjoiamNzIiwiY2Fwc3VsZV9pZCI6IjQ3NDQ1ZDZiYzEyNTljMzU1NzZmMDliNDg4NmUyMjNkYTMwMTRhMmQ3YjlkZWE0ZGQzOWI1Mjc5OWZkYzhiYzYiLCJkZXZlbG9wZXIiOiJ0ZXN0LWRldkAxIiwiZm9ybWF0X3ZlcnNpb24iOiI0IiwibW9kZWxfYXR0ZXN0YXRpb24iOnsiY29tcHV0ZV9hdHRlc3RhdGlvbiI6eyJhZ2VudF9pbnB1dF9kaWdlc3QiOiI0NjU3M2FmNTBlZGRhMWQ1OWMzYjk5MmY0ZDliZjAzODBkNGExMmViMGVmOTVjN2FiZjViM2ZlZGMyZjUwZjA1In19LCJvcGVyYXRvciI6InRlc3Qtb3BlcmF0b3IuZXhhbXBsZSIsInNwZWNfdmVyc2lvbiI6ImRyYWZ0LW1paC1zY2l0dC1hZ2VudC1hY3Rpb24tY2Fwc3VsZS0wNSIsInRpbWVzdGFtcCI6IjIwMjYtMTAtMDFUMTI6MDA6MDBaIn0=\",\"producer_envelope\":\"0oRYTKMDeCNhcHBsaWNhdGlvbi9hZ2VudC1hY3Rpb24tY2Fwc3VsZS1pZARYINuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+dASegWCBHRF1rwSWcNVdvCbSIbiI9owFKLXud6k3Tm1J5n9yLxlhA5IaOknbUG1744IgBiVz7h9SnUgBvdWxzwGnB2Nz3lDJvOGoH+SZI7kcH7IrkE8f06+cAiEpYv7rXJTqQJRLMCw==\",\"artifacts\":[{\"name\":\"payload\",\"binding\":\"model_attestation.compute_attestation.agent_input_digest\",\"content\":\"eyJrIjoidjEifQ==\",\"state\":\"present\",\"content_sha256\":\"46573af50edda1d59c3b992f4d9bf0380d4a12eb0ef95c7abf5b3fedc2f50f05\"},{\"name\":\"agent_output\",\"state\":\"never_retained\"},{\"name\":\"note\",\"content\":\"dW5ib3VuZA==\",\"state\":\"present\",\"content_sha256\":\"0e2a58cbed86012305595b865bcee8336c718c4f6658a667354dbb26f5f5662f\"}]}"
+    },
+    {
+      "name": "put-idempotent-retry"
+    },
+    {
+      "name": "put-conflict",
+      "err": "immutable record conflict"
+    },
+    {
+      "name": "purge-and-get",
+      "disk_bytes": "{\"capsule_id\":\"47445d6bc1259c35576f09b4886e223da3014a2d7b9dea4dd39b52799fdc8bc6\",\"capsule\":\"eyJhY3Rpb25faWQiOiJhY3QtMSIsImFjdGlvbl90eXBlIjoiZnlpIiwiYXNzdXJhbmNlIjp7ImF0dGVzdGF0aW9uX21vZGUiOiJzZWxmX2F0dGVzdGVkIiwiZWZmZWN0X21vZGUiOiJub3RfYXBwbGljYWJsZSIsImxlZGdlcl9tb2RlIjoic3RhbmRhbG9uZSJ9LCJjYW5vbmljYWxpemF0aW9uX2lkIjoiamNzIiwiY2Fwc3VsZV9pZCI6IjQ3NDQ1ZDZiYzEyNTljMzU1NzZmMDliNDg4NmUyMjNkYTMwMTRhMmQ3YjlkZWE0ZGQzOWI1Mjc5OWZkYzhiYzYiLCJkZXZlbG9wZXIiOiJ0ZXN0LWRldkAxIiwiZm9ybWF0X3ZlcnNpb24iOiI0IiwibW9kZWxfYXR0ZXN0YXRpb24iOnsiY29tcHV0ZV9hdHRlc3RhdGlvbiI6eyJhZ2VudF9pbnB1dF9kaWdlc3QiOiI0NjU3M2FmNTBlZGRhMWQ1OWMzYjk5MmY0ZDliZjAzODBkNGExMmViMGVmOTVjN2FiZjViM2ZlZGMyZjUwZjA1In19LCJvcGVyYXRvciI6InRlc3Qtb3BlcmF0b3IuZXhhbXBsZSIsInNwZWNfdmVyc2lvbiI6ImRyYWZ0LW1paC1zY2l0dC1hZ2VudC1hY3Rpb24tY2Fwc3VsZS0wNSIsInRpbWVzdGFtcCI6IjIwMjYtMTAtMDFUMTI6MDA6MDBaIn0=\",\"producer_envelope\":\"0oRYTKMDeCNhcHBsaWNhdGlvbi9hZ2VudC1hY3Rpb24tY2Fwc3VsZS1pZARYINuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+dASegWCBHRF1rwSWcNVdvCbSIbiI9owFKLXud6k3Tm1J5n9yLxlhA5IaOknbUG1744IgBiVz7h9SnUgBvdWxzwGnB2Nz3lDJvOGoH+SZI7kcH7IrkE8f06+cAiEpYv7rXJTqQJRLMCw==\",\"artifacts\":[{\"name\":\"payload\",\"binding\":\"model_attestation.compute_attestation.agent_input_digest\",\"state\":\"purged\",\"content_sha256\":\"46573af50edda1d59c3b992f4d9bf0380d4a12eb0ef95c7abf5b3fedc2f50f05\"},{\"name\":\"agent_output\",\"state\":\"never_retained\"},{\"name\":\"note\",\"state\":\"purged\",\"content_sha256\":\"0e2a58cbed86012305595b865bcee8336c718c4f6658a667354dbb26f5f5662f\"}]}\n",
+      "record_json": "{\"capsule_id\":\"47445d6bc1259c35576f09b4886e223da3014a2d7b9dea4dd39b52799fdc8bc6\",\"capsule\":\"eyJhY3Rpb25faWQiOiJhY3QtMSIsImFjdGlvbl90eXBlIjoiZnlpIiwiYXNzdXJhbmNlIjp7ImF0dGVzdGF0aW9uX21vZGUiOiJzZWxmX2F0dGVzdGVkIiwiZWZmZWN0X21vZGUiOiJub3RfYXBwbGljYWJsZSIsImxlZGdlcl9tb2RlIjoic3RhbmRhbG9uZSJ9LCJjYW5vbmljYWxpemF0aW9uX2lkIjoiamNzIiwiY2Fwc3VsZV9pZCI6IjQ3NDQ1ZDZiYzEyNTljMzU1NzZmMDliNDg4NmUyMjNkYTMwMTRhMmQ3YjlkZWE0ZGQzOWI1Mjc5OWZkYzhiYzYiLCJkZXZlbG9wZXIiOiJ0ZXN0LWRldkAxIiwiZm9ybWF0X3ZlcnNpb24iOiI0IiwibW9kZWxfYXR0ZXN0YXRpb24iOnsiY29tcHV0ZV9hdHRlc3RhdGlvbiI6eyJhZ2VudF9pbnB1dF9kaWdlc3QiOiI0NjU3M2FmNTBlZGRhMWQ1OWMzYjk5MmY0ZDliZjAzODBkNGExMmViMGVmOTVjN2FiZjViM2ZlZGMyZjUwZjA1In19LCJvcGVyYXRvciI6InRlc3Qtb3BlcmF0b3IuZXhhbXBsZSIsInNwZWNfdmVyc2lvbiI6ImRyYWZ0LW1paC1zY2l0dC1hZ2VudC1hY3Rpb24tY2Fwc3VsZS0wNSIsInRpbWVzdGFtcCI6IjIwMjYtMTAtMDFUMTI6MDA6MDBaIn0=\",\"producer_envelope\":\"0oRYTKMDeCNhcHBsaWNhdGlvbi9hZ2VudC1hY3Rpb24tY2Fwc3VsZS1pZARYINuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+dASegWCBHRF1rwSWcNVdvCbSIbiI9owFKLXud6k3Tm1J5n9yLxlhA5IaOknbUG1744IgBiVz7h9SnUgBvdWxzwGnB2Nz3lDJvOGoH+SZI7kcH7IrkE8f06+cAiEpYv7rXJTqQJRLMCw==\",\"artifacts\":[{\"name\":\"payload\",\"binding\":\"model_attestation.compute_attestation.agent_input_digest\",\"state\":\"purged\",\"content_sha256\":\"46573af50edda1d59c3b992f4d9bf0380d4a12eb0ef95c7abf5b3fedc2f50f05\"},{\"name\":\"agent_output\",\"state\":\"never_retained\"},{\"name\":\"note\",\"state\":\"purged\",\"content_sha256\":\"0e2a58cbed86012305595b865bcee8336c718c4f6658a667354dbb26f5f5662f\"}]}"
+    },
+    {
+      "name": "put-after-purge",
+      "err": "originals were purged"
+    },
+    {
+      "name": "put-unsigned-and-entry",
+      "disk_bytes": "{\"capsule_id\":\"47445d6bc1259c35576f09b4886e223da3014a2d7b9dea4dd39b52799fdc8bc6\",\"capsule\":\"eyJhY3Rpb25faWQiOiJhY3QtMSIsImFjdGlvbl90eXBlIjoiZnlpIiwiYXNzdXJhbmNlIjp7ImF0dGVzdGF0aW9uX21vZGUiOiJzZWxmX2F0dGVzdGVkIiwiZWZmZWN0X21vZGUiOiJub3RfYXBwbGljYWJsZSIsImxlZGdlcl9tb2RlIjoic3RhbmRhbG9uZSJ9LCJjYW5vbmljYWxpemF0aW9uX2lkIjoiamNzIiwiY2Fwc3VsZV9pZCI6IjQ3NDQ1ZDZiYzEyNTljMzU1NzZmMDliNDg4NmUyMjNkYTMwMTRhMmQ3YjlkZWE0ZGQzOWI1Mjc5OWZkYzhiYzYiLCJkZXZlbG9wZXIiOiJ0ZXN0LWRldkAxIiwiZm9ybWF0X3ZlcnNpb24iOiI0IiwibW9kZWxfYXR0ZXN0YXRpb24iOnsiY29tcHV0ZV9hdHRlc3RhdGlvbiI6eyJhZ2VudF9pbnB1dF9kaWdlc3QiOiI0NjU3M2FmNTBlZGRhMWQ1OWMzYjk5MmY0ZDliZjAzODBkNGExMmViMGVmOTVjN2FiZjViM2ZlZGMyZjUwZjA1In19LCJvcGVyYXRvciI6InRlc3Qtb3BlcmF0b3IuZXhhbXBsZSIsInNwZWNfdmVyc2lvbiI6ImRyYWZ0LW1paC1zY2l0dC1hZ2VudC1hY3Rpb24tY2Fwc3VsZS0wNSIsInRpbWVzdGFtcCI6IjIwMjYtMTAtMDFUMTI6MDA6MDBaIn0=\",\"producer_envelope\":\"0oRYTKMDeCNhcHBsaWNhdGlvbi9hZ2VudC1hY3Rpb24tY2Fwc3VsZS1pZARYINuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+dASegWCBHRF1rwSWcNVdvCbSIbiI9owFKLXud6k3Tm1J5n9yLxlhA5IaOknbUG1744IgBiVz7h9SnUgBvdWxzwGnB2Nz3lDJvOGoH+SZI7kcH7IrkE8f06+cAiEpYv7rXJTqQJRLMCw==\",\"artifacts\":[{\"name\":\"payload\",\"binding\":\"model_attestation.compute_attestation.agent_input_digest\",\"state\":\"purged\",\"content_sha256\":\"46573af50edda1d59c3b992f4d9bf0380d4a12eb0ef95c7abf5b3fedc2f50f05\"},{\"name\":\"agent_output\",\"state\":\"never_retained\"},{\"name\":\"note\",\"state\":\"purged\",\"content_sha256\":\"0e2a58cbed86012305595b865bcee8336c718c4f6658a667354dbb26f5f5662f\"}]}\n{\"capsule_id\":\"327a2ce4c63dbb14c5b2c116d3ef3c2a85f906219fd9926b67b225b3cb35a1ab\",\"class\":\"unsigned_capsule\",\"capsule\":\"eyJhY3Rpb25faWQiOiJhY3QtMiIsImFjdGlvbl90eXBlIjoiZnlpIiwiYXNzdXJhbmNlIjp7ImF0dGVzdGF0aW9uX21vZGUiOiJzZWxmX2F0dGVzdGVkIiwiZWZmZWN0X21vZGUiOiJub3RfYXBwbGljYWJsZSIsImxlZGdlcl9tb2RlIjoic3RhbmRhbG9uZSJ9LCJjYW5vbmljYWxpemF0aW9uX2lkIjoiamNzIiwiY2Fwc3VsZV9pZCI6IjMyN2EyY2U0YzYzZGJiMTRjNWIyYzExNmQzZWYzYzJhODVmOTA2MjE5ZmQ5OTI2YjY3YjIyNWIzY2IzNWExYWIiLCJkZXZlbG9wZXIiOiJ0ZXN0LWRldkAxIiwiZm9ybWF0X3ZlcnNpb24iOiI0IiwibW9kZWxfYXR0ZXN0YXRpb24iOnsiY29tcHV0ZV9hdHRlc3RhdGlvbiI6eyJhZ2VudF9pbnB1dF9kaWdlc3QiOiJiY2M3NWRkNjFkNWVhNDYyMzIxMTYxZTI5NGJiZDQ4ZDc1MjE0NTdjZDU1ZjZhOGY4YzE3NmI1NWVlNWQ0OGQwIn19LCJvcGVyYXRvciI6InRlc3Qtb3BlcmF0b3IuZXhhbXBsZSIsInNwZWNfdmVyc2lvbiI6ImRyYWZ0LW1paC1zY2l0dC1hZ2VudC1hY3Rpb24tY2Fwc3VsZS0wNSIsInRpbWVzdGFtcCI6IjIwMjYtMTAtMDJUMTI6MDA6MDBaIn0=\",\"producer_envelope\":\"\",\"artifacts\":[]}\n{\"capsule_id\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"class\":\"entry\",\"capsule\":\"b3BhcXVlLWVudHJ5LWJ5dGVz\",\"producer_envelope\":\"\",\"artifacts\":[]}\n"
+    },
+    {
+      "name": "get-not-found",
+      "err": "capsule not found"
+    },
+    {
+      "name": "get-invalid-id",
+      "err": "invalid artifact record"
+    }
+  ],
+  "disk_edges": [
+    {
+      "name": "missing-capsule-id",
+      "get_err": "capsule not found"
+    },
+    {
+      "name": "extra-member-in-line"
+    },
+    {
+      "name": "mistyped-capsule-id-number",
+      "get_err": "capsule not found"
+    },
+    {
+      "name": "mistyped-class-number",
+      "get_err": "stored record integrity failure: parse failed: json: cannot unmarshal JSON number into Go string within \"/class\""
+    },
+    {
+      "name": "null-class-in-line",
+      "get_err": "stored record integrity failure: parse failed: json: cannot unmarshal JSON null into Go artifact.Class within \"/class\": record class is not a string"
+    },
+    {
+      "name": "case-variant-capsule-id",
+      "get_err": "capsule not found"
+    },
+    {
+      "name": "torn-unterminated-line",
+      "get_err": "capsule not found"
+    },
+    {
+      "name": "corrupt-json-line",
+      "get_err": "capsule not found"
+    }
+  ],
+  "indexed": [
+    {
+      "name": "init-indexed",
+      "namespace": "ns-idx",
+      "indexed": true
+    },
+    {
+      "name": "find-page-1",
+      "page_json": "{\"IDs\":[\"47445d6bc1259c35576f09b4886e223da3014a2d7b9dea4dd39b52799fdc8bc6\"],\"Next\":\"1\"}"
+    },
+    {
+      "name": "find-page-2-since",
+      "page_json": "{\"IDs\":[\"327a2ce4c63dbb14c5b2c116d3ef3c2a85f906219fd9926b67b225b3cb35a1ab\"],\"Next\":\"\"}"
+    },
+    {
+      "name": "reindex-and-find",
+      "page_json": "{\"IDs\":[\"327a2ce4c63dbb14c5b2c116d3ef3c2a85f906219fd9926b67b225b3cb35a1ab\"],\"Next\":\"\"}"
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+{
+  "steps": [
+    {
+      "name": "new-nil-db",
+      "err": "invalid artifact record"
+    },
+    {
+      "name": "init-and-migrate",
+      "namespace": "ns-sql"
+    },
+    {
+      "name": "find-before-init-index",
+      "err": "invalid artifact record: no index paths declared"
+    },
+    {
+      "name": "put-and-get",
+      "record_json": "{\"capsule_id\":\"183908eb61c1dcfd76ba82d810cefe20f1932831e210775de62b2698749ea46f\",\"capsule\":\"eyJhY3Rpb25faWQiOiJzcWwtMSIsImFjdGlvbl90eXBlIjoiZnlpIiwiYXNzdXJhbmNlIjp7ImF0dGVzdGF0aW9uX21vZGUiOiJzZWxmX2F0dGVzdGVkIiwiZWZmZWN0X21vZGUiOiJub3RfYXBwbGljYWJsZSIsImxlZGdlcl9tb2RlIjoic3RhbmRhbG9uZSJ9LCJjYW5vbmljYWxpemF0aW9uX2lkIjoiamNzIiwiY2Fwc3VsZV9pZCI6IjE4MzkwOGViNjFjMWRjZmQ3NmJhODJkODEwY2VmZTIwZjE5MzI4MzFlMjEwNzc1ZGU2MmIyNjk4NzQ5ZWE0NmYiLCJkZXZlbG9wZXIiOiJ0ZXN0LWRldkAxIiwiZm9ybWF0X3ZlcnNpb24iOiI0IiwibW9kZWxfYXR0ZXN0YXRpb24iOnsiY29tcHV0ZV9hdHRlc3RhdGlvbiI6eyJhZ2VudF9pbnB1dF9kaWdlc3QiOiIyYmZkMTRmNDNkMTdmYzdjZWEyNGUwOTE3YTg4NzliNGIyZjg4MGI4YmFlZWMxYjlkOTBmYmFhZDY1NWU3MWJkIn19LCJvcGVyYXRvciI6InRlc3Qtb3BlcmF0b3IuZXhhbXBsZSIsInNwZWNfdmVyc2lvbiI6ImRyYWZ0LW1paC1zY2l0dC1hZ2VudC1hY3Rpb24tY2Fwc3VsZS0wNSIsInRpbWVzdGFtcCI6IjIwMjYtMTAtMDFUMTI6MDA6MDBaIn0=\",\"producer_envelope\":\"0oRYTKMDeCNhcHBsaWNhdGlvbi9hZ2VudC1hY3Rpb24tY2Fwc3VsZS1pZARYIK8Go+MpFxTk81bBnJsVzRlR7G5mYqp3vgdUfyiTgzQdASegWCAYOQjrYcHc/Xa6gtgQzv4g8ZMoMeIQd13mKyaYdJ6kb1hAlPa+YC30+yu495FSSxx3bk5Lcu9pEFO8j5fmAFyYuB1jHT2mguotEh/Q/jpfawzT9d0/C1rV3dMXGjsnP+i+CA==\",\"artifacts\":[{\"name\":\"agent_output\",\"state\":\"never_retained\"},{\"name\":\"payload\",\"binding\":\"model_attestation.compute_attestation.agent_input_digest\",\"content\":\"eyJuIjoxfQ==\",\"state\":\"present\",\"content_sha256\":\"2bfd14f43d17fc7cea24e0917a8879b4b2f880b8baeec1b9d90fbaad655e71bd\"}]}"
+    },
+    {
+      "name": "put-idempotent-retry"
+    },
+    {
+      "name": "put-conflict",
+      "err": "immutable record conflict"
+    },
+    {
+      "name": "purge-and-get",
+      "record_json": "{\"capsule_id\":\"183908eb61c1dcfd76ba82d810cefe20f1932831e210775de62b2698749ea46f\",\"capsule\":\"eyJhY3Rpb25faWQiOiJzcWwtMSIsImFjdGlvbl90eXBlIjoiZnlpIiwiYXNzdXJhbmNlIjp7ImF0dGVzdGF0aW9uX21vZGUiOiJzZWxmX2F0dGVzdGVkIiwiZWZmZWN0X21vZGUiOiJub3RfYXBwbGljYWJsZSIsImxlZGdlcl9tb2RlIjoic3RhbmRhbG9uZSJ9LCJjYW5vbmljYWxpemF0aW9uX2lkIjoiamNzIiwiY2Fwc3VsZV9pZCI6IjE4MzkwOGViNjFjMWRjZmQ3NmJhODJkODEwY2VmZTIwZjE5MzI4MzFlMjEwNzc1ZGU2MmIyNjk4NzQ5ZWE0NmYiLCJkZXZlbG9wZXIiOiJ0ZXN0LWRldkAxIiwiZm9ybWF0X3ZlcnNpb24iOiI0IiwibW9kZWxfYXR0ZXN0YXRpb24iOnsiY29tcHV0ZV9hdHRlc3RhdGlvbiI6eyJhZ2VudF9pbnB1dF9kaWdlc3QiOiIyYmZkMTRmNDNkMTdmYzdjZWEyNGUwOTE3YTg4NzliNGIyZjg4MGI4YmFlZWMxYjlkOTBmYmFhZDY1NWU3MWJkIn19LCJvcGVyYXRvciI6InRlc3Qtb3BlcmF0b3IuZXhhbXBsZSIsInNwZWNfdmVyc2lvbiI6ImRyYWZ0LW1paC1zY2l0dC1hZ2VudC1hY3Rpb24tY2Fwc3VsZS0wNSIsInRpbWVzdGFtcCI6IjIwMjYtMTAtMDFUMTI6MDA6MDBaIn0=\",\"producer_envelope\":\"0oRYTKMDeCNhcHBsaWNhdGlvbi9hZ2VudC1hY3Rpb24tY2Fwc3VsZS1pZARYIK8Go+MpFxTk81bBnJsVzRlR7G5mYqp3vgdUfyiTgzQdASegWCAYOQjrYcHc/Xa6gtgQzv4g8ZMoMeIQd13mKyaYdJ6kb1hAlPa+YC30+yu495FSSxx3bk5Lcu9pEFO8j5fmAFyYuB1jHT2mguotEh/Q/jpfawzT9d0/C1rV3dMXGjsnP+i+CA==\",\"artifacts\":[{\"name\":\"agent_output\",\"state\":\"never_retained\"},{\"name\":\"payload\",\"binding\":\"model_attestation.compute_attestation.agent_input_digest\",\"state\":\"purged\",\"content_sha256\":\"2bfd14f43d17fc7cea24e0917a8879b4b2f880b8baeec1b9d90fbaad655e71bd\"}]}"
+    },
+    {
+      "name": "put-after-purge",
+      "err": "originals were purged"
+    },
+    {
+      "name": "put-tx-and-get-tx",
+      "record_json": "{\"capsule_id\":\"4168ca7448410405c041e60f3320365f13a8813f46e70c60ddf883f9a9498bd3\",\"capsule\":\"eyJhY3Rpb25faWQiOiJzcWwtMiIsImFjdGlvbl90eXBlIjoiZnlpIiwiYXNzdXJhbmNlIjp7ImF0dGVzdGF0aW9uX21vZGUiOiJzZWxmX2F0dGVzdGVkIiwiZWZmZWN0X21vZGUiOiJub3RfYXBwbGljYWJsZSIsImxlZGdlcl9tb2RlIjoic3RhbmRhbG9uZSJ9LCJjYW5vbmljYWxpemF0aW9uX2lkIjoiamNzIiwiY2Fwc3VsZV9pZCI6IjQxNjhjYTc0NDg0MTA0MDVjMDQxZTYwZjMzMjAzNjVmMTNhODgxM2Y0NmU3MGM2MGRkZjg4M2Y5YTk0OThiZDMiLCJkZXZlbG9wZXIiOiJ0ZXN0LWRldkAxIiwiZm9ybWF0X3ZlcnNpb24iOiI0IiwibW9kZWxfYXR0ZXN0YXRpb24iOnsiY29tcHV0ZV9hdHRlc3RhdGlvbiI6eyJhZ2VudF9pbnB1dF9kaWdlc3QiOiIzNjMzNzk3NDJmODBiNTFiZGI5MjA2NTc5YWY3NzU0OTExNTQzMDc5YjkzOTljYjNmYzMxNWZiMTk5ZjQ3NmU4In19LCJvcGVyYXRvciI6InRlc3Qtb3BlcmF0b3IuZXhhbXBsZSIsInNwZWNfdmVyc2lvbiI6ImRyYWZ0LW1paC1zY2l0dC1hZ2VudC1hY3Rpb24tY2Fwc3VsZS0wNSIsInRpbWVzdGFtcCI6IjIwMjYtMTAtMDJUMTI6MDA6MDBaIn0=\",\"producer_envelope\":\"0oRYTKMDeCNhcHBsaWNhdGlvbi9hZ2VudC1hY3Rpb24tY2Fwc3VsZS1pZARYIK8Go+MpFxTk81bBnJsVzRlR7G5mYqp3vgdUfyiTgzQdASegWCBBaMp0SEEEBcBB5g8zIDZfE6iBP0bnDGDd+IP5qUmL01hAjCUIWs5rg0o5o3B6OxD0dSurp3zkGyb3ynixdf/Qgd8jUkrJiYYTKfmmKqeD8TYbnWJUQoGHC3CAgpXeeQ6yDg==\",\"artifacts\":[{\"name\":\"agent_output\",\"state\":\"never_retained\"},{\"name\":\"payload\",\"binding\":\"model_attestation.compute_attestation.agent_input_digest\",\"content\":\"eyJuIjoyfQ==\",\"state\":\"present\",\"content_sha256\":\"363379742f80b51bdb9206579af7754911543079b9399cb3fc315fb199f476e8\"}]}"
+    },
+    {
+      "name": "put-on-and-get",
+      "record_json": "{\"capsule_id\":\"dae99ed3ccf92760758093b1d3d6f420de3f7c7c30679b0ad29ef502e4c3f68a\",\"capsule\":\"eyJhY3Rpb25faWQiOiJzcWwtMyIsImFjdGlvbl90eXBlIjoiZnlpIiwiYXNzdXJhbmNlIjp7ImF0dGVzdGF0aW9uX21vZGUiOiJzZWxmX2F0dGVzdGVkIiwiZWZmZWN0X21vZGUiOiJub3RfYXBwbGljYWJsZSIsImxlZGdlcl9tb2RlIjoic3RhbmRhbG9uZSJ9LCJjYW5vbmljYWxpemF0aW9uX2lkIjoiamNzIiwiY2Fwc3VsZV9pZCI6ImRhZTk5ZWQzY2NmOTI3NjA3NTgwOTNiMWQzZDZmNDIwZGUzZjdjN2MzMDY3OWIwYWQyOWVmNTAyZTRjM2Y2OGEiLCJkZXZlbG9wZXIiOiJ0ZXN0LWRldkAxIiwiZm9ybWF0X3ZlcnNpb24iOiI0IiwibW9kZWxfYXR0ZXN0YXRpb24iOnsiY29tcHV0ZV9hdHRlc3RhdGlvbiI6eyJhZ2VudF9pbnB1dF9kaWdlc3QiOiIyMTVkZGQ1NTY3Y2EyNTkwZWZkNGVhMTA5YjRlNTZjYmU1OTFlMjY3NmZiZjU0YTkyNjI2OTJjNTM5MTY2ZGE2In19LCJvcGVyYXRvciI6InRlc3Qtb3BlcmF0b3IuZXhhbXBsZSIsInNwZWNfdmVyc2lvbiI6ImRyYWZ0LW1paC1zY2l0dC1hZ2VudC1hY3Rpb24tY2Fwc3VsZS0wNSIsInRpbWVzdGFtcCI6IjIwMjYtMTAtMDNUMTI6MDA6MDBaIn0=\",\"producer_envelope\":\"0oRYTKMDeCNhcHBsaWNhdGlvbi9hZ2VudC1hY3Rpb24tY2Fwc3VsZS1pZARYIK8Go+MpFxTk81bBnJsVzRlR7G5mYqp3vgdUfyiTgzQdASegWCDa6Z7TzPknYHWAk7HT1vQg3j98fDBnmwrSnvUC5MP2ilhAmM84MMXiBRwagF1JC4yb/VwXB5kIXbxXjRA1KAEh3Zxe40PinCHNkQ0YYLwAv3UhEO7RIdum7RdgcyD0qG+xAQ==\",\"artifacts\":[{\"name\":\"agent_output\",\"state\":\"never_retained\"},{\"name\":\"payload\",\"binding\":\"model_attestation.compute_attestation.agent_input_digest\",\"content\":\"eyJuIjozfQ==\",\"state\":\"present\",\"content_sha256\":\"215ddd5567ca2590efd4ea109b4e56cbe591e2676fbf54a9262692c539166da6\"}]}"
+    },
+    {
+      "name": "get-not-found",
+      "err": "capsule not found"
+    },
+    {
+      "name": "get-invalid-id",
+      "err": "invalid artifact record"
+    },
+    {
+      "name": "init-index-conflict",
+      "err": "immutable record conflict: namespace already indexes [\"action_id\",\"operator\"]"
+    },
+    {
+      "name": "find-page-1",
+      "page_json": "{\"IDs\":[\"183908eb61c1dcfd76ba82d810cefe20f1932831e210775de62b2698749ea46f\",\"4168ca7448410405c041e60f3320365f13a8813f46e70c60ddf883f9a9498bd3\"],\"Next\":\"2\"}"
+    },
+    {
+      "name": "find-page-2",
+      "page_json": "{\"IDs\":[\"dae99ed3ccf92760758093b1d3d6f420de3f7c7c30679b0ad29ef502e4c3f68a\"],\"Next\":\"\"}"
+    },
+    {
+      "name": "reindex-and-find",
+      "page_json": "{\"IDs\":[\"dae99ed3ccf92760758093b1d3d6f420de3f7c7c30679b0ad29ef502e4c3f68a\"],\"Next\":\"\"}"
+    },
+    {
+      "name": "find-page-cursor-10",
+      "page_json": "{\"IDs\":[\"0000000000000000000000000000000000000000000000000000000000000001\",\"0000000000000000000000000000000000000000000000000000000000000002\",\"0000000000000000000000000000000000000000000000000000000000000003\",\"0000000000000000000000000000000000000000000000000000000000000004\",\"0000000000000000000000000000000000000000000000000000000000000005\",\"0000000000000000000000000000000000000000000000000000000000000006\",\"0000000000000000000000000000000000000000000000000000000000000007\",\"0000000000000000000000000000000000000000000000000000000000000008\",\"0000000000000000000000000000000000000000000000000000000000000009\",\"000000000000000000000000000000000000000000000000000000000000000a\"],\"Next\":\"10\"}"
+    }
+  ]
+}

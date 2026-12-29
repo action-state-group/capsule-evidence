@@ -1,0 +1,354 @@
+{
+  "is_hex_id": [
+    {
+      "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "got": true
+    },
+    {
+      "input": "000000000000000000000000000000000000000000000000000000000000000",
+      "got": false
+    },
+    {
+      "input": "00000000000000000000000000000000000000000000000000000000000000000",
+      "got": false
+    },
+    {
+      "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "got": false
+    },
+    {
+      "input": "gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg",
+      "got": false
+    },
+    {
+      "input": "",
+      "got": false
+    }
+  ],
+  "cursor": [
+    {
+      "input": "1",
+      "got": "1"
+    },
+    {
+      "input": "42",
+      "got": "42"
+    },
+    {
+      "input": "9223372036854775807",
+      "got": "9223372036854775807"
+    }
+  ],
+  "value_key": [
+    {
+      "input": "",
+      "got": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "input": "buyer",
+      "got": "6dbd0f28d0d97656768b7b4ed96255e67fd11740a44b1c4b575191b06e9e3a35"
+    },
+    {
+      "input": "café-😀",
+      "got": "8b6ed8e437d3dd3fe8b31c664aaa82cb983764a56c2f81cb7d5319d011e9895d"
+    }
+  ],
+  "normalize_paths": [
+    {
+      "name": "valid-sorted-deduped",
+      "paths": [
+        "a",
+        "m.n.o",
+        "z.y"
+      ],
+      "encoded": "[\"a\",\"m.n.o\",\"z.y\"]"
+    },
+    {
+      "name": "valid-empty",
+      "encoded": "[]"
+    },
+    {
+      "name": "refuse-too-many",
+      "err": "invalid artifact record: more than 32 index paths"
+    },
+    {
+      "name": "refuse-duplicate",
+      "err": "invalid artifact record: repeated index path \"a\""
+    },
+    {
+      "name": "refuse-empty-segment",
+      "err": "invalid artifact record: index path \"a..b\""
+    },
+    {
+      "name": "refuse-nine-segments",
+      "err": "invalid artifact record: index path \"a.b.c.d.e.f.g.h.i\""
+    },
+    {
+      "name": "refuse-over-255-chars",
+      "err": "invalid artifact record: index path \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.eeeeeeeeeeeeeeeeeeee\""
+    },
+    {
+      "name": "refuse-bad-char",
+      "err": "invalid artifact record: index path \"a/b\""
+    }
+  ],
+  "decode_paths": [
+    {
+      "name": "valid-two",
+      "paths": [
+        "a",
+        "b.c"
+      ]
+    },
+    {
+      "name": "valid-empty"
+    },
+    {
+      "name": "refuse-null",
+      "err": "stored record integrity failure: stored index paths: \u003cnil\u003e"
+    },
+    {
+      "name": "refuse-object",
+      "err": "stored record integrity failure: stored index paths: json: cannot unmarshal JSON object into Go []string"
+    },
+    {
+      "name": "refuse-mistyped-number-elem",
+      "err": "stored record integrity failure: stored index paths: json: cannot unmarshal JSON number into Go string within \"/0\""
+    },
+    {
+      "name": "refuse-duplicate-in-stored",
+      "err": "stored record integrity failure: stored index paths: invalid artifact record: repeated index path \"a\""
+    },
+    {
+      "name": "refuse-invalid-json",
+      "err": "stored record integrity failure: stored index paths: jsontext: unexpected EOF after offset 1"
+    }
+  ],
+  "parse_timestamp": [
+    {
+      "input": "2026-10-01T12:00:00Z",
+      "micros": 1790856000000000,
+      "ok": true
+    },
+    {
+      "input": "2026-10-01T12:00:00.123Z",
+      "micros": 1790856000123000,
+      "ok": true
+    },
+    {
+      "input": "2026-10-01T12:00:00.123456Z",
+      "micros": 1790856000123456,
+      "ok": true
+    },
+    {
+      "input": "2026-10-01T12:00:00.123456789Z",
+      "micros": 1790856000123456,
+      "ok": true
+    },
+    {
+      "input": "2026-10-01T14:00:00+02:00",
+      "micros": 1790856000000000,
+      "ok": true
+    },
+    {
+      "input": "2026-10-01T06:30:00-05:30",
+      "micros": 1790856000000000,
+      "ok": true
+    },
+    {
+      "input": "2028-02-29T23:59:59Z",
+      "micros": 1835481599000000,
+      "ok": true
+    },
+    {
+      "input": "2026-02-29T00:00:00Z",
+      "micros": 0,
+      "ok": false
+    },
+    {
+      "input": "2026-10-01t12:00:00z",
+      "micros": 0,
+      "ok": false
+    },
+    {
+      "input": "2026-10-01T12:00:00.1234567890Z",
+      "micros": 0,
+      "ok": false
+    },
+    {
+      "input": "2026-10-01T12:00:00.Z",
+      "micros": 0,
+      "ok": false
+    },
+    {
+      "input": "2026-13-01T12:00:00Z",
+      "micros": 0,
+      "ok": false
+    },
+    {
+      "input": "2026-10-01T24:00:00Z",
+      "micros": 0,
+      "ok": false
+    },
+    {
+      "input": "2026-10-01T12:00:00+25:00",
+      "micros": 0,
+      "ok": false
+    },
+    {
+      "input": "",
+      "micros": 0,
+      "ok": false
+    }
+  ],
+  "extract": [
+    {
+      "name": "valid-string-nested-and-array-dedup",
+      "entries": [
+        {
+          "Path": "action_id",
+          "Value": "act-1"
+        },
+        {
+          "Path": "meta.tags",
+          "Value": "a"
+        },
+        {
+          "Path": "meta.tags",
+          "Value": "b"
+        },
+        {
+          "Path": "meta.tags",
+          "Value": "c"
+        },
+        {
+          "Path": "meta.owner",
+          "Value": "alice"
+        }
+      ],
+      "ts": 1790856000000000,
+      "has_ts": true
+    },
+    {
+      "name": "valid-single-element-array",
+      "entries": [
+        {
+          "Path": "meta.tags",
+          "Value": "only"
+        }
+      ],
+      "ts": 1790856000000000,
+      "has_ts": true
+    },
+    {
+      "name": "entry-class-opaque-non-utf8",
+      "has_ts": false
+    },
+    {
+      "name": "missing-paths-and-ts",
+      "has_ts": false
+    },
+    {
+      "name": "mistyped-timestamp-number",
+      "has_ts": false
+    },
+    {
+      "name": "null-timestamp-and-meta",
+      "has_ts": false
+    },
+    {
+      "name": "case-variant-keys",
+      "has_ts": false
+    },
+    {
+      "name": "refuse-invalid-utf8",
+      "has_ts": false,
+      "err": "stored record integrity failure: capsule is not UTF-8"
+    },
+    {
+      "name": "refuse-invalid-json",
+      "has_ts": false,
+      "err": "stored record integrity failure: capsule is not JSON: jsontext: unexpected EOF after offset 1"
+    }
+  ],
+  "check": [
+    {
+      "name": "valid-defaults",
+      "checked_json": "{\"Where\":null,\"Since\":0,\"HasSince\":false,\"After\":0,\"Limit\":100}"
+    },
+    {
+      "name": "valid-full",
+      "checked_json": "{\"Where\":[{\"Path\":\"action_id\",\"Value\":\"a1\"},{\"Path\":\"meta.owner\",\"Value\":\"alice\"}],\"Since\":1790812800000000,\"HasSince\":true,\"After\":5,\"Limit\":10}"
+    },
+    {
+      "name": "refuse-negative-limit",
+      "err": "invalid artifact record: limit -1"
+    },
+    {
+      "name": "refuse-over-max-limit",
+      "err": "invalid artifact record: limit 1001"
+    },
+    {
+      "name": "refuse-undeclared-path",
+      "err": "invalid artifact record: \"other\" is not a declared index path"
+    },
+    {
+      "name": "refuse-bad-since",
+      "err": "invalid artifact record: since \"not-a-time\" is not an RFC 3339 date-time"
+    },
+    {
+      "name": "refuse-after-zero",
+      "err": "invalid artifact record: cursor"
+    },
+    {
+      "name": "refuse-after-leading-zero",
+      "err": "invalid artifact record: cursor"
+    },
+    {
+      "name": "refuse-after-non-numeric",
+      "err": "invalid artifact record: cursor"
+    }
+  ],
+  "memory": [
+    {
+      "name": "find-before-declare",
+      "err": "invalid artifact record: no index paths declared"
+    },
+    {
+      "name": "declare-fresh",
+      "declared": [
+        "action_id",
+        "meta.owner"
+      ],
+      "has_decl": true,
+      "fresh": true
+    },
+    {
+      "name": "declare-idempotent"
+    },
+    {
+      "name": "declare-conflict",
+      "err": "immutable record conflict: namespace already indexes [\"action_id\",\"meta.owner\"]"
+    },
+    {
+      "name": "add-and-find-page-1",
+      "page_json": "{\"IDs\":[\"1111111111111111111111111111111111111111111111111111111111111111\"],\"Next\":\"1\"}"
+    },
+    {
+      "name": "find-page-2-with-cursor-and-since",
+      "page_json": "{\"IDs\":[\"2222222222222222222222222222222222222222222222222222222222222222\"],\"Next\":\"\"}"
+    },
+    {
+      "name": "find-all-after-end",
+      "page_json": "{\"IDs\":[],\"Next\":\"\"}"
+    },
+    {
+      "name": "reset-empties-index",
+      "declared": [
+        "action_id"
+      ],
+      "has_decl": true,
+      "page_json": "{\"IDs\":[],\"Next\":\"\"}"
+    }
+  ]
+}

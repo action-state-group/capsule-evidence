@@ -1,0 +1,8 @@
+{
+  "cases": [
+    {
+      "name": "init-after-dropped-artifacts-table",
+      "err": "invalid artifact record: the store has some artifact tables and is missing capsule_store_artifacts; restore it, or provision the tables explicitly"
+    }
+  ]
+}

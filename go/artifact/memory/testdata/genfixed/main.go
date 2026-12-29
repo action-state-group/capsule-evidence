@@ -1,0 +1,230 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Standalone expected-bytes generator for go/artifact/memory fixed-bytes tests.
+// Run against an archived copy of the go/v0.19.0 tag:
+//
+//	mkdir -p /tmp/ce-v0190 && git archive go/v0.19.0 | tar -x -C /tmp/ce-v0190
+//	go run ./artifact/memory/testdata/genfixed <out-dir>
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"encoding/json"
+	jsonv2 "encoding/json/v2"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	emit "github.com/action-state-group/capsule-evidence/go"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
+	"github.com/action-state-group/capsule-evidence/go/artifact/memory"
+)
+
+type stepRow struct {
+	Name       string `json:"name"`
+	Namespace  string `json:"namespace,omitempty"`
+	RecordJSON string `json:"record_json,omitempty"`
+	PageJSON   string `json:"page_json,omitempty"`
+	Err        string `json:"err,omitempty"`
+}
+
+type memorySuite struct {
+	Steps []stepRow `json:"steps"`
+}
+
+func makeRecord(seedByte byte, actionID string, ts time.Time, payloadJSON string) (artifact.Record, ed25519.PublicKey, error) {
+	// TEST-ONLY deterministic 32-byte Ed25519 seed.
+	priv := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{seedByte}, 32))
+	pub, ok := priv.Public().(ed25519.PublicKey)
+	if !ok {
+		return artifact.Record{}, nil, fmt.Errorf("unexpected public key type")
+	}
+	id, err := emit.NewEd25519SigningIdentity(priv)
+	if err != nil {
+		return artifact.Record{}, nil, err
+	}
+	sealed, err := emit.Seal(emit.SealInput{
+		Capsule: emit.Input{
+			ActionID:   actionID,
+			ActionType: emit.ActionTypeFYI,
+			Operator:   "test-operator.example",
+			Developer:  "test-dev@1",
+			Timestamp:  ts,
+		},
+		Payload:  json.RawMessage(payloadJSON),
+		Identity: id,
+	})
+	if err != nil {
+		return artifact.Record{}, nil, err
+	}
+	return artifact.Record{
+		CapsuleID:        sealed.CapsuleID,
+		Capsule:          sealed.Payload,
+		ProducerEnvelope: sealed.Envelope,
+		Artifacts: []artifact.Artifact{
+			{Name: "payload", Binding: artifact.PayloadDigest, Content: []byte(payloadJSON), State: artifact.Present},
+			{Name: "agent_output", State: artifact.NeverRetained},
+		},
+	}, pub, nil
+}
+
+func computeSuite() (memorySuite, error) {
+	var s memorySuite
+	ctx := context.Background()
+
+	rec1, pub, err := makeRecord(0x51, "mem-1", time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC), `{"n":1}`)
+	if err != nil {
+		return s, err
+	}
+	rec2, _, err := makeRecord(0x51, "mem-2", time.Date(2026, 10, 2, 12, 0, 0, 0, time.UTC), `{"n":2}`)
+	if err != nil {
+		return s, err
+	}
+	entryRec := artifact.Record{CapsuleID: strings.Repeat("e", 64), Class: artifact.ClassEntry, Capsule: []byte("opaque")}
+
+	if _, nerr := memory.New("-bad", []ed25519.PublicKey{pub}); nerr != nil {
+		s.Steps = append(s.Steps, stepRow{Name: "new-bad-namespace", Err: nerr.Error()})
+	}
+	st, err := memory.New("ns-mem", []ed25519.PublicKey{pub}, artifact.Admit(artifact.ClassUnsignedCapsule, artifact.ClassEntry))
+	if err != nil {
+		return s, err
+	}
+	if err := st.Init(ctx); err != nil {
+		return s, err
+	}
+	s.Steps = append(s.Steps, stepRow{Name: "init", Namespace: st.Namespace()})
+
+	if _, ferr := st.Find(ctx, artifact.Query{}); ferr != nil {
+		s.Steps = append(s.Steps, stepRow{Name: "find-before-init-index", Err: ferr.Error()})
+	}
+	if err := st.Put(ctx, rec1); err != nil {
+		return s, err
+	}
+	got1, err := st.Get(ctx, rec1.CapsuleID)
+	if err != nil {
+		return s, err
+	}
+	raw1, err := jsonv2.Marshal(got1)
+	if err != nil {
+		return s, err
+	}
+	s.Steps = append(s.Steps, stepRow{Name: "put-and-get", RecordJSON: string(raw1)})
+
+	if err := st.Put(ctx, rec1); err != nil {
+		s.Steps = append(s.Steps, stepRow{Name: "put-idempotent-retry", Err: err.Error()})
+	} else {
+		s.Steps = append(s.Steps, stepRow{Name: "put-idempotent-retry"})
+	}
+
+	conflict := rec1
+	conflict.Artifacts = []artifact.Artifact{{Name: "payload", Binding: artifact.PayloadDigest, Content: []byte(`{"n":1}`), State: artifact.Present}}
+	if cerr := st.Put(ctx, conflict); cerr != nil {
+		s.Steps = append(s.Steps, stepRow{Name: "put-conflict", Err: cerr.Error()})
+	}
+
+	if err := st.Purge(ctx, rec1.CapsuleID); err != nil {
+		return s, err
+	}
+	purged, err := st.Get(ctx, rec1.CapsuleID)
+	if err != nil {
+		return s, err
+	}
+	rawPurged, err := jsonv2.Marshal(purged)
+	if err != nil {
+		return s, err
+	}
+	s.Steps = append(s.Steps, stepRow{Name: "purge-and-get", RecordJSON: string(rawPurged)})
+
+	if perr := st.Put(ctx, rec1); perr != nil {
+		s.Steps = append(s.Steps, stepRow{Name: "put-after-purge", Err: perr.Error()})
+	}
+	if _, gerr := st.Get(ctx, strings.Repeat("0", 64)); gerr != nil {
+		s.Steps = append(s.Steps, stepRow{Name: "get-not-found", Err: gerr.Error()})
+	}
+	if _, gerr := st.Get(ctx, "bad"); gerr != nil {
+		s.Steps = append(s.Steps, stepRow{Name: "get-invalid-id", Err: gerr.Error()})
+	}
+	if perr := st.Purge(ctx, strings.Repeat("0", 64)); perr != nil {
+		s.Steps = append(s.Steps, stepRow{Name: "purge-not-found", Err: perr.Error()})
+	}
+
+	if err := st.Put(ctx, rec2); err != nil {
+		return s, err
+	}
+	if err := st.Put(ctx, entryRec); err != nil {
+		return s, err
+	}
+	if err := st.InitIndex(ctx, []string{"action_id", "operator"}); err != nil {
+		return s, err
+	}
+	if cerr := st.InitIndex(ctx, []string{"action_id"}); cerr != nil {
+		s.Steps = append(s.Steps, stepRow{Name: "init-index-conflict", Err: cerr.Error()})
+	}
+	p1, err := st.Find(ctx, artifact.Query{Where: map[string]string{"operator": "test-operator.example"}, Limit: 1})
+	if err != nil {
+		return s, err
+	}
+	p1Raw, err := json.Marshal(p1)
+	if err != nil {
+		return s, err
+	}
+	s.Steps = append(s.Steps, stepRow{Name: "find-page-1", PageJSON: string(p1Raw)})
+
+	p2, err := st.Find(ctx, artifact.Query{Where: map[string]string{"operator": "test-operator.example"}, Since: "2026-10-02T00:00:00Z", After: p1.Next})
+	if err != nil {
+		return s, err
+	}
+	p2Raw, err := json.Marshal(p2)
+	if err != nil {
+		return s, err
+	}
+	s.Steps = append(s.Steps, stepRow{Name: "find-page-2", PageJSON: string(p2Raw)})
+
+	if err := st.Reindex(ctx, []string{"action_id"}); err != nil {
+		return s, err
+	}
+	p3, err := st.Find(ctx, artifact.Query{Where: map[string]string{"action_id": "mem-2"}})
+	if err != nil {
+		return s, err
+	}
+	p3Raw, err := json.Marshal(p3)
+	if err != nil {
+		return s, err
+	}
+	s.Steps = append(s.Steps, stepRow{Name: "reindex-and-find", PageJSON: string(p3Raw)})
+
+	return s, nil
+}
+
+func main() {
+	if len(os.Args) != 2 {
+		fmt.Fprintf(os.Stderr, "usage: %s <out-dir>\n", os.Args[0])
+		os.Exit(2)
+	}
+	outDir := os.Args[1]
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		fmt.Fprintf(os.Stderr, "mkdir %s: %v\n", outDir, err)
+		os.Exit(1)
+	}
+	suite, err := computeSuite()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "compute suite: %v\n", err)
+		os.Exit(1)
+	}
+	raw, err := json.MarshalIndent(suite, "", "  ")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "marshal: %v\n", err)
+		os.Exit(1)
+	}
+	raw = append(raw, '\n')
+	outFile := filepath.Join(outDir, "memory.json")
+	if err := os.WriteFile(outFile, raw, 0o644); err != nil {
+		fmt.Fprintf(os.Stderr, "write %s: %v\n", outFile, err)
+		os.Exit(1)
+	}
+	fmt.Printf("wrote %s (%d bytes)\n", outFile, len(raw))
+}

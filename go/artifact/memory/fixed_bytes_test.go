@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Fixed-bytes characterization tests for go/artifact/memory.
+// Read-only: compares exact outputs against testdata/fixedbytes/memory.json.
+// Expected bytes come strictly from tag go/v0.19.0 (f8e65cd4fd121cf7c3b2c1b417537cefc3517363):
+//
+//	mkdir -p /tmp/ce-v0190 && git archive go/v0.19.0 | tar -x -C /tmp/ce-v0190
+package memory_test
+
+import (
+	"bytes"
+	"crypto/ed25519"
+	"encoding/json"
+	jsonv2 "encoding/json/v2"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	emit "github.com/action-state-group/capsule-evidence/go"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
+	"github.com/action-state-group/capsule-evidence/go/artifact/memory"
+	"github.com/stretchr/testify/require"
+)
+
+type fixedStepRow struct {
+	Name       string `json:"name"`
+	Namespace  string `json:"namespace,omitempty"`
+	RecordJSON string `json:"record_json,omitempty"`
+	PageJSON   string `json:"page_json,omitempty"`
+	Err        string `json:"err,omitempty"`
+}
+
+type fixedMemorySuite struct {
+	Steps []fixedStepRow `json:"steps"`
+}
+
+func fixedMakeRecord(t *testing.T, seedByte byte, actionID string, ts time.Time, payloadJSON string) (artifact.Record, ed25519.PublicKey) {
+	t.Helper()
+	// TEST-ONLY deterministic 32-byte Ed25519 seed.
+	priv := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{seedByte}, 32))
+	pub, ok := priv.Public().(ed25519.PublicKey)
+	require.True(t, ok)
+	id, err := emit.NewEd25519SigningIdentity(priv)
+	require.NoError(t, err)
+	sealed, err := emit.Seal(emit.SealInput{
+		Capsule: emit.Input{
+			ActionID:   actionID,
+			ActionType: emit.ActionTypeFYI,
+			Operator:   "test-operator.example",
+			Developer:  "test-dev@1",
+			Timestamp:  ts,
+		},
+		Payload:  json.RawMessage(payloadJSON),
+		Identity: id,
+	})
+	require.NoError(t, err)
+	return artifact.Record{
+		CapsuleID:        sealed.CapsuleID,
+		Capsule:          sealed.Payload,
+		ProducerEnvelope: sealed.Envelope,
+		Artifacts: []artifact.Artifact{
+			{Name: "payload", Binding: artifact.PayloadDigest, Content: []byte(payloadJSON), State: artifact.Present},
+			{Name: "agent_output", State: artifact.NeverRetained},
+		},
+	}, pub
+}
+
+func TestFixedBytesMemory(t *testing.T) {
+	var s fixedMemorySuite
+	ctx := t.Context()
+
+	rec1, pub := fixedMakeRecord(t, 0x51, "mem-1", time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC), `{"n":1}`)
+	rec2, _ := fixedMakeRecord(t, 0x51, "mem-2", time.Date(2026, 10, 2, 12, 0, 0, 0, time.UTC), `{"n":2}`)
+	entryRec := artifact.Record{CapsuleID: strings.Repeat("e", 64), Class: artifact.ClassEntry, Capsule: []byte("opaque")}
+
+	if _, nerr := memory.New("-bad", []ed25519.PublicKey{pub}); nerr != nil {
+		s.Steps = append(s.Steps, fixedStepRow{Name: "new-bad-namespace", Err: nerr.Error()})
+	}
+	st, err := memory.New("ns-mem", []ed25519.PublicKey{pub}, artifact.Admit(artifact.ClassUnsignedCapsule, artifact.ClassEntry))
+	require.NoError(t, err)
+	require.NoError(t, st.Init(ctx))
+	s.Steps = append(s.Steps, fixedStepRow{Name: "init", Namespace: st.Namespace()})
+
+	if _, ferr := st.Find(ctx, artifact.Query{}); ferr != nil {
+		s.Steps = append(s.Steps, fixedStepRow{Name: "find-before-init-index", Err: ferr.Error()})
+	}
+	require.NoError(t, st.Put(ctx, rec1))
+	got1, err := st.Get(ctx, rec1.CapsuleID)
+	require.NoError(t, err)
+	raw1, err := jsonv2.Marshal(got1)
+	require.NoError(t, err)
+	s.Steps = append(s.Steps, fixedStepRow{Name: "put-and-get", RecordJSON: string(raw1)})
+
+	if err := st.Put(ctx, rec1); err != nil {
+		s.Steps = append(s.Steps, fixedStepRow{Name: "put-idempotent-retry", Err: err.Error()})
+	} else {
+		s.Steps = append(s.Steps, fixedStepRow{Name: "put-idempotent-retry"})
+	}
+
+	conflict := rec1
+	conflict.Artifacts = []artifact.Artifact{{Name: "payload", Binding: artifact.PayloadDigest, Content: []byte(`{"n":1}`), State: artifact.Present}}
+	if cerr := st.Put(ctx, conflict); cerr != nil {
+		s.Steps = append(s.Steps, fixedStepRow{Name: "put-conflict", Err: cerr.Error()})
+	}
+
+	require.NoError(t, st.Purge(ctx, rec1.CapsuleID))
+	purged, err := st.Get(ctx, rec1.CapsuleID)
+	require.NoError(t, err)
+	rawPurged, err := jsonv2.Marshal(purged)
+	require.NoError(t, err)
+	s.Steps = append(s.Steps, fixedStepRow{Name: "purge-and-get", RecordJSON: string(rawPurged)})
+
+	if perr := st.Put(ctx, rec1); perr != nil {
+		s.Steps = append(s.Steps, fixedStepRow{Name: "put-after-purge", Err: perr.Error()})
+	}
+	if _, gerr := st.Get(ctx, strings.Repeat("0", 64)); gerr != nil {
+		s.Steps = append(s.Steps, fixedStepRow{Name: "get-not-found", Err: gerr.Error()})
+	}
+	if _, gerr := st.Get(ctx, "bad"); gerr != nil {
+		s.Steps = append(s.Steps, fixedStepRow{Name: "get-invalid-id", Err: gerr.Error()})
+	}
+	if perr := st.Purge(ctx, strings.Repeat("0", 64)); perr != nil {
+		s.Steps = append(s.Steps, fixedStepRow{Name: "purge-not-found", Err: perr.Error()})
+	}
+
+	require.NoError(t, st.Put(ctx, rec2))
+	require.NoError(t, st.Put(ctx, entryRec))
+	require.NoError(t, st.InitIndex(ctx, []string{"action_id", "operator"}))
+	if cerr := st.InitIndex(ctx, []string{"action_id"}); cerr != nil {
+		s.Steps = append(s.Steps, fixedStepRow{Name: "init-index-conflict", Err: cerr.Error()})
+	}
+	p1, err := st.Find(ctx, artifact.Query{Where: map[string]string{"operator": "test-operator.example"}, Limit: 1})
+	require.NoError(t, err)
+	p1Raw, err := json.Marshal(p1)
+	require.NoError(t, err)
+	s.Steps = append(s.Steps, fixedStepRow{Name: "find-page-1", PageJSON: string(p1Raw)})
+
+	p2, err := st.Find(ctx, artifact.Query{Where: map[string]string{"operator": "test-operator.example"}, Since: "2026-10-02T00:00:00Z", After: p1.Next})
+	require.NoError(t, err)
+	p2Raw, err := json.Marshal(p2)
+	require.NoError(t, err)
+	s.Steps = append(s.Steps, fixedStepRow{Name: "find-page-2", PageJSON: string(p2Raw)})
+
+	require.NoError(t, st.Reindex(ctx, []string{"action_id"}))
+	p3, err := st.Find(ctx, artifact.Query{Where: map[string]string{"action_id": "mem-2"}})
+	require.NoError(t, err)
+	p3Raw, err := json.Marshal(p3)
+	require.NoError(t, err)
+	s.Steps = append(s.Steps, fixedStepRow{Name: "reindex-and-find", PageJSON: string(p3Raw)})
+
+	got, err := json.MarshalIndent(s, "", "  ")
+	require.NoError(t, err)
+	got = append(got, '\n')
+
+	wantPath := filepath.Join("testdata", "fixedbytes", "memory.json")
+	want, err := os.ReadFile(wantPath)
+	require.NoError(t, err)
+	require.Equal(t, string(want), string(got), "artifact/memory fixed bytes differ from %s", wantPath)
+}
