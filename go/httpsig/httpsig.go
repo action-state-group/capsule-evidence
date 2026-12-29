@@ -153,7 +153,7 @@ func Verify(method, targetURI string, header http.Header, body []byte) (Signatur
 	if err != nil || signature.IsList {
 		return Signature{}, notVerified("Signature has no %s byte sequence", Label)
 	}
-	sig, ok := signature.Item.Val.([]byte)
+	sig, ok := signature.Item.Val.AsBytes()
 	if !ok || len(sig) != ed25519.SignatureSize {
 		return Signature{}, notVerified("Signature has no %s byte sequence of an Ed25519 signature", Label)
 	}
@@ -172,7 +172,7 @@ func Verify(method, targetURI string, header http.Header, body []byte) (Signatur
 	base := buf[:0]
 	var seen uint8
 	for _, c := range input.Inner {
-		name, ok := c.Val.(string)
+		name, ok := c.Val.AsString()
 		var bit uint8
 		var val string
 		if ok && len(c.Params) == 0 {
@@ -200,23 +200,25 @@ func Verify(method, targetURI string, header http.Header, body []byte) (Signatur
 	}
 
 	var out Signature
-	if alg, ok := input.Param("alg"); ok && alg != "ed25519" {
-		return Signature{}, notVerified("alg is not ed25519")
+	if alg, ok := input.Param("alg"); ok {
+		if s, isStr := alg.AsString(); !isStr || s != "ed25519" {
+			return Signature{}, notVerified("alg is not ed25519")
+		}
 	}
 	created, ok := input.Param("created")
-	seconds, isInt := created.(int64)
+	seconds, isInt := created.AsInt()
 	if !ok || !isInt {
 		return Signature{}, notVerified("it has no created time")
 	}
 	out.Created = time.Unix(seconds, 0)
 	if expires, ok := input.Param("expires"); ok {
-		if seconds, isInt = expires.(int64); !isInt {
+		if seconds, isInt = expires.AsInt(); !isInt {
 			return Signature{}, notVerified("expires is not a time")
 		}
 		out.Expires = time.Unix(seconds, 0)
 	}
 	keyID, _ := input.Param("keyid")
-	out.KeyID, _ = keyID.(string)
+	out.KeyID, _ = keyID.AsString()
 	var public [ed25519.PublicKeySize]byte
 	if !decodeLowerHex32(out.KeyID, &public) {
 		return Signature{}, notVerified("keyid is not an Ed25519 public key in lowercase hex")
@@ -291,7 +293,7 @@ func checkDigest(field string, body []byte) error {
 		if m.Key != "sha-256" || m.IsList {
 			continue
 		}
-		got, ok := m.Item.Val.([]byte)
+		got, ok := m.Item.Val.AsBytes()
 		want := sha256.Sum256(body)
 		if ok && subtle.ConstantTimeCompare(got, want[:]) == 1 {
 			return nil

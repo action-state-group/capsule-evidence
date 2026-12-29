@@ -19,10 +19,88 @@ import (
 // Token, Byte Sequence and Boolean. Decimals are not used by RFC 9421,
 // RFC 9530 or UCP's headers and are refused.
 
+// BareKind names the RFC 8941 bare item type carried by a BareValue.
+type BareKind uint8
+
+// Supported RFC 8941 bare item kinds. The zero value is BareInvalid.
+const (
+	BareInvalid BareKind = iota
+	BareInt
+	BareString
+	BareToken
+	BareBytes
+	BareBool
+)
+
+// BareValue is one RFC 8941 bare item: an Integer, String, Token, Byte
+// Sequence, or Boolean. Construct values with IntValue, StringValue,
+// TokenValue, BytesValue, or BoolValue and read them with Kind and As*. The
+// zero value has Kind BareInvalid and is refused by serialization.
+type BareValue struct {
+	kind BareKind
+	num  int64
+	text string
+	raw  []byte
+}
+
+// IntValue returns an RFC 8941 Integer bare item.
+func IntValue(v int64) BareValue { return BareValue{kind: BareInt, num: v} }
+
+// StringValue returns an RFC 8941 String bare item.
+func StringValue(v string) BareValue { return BareValue{kind: BareString, text: v} }
+
+// TokenValue returns an RFC 8941 Token bare item.
+func TokenValue(v Token) BareValue { return BareValue{kind: BareToken, text: string(v)} }
+
+// BytesValue returns an RFC 8941 Byte Sequence bare item.
+func BytesValue(v []byte) BareValue { return BareValue{kind: BareBytes, raw: v} }
+
+// BoolValue returns an RFC 8941 Boolean bare item.
+func BoolValue(v bool) BareValue {
+	if v {
+		return BareValue{kind: BareBool, num: 1}
+	}
+	return BareValue{kind: BareBool}
+}
+
+// Kind returns the RFC 8941 bare item kind carried by v.
+func (v BareValue) Kind() BareKind { return v.kind }
+
+// AsInt reports whether v is an Integer bare item and returns its value.
+func (v BareValue) AsInt() (int64, bool) { return v.num, v.kind == BareInt }
+
+// AsString reports whether v is a String bare item and returns its value.
+func (v BareValue) AsString() (string, bool) { return v.text, v.kind == BareString }
+
+// AsToken reports whether v is a Token bare item and returns its value.
+func (v BareValue) AsToken() (Token, bool) { return Token(v.text), v.kind == BareToken }
+
+// AsBytes reports whether v is a Byte Sequence bare item and returns its value.
+func (v BareValue) AsBytes() ([]byte, bool) { return v.raw, v.kind == BareBytes }
+
+// AsBool reports whether v is a Boolean bare item and returns its value.
+func (v BareValue) AsBool() (bool, bool) { return v.num != 0, v.kind == BareBool }
+
+// String formats the carried bare value for diagnostic messages.
+func (v BareValue) String() string {
+	switch v.kind {
+	case BareInt:
+		return strconv.FormatInt(v.num, 10)
+	case BareString, BareToken:
+		return v.text
+	case BareBytes:
+		return fmt.Sprint(v.raw)
+	case BareBool:
+		return strconv.FormatBool(v.num != 0)
+	default:
+		return "<invalid>"
+	}
+}
+
 // Param is one parameter of an Item or an Inner List.
 type Param struct {
 	Key string
-	Val any // int64, string, Token, []byte, bool
+	Val BareValue
 }
 
 // Token is a bare Token, as distinct from a String.
@@ -30,7 +108,7 @@ type Token string
 
 // Item is a bare item with its parameters.
 type Item struct {
-	Val    any
+	Val    BareValue
 	Params []Param
 }
 
@@ -44,7 +122,7 @@ type Member struct {
 }
 
 // Param is the named parameter of the member's Inner List or Item.
-func (m Member) Param(name string) (any, bool) {
+func (m Member) Param(name string) (BareValue, bool) {
 	ps := m.Params
 	if !m.IsList && m.Item != nil {
 		ps = m.Item.Params
@@ -54,7 +132,7 @@ func (m Member) Param(name string) (any, bool) {
 			return p.Val, true
 		}
 	}
-	return nil, false
+	return BareValue{}, false
 }
 
 type sfParser struct {
@@ -114,7 +192,7 @@ func ParseDictionary(s string) ([]Member, error) {
 			if err != nil {
 				return nil, err
 			}
-			m.Item = &Item{Val: true, Params: params}
+			m.Item = &Item{Val: BoolValue(true), Params: params}
 		}
 		out, idx = upsertKeyed(out, idx, key, m, func(x Member) string { return x.Key }, func(dst *Member) { *dst = m })
 		p.skipOWS()
@@ -186,7 +264,7 @@ func (p *sfParser) params() ([]Param, error) {
 		if err != nil {
 			return nil, err
 		}
-		var v any = true
+		v := BoolValue(true)
 		if p.peek() == '=' {
 			p.i++
 			if v, err = p.bare(); err != nil {
@@ -223,7 +301,7 @@ func upsertKeyed[T any](out []T, idx map[string]int, key string, elem T, keyOf f
 	return append(out, elem), idx
 }
 
-func (p *sfParser) bare() (any, error) {
+func (p *sfParser) bare() (BareValue, error) {
 	c := p.peek()
 	switch {
 	case c == '-' || (c >= '0' && c <= '9'):
@@ -235,14 +313,17 @@ func (p *sfParser) bare() (any, error) {
 			p.i++
 		}
 		if p.peek() == '.' {
-			return nil, errors.New("decimals are not supported")
+			return BareValue{}, errors.New("decimals are not supported")
 		}
 		digits := strings.TrimPrefix(p.s[start:p.i], "-")
 		if len(digits) == 0 || len(digits) > 15 {
-			return nil, fmt.Errorf("bad integer at %d", start)
+			return BareValue{}, fmt.Errorf("bad integer at %d", start)
 		}
 		n, err := strconv.ParseInt(p.s[start:p.i], 10, 64)
-		return n, err
+		if err != nil {
+			return BareValue{}, err
+		}
+		return IntValue(n), nil
 	case c == '"':
 		p.i++
 		start := p.i
@@ -251,46 +332,50 @@ func (p *sfParser) bare() (any, error) {
 			if c == '"' {
 				out := p.s[start:p.i]
 				p.i++
-				return out, nil
+				return StringValue(out), nil
 			}
 			if c == '\\' {
-				return p.unescapeString(start)
+				out, err := p.unescapeString(start)
+				if err != nil {
+					return BareValue{}, err
+				}
+				return StringValue(out), nil
 			}
 			if c < 0x20 || c > 0x7e {
-				return nil, errors.New("non-ASCII or control character in string")
+				return BareValue{}, errors.New("non-ASCII or control character in string")
 			}
 			p.i++
 		}
-		return nil, errors.New("unterminated string")
+		return BareValue{}, errors.New("unterminated string")
 	case c == ':':
 		p.i++
 		end := strings.IndexByte(p.s[p.i:], ':')
 		if end < 0 {
-			return nil, errors.New("unterminated byte sequence")
+			return BareValue{}, errors.New("unterminated byte sequence")
 		}
 		enc := p.s[p.i : p.i+end]
 		p.i += end + 1
 		// RFC 8941 §4.2.7 forbids whitespace in byte sequences, whereas Go's
 		// base64.StdEncoding.DecodeString silently ignores \r and \n.
 		if strings.ContainsAny(enc, "\r\n") {
-			return nil, errors.New("byte sequence is not base64")
+			return BareValue{}, errors.New("byte sequence is not base64")
 		}
 		b, err := base64.StdEncoding.DecodeString(enc)
 		if err != nil {
-			return nil, errors.New("byte sequence is not base64")
+			return BareValue{}, errors.New("byte sequence is not base64")
 		}
-		return b, nil
+		return BytesValue(b), nil
 	case c == '?':
 		p.i++
 		switch p.peek() {
 		case '1':
 			p.i++
-			return true, nil
+			return BoolValue(true), nil
 		case '0':
 			p.i++
-			return false, nil
+			return BoolValue(false), nil
 		}
-		return nil, errors.New("bad boolean")
+		return BareValue{}, errors.New("bad boolean")
 	case (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '*':
 		start := p.i
 		for !p.eof() {
@@ -300,9 +385,9 @@ func (p *sfParser) bare() (any, error) {
 			}
 			p.i++
 		}
-		return Token(p.s[start:p.i]), nil
+		return TokenValue(Token(p.s[start:p.i])), nil
 	}
-	return nil, fmt.Errorf("unexpected %q at %d", c, p.i)
+	return BareValue{}, fmt.Errorf("unexpected %q at %d", c, p.i)
 }
 
 func (p *sfParser) unescapeString(start int) (string, error) {
@@ -362,7 +447,7 @@ func appendParams(dst []byte, params []Param) ([]byte, error) {
 	for _, p := range params {
 		dst = append(dst, ';')
 		dst = append(dst, p.Key...)
-		if v, ok := p.Val.(bool); ok && v {
+		if v, ok := p.Val.AsBool(); ok && v {
 			continue
 		}
 		dst = append(dst, '=')
@@ -374,40 +459,40 @@ func appendParams(dst []byte, params []Param) ([]byte, error) {
 	return dst, nil
 }
 
-func appendBare(dst []byte, v any) ([]byte, error) {
-	switch t := v.(type) {
-	case int64:
-		return strconv.AppendInt(dst, t, 10), nil
-	case string:
+func appendBare(dst []byte, v BareValue) ([]byte, error) {
+	switch v.kind {
+	case BareInt:
+		return strconv.AppendInt(dst, v.num, 10), nil
+	case BareString:
 		dst = append(dst, '"')
-		if !strings.ContainsAny(t, `\"`) {
-			dst = append(dst, t...)
+		if !strings.ContainsAny(v.text, `\"`) {
+			dst = append(dst, v.text...)
 			return append(dst, '"'), nil
 		}
-		for i := range len(t) {
-			if c := t[i]; c == '\\' || c == '"' {
+		for i := range len(v.text) {
+			if c := v.text[i]; c == '\\' || c == '"' {
 				dst = append(dst, '\\')
 			}
-			dst = append(dst, t[i])
+			dst = append(dst, v.text[i])
 		}
 		return append(dst, '"'), nil
-	case Token:
-		return append(dst, t...), nil
-	case []byte:
+	case BareToken:
+		return append(dst, v.text...), nil
+	case BareBytes:
 		dst = append(dst, ':')
-		dst = base64.StdEncoding.AppendEncode(dst, t)
+		dst = base64.StdEncoding.AppendEncode(dst, v.raw)
 		return append(dst, ':'), nil
-	case bool:
-		if t {
+	case BareBool:
+		if v.num != 0 {
 			return append(dst, '?', '1'), nil
 		}
 		return append(dst, '?', '0'), nil
 	}
-	return nil, fmt.Errorf("cannot serialize %T", v)
+	return nil, fmt.Errorf("cannot serialize bare item kind %d", v.kind)
 }
 
 // SerializeBare writes one bare item (RFC 8941 §4.1.3.1).
-func SerializeBare(v any) (string, error) {
+func SerializeBare(v BareValue) (string, error) {
 	var buf [128]byte
 	out, err := appendBare(buf[:0], v)
 	if err != nil {
