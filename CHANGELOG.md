@@ -14,6 +14,8 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 Records written with `salt_digests=True` before this release are a third form of their own: the salt is inside the record as `digest_salt`, there is no mark, and the digest is not the JSON-DIGEST of the value, so no verifier checks a shown value against it.
 
+With this release, a Python program that already passes `salt_digests=True` writes the pair form. A reader shows the value inside a marked pair from the `agent-action-capsule` release that carries [agent-action-capsule#1240](https://github.com/action-state-group/agent-action-capsule/pull/1240); a reader built on an earlier one shows the whole `{"salt", "value"}` pair.
+
 ### Changed (adapters): the Dapr adapter's libraries
 
 `adapters/dapr` takes `capsule-evidence/go` v0.19.0 and, through it, `agent-action-capsule/go` v0.39.0. Its two committed examples export and verify with the same output as before. ([#1420](https://github.com/action-state-group/capsule-evidence/issues/1420))
