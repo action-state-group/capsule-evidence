@@ -281,7 +281,14 @@ func (e *elCheck) loadProfile() {
 		e.add(PropELProfile, adapter.Fail, methodELProfile, "config.record_kids is empty or absent", nil)
 		return
 	}
-	sealedRef, why := readRef(cfg.SealedTerms, true, false)
+	sealedObj := cfg.SealedTerms
+	if sealedObj.val == nil {
+		// Preserve main's detail text when config.sealed_terms is absent or
+		// not an object: main passed a typed nil map to readRef, which passed
+		// the object check and failed on type.
+		sealedObj.val = &elRefWire{}
+	}
+	sealedRef, why := readRef(sealedObj, true, false)
 	if why != "" {
 		e.add(PropELProfile, adapter.Fail, methodELProfile, "config.sealed_terms: "+why, nil)
 		return

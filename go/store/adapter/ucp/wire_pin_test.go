@@ -179,6 +179,9 @@ func TestWireEdgePins(t *testing.T) {
 			{"record_kids non-string member", `{"record_kids":[123],"sealed_terms":` + sealed + `}`, "config.record_kids has a member that is not a string"},
 			{"record_kids empty member", `{"record_kids":[""],"sealed_terms":` + sealed + `}`, "config.record_kids has an empty member"},
 			{"card_forms null", `{"record_kids":["r1"],"sealed_terms":` + sealed + `,"card_forms":null}`, "config.card_forms is not an array"},
+			{"sealed_terms absent", `{"record_kids":["r1"]}`, `config.sealed_terms: type is not "agent-action-capsule"`},
+			{"sealed_terms null", `{"record_kids":["r1"],"sealed_terms":null}`, `config.sealed_terms: type is not "agent-action-capsule"`},
+			{"sealed_terms number", `{"record_kids":["r1"],"sealed_terms":123}`, `config.sealed_terms: type is not "agent-action-capsule"`},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				prof := `{"keys":[` + baseKey + `],"ucp":{"capabilities":{"` + ext + `":[{"config":` + tc.cfg + `}]}}}`
