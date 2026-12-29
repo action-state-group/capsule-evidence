@@ -1044,6 +1044,13 @@ class UnitTestStepTests(unittest.TestCase):
         self.assertNotEqual(run.returncode, 0)
         self.assertIn("discovered only", run.stdout + run.stderr)
 
+    def test_a_hook_returning_another_modules_tests_is_run_as_discovered(self):
+        hook = ("import unittest\n\ndef load_tests(loader, tests, pattern):\n"
+                "    return unittest.TestSuite([unittest.FunctionTestCase(lambda: None)])\n")
+        run = self._run({"test_hook.py": hook})
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIn("Ran 3 tests", run.stderr)
+
     def test_a_module_that_cannot_be_imported_fails_the_step(self):
         run = self._run({"test_broken.py": "import no_such_module_here\n"})
         self.assertNotEqual(run.returncode, 0)

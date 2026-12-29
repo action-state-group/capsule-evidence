@@ -1117,18 +1117,19 @@ messaging_guard() {
   py=$(venv guard 3.12)
   cd "$repo"
   # One process per test module: two of them are most of this step's time, and
-  # they share nothing. unittest's own discovery names the modules; what it
-  # cannot load, or a module that chooses its own tests (load_tests, which
-  # sees the discovery pattern), runs as CI's one discovery.
+  # they share nothing. Only the plain layout is split: every discovered test
+  # comes from a test*.py file here, and none chooses its own tests (load_tests).
+  # Anything else, a load error included, runs as CI's one discovery.
   "$py/bin/python" - <<'PY'
-import concurrent.futures, subprocess, sys, unittest
+import concurrent.futures, pathlib, subprocess, sys, unittest
 
 def modules(suite):
     for test in suite:
         yield from modules(test) if isinstance(test, unittest.TestSuite) else [type(test).__module__]
 
 names = sorted(set(modules(unittest.defaultTestLoader.discover(".github/tests"))))
-if not names or "unittest.loader" in names or any(hasattr(sys.modules[name], "load_tests") for name in names):
+files = {path.stem for path in pathlib.Path(".github/tests").glob("test*.py")}
+if not names or not set(names) <= files or any(hasattr(sys.modules.get(file), "load_tests") for file in files):
     sys.exit(subprocess.call([sys.executable, "-m", "unittest", "discover", "-s", ".github/tests", "-v"]))
 one = "import sys, unittest; sys.path.insert(0, '.github/tests'); unittest.main(module=None, argv=['unittest', '-v', sys.argv[1]])"
 # Leaving the pool waits for every process, also when starting one failed.
