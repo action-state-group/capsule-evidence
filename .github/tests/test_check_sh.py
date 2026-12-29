@@ -1037,6 +1037,13 @@ class UnitTestStepTests(unittest.TestCase):
         run = self._run({"helpers/test_a.py": "raise SystemExit(9)\n", "other.py": "raise SystemExit(9)\n"})
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
+    def test_a_module_that_chooses_its_tests_by_pattern_is_run_as_discovered(self):
+        hook = ("import unittest\n\nclass T(unittest.TestCase):\n    def runTest(self):\n        self.fail('discovered only')\n\n"
+                "def load_tests(loader, tests, pattern):\n    return unittest.TestSuite([T()] if pattern else [])\n")
+        run = self._run({"test_hook.py": hook})
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("discovered only", run.stdout + run.stderr)
+
     def test_a_module_that_cannot_be_imported_fails_the_step(self):
         run = self._run({"test_broken.py": "import no_such_module_here\n"})
         self.assertNotEqual(run.returncode, 0)
