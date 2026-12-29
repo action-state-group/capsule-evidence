@@ -35,6 +35,7 @@ def main() -> int:
         agent_output=agent_output,
         model={"provider": "anthropic", "model_id": "claude-sonnet-4-6"},
         verdict="executed",
+        # A purchase order can be cancelled.
         effect={"type": "write_po", "status": "dispatched", "irreversibility_class": "two_way"},
         ledger=LEDGER_PATH,
     )

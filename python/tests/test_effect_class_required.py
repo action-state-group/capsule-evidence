@@ -4,7 +4,11 @@ by the caller: sealing refuses a record that leaves it out and fills nothing in.
 A caller that does not know the class says so, and the record then has none."""
 from __future__ import annotations
 
+import ast
+import re
+import textwrap
 import warnings
+from pathlib import Path
 
 import pytest
 from agent_action_capsule.contracts import ConstraintRecord, EffectRecord, InvariantError
@@ -12,6 +16,7 @@ from agent_action_capsule.contracts import ConstraintRecord, EffectRecord, Invar
 import capsule_evidence
 from capsule_evidence import bilateral, gate
 from capsule_evidence.adapters._base import CapsuleEmitterBase
+from capsule_evidence.approval import seal_approval
 from capsule_evidence.builder import build_capsule
 from capsule_evidence.ledger import read_ledger
 from capsule_evidence.verification import verify_capsule
@@ -56,6 +61,9 @@ def test_the_builder_refuses_a_class_left_out_empty_or_stated_twice():
             _build(EffectRecord(**EFFECT, irreversibility_class=bad))
     with pytest.raises(InvariantError, match="is stated"):
         _build(EffectRecord(**EFFECT, irreversibility_class="two_way"), irreversibility_not_stated=True)
+    for flag in ("false", 1, None):
+        with pytest.raises(InvariantError, match="must be True or False"):
+            _build(EffectRecord(**EFFECT), irreversibility_not_stated=flag)
     assert "irreversibility_class" not in _build(EffectRecord(**EFFECT), irreversibility_not_stated=True)["effect"]
 
 
@@ -113,3 +121,84 @@ def test_a_handshake_without_a_class_warns_once(tmp_path):
     assert _warned(lambda: seal(irreversibility_class="two_way")) == []
     assert len(_warned(seal)) == 1
     assert _warned(seal) == []
+
+
+def test_an_effect_that_says_not_known_is_not_overruled_by_the_setting(tmp_path):
+    emitter = _emitter(tmp_path, irreversibility_classes={"pay": "two_way"})
+    emitter.emit_capsule("pay", effect={**EFFECT, "irreversibility_class": None})
+    (record,) = read_ledger(tmp_path / "ledger")
+    assert "irreversibility_class" not in record["effect"]
+
+
+def test_a_tool_named_with_none_still_gets_its_effect(tmp_path):
+    emitter = _emitter(tmp_path, irreversibility_classes={"pay": None})
+    assert emitter._effect_of_named_tool("pay") == EFFECT
+    assert emitter._effect_of_named_tool("other") is None
+    assert _warned(lambda: emitter.emit_capsule("pay", effect=emitter._effect_of_named_tool("pay"))) == []
+    (record,) = read_ledger(tmp_path / "ledger")
+    assert record["effect"]["status"] == "dispatched" and "irreversibility_class" not in record["effect"]
+
+
+@pytest.mark.parametrize("passes", [True, False])
+def test_the_gate_keeps_the_record_of_an_emitter_that_hands_its_effect_to_seal(tmp_path, passes):
+    ledger = tmp_path / "ledger"
+
+    class Check:
+        name = "cap"
+
+        def check(self, inputs, output):
+            return passes, None if passes else "over the cap"
+
+    class Own:
+        def emit_capsule(self, action, *, tool_input, tool_output, verdict, effect, extra_compute, decision=None):
+            capsule_evidence.seal(tool_input, action=action, operator="org", ledger=ledger, witness=False, effect=effect)
+
+    def run():
+        gate.gate_and_emit("pay", [Check()], {"amount": 5}, {}, Own(), ran=True, on_block=lambda a, r: blocked.append(a))
+
+    blocked = []
+
+    assert len(_warned(run)) == 1
+    assert blocked == ([] if passes else ["pay"])
+    (record,) = read_ledger(ledger)
+    assert record["effect"]["type"] == "pay" and "irreversibility_class" not in record["effect"]
+
+
+@pytest.mark.parametrize("effect_type, carried", [("pay", "one_way_consequential"), ("other", None)])
+def test_approving_a_plan_carries_its_class_only_for_the_same_effect(tmp_path, effect_type, carried):
+    ledger = tmp_path / "ledger"
+    gate.gate_and_emit(
+        "pay", [], {}, None, _emitter(tmp_path), ran=False, irreversibility_class="one_way_consequential"
+    )
+    (plan,) = read_ledger(ledger)
+    approval = seal_approval(plan["capsule_id"], "alice", "approve", "a" * 64, effect_type=effect_type, ledger=ledger)
+    assert approval.capsule["effect"].get("irreversibility_class") == carried
+
+
+ROOT = Path(__file__).parents[2]
+PAGES = [ROOT / "README.md", ROOT / "python" / "README.md", *sorted((ROOT / "docs").rglob("*.md"))]
+#: The record of a run on that day; it keeps what was run.
+TRANSCRIPT = ROOT / "docs" / "adopt-transcript-2026-07-28.md"
+
+
+def _effects_without_a_class(page):
+    """The effects that *page*'s Python examples pass without saying their class."""
+    for block in re.findall(r"^ *```python\n(.*?)^ *```", page.read_text(encoding="utf-8"), re.M | re.S):
+        try:
+            tree = ast.parse(textwrap.dedent(block))
+        except SyntaxError:
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Dict):
+                keys = {getattr(key, "value", None) for key in node.keys}
+            elif isinstance(node, ast.Call) and getattr(node.func, "id", "") in ("dict", "EffectRecord"):
+                keys = {keyword.arg for keyword in node.keywords}
+            else:
+                continue
+            if {"type", "status"} <= keys and "irreversibility_class" not in keys:
+                yield ast.unparse(node)
+
+
+def test_every_effect_in_the_documentation_says_its_class():
+    missing = {str(p.relative_to(ROOT)): found for p in PAGES if p != TRANSCRIPT and (found := list(_effects_without_a_class(p)))}
+    assert missing == {}

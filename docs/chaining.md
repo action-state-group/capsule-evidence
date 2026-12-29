@@ -26,7 +26,7 @@ You build a trail by pointing each new capsule at its parent with `confirms=`:
 ```python
 from capsule_evidence import seal
 
-# the agent attempts the action
+# the agent attempts the action; an order can be cancelled, so it is two_way
 attempt = seal({"po_id": "PO-7781"}, action="write_po", operator="acme-co", developer="po-agent@v1",
                effect={"type": "write_po", "status": "dispatched", "irreversibility_class": "two_way"})
 

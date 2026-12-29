@@ -345,6 +345,10 @@ def gate_and_emit(
     effect = {"type": action, "status": "dispatched" if ran else "planned"}
     if irreversibility_class is not None:
         effect["irreversibility_class"] = irreversibility_class
+    elif not hasattr(emitter, "_irreversibility_classes"):
+        # An emitter of the caller's own has no such setting and may hand this to seal().
+        effect["irreversibility_class"] = None
+        warn_class_not_stated(action, "pass irreversibility_class to gate_and_emit")
 
     def seal() -> None:
         emitter.emit_capsule(

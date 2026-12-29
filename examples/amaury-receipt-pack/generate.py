@@ -112,7 +112,7 @@ _c2_disp = Disposition(
 _c2_effect = EffectRecord(
     type="fund_transfer",
     status="planned",
-    irreversibility_class="one_way_consequential",
+    irreversibility_class="one_way_consequential",  # money sent cannot be called back
 )
 _raw_c2 = base_emit(
     tool_name="transfer_funds",
@@ -166,7 +166,7 @@ _c3_disp = Disposition(
 _c3_effect = EffectRecord(
     type="report_artifact",
     status="dispatched",
-    irreversibility_class="two_way",
+    irreversibility_class="two_way",  # a report can be withdrawn
 )
 _raw_c3 = base_emit(
     tool_name="generate_report",

@@ -367,6 +367,13 @@ def seal_approval(
                 irreversibility = effect_anchor.get("irreversibility_class")
                 if isinstance(irreversibility, str) and irreversibility:
                     _effect["irreversibility_class"] = irreversibility
+        else:
+            # A plan with no verdict: its own effect, when the approval is of that one.
+            planned = blocked_record.get("effect")
+            if isinstance(planned, dict) and planned.get("type") == _effect_type:
+                irreversibility = planned.get("irreversibility_class")
+                if isinstance(irreversibility, str) and irreversibility:
+                    _effect["irreversibility_class"] = irreversibility
 
     extra_compute: dict[str, Any] = {
         "human_disposed": True,

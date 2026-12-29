@@ -175,17 +175,17 @@ def check_irreversibility_classes(classes: Mapping[str, str | None] | None) -> d
 def with_irreversibility_class(
     effect: dict[str, Any] | None, action: str, classes: Mapping[str, str | None]
 ) -> dict[str, Any] | None:
-    """*effect* with the class that *classes* gives its type, unless it states one.
+    """*effect* with the class that *classes* gives its type, unless it answers itself.
 
     An effect with no type has the action's name, as in the record. No class for
     the type: the effect says so with ``None`` and the record states none. A type
-    that neither *classes* nor the effect answers for is warned about once;
-    ``None`` in either is an answer.
+    that *classes* does not name is warned about once. ``None``, in *classes* or
+    in the effect, is an answer: the caller does not know.
     """
-    if effect is None or effect.get("irreversibility_class") is not None:
+    if effect is None or "irreversibility_class" in effect:
         return effect
     kind = effect.get("type", action)
-    if kind not in classes and "irreversibility_class" not in effect:
+    if kind not in classes:
         warn_class_not_stated(str(kind), "name it in irreversibility_classes, with None if you do not know")
     return {**effect, "irreversibility_class": classes.get(kind)}
 
@@ -279,7 +279,7 @@ class CapsuleEmitterBase:
         """For an adapter whose record of a finished call has no effect: a tool named
         in ``irreversibility_classes`` gets one, ``dispatched``, to carry its class;
         any other tool is recorded without, as before."""
-        return {"type": action, "status": "dispatched"} if self._irreversibility_classes.get(action) else None
+        return {"type": action, "status": "dispatched"} if action in self._irreversibility_classes else None
 
     def emit_refused(
         self, action: str, tool_input: Any = None, *, approver: str, reason: str | None = None,

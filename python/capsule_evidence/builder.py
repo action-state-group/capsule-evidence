@@ -86,6 +86,8 @@ def _require_stated(
     effect: EffectRecord | None, not_stated: bool, constraints: tuple[ConstraintRecord, ...] | None
 ) -> None:
     """What only the caller knows is stated by the caller; nothing is filled in."""
+    if not isinstance(not_stated, bool):
+        raise InvariantError(f"irreversibility_not_stated must be True or False, got {not_stated!r}")
     if effect is not None:
         value = effect.irreversibility_class
         if value is None and not not_stated:

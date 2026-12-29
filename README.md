@@ -241,6 +241,7 @@ A capsule records the action **and its outcome**, with a *confirmed-effect bindi
        decision_id=purchase)
   effect = dict(type="order",
       status="planned",
+      irreversibility_class="two_way",
       external_ref="psp-991")
   seal(order, action="order",
        decision_id=purchase,

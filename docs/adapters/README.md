@@ -88,8 +88,8 @@ Guardrails' are `guardrail_input` and the like, and Inspect AI uses one,
 not state a class, and a warning names the tool once. Give a tool `None` if you do not
 know, and there is no warning.
 
-A class that an effect already states is kept, such as one in the ADK adapter's
-`effects`. Some adapters write no effect for a finished call: `LangChainCapsuleEmitter`,
+A class that an effect already states is kept, `None` included, such as one in the ADK
+adapter's `effects`. Some adapters write no effect for a finished call: `LangChainCapsuleEmitter`,
 CrewAI's `wrap`, MCP's `capture`, and the ADK adapter for a tool missing from `effects`.
 For a tool you name here they write one, with status `dispatched`. The agentgateway
 adapter takes the same argument in `serve(...)`. The OpenTelemetry exporter does not take
