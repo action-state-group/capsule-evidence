@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"slices"
 )
@@ -33,52 +35,78 @@ const (
 	pushA2ADescription  = "Takes record pushes. A push is one Message with one data Part holding {\"record\", \"stamp_proof\"}, each base64url octets without padding; the answer is one task Artifact with one data Part holding the answer for each part pushed. The answer is an acknowledgment, never evidence of what the receiver holds."
 )
 
+type pushWire struct {
+	Record     jsontext.Value `json:"record"`
+	StampProof jsontext.Value `json:"stamp_proof"`
+}
+
+type pushAnswerDoc struct {
+	Record     *pushRecordAnswer `json:"record,omitempty"`
+	StampProof *pushProofAnswer  `json:"stamp_proof,omitempty"`
+}
+
+type pushRecordAnswer struct {
+	AskForBook bool   `json:"ask_for_book"`
+	Counted    bool   `json:"counted"`
+	Deleted    bool   `json:"deleted"`
+	Digest     string `json:"digest"`
+	Duplicate  bool   `json:"duplicate"`
+	Refused    string `json:"refused"`
+	Stored     bool   `json:"stored"`
+}
+
+type pushProofAnswer struct {
+	Accepted  bool   `json:"accepted"`
+	Duplicate bool   `json:"duplicate"`
+	Refused   string `json:"refused"`
+}
+
 // pushTool is the record_push tool definition: fixed text and the RP §3.1
 // schemas, the same for every caller and carrying nothing about what the
 // shelf holds (RP §2.3 rule 7). No property carries x-mcp-header.
-var pushTool = map[string]any{
-	"name":        MCPToolRecordPush,
-	"title":       "Record push",
-	"description": pushToolDescription,
-	"inputSchema": map[string]any{
-		"type": "object",
-		"properties": map[string]any{
-			"record":      map[string]any{"type": "string", "pattern": mcpOpaque.String()},
-			"stamp_proof": map[string]any{"type": "string", "pattern": mcpOpaque.String()},
+var pushTool = mcpToolDef{
+	Name:        MCPToolRecordPush,
+	Title:       "Record push",
+	Description: pushToolDescription,
+	InputSchema: mcpSchema{
+		Type: "object",
+		Properties: map[string]mcpSchema{
+			"record":      {Type: "string", Pattern: mcpOpaque.String()},
+			"stamp_proof": {Type: "string", Pattern: mcpOpaque.String()},
 		},
-		"minProperties":        1,
-		"additionalProperties": false,
+		MinProperties:        1,
+		AdditionalProperties: &schemaNoAdditional,
 	},
-	"outputSchema": map[string]any{
-		"type": "object",
-		"properties": map[string]any{
-			"record": map[string]any{
-				"type": "object",
-				"properties": map[string]any{
-					"digest":       map[string]any{"type": "string"},
-					"stored":       map[string]any{"type": "boolean"},
-					"duplicate":    map[string]any{"type": "boolean"},
-					"deleted":      map[string]any{"type": "boolean"},
-					"counted":      map[string]any{"type": "boolean"},
-					"ask_for_book": map[string]any{"type": "boolean"},
-					"refused":      map[string]any{"enum": []any{"", "invalid", "refused", "over_limit", "busy"}},
+	OutputSchema: &mcpSchema{
+		Type: "object",
+		Properties: map[string]mcpSchema{
+			"record": {
+				Type: "object",
+				Properties: map[string]mcpSchema{
+					"digest":       {Type: "string"},
+					"stored":       {Type: "boolean"},
+					"duplicate":    {Type: "boolean"},
+					"deleted":      {Type: "boolean"},
+					"counted":      {Type: "boolean"},
+					"ask_for_book": {Type: "boolean"},
+					"refused":      {Enum: []string{"", "invalid", "refused", "over_limit", "busy"}},
 				},
-				"required":             []any{"digest", "stored", "duplicate", "deleted", "counted", "ask_for_book", "refused"},
-				"additionalProperties": false,
+				Required:             []string{"digest", "stored", "duplicate", "deleted", "counted", "ask_for_book", "refused"},
+				AdditionalProperties: &schemaNoAdditional,
 			},
-			"stamp_proof": map[string]any{
-				"type": "object",
-				"properties": map[string]any{
-					"accepted":  map[string]any{"type": "boolean"},
-					"duplicate": map[string]any{"type": "boolean"},
-					"refused":   map[string]any{"enum": []any{"", "invalid", "refused"}},
+			"stamp_proof": {
+				Type: "object",
+				Properties: map[string]mcpSchema{
+					"accepted":  {Type: "boolean"},
+					"duplicate": {Type: "boolean"},
+					"refused":   {Enum: []string{"", "invalid", "refused"}},
 				},
-				"required":             []any{"accepted", "duplicate", "refused"},
-				"additionalProperties": false,
+				Required:             []string{"accepted", "duplicate", "refused"},
+				AdditionalProperties: &schemaNoAdditional,
 			},
 		},
-		"minProperties":        1,
-		"additionalProperties": false,
+		MinProperties:        1,
+		AdditionalProperties: &schemaNoAdditional,
 	},
 }
 
@@ -90,7 +118,7 @@ var pushTool = map[string]any{
 // reads the sender from the record, never from the carriage (RP §2.3 rule 2).
 type PushMCPServer struct {
 	shelf      *Shelf
-	serverInfo map[string]any
+	serverInfo mcpServerInfo
 }
 
 // PushMCP returns the MCP entry of Receive for this shelf. serverVersion is
@@ -99,7 +127,7 @@ func (s *Shelf) PushMCP(serverVersion string) *PushMCPServer {
 	if serverVersion == "" {
 		serverVersion = "unversioned"
 	}
-	return &PushMCPServer{shelf: s, serverInfo: map[string]any{"name": "evidencebook", "version": serverVersion}}
+	return &PushMCPServer{shelf: s, serverInfo: mcpServerInfo{Name: "evidencebook", Version: serverVersion}}
 }
 
 // Handle answers one JSON-RPC message received over MCP and returns the
@@ -108,10 +136,10 @@ func (s *Shelf) PushMCP(serverVersion string) *PushMCPServer {
 // never an answer. A push the receiver could not complete for a reason of
 // its own gets an internal error and no answer (RP §2.3 rule 4).
 func (p *PushMCPServer) Handle(ctx context.Context, message []byte) []byte {
-	return handleMCP(message, p.shelf.pushMaxMessage(), func() map[string]any { return p.serverInfo }, func() []any {
-		return []any{pushTool}
-	}, func(id any, params map[string]any) []byte {
-		if name, _ := params["name"].(string); name != MCPToolRecordPush {
+	return handleMCP(message, p.shelf.pushMaxMessage(), func() mcpServerInfo { return p.serverInfo }, func() []mcpToolDef {
+		return []mcpToolDef{pushTool}
+	}, func(id jsonRPCID, params mcpParamsWire) []byte {
+		if name, _ := jsString(params.Name); name != MCPToolRecordPush {
 			return mcpError(id, mcpInvalidParams, "unknown tool", nil)
 		}
 		arguments, errReply := mcpArguments(id, params)
@@ -126,7 +154,7 @@ func (p *PushMCPServer) Handle(ctx context.Context, message []byte) []byte {
 		if err != nil {
 			return mcpError(id, mcpInternalError, "internal error", nil)
 		}
-		return mcpResult(p.serverInfo, id, map[string]any{"content": []any{}, "isError": false, "structuredContent": answer})
+		return mcpToolResult(p.serverInfo, id, answer)
 	})
 }
 
@@ -139,28 +167,42 @@ type push struct {
 // readPush reads a push object (RP §2.1) under the input schema: at least
 // one of record and stamp_proof and no other member, each a base64url string
 // without padding that decodes strictly to at least one octet.
-func readPush(object map[string]any) (push, bool) {
-	var p push
-	if len(object) == 0 || len(object) > 2 {
-		return p, false
+func readPush(raw jsontext.Value) (push, bool) {
+	if raw.Kind() != '{' {
+		return push{}, false
 	}
-	for name, value := range object {
-		text, ok := value.(string)
+	var wire pushWire
+	if err := jsonv2.Unmarshal(raw, &wire, jsonv2.RejectUnknownMembers(true)); err != nil {
+		return push{}, false
+	}
+	if len(wire.Record) == 0 && len(wire.StampProof) == 0 {
+		return push{}, false
+	}
+	decodePart := func(v jsontext.Value) ([]byte, bool) {
+		text, ok := jsString(v)
 		if !ok || !mcpOpaque.MatchString(text) {
-			return p, false
+			return nil, false
 		}
 		octets, err := base64.RawURLEncoding.Strict().DecodeString(text)
 		if err != nil || len(octets) == 0 {
-			return p, false
+			return nil, false
 		}
-		switch name {
-		case "record":
-			p.record = octets
-		case "stamp_proof":
-			p.proof = octets
-		default:
-			return p, false
+		return octets, true
+	}
+	var p push
+	if len(wire.Record) > 0 {
+		octets, ok := decodePart(wire.Record)
+		if !ok {
+			return push{}, false
 		}
+		p.record = octets
+	}
+	if len(wire.StampProof) > 0 {
+		octets, ok := decodePart(wire.StampProof)
+		if !ok {
+			return push{}, false
+		}
+		p.proof = octets
 	}
 	return p, true
 }
@@ -176,7 +218,7 @@ func (s *Shelf) pushMaxMessage() int {
 // one member for each part pushed. A part's refusal is an answer; anything
 // else that went wrong is the receiver's own fault and gets no answer (RP
 // §2.3 rule 4).
-func (s *Shelf) pushAnswer(ctx context.Context, p push) (map[string]any, error) {
+func (s *Shelf) pushAnswer(ctx context.Context, p push) (*pushAnswerDoc, error) {
 	var proof *StampProof
 	if p.proof != nil {
 		// The proof is read from the decoded octets by SF §5.2: members it
@@ -195,21 +237,23 @@ func (s *Shelf) pushAnswer(ctx context.Context, p push) (map[string]any, error) 
 	if err != nil && !onlyRefusals(err, result) {
 		return nil, err
 	}
-	answer := map[string]any{}
+	answer := &pushAnswerDoc{}
 	if r := result.Record; r != nil {
 		class, ok := refusalClass(r.Refused)
 		if !ok {
 			return nil, r.Refused
 		}
-		answer["record"] = map[string]any{"digest": r.Digest, "stored": r.Stored, "duplicate": r.Duplicate,
-			"deleted": r.Deleted, "counted": r.Counted, "ask_for_book": r.AskForBook, "refused": class}
+		answer.Record = &pushRecordAnswer{
+			Digest: r.Digest, Stored: r.Stored, Duplicate: r.Duplicate,
+			Deleted: r.Deleted, Counted: r.Counted, AskForBook: r.AskForBook, Refused: class,
+		}
 	}
 	if o := result.Proof; o != nil {
 		class, ok := refusalClass(o.Refused)
 		if !ok || class == "over_limit" || class == "busy" {
 			return nil, o.Refused
 		}
-		answer["stamp_proof"] = map[string]any{"accepted": o.Accepted, "duplicate": o.Duplicate, "refused": class}
+		answer.StampProof = &pushProofAnswer{Accepted: o.Accepted, Duplicate: o.Duplicate, Refused: class}
 	}
 	return answer, nil
 }
@@ -225,8 +269,9 @@ func onlyRefusals(err error, result ReceiveResult) bool {
 		refusals = append(refusals, result.Proof.Refused)
 	}
 	leaves := []error{err}
-	if j, ok := err.(interface{ Unwrap() []error }); ok {
-		leaves = j.Unwrap()
+	var joined interface{ Unwrap() []error }
+	if errors.As(err, &joined) {
+		leaves = joined.Unwrap()
 	}
 	for _, leaf := range leaves {
 		if !slices.ContainsFunc(refusals, func(r error) bool { return errors.Is(r, leaf) }) {
@@ -258,7 +303,7 @@ func refusalClass(err error) (string, bool) {
 // push (RP §4.1), the same for every caller: a host that also serves the
 // evidence request carriage adds it to the one card's capabilities.extensions.
 func PushA2AExtension() []byte {
-	return mcpMarshal(map[string]any{"uri": A2APushExtensionURI, "description": pushA2ADescription, "required": false})
+	return mcpMarshal(a2aExtension{URI: A2APushExtensionURI, Description: pushA2ADescription, Required: false})
 }
 
 // PushA2AServer carries the record push over A2A (RP §4): SendMessage
@@ -281,17 +326,17 @@ func (p *PushA2AServer) Handle(ctx context.Context, req A2ARequest) A2AResponse 
 		notActivatedMsg: "the record push extension is not activated in A2A-Extensions",
 		badMessageMsg:   "the message is not a record push under the extension",
 		badModeMsg:      "the answer is only application/json",
-		parse: func(message map[string]any) (string, func() (map[string]any, error), int) {
+		parse: func(message a2aMessageWire) (string, func() (a2aReplyPart, error), int) {
 			pushed, code := a2aPushMessage(message)
 			if code != 0 {
 				return "", nil, code
 			}
-			return mediaTypeApplicationJSON, func() (map[string]any, error) {
+			return mediaTypeApplicationJSON, func() (a2aReplyPart, error) {
 				answer, err := p.shelf.pushAnswer(ctx, pushed)
 				if err != nil {
-					return nil, err
+					return a2aReplyPart{}, err
 				}
-				return map[string]any{"data": answer, "mediaType": mediaTypeApplicationJSON}, nil
+				return a2aReplyPart{Data: answer, MediaType: mediaTypeApplicationJSON}, nil
 			}, 0
 		},
 	})
@@ -301,19 +346,15 @@ func (p *PushA2AServer) Handle(ctx context.Context, req A2ARequest) A2AResponse 
 // the extension URI in its extensions, exactly one Part whose content is
 // data, of media type application/json, holding a push object. It returns
 // the A2A error code for anything else.
-func a2aPushMessage(message map[string]any) (push, int) {
+func a2aPushMessage(message a2aMessageWire) (push, int) {
 	part, ok := a2aSinglePart(message, A2APushExtensionURI, "data")
-	if !ok {
+	if !ok || part.Data.Kind() != '{' {
 		return push{}, mcpInvalidParams
 	}
-	object, ok := part["data"].(map[string]any)
-	if !ok {
-		return push{}, mcpInvalidParams
-	}
-	if mediaType, _ := part["mediaType"].(string); mediaType != mediaTypeApplicationJSON {
+	if mediaType, _ := jsString(part.MediaType); mediaType != mediaTypeApplicationJSON {
 		return push{}, a2aContentTypeNotSupported
 	}
-	pushed, ok := readPush(object)
+	pushed, ok := readPush(part.Data)
 	if !ok {
 		return push{}, mcpInvalidParams
 	}
