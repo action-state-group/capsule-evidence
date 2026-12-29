@@ -1,0 +1,68 @@
+{
+ "not_read": null,
+ "page_gate": "no page written: `verify --bundle` calls this bundle INVALID (verification failed: checkpoint withheld, interval_coverage withheld, per_record_membership withheld), and a page must never claim more than that; write the bundle with --out and check it with `capsulectl verify --bundle`",
+ "page_verdict": "INVALID",
+ "report": {
+  "bundle_digest": "e6370ed67314236b631ffb17a17b63380be1339daec2e35eff676c58a46b16d2",
+  "checked_against": {
+   "bundle_draft": "draft-mih-zhang-agent-disclosure-bundle-03",
+   "checks": "aac-strict"
+  },
+  "checkpoint": {
+   "status": "withheld",
+   "findings": [
+    "checkpoint_signature_absent"
+   ]
+  },
+  "countersignatures": [],
+  "disclosures": [],
+  "extensions": [
+   {
+    "composed": {
+     "findings": [
+      "composed_block_malformed:join:1:same_key_members"
+     ],
+     "scope": "composition closure covers the declared members only; it is not completeness of participation",
+     "status": "fail"
+    },
+    "kind": "composed/v1",
+    "status": "fail"
+   }
+  ],
+  "graph_closure": {
+   "status": "pass",
+   "findings": []
+  },
+  "interval_coverage": {
+   "status": "withheld",
+   "findings": [
+    "completeness_evidence_absent"
+   ]
+  },
+  "per_record_membership": {
+   "status": "withheld",
+   "findings": [
+    "completeness_evidence_absent"
+   ]
+  },
+  "producer_signatures": {
+   "status": "pass",
+   "findings": []
+  },
+  "record_identity": {
+   "33e065087e9d96f89b56da191aeb914e1beb57f06566854388759df0e4b96cd5": "passed"
+  },
+  "record_signatures": {
+   "33e065087e9d96f89b56da191aeb914e1beb57f06566854388759df0e4b96cd5": "authored"
+  },
+  "verdict": "INVALID",
+  "witnesses": {
+   "findings": [
+    "witness_receipt_absent"
+   ],
+   "receipts": [],
+   "status": "withheld"
+  }
+ },
+ "verdict": "INVALID"
+}

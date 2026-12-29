@@ -1,0 +1,250 @@
+{
+ "bundle_version": "2",
+ "bundle_kind": "evidence-bundle/v2",
+ "root": "33e065087e9d96f89b56da191aeb914e1beb57f06566854388759df0e4b96cd5",
+ "records": [
+  {
+   "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+   "format_version": "4",
+   "canonicalization_id": "jcs",
+   "action_id": "example-run-0001/compose",
+   "action_type": "fyi",
+   "operator": "composer.example",
+   "developer": "composed-example-agent@1",
+   "timestamp": "2026-10-02T12:30:00Z",
+   "assurance": {
+    "attestation_mode": "self_attested",
+    "effect_mode": "not_applicable",
+    "ledger_mode": "standalone"
+   },
+   "capsule_id": "33e065087e9d96f89b56da191aeb914e1beb57f06566854388759df0e4b96cd5",
+   "key_id": "8cfc9a0f292235507636960d2b3b9ebea36a7f6008010320264570701585c445",
+   "signature": "d284584ca301270378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458208cfc9a0f292235507636960d2b3b9ebea36a7f6008010320264570701585c445a0582033e065087e9d96f89b56da191aeb914e1beb57f06566854388759df0e4b96cd55840826baeece8595bd78c13a703ea65b47363396c7e4d52b09e0d1b332699b158e0df728ae22dc26e2657c43a98f794deaf7e57f598ed570ea59338e13323d73c03"
+  }
+ ],
+ "completeness": {
+  "closure_depth": 0,
+  "records_mode": "complete",
+  "payloads_mode": "all"
+ },
+ "extensions": {
+  "composed/v1": {
+   "members": [
+    {
+     "id": "responder-a",
+     "observer": "obs-a",
+     "request_digest": "9c785bd673591d47171b69dfde6924cc1b9cc27e26606b19125326b3ec0b9f12",
+     "outcome": "artifact",
+     "digest": "f5f9f7e56c42db52fd8af1f6dfa018f80d26042fec928ca3ddd4584c41a0ccd7",
+     "bundle": {
+      "bundle_version": "2",
+      "bundle_kind": "evidence-bundle/v2",
+      "root": "bda3c73c311e0a847b71020ae32e21a8cbc8b3a130ae785c3698cec906266292",
+      "records": [
+       {
+        "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+        "format_version": "4",
+        "canonicalization_id": "jcs",
+        "action_id": "example-run-0001/responder-a",
+        "action_type": "fyi",
+        "operator": "responder-a.example",
+        "developer": "composed-example-agent@1",
+        "timestamp": "2026-10-02T12:10:00Z",
+        "assurance": {
+         "attestation_mode": "self_attested",
+         "effect_mode": "not_applicable",
+         "ledger_mode": "standalone"
+        },
+        "model_attestation": {
+         "compute_attestation": {
+          "agent_input_digest": "0edfc9959ac786349dfd2e07e41bb73fa91d31113c64655836da2ee4e75da408",
+          "agent_output_digest": "1e22a3578e1de8e7ec2b137b0dd14eb49730c5de7e8d4ce64a9cb4c72160d609",
+          "x-example-exchange-v1": {
+           "exchange_id": "example-run-0001",
+           "transcript_digest": "07ead5b991047e91b5bc2d5e696b145cd3392e9abbab78d27b81b78ae6f7de87"
+          }
+         }
+        },
+        "x-counterparty-key": "bf86c315f76c58d7f6419e85f0e61949b7ef96bfb94b6b7669cdf96e6a149fc4",
+        "capsule_id": "bda3c73c311e0a847b71020ae32e21a8cbc8b3a130ae785c3698cec906266292",
+        "key_id": "67d9de60491efa8eb3c78913fe22d0d8a92e41662d6c95c2c85596df676a36af",
+        "signature": "d284584ca301270378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582067d9de60491efa8eb3c78913fe22d0d8a92e41662d6c95c2c85596df676a36afa05820bda3c73c311e0a847b71020ae32e21a8cbc8b3a130ae785c3698cec906266292584060a8fd1b13f1cd97b7752499a5ec4a1e61dde75686bc1dd2ec2f9977f56d49914c18f07da4c8229e8a0cd75c2dbe0292010410c3d7bde6aac5d30725446fa30d"
+       }
+      ],
+      "completeness": {
+       "closure_depth": 0,
+       "records_mode": "complete",
+       "payloads_mode": "all"
+      },
+      "completeness_certificate": {
+       "log_id": "log:composed-key-source/responder-a",
+       "range_root": "ffe3e15418e9a24512f7d2c064c064a30d3d5ecc8c037b94ea38f74193910dcb",
+       "first_seq": 1,
+       "last_seq": 1,
+       "body_digests": [
+        "bda3c73c311e0a847b71020ae32e21a8cbc8b3a130ae785c3698cec906266292"
+       ],
+       "range_proof": {
+        "from_seq": 1,
+        "to_seq": 1,
+        "size": 1,
+        "from_index": 0,
+        "to_index": 0,
+        "witness": []
+       },
+       "memberships": {
+        "bda3c73c311e0a847b71020ae32e21a8cbc8b3a130ae785c3698cec906266292": {
+         "log_coordinates": {
+          "log_id": "log:composed-key-source/responder-a",
+          "seq": 1,
+          "leaf_index": 0
+         },
+         "inclusion_proof": {
+          "v": 1,
+          "kind": "inclusion",
+          "size": 1,
+          "leaf_index": 0,
+          "witness": [],
+          "peaks_left": [],
+          "peaks_right": []
+         }
+        }
+       }
+      },
+      "checkpoint": {
+       "log_id": "log:composed-key-source/responder-a",
+       "mmr_size": 1,
+       "root": "ffe3e15418e9a24512f7d2c064c064a30d3d5ecc8c037b94ea38f74193910dcb",
+       "prev_size": 0,
+       "prev_root": "",
+       "key_id": "67d9de60491efa8eb3c78913fe22d0d8a92e41662d6c95c2c85596df676a36af",
+       "timestamp": "2026-10-02T12:12:00Z",
+       "cose": "0oRYlqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBeCNsb2c6Y29tcG9zZWQta2V5LXNvdXJjZS9yZXNwb25kZXItYQJ4I2xvZzpjb21wb3NlZC1rZXktc291cmNlL3Jlc3BvbmRlci1hBFggZ9neYEke-o6zx4kT_iLQ2KkuQWYtbJXCyFWW32dqNq8BJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQFpaXNzdWVkX2F0dDIwMjYtMTAtMDJUMTI6MTI6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVgg_-PhVBjpokUS99LAZMBkow09XsyMA3uU6jj3QZORDctvcHJldl9jb21taXRtZW50QFhAhzVlIrOxHUtO2CYt1in_7-p9U0pK50K6mq2e2sVHlPb7XcazKBQFaQnWz13FEiZcu17BeudgqAQRxxeY96a2BA"
+      }
+     }
+    },
+    {
+     "id": "responder-b",
+     "observer": "obs-b",
+     "request_digest": "269b234128508191730b9211b6fcebca8d966ee12f97b5211d7b3acf6415aa75",
+     "outcome": "artifact",
+     "digest": "18472cdc108fa71da34be61bdf399cffbc2f4bac29de5020e86c2ac92451bb81",
+     "bundle": {
+      "bundle_version": "2",
+      "bundle_kind": "evidence-bundle/v2",
+      "root": "17f38d20d46bf7e23c3cd1924a236af3fb523310054fe385c50ce24f9d2b2d9c",
+      "records": [
+       {
+        "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+        "format_version": "4",
+        "canonicalization_id": "jcs",
+        "action_id": "example-run-0001/responder-b",
+        "action_type": "fyi",
+        "operator": "responder-b.example",
+        "developer": "composed-example-agent@1",
+        "timestamp": "2026-10-02T12:11:00Z",
+        "assurance": {
+         "attestation_mode": "self_attested",
+         "effect_mode": "not_applicable",
+         "ledger_mode": "standalone"
+        },
+        "model_attestation": {
+         "compute_attestation": {
+          "agent_input_digest": "4d0c2ac3b851f692b652985e349e55268be73d0b8ecf815df8654d8a97df4cc7",
+          "agent_output_digest": "f4b4e5e121309c1f13475ce0a60fd8acd33e418fbeb370bb740de596c490edfc",
+          "x-example-exchange-v1": {
+           "exchange_id": "example-run-0001",
+           "transcript_digest": "07ead5b991047e91b5bc2d5e696b145cd3392e9abbab78d27b81b78ae6f7de87"
+          }
+         }
+        },
+        "x-counterparty-key": "67d9de60491efa8eb3c78913fe22d0d8a92e41662d6c95c2c85596df676a36af",
+        "capsule_id": "17f38d20d46bf7e23c3cd1924a236af3fb523310054fe385c50ce24f9d2b2d9c",
+        "key_id": "bf86c315f76c58d7f6419e85f0e61949b7ef96bfb94b6b7669cdf96e6a149fc4",
+        "signature": "d284584ca301270378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d6964045820bf86c315f76c58d7f6419e85f0e61949b7ef96bfb94b6b7669cdf96e6a149fc4a0582017f38d20d46bf7e23c3cd1924a236af3fb523310054fe385c50ce24f9d2b2d9c5840f360341ba71c56068a83b4feb5886a87f429961164e7641a3ff95d79f7699f56641d5d5c6062e1977f7559d8e9d4ef15fe6e011d3c1e69b2d4c16e522e580b09"
+       }
+      ],
+      "completeness": {
+       "closure_depth": 0,
+       "records_mode": "complete",
+       "payloads_mode": "all"
+      },
+      "completeness_certificate": {
+       "log_id": "log:composed-key-source/responder-b",
+       "range_root": "6f851624a922a9586142bd087a471f05c266b4e7767d3b9c9067f101634f69c2",
+       "first_seq": 1,
+       "last_seq": 1,
+       "body_digests": [
+        "17f38d20d46bf7e23c3cd1924a236af3fb523310054fe385c50ce24f9d2b2d9c"
+       ],
+       "range_proof": {
+        "from_seq": 1,
+        "to_seq": 1,
+        "size": 1,
+        "from_index": 0,
+        "to_index": 0,
+        "witness": []
+       },
+       "memberships": {
+        "17f38d20d46bf7e23c3cd1924a236af3fb523310054fe385c50ce24f9d2b2d9c": {
+         "log_coordinates": {
+          "log_id": "log:composed-key-source/responder-b",
+          "seq": 1,
+          "leaf_index": 0
+         },
+         "inclusion_proof": {
+          "v": 1,
+          "kind": "inclusion",
+          "size": 1,
+          "leaf_index": 0,
+          "witness": [],
+          "peaks_left": [],
+          "peaks_right": []
+         }
+        }
+       }
+      },
+      "checkpoint": {
+       "log_id": "log:composed-key-source/responder-b",
+       "mmr_size": 1,
+       "root": "6f851624a922a9586142bd087a471f05c266b4e7767d3b9c9067f101634f69c2",
+       "prev_size": 0,
+       "prev_root": "",
+       "key_id": "bf86c315f76c58d7f6419e85f0e61949b7ef96bfb94b6b7669cdf96e6a149fc4",
+       "timestamp": "2026-10-02T12:12:00Z",
+       "cose": "0oRYlqQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBeCNsb2c6Y29tcG9zZWQta2V5LXNvdXJjZS9yZXNwb25kZXItYgJ4I2xvZzpjb21wb3NlZC1rZXktc291cmNlL3Jlc3BvbmRlci1iBFggv4bDFfdsWNf2QZ6F8OYZSbfvlr-5S2t2ac35bmoUn8QBJ6BYiqZka2luZG5jbGwtY2hlY2twb2ludGhsb2dfc2l6ZQFpaXNzdWVkX2F0dDIwMjYtMTAtMDJUMTI6MTI6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggb4UWJKkiqVhhQr0IekcfBcJmtOd2fTuckGfxAWNPacJvcHJldl9jb21taXRtZW50QFhAsHkyRRax1oYPmpHj77koZmyY28kj3lID5__8cGWnUGfCydN3a5ctceaC63NH1q2zO98HiAFFgX2Yfvg1tZp4Cg"
+      }
+     }
+    }
+   ],
+   "observers": [
+    {
+     "id": "obs-a",
+     "role": "responder",
+     "custody_domain": "custody-a.example"
+    },
+    {
+     "id": "obs-b",
+     "role": "responder",
+     "custody_domain": "custody-b.example"
+    }
+   ],
+   "joins": [
+    {
+     "members": [
+      "responder-a",
+      "responder-b"
+     ],
+     "basis": "controller_binding",
+     "identifier_digest": "ef43d384ca8aa339985d1137d0743e250cee6fbdaf6644bdc49e820bb4752039",
+     "state": "agree",
+     "pointer": "/x-counterparty-key",
+     "compare": [
+      "/model_attestation/compute_attestation/x-example-exchange-v1/transcript_digest"
+     ]
+    }
+   ],
+   "composed_digest": "8a6fd4282a8b68fd4a8d5088a4e337077b6fcb327074ee44b51e7396eb3dcf45"
+  }
+ }
+}

@@ -1,0 +1,23 @@
+{
+ "composed-agree-with-checkpoints.json": 3,
+ "composed-history-history-empty-history-half-other-key.json": 1,
+ "composed-history-history-empty-history-half.json": 1,
+ "composed-key-source-key-source-checkpoint-time-after-revocation.json": 2,
+ "composed-key-source-key-source-edited-content-proved-id.json": 2,
+ "composed-key-source-key-source-failing-signature.json": 2,
+ "composed-key-source-key-source-key-id-without-signature.json": 2,
+ "composed-key-source-key-source-membership-other-log.json": 2,
+ "composed-key-source-key-source-membership-size-mismatch.json": 2,
+ "composed-key-source-key-source-own-membership-missing.json": 2,
+ "composed-key-source-key-source-pointer-selects-other-key.json": 2,
+ "composed-key-source-key-source-proof-leaf-index-mismatch.json": 2,
+ "composed-key-source-key-source-root-missing-other-proved.json": 2,
+ "composed-key-source-key-source-same-key-unsigned-logged.json": 1,
+ "composed-key-source-key-source-signature-without-key-id.json": 2,
+ "composed-key-source-key-source-signed-without-pointer.json": 2,
+ "composed-key-source-key-source-stated-root-differs.json": 1,
+ "composed-key-source-key-source-unrelated-membership-fails.json": 2,
+ "composed-key-source-key-source-unsigned-logged-linked.json": 2,
+ "composed-key-source-key-source-unsigned-not-logged.json": 1,
+ "composed-key-source-key-source-unsigned-with-pointer.json": 2
+}
