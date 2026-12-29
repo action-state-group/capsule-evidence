@@ -56,13 +56,11 @@ func (b *jsonBool) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 }
 
 type jsonNum struct {
-	present bool
-	valid   bool
-	val     json.Number
+	valid bool
+	val   json.Number
 }
 
 func (n *jsonNum) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
-	n.present = true
 	if dec.PeekKind() == '0' {
 		tok, err := dec.ReadToken()
 		if err != nil {
