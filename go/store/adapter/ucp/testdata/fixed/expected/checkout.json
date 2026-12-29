@@ -1,0 +1,3289 @@
+[
+  {
+    "name": "valid-es256",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ES256",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ES256 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ES256 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "valid-es384",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ES384",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "kid \"test-only-ucp-p384\"",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ES384 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ES384 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "valid-es512",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ES512",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "kid \"test-only-ucp-p521\"",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ES512 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ES512 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "valid-no-ap2",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "the AP2 Mandates Extension is not in the checkout's ucp.capabilities, so the object carries no object signature; holding it proves possession of its octets only",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "no ap2.merchant_authorization",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "no ap2.merchant_authorization",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "UCP profile keys[] lookup by kid, live",
+        "detail": "no ap2.merchant_authorization",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"UCP profile keys[] lookup by kid, live\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "no ap2.merchant_authorization",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "none: UCP defines no object signature for this object",
+        "detail": "the AP2 Mandates Extension is not in the checkout's ucp.capabilities, so the object carries no object signature; holding it proves possession of its octets only",
+        "detail_fields": {
+          "check": "ucp.checkout",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: UCP defines no object signature for this object\",\"detail\":{\"check\":\"ucp.checkout\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "valid-bare-keys-array-and-op-pin",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ucp-schema validate --response --op update, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ucp-schema validate --response --op update, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ES256",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (fixed-keys.json) as of 2026-10-17T12:00:00Z",
+        "detail": "kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"retained keys[] (fixed-keys.json) as of 2026-10-17T12:00:00Z\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ES256 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ES256 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "valid-canceled-status",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ucp-schema validate --response --op cancel, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ucp-schema validate --response --op cancel, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ES256",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ES256 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ES256 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-tampered-signature",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ES256",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "ES256 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "merchant_authorization_invalid: the signature does not verify",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"ES256 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-ap2-negotiated-missing-ma",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "merchant_authorization_missing: AP2 was negotiated and the checkout omits ap2.merchant_authorization",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "no ap2.merchant_authorization",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "no ap2.merchant_authorization",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "UCP profile keys[] lookup by kid, live",
+        "detail": "no ap2.merchant_authorization",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"UCP profile keys[] lookup by kid, live\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "no ap2.merchant_authorization",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-bad-alg-rs256",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "alg \"RS256\" is not one AP2 accepts (ES256, ES384, ES512)",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "alg not accepted",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-header-missing-kid",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "protected header has no kid",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ap2.merchant_authorization is not a readable detached JWS",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "UCP profile keys[] lookup by kid, live",
+        "detail": "ap2.merchant_authorization is not a readable detached JWS",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"UCP profile keys[] lookup by kid, live\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "ap2.merchant_authorization is not a readable detached JWS",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-header-crit",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "protected header has crit, and no extension is understood",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ap2.merchant_authorization is not a readable detached JWS",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "UCP profile keys[] lookup by kid, live",
+        "detail": "ap2.merchant_authorization is not a readable detached JWS",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"UCP profile keys[] lookup by kid, live\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "ap2.merchant_authorization is not a readable detached JWS",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-detached-jws-bad-form",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "/ap2/merchant_authorization: 'not.a.detached.jws' does not match pattern '^[A-Za-z0-9_-]+\\\\.\\\\.[A-Za-z0-9_-]+$'",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "not of the form <base64url-header>..<base64url-signature>",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ap2.merchant_authorization is not a readable detached JWS",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "UCP profile keys[] lookup by kid, live",
+        "detail": "ap2.merchant_authorization is not a readable detached JWS",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"UCP profile keys[] lookup by kid, live\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "ap2.merchant_authorization is not a readable detached JWS",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-ma-not-string",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "/ap2/merchant_authorization: got number, want string",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "ap2.merchant_authorization is not a string",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ap2.merchant_authorization is not a readable detached JWS",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "UCP profile keys[] lookup by kid, live",
+        "detail": "ap2.merchant_authorization is not a readable detached JWS",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"UCP profile keys[] lookup by kid, live\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "ap2.merchant_authorization is not a readable detached JWS",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-unknown-kid",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ES256",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "kid \"unknown-kid\" is not listed among the keys usable for verification",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "ES256 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "no usable key for kid \"unknown-kid\"",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"ES256 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-key-use-enc",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ES256",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "kid \"test-only-ucp-enc\" is not listed among the keys usable for verification (a key with that kid is use:\"enc\")",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "ES256 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "no usable key for kid \"test-only-ucp-enc\"",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"ES256 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-key-ops-no-verify",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ES256",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "kid \"test-only-ucp-no-verify\" is not listed among the keys usable for verification (a key with that kid is key_ops without \"verify\")",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "ES256 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "no usable key for kid \"test-only-ucp-no-verify\"",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"ES256 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-key-wrong-curve",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ES256",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "kid \"test-only-ucp-p384\"",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "ES256 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "the key for kid \"test-only-ucp-p384\" is not a P-256 key, as ES256 requires",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"ES256 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-key-unsupported-kty",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ES256",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "kid \"test-only-ucp-rsa\": unsupported key type: kty \"RSA\"",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "ES256 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "no usable key for kid \"test-only-ucp-rsa\"",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"ES256 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-key-off-curve-ec",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ES256",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "kid \"test-only-ucp-off-curve\" is not a usable key: EC point is not on the curve",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "ES256 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "no usable key for kid \"test-only-ucp-off-curve\"",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"ES256 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-no-key-set",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ES256",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "UCP profile keys[] lookup by kid, live",
+        "detail": "no key set was retained, and the verifier is offline",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"UCP profile keys[] lookup by kid, live\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "ES256 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "no usable key for kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"ES256 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "NOT_CHECKED",
+        "method": "relying party policy (unnamed)",
+        "detail": "no business-origin policy was supplied",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"NOT_CHECKED\",\"method\":\"relying party policy (unnamed)\",\"detail\":\"no business-origin policy was supplied\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-key-set-as-pin",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ES256",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp)",
+        "detail": "the trust policy gives ucp.keys as a pin; a retained key set is read only from key_sets.ucp.keys",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"retained keys[] (https://merchant.example/.well-known/ucp)\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "ES256 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "no usable key for kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"ES256 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "NOT_CHECKED",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "no business-origin policy was supplied",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"NOT_CHECKED\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"no business-origin policy was supplied\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-key-set-unreadable",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ES256",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "the trust policy's ucp.keys is unreadable: invalid character 'o' in literal null (expecting 'u')",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "ES256 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "no usable key for kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"ES256 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-business-trust-rejected",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ES256",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ES256 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ES256 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "FAIL",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example is an origin the policy rejects",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"FAIL\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example is an origin the policy rejects\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-business-trust-unlisted",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ES256",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ES256 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ES256 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "INCONCLUSIVE",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example is not listed by the policy",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"INCONCLUSIVE\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example is not listed by the policy\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-business-trust-no-origin",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ES256",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (trust policy ucp.keys) as of 2026-10-17T12:00:00Z",
+        "detail": "kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"retained keys[] (trust policy ucp.keys) as of 2026-10-17T12:00:00Z\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ES256 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ES256 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "INCONCLUSIVE",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "the business origin is not known: the object does not name it and the policy gives no ucp.keys.origin",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"INCONCLUSIVE\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"the business origin is not known: the object does not name it and the policy gives no ucp.keys.origin\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-empty-input",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "ucp-schema validate --response --op read, UCP v2026-08-25",
+        "detail": "not I-JSON: EOF",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"ucp-schema validate --response --op read, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "UCP profile keys[] lookup by kid, live",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"UCP profile keys[] lookup by kid, live\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-malformed-json",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "ucp-schema validate --response --op read, UCP v2026-08-25",
+        "detail": "not I-JSON: unexpected end of JSON input",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"ucp-schema validate --response --op read, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "UCP profile keys[] lookup by kid, live",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"UCP profile keys[] lookup by kid, live\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-json-array",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "ucp-schema validate --response --op read, UCP v2026-08-25",
+        "detail": "not I-JSON: the JSON value is not an object",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"ucp-schema validate --response --op read, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "UCP profile keys[] lookup by kid, live",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"UCP profile keys[] lookup by kid, live\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-json-null",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "ucp-schema validate --response --op read, UCP v2026-08-25",
+        "detail": "not I-JSON: the JSON value is not an object",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"ucp-schema validate --response --op read, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "UCP profile keys[] lookup by kid, live",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"UCP profile keys[] lookup by kid, live\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-duplicate-key",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "ucp-schema validate --response --op read, UCP v2026-08-25",
+        "detail": "not I-JSON: duplicate member \"currency\"",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"ucp-schema validate --response --op read, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "UCP profile keys[] lookup by kid, live",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"UCP profile keys[] lookup by kid, live\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-lone-surrogate",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "ucp-schema validate --response --op read, UCP v2026-08-25",
+        "detail": "not I-JSON: lone high surrogate escape at offset 441",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"ucp-schema validate --response --op read, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "UCP profile keys[] lookup by kid, live",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"UCP profile keys[] lookup by kid, live\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "refusal-invalid-utf8",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "ucp-schema validate --response --op read, UCP v2026-08-25",
+        "detail": "not I-JSON: not valid UTF-8",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"ucp-schema validate --response --op read, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "UCP profile keys[] lookup by kid, live",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"UCP profile keys[] lookup by kid, live\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "the object could not be parsed",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "edge-missing-member",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "/: missing property 'currency'",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ES256",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ES256 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ES256 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "edge-extra-member",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ES256",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ES256 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ES256 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "edge-wrong-type-number-for-text",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "/currency: got number, want string",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ES256",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ES256 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ES256 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "edge-wrong-type-text-for-number",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "/line_items/0/totals/0/amount: got string, want integer",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ES256",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ES256 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ES256 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "edge-null-member-currency",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "/currency: got null, want string",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ES256",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ES256 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ES256 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "edge-null-member-ap2",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "/ap2: got null, want object",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "merchant_authorization_missing: AP2 was negotiated and the checkout omits ap2.merchant_authorization",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "no ap2.merchant_authorization",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "no ap2.merchant_authorization",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "UCP profile keys[] lookup by kid, live",
+        "detail": "no ap2.merchant_authorization",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"UCP profile keys[] lookup by kid, live\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "no ap2.merchant_authorization",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "edge-case-variant-status",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "ucp-schema validate --response --op read, UCP v2026-08-25",
+        "detail": "/: missing property 'status'",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"ucp-schema validate --response --op read, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ES256",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ES256 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ES256 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "edge-case-variant-ap2",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "merchant_authorization_missing: AP2 was negotiated and the checkout omits ap2.merchant_authorization",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "no ap2.merchant_authorization",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "no ap2.merchant_authorization",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "UCP profile keys[] lookup by kid, live",
+        "detail": "no ap2.merchant_authorization",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"UCP profile keys[] lookup by kid, live\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "no ap2.merchant_authorization",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "edge-case-variant-jws-header-alg",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "protected header has no string alg",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ap2.merchant_authorization is not a readable detached JWS",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "UCP profile keys[] lookup by kid, live",
+        "detail": "ap2.merchant_authorization is not a readable detached JWS",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"UCP profile keys[] lookup by kid, live\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "ap2.merchant_authorization is not a readable detached JWS",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  },
+  {
+    "name": "edge-case-variant-keyset-keys",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "ucp-schema validate --response --op complete, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.checkout.schema",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"ucp-schema validate --response --op complete, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.present",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.form",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "AP2 v0.2 algorithm rule",
+        "detail": "ES256",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.alg",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "the trust policy's ucp.keys is unreadable: neither a JWK Set nor a keys[] array",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.key",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "ES256 over JWS signing input of JCS(checkout − ap2)",
+        "detail": "no usable key for kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.merchant_authorization.signature",
+          "object": "ucp.checkout"
+        },
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_CHECKED\",\"method\":\"ES256 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
+      }
+    ]
+  }
+]
