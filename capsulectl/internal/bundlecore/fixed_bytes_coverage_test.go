@@ -30,13 +30,11 @@ const (
 	fixedExpectedDir = "testdata/fixed/expected"
 )
 
-func loadFixedBundle(t *testing.T, name string) map[string]interface{} {
+func readFixedInputBytes(t *testing.T, name string) []byte {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(fixedInputsDir, name))
 	require.NoError(t, err)
-	val, err := bundlecore.DecodeBundleJSON(raw)
-	require.NoError(t, err)
-	return val
+	return raw
 }
 
 func loadFixedWitnessDirectory(t *testing.T, name string) *witness.Directory {
@@ -93,90 +91,87 @@ func nonNilSlice(values []string) []string {
 	return values
 }
 
-// --- Test-only ExtensionReader implementations matching testdata/genfixed/main.go ---
+// --- Test-only ExtensionReader implementation matching testdata/genfixed/main.go ---
 
-type fixedPassReader struct{}
+type fixedStubMode int
 
-func (fixedPassReader) Name() string { return "fixed-pass-reader" }
-func (fixedPassReader) Witnesses(_ *bundlecore.ExtensionContext) (aacbundle.ClaimResult, []map[string]any, bool) {
-	return aacbundle.ClaimResult{Status: "pass", Findings: []string{}}, []map[string]any{{"source": "fixed-reader", "status": "pass"}}, true
+const (
+	stubModePass fixedStubMode = iota
+	stubModeFail
+	stubModeNilEntry
+	stubModeCoreKind
+	stubModeEmptyKind
+	stubModePanicRead
+)
+
+type fixedStubReader struct{ mode fixedStubMode }
+
+func (r fixedStubReader) Name() string {
+	switch r.mode {
+	case stubModePass:
+		return "fixed-pass-reader"
+	case stubModeFail:
+		return "fixed-fail-reader"
+	case stubModeNilEntry:
+		return "fixed-nil-reader"
+	case stubModeCoreKind:
+		return "fixed-core-kind-reader"
+	case stubModeEmptyKind:
+		return "fixed-empty-kind-reader"
+	case stubModePanicRead:
+		return "fixed-panic-reader"
+	default:
+		return ""
+	}
 }
-func (fixedPassReader) Read(ctx *bundlecore.ExtensionContext, kind string) (map[string]any, []aacbundle.ClaimResult, bool) {
-	if kind != "x-custom-ext/v1" {
+
+func (r fixedStubReader) Witnesses(_ *bundlecore.ExtensionContext) (aacbundle.ClaimResult, []map[string]any, bool) {
+	switch r.mode {
+	case stubModePass:
+		return aacbundle.ClaimResult{Status: "pass", Findings: []string{}}, []map[string]any{{"source": "fixed-reader", "status": "pass"}}, true
+	case stubModeFail:
+		return aacbundle.ClaimResult{Status: "fail", Findings: []string{"reader_witness_failed"}}, []map[string]any{{"status": "fail"}}, true
+	default:
+		return aacbundle.ClaimResult{}, nil, false
+	}
+}
+
+// Read returns map[string]any only because bundlecore.ExtensionReader
+// (extension_reader.go:42) requires that exact signature; see issue #1531,
+// which gives ExtensionReader typed entries and removes the single baseline
+// entry added for this stand-in.
+func (r fixedStubReader) Read(ctx *bundlecore.ExtensionContext, kind string) (map[string]any, []aacbundle.ClaimResult, bool) {
+	switch r.mode {
+	case stubModePass:
+		if kind != "x-custom-ext/v1" {
+			return nil, nil, false
+		}
+		return map[string]any{"status": "pass", "anchored": ctx.Anchored}, []aacbundle.ClaimResult{{Status: "pass"}}, true
+	case stubModeFail:
+		if kind != "x-custom-ext/v1" {
+			return nil, nil, false
+		}
+		return map[string]any{"status": "fail"}, []aacbundle.ClaimResult{{Status: "fail", Findings: []string{"custom_ext_mismatch"}}}, true
+	case stubModeNilEntry:
+		return nil, nil, true
+	case stubModePanicRead:
+		panic("boom-read")
+	default:
 		return nil, nil, false
 	}
-	return map[string]any{"status": "pass", "anchored": ctx.Anchored}, []aacbundle.ClaimResult{{Status: "pass"}}, true
-}
-func (fixedPassReader) Finish(_ *bundlecore.ExtensionContext) ([]map[string]any, []aacbundle.ClaimResult) {
-	return []map[string]any{{"kind": "x-finished-summary/v1", "status": "pass"}}, nil
 }
 
-type fixedFailReader struct{}
-
-func (fixedFailReader) Name() string { return "fixed-fail-reader" }
-func (fixedFailReader) Witnesses(_ *bundlecore.ExtensionContext) (aacbundle.ClaimResult, []map[string]any, bool) {
-	return aacbundle.ClaimResult{Status: "fail", Findings: []string{"reader_witness_failed"}}, []map[string]any{{"status": "fail"}}, true
-}
-func (fixedFailReader) Read(_ *bundlecore.ExtensionContext, kind string) (map[string]any, []aacbundle.ClaimResult, bool) {
-	if kind != "x-custom-ext/v1" {
-		return nil, nil, false
+func (r fixedStubReader) Finish(_ *bundlecore.ExtensionContext) ([]map[string]any, []aacbundle.ClaimResult) {
+	switch r.mode {
+	case stubModePass:
+		return []map[string]any{{"kind": "x-finished-summary/v1", "status": "pass"}}, nil
+	case stubModeCoreKind:
+		return []map[string]any{{"kind": aacbundle.ComposedKind, "status": "pass"}}, nil
+	case stubModeEmptyKind:
+		return []map[string]any{{"status": "pass"}}, nil
+	default:
+		return nil, nil
 	}
-	return map[string]any{"status": "fail"}, []aacbundle.ClaimResult{{Status: "fail", Findings: []string{"custom_ext_mismatch"}}}, true
-}
-func (fixedFailReader) Finish(_ *bundlecore.ExtensionContext) ([]map[string]any, []aacbundle.ClaimResult) {
-	return nil, nil
-}
-
-type fixedNilEntryReader struct{}
-
-func (fixedNilEntryReader) Name() string { return "fixed-nil-reader" }
-func (fixedNilEntryReader) Witnesses(*bundlecore.ExtensionContext) (aacbundle.ClaimResult, []map[string]any, bool) {
-	return aacbundle.ClaimResult{}, nil, false
-}
-func (fixedNilEntryReader) Read(_ *bundlecore.ExtensionContext, _ string) (map[string]any, []aacbundle.ClaimResult, bool) {
-	return nil, nil, true
-}
-func (fixedNilEntryReader) Finish(*bundlecore.ExtensionContext) ([]map[string]any, []aacbundle.ClaimResult) {
-	return nil, nil
-}
-
-type fixedCoreKindReader struct{}
-
-func (fixedCoreKindReader) Name() string { return "fixed-core-kind-reader" }
-func (fixedCoreKindReader) Witnesses(*bundlecore.ExtensionContext) (aacbundle.ClaimResult, []map[string]any, bool) {
-	return aacbundle.ClaimResult{}, nil, false
-}
-func (fixedCoreKindReader) Read(*bundlecore.ExtensionContext, string) (map[string]any, []aacbundle.ClaimResult, bool) {
-	return nil, nil, false
-}
-func (fixedCoreKindReader) Finish(*bundlecore.ExtensionContext) ([]map[string]any, []aacbundle.ClaimResult) {
-	return []map[string]any{{"kind": aacbundle.ComposedKind, "status": "pass"}}, nil
-}
-
-type fixedEmptyKindReader struct{}
-
-func (fixedEmptyKindReader) Name() string { return "fixed-empty-kind-reader" }
-func (fixedEmptyKindReader) Witnesses(*bundlecore.ExtensionContext) (aacbundle.ClaimResult, []map[string]any, bool) {
-	return aacbundle.ClaimResult{}, nil, false
-}
-func (fixedEmptyKindReader) Read(*bundlecore.ExtensionContext, string) (map[string]any, []aacbundle.ClaimResult, bool) {
-	return nil, nil, false
-}
-func (fixedEmptyKindReader) Finish(*bundlecore.ExtensionContext) ([]map[string]any, []aacbundle.ClaimResult) {
-	return []map[string]any{{"status": "pass"}}, nil
-}
-
-type fixedPanicReadReader struct{}
-
-func (fixedPanicReadReader) Name() string { return "fixed-panic-reader" }
-func (fixedPanicReadReader) Witnesses(*bundlecore.ExtensionContext) (aacbundle.ClaimResult, []map[string]any, bool) {
-	return aacbundle.ClaimResult{}, nil, false
-}
-func (fixedPanicReadReader) Read(*bundlecore.ExtensionContext, string) (map[string]any, []aacbundle.ClaimResult, bool) {
-	panic("boom-read")
-}
-func (fixedPanicReadReader) Finish(*bundlecore.ExtensionContext) ([]map[string]any, []aacbundle.ClaimResult) {
-	return nil, nil
 }
 
 // --- Fixed-bytes characterization tests ---
@@ -216,18 +211,19 @@ func TestFixedBytesAssessBundleWithKeys(t *testing.T) {
 		{name: "category-coverage-pass", input: "bundle-category-coverage-pass.json", expected: "assess-category-coverage-pass.json"},
 		{name: "category-coverage-fail", input: "bundle-category-coverage-fail.json", expected: "assess-category-coverage-fail.json"},
 		{name: "empty-history-no-checkpoint", input: "bundle-empty-history-no-checkpoint.json", expected: "assess-empty-history-no-checkpoint.json"},
-		{name: "reader-pass", input: "bundle-extensions-custom.json", expected: "assess-reader-pass.json", newReader: func() bundlecore.ExtensionReader { return fixedPassReader{} }},
-		{name: "reader-fail", input: "bundle-extensions-custom.json", expected: "assess-reader-fail.json", newReader: func() bundlecore.ExtensionReader { return fixedFailReader{} }},
-		{name: "reader-error-nil-entry", input: "bundle-extensions-custom.json", expected: "assess-reader-error-nil-entry.json", newReader: func() bundlecore.ExtensionReader { return fixedNilEntryReader{} }},
-		{name: "reader-error-core-kind", input: "bundle-extensions-custom.json", expected: "assess-reader-error-core-kind.json", newReader: func() bundlecore.ExtensionReader { return fixedCoreKindReader{} }},
-		{name: "reader-error-empty-kind", input: "bundle-extensions-custom.json", expected: "assess-reader-error-empty-kind.json", newReader: func() bundlecore.ExtensionReader { return fixedEmptyKindReader{} }},
+		{name: "reader-pass", input: "bundle-extensions-custom.json", expected: "assess-reader-pass.json", newReader: func() bundlecore.ExtensionReader { return fixedStubReader{stubModePass} }},
+		{name: "reader-fail", input: "bundle-extensions-custom.json", expected: "assess-reader-fail.json", newReader: func() bundlecore.ExtensionReader { return fixedStubReader{stubModeFail} }},
+		{name: "reader-error-nil-entry", input: "bundle-extensions-custom.json", expected: "assess-reader-error-nil-entry.json", newReader: func() bundlecore.ExtensionReader { return fixedStubReader{stubModeNilEntry} }},
+		{name: "reader-error-core-kind", input: "bundle-extensions-custom.json", expected: "assess-reader-error-core-kind.json", newReader: func() bundlecore.ExtensionReader { return fixedStubReader{stubModeCoreKind} }},
+		{name: "reader-error-empty-kind", input: "bundle-extensions-custom.json", expected: "assess-reader-error-empty-kind.json", newReader: func() bundlecore.ExtensionReader { return fixedStubReader{stubModeEmptyKind} }},
 		{name: "reader-error-factory-panic", input: "bundle-extensions-custom.json", expected: "assess-reader-error-factory-panic.json", newReader: func() bundlecore.ExtensionReader { panic("boom-factory") }},
-		{name: "reader-error-read-panic", input: "bundle-extensions-custom.json", expected: "assess-reader-error-read-panic.json", newReader: func() bundlecore.ExtensionReader { return fixedPanicReadReader{} }},
+		{name: "reader-error-read-panic", input: "bundle-extensions-custom.json", expected: "assess-reader-error-read-panic.json", newReader: func() bundlecore.ExtensionReader { return fixedStubReader{stubModePanicRead} }},
 	}
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			val := loadFixedBundle(t, c.input)
+			val, err := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, c.input))
+			require.NoError(t, err)
 			verdict, pageVerdict, report, err := bundlecore.AssessBundleWithKeys(val, c.dir, c.keys, c.newReader)
 			assertMatchesExpectedJSON(t, c.expected, map[string]any{
 				"verdict":      verdict,
@@ -244,8 +240,10 @@ func TestFixedBytesBundleAssessmentEnv(t *testing.T) {
 	got := map[string]any{}
 
 	{
+		val, err := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, "bundle-extensions-deal.json"))
+		require.NoError(t, err)
 		env := &bundlecore.AssessEnv{Path: "dir/my 'deal' file.json"}
-		v, pv, rep := bundlecore.BundleAssessment(loadFixedBundle(t, "bundle-extensions-deal.json"), env)
+		v, pv, rep := bundlecore.BundleAssessment(val, env)
 		got["deal_path_quoted"] = map[string]any{
 			"verdict":      v,
 			"page_verdict": pv,
@@ -255,52 +253,67 @@ func TestFixedBytesBundleAssessmentEnv(t *testing.T) {
 		}
 	}
 	{
+		val, err := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, "bundle-witness-disallowed-alg.json"))
+		require.NoError(t, err)
 		var kindAlone bool
 		env := &bundlecore.AssessEnv{Directory: witnessDir}
-		v, pv, _ := bundlecore.BundleAssessment(loadFixedBundle(t, "bundle-witness-disallowed-alg.json"), env, &kindAlone)
+		v, pv, rep := bundlecore.BundleAssessment(val, env, &kindAlone)
 		got["receipt_kind_alone_true"] = map[string]any{
 			"verdict":            v,
 			"page_verdict":       pv,
 			"receipt_kind_alone": kindAlone,
+			"report":             rep,
 		}
 	}
 	{
+		val, err := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, "bundle-witness-forged.json"))
+		require.NoError(t, err)
 		var kindAlone bool
 		env := &bundlecore.AssessEnv{Directory: witnessDir}
-		v, pv, _ := bundlecore.BundleAssessment(loadFixedBundle(t, "bundle-witness-forged.json"), env, &kindAlone)
+		v, pv, rep := bundlecore.BundleAssessment(val, env, &kindAlone)
 		got["receipt_kind_alone_false"] = map[string]any{
 			"verdict":            v,
 			"page_verdict":       pv,
 			"receipt_kind_alone": kindAlone,
+			"report":             rep,
 		}
 	}
 	{
+		val, err := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, "bundle-empty-history-no-checkpoint.json"))
+		require.NoError(t, err)
 		env := &bundlecore.AssessEnv{}
-		v, pv, _ := bundlecore.BundleAssessment(loadFixedBundle(t, "bundle-empty-history-no-checkpoint.json"), env)
+		v, pv, rep := bundlecore.BundleAssessment(val, env)
 		got["empty_history_no_cp"] = map[string]any{
 			"verdict":      v,
 			"page_verdict": pv,
 			"no_history":   env.NoHistory,
+			"report":       rep,
 		}
 	}
 	{
+		val, err := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, "bundle-mldsa65-with-record-keys.json"))
+		require.NoError(t, err)
 		env := &bundlecore.AssessEnv{}
-		v, pv, _ := bundlecore.BundleAssessment(loadFixedBundle(t, "bundle-mldsa65-with-record-keys.json"), env)
+		v, pv, rep := bundlecore.BundleAssessment(val, env)
 		got["mldsa_untrusted"] = map[string]any{
 			"verdict":         v,
 			"page_verdict":    pv,
 			"untrusted_count": len(env.Untrusted),
 			"unchecked_count": len(env.Unchecked),
+			"report":          rep,
 		}
 	}
 	{
+		val, err := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, "bundle-mldsa65-no-record-keys.json"))
+		require.NoError(t, err)
 		env := &bundlecore.AssessEnv{}
-		v, pv, _ := bundlecore.BundleAssessment(loadFixedBundle(t, "bundle-mldsa65-no-record-keys.json"), env)
+		v, pv, rep := bundlecore.BundleAssessment(val, env)
 		got["mldsa_unchecked"] = map[string]any{
 			"verdict":         v,
 			"page_verdict":    pv,
 			"untrusted_count": len(env.Untrusted),
 			"unchecked_count": len(env.Unchecked),
+			"report":          rep,
 		}
 	}
 
@@ -323,13 +336,15 @@ func TestFixedBytesPageGateWithKeys(t *testing.T) {
 		{name: "mldsa65-no-caller-key", input: "bundle-mldsa65-with-record-keys.json"},
 		{name: "report-complete", input: "bundle-report-complete.json"},
 		{name: "report-missing-citation", input: "bundle-report-missing-citation.json"},
-		{name: "reader-fail", input: "bundle-extensions-custom.json", newReader: func() bundlecore.ExtensionReader { return fixedFailReader{} }},
-		{name: "reader-error-nil-entry", input: "bundle-extensions-custom.json", newReader: func() bundlecore.ExtensionReader { return fixedNilEntryReader{} }},
+		{name: "reader-fail", input: "bundle-extensions-custom.json", newReader: func() bundlecore.ExtensionReader { return fixedStubReader{stubModeFail} }},
+		{name: "reader-error-nil-entry", input: "bundle-extensions-custom.json", newReader: func() bundlecore.ExtensionReader { return fixedStubReader{stubModeNilEntry} }},
 	}
 
 	got := map[string]any{}
 	for _, c := range cases {
-		err := bundlecore.PageGateWithKeys(loadFixedBundle(t, c.input), c.keys, c.newReader)
+		val, decErr := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, c.input))
+		require.NoError(t, decErr)
+		err := bundlecore.PageGateWithKeys(val, c.keys, c.newReader)
 		got[c.name] = map[string]any{
 			"error":      errText(err),
 			"safe_error": safeErrText(err),
@@ -374,11 +389,18 @@ func TestFixedBytesCheckpointAndReceiptsClaims(t *testing.T) {
 	earlierVal, err := bundlecore.DecodeBundleJSON(earlierRaw)
 	require.NoError(t, err)
 
+	modernValid, err := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, "bundle-modern-valid.json"))
+	require.NoError(t, err)
+	modernUnsigned, err := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, "bundle-modern-unsigned-checkpoint.json"))
+	require.NoError(t, err)
+	modernTamperedCP, err := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, "bundle-modern-tampered-checkpoint.json"))
+	require.NoError(t, err)
+
 	cpGot := map[string]any{}
 	for name, val := range map[string]map[string]interface{}{
-		"modern-valid":       loadFixedBundle(t, "bundle-modern-valid.json"),
-		"modern-unsigned":    loadFixedBundle(t, "bundle-modern-unsigned-checkpoint.json"),
-		"modern-tampered-cp": loadFixedBundle(t, "bundle-modern-tampered-checkpoint.json"),
+		"modern-valid":       modernValid,
+		"modern-unsigned":    modernUnsigned,
+		"modern-tampered-cp": modernTamperedCP,
 		"earlier-form":       earlierVal,
 	} {
 		cl, stmt := bundlecore.CheckpointClaim(val)
@@ -391,11 +413,24 @@ func TestFixedBytesCheckpointAndReceiptsClaims(t *testing.T) {
 	assertMatchesExpectedJSON(t, "checkpoint-claim.json", cpGot)
 
 	witnessDir := loadFixedWitnessDirectory(t, "witness-directory.json")
-	_, validStmt := bundlecore.CheckpointClaim(loadFixedBundle(t, "bundle-modern-valid.json"))
-	witVerified := loadFixedBundle(t, "bundle-witness-verified-iat.json")
-	witNoIAT := loadFixedBundle(t, "bundle-witness-verified-no-iat.json")
-	witForged := loadFixedBundle(t, "bundle-witness-forged.json")
-	witBadAlg := loadFixedBundle(t, "bundle-witness-disallowed-alg.json")
+	_, validStmt := bundlecore.CheckpointClaim(modernValid)
+	witVerified, err := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, "bundle-witness-verified-iat.json"))
+	require.NoError(t, err)
+	witNoIAT, err := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, "bundle-witness-verified-no-iat.json"))
+	require.NoError(t, err)
+	witForged, err := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, "bundle-witness-forged.json"))
+	require.NoError(t, err)
+	witBadAlg, err := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, "bundle-witness-disallowed-alg.json"))
+	require.NoError(t, err)
+
+	witVerifiedCP, ok := witVerified["checkpoint"].(map[string]any)
+	require.True(t, ok)
+	witNoIATCP, ok := witNoIAT["checkpoint"].(map[string]any)
+	require.True(t, ok)
+	witForgedCP, ok := witForged["checkpoint"].(map[string]any)
+	require.True(t, ok)
+	witBadAlgCP, ok := witBadAlg["checkpoint"].(map[string]any)
+	require.True(t, ok)
 
 	receiptsGot := map[string]any{}
 	for _, rc := range []struct {
@@ -404,14 +439,14 @@ func TestFixedBytesCheckpointAndReceiptsClaims(t *testing.T) {
 		stmt    []byte
 		dir     *witness.Directory
 	}{
-		{"verified-with-iat", witVerified["checkpoint"].(map[string]any)["witnesses"], validStmt, witnessDir},
-		{"verified-no-iat", witNoIAT["checkpoint"].(map[string]any)["witnesses"], validStmt, witnessDir},
-		{"untrusted-nil-dir", witVerified["checkpoint"].(map[string]any)["witnesses"], validStmt, nil},
-		{"forged", witForged["checkpoint"].(map[string]any)["witnesses"], validStmt, witnessDir},
-		{"disallowed-alg", witBadAlg["checkpoint"].(map[string]any)["witnesses"], validStmt, witnessDir},
+		{"verified-with-iat", witVerifiedCP["witnesses"], validStmt, witnessDir},
+		{"verified-no-iat", witNoIATCP["witnesses"], validStmt, witnessDir},
+		{"untrusted-nil-dir", witVerifiedCP["witnesses"], validStmt, nil},
+		{"forged", witForgedCP["witnesses"], validStmt, witnessDir},
+		{"disallowed-alg", witBadAlgCP["witnesses"], validStmt, witnessDir},
 		{"malformed-entry", []any{"not-an-object"}, validStmt, witnessDir},
 		{"absent-nil", nil, validStmt, witnessDir},
-		{"unverified-checkpoint", witVerified["checkpoint"].(map[string]any)["witnesses"], nil, witnessDir},
+		{"unverified-checkpoint", witVerifiedCP["witnesses"], nil, witnessDir},
 	} {
 		cl, recs := bundlecore.ReceiptsClaim(rc.entries, rc.stmt, rc.dir)
 		receiptsGot[rc.name] = map[string]any{
@@ -567,11 +602,7 @@ func TestFixedBytesCarriedSignaturesAndInteropEnvelope(t *testing.T) {
 			"envelope_ok": ok,
 		}
 		if ok {
-			entry["envelope_profile"] = env.Profile
-			entry["envelope_responder"] = env.Responder
-			entry["envelope_anchor"] = env.Anchor.Digest
-			entry["envelope_artifact_digest"] = env.ArtifactDigest
-			entry["envelope_issued_at"] = env.IssuedAt
+			entry["envelope"] = env
 		}
 		interopOut[name] = entry
 	}
@@ -639,12 +670,23 @@ func TestFixedBytesNotReadAndHelpers(t *testing.T) {
 		}
 	}
 
-	cShown, cTotal, cOK := bundlecore.ReportRowsShown(loadFixedBundle(t, "bundle-report-complete.json"))
-	mShown, mTotal, mOK := bundlecore.ReportRowsShown(loadFixedBundle(t, "bundle-report-missing-citation.json"))
-	nShown, nTotal, nOK := bundlecore.ReportRowsShown(loadFixedBundle(t, "bundle-modern-valid.json"))
-	_, _, unsignedReport, err := bundlecore.AssessBundleWithKeys(loadFixedBundle(t, "bundle-modern-unsigned-checkpoint.json"), nil, nil, nil)
+	reportCompleteVal, err := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, "bundle-report-complete.json"))
 	require.NoError(t, err)
-	_, _, readerFailReport, err := bundlecore.AssessBundleWithKeys(loadFixedBundle(t, "bundle-extensions-custom.json"), nil, nil, func() bundlecore.ExtensionReader { return fixedFailReader{} })
+	reportMissingVal, err := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, "bundle-report-missing-citation.json"))
+	require.NoError(t, err)
+	modernValidVal, err := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, "bundle-modern-valid.json"))
+	require.NoError(t, err)
+	modernUnsignedVal, err := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, "bundle-modern-unsigned-checkpoint.json"))
+	require.NoError(t, err)
+	extCustomVal, err := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, "bundle-extensions-custom.json"))
+	require.NoError(t, err)
+
+	cShown, cTotal, cOK := bundlecore.ReportRowsShown(reportCompleteVal)
+	mShown, mTotal, mOK := bundlecore.ReportRowsShown(reportMissingVal)
+	nShown, nTotal, nOK := bundlecore.ReportRowsShown(modernValidVal)
+	_, _, unsignedReport, err := bundlecore.AssessBundleWithKeys(modernUnsignedVal, nil, nil, nil)
+	require.NoError(t, err)
+	_, _, readerFailReport, err := bundlecore.AssessBundleWithKeys(extCustomVal, nil, nil, func() bundlecore.ExtensionReader { return fixedStubReader{stubModeFail} })
 	require.NoError(t, err)
 
 	assertMatchesExpectedJSON(t, "not-read-and-helpers.json", map[string]any{
@@ -766,7 +808,8 @@ func TestFixedBytesSafeErrors(t *testing.T) {
 			"safe_error": bundlecore.SafeError(tc.err),
 			"raw_error":  tc.err.Error(),
 		}
-		if pe, ok := tc.err.(*bundlecore.PluginExit); ok {
+		var pe *bundlecore.PluginExit
+		if errors.As(tc.err, &pe) {
 			entry["unwrap"] = errText(pe.Unwrap())
 		}
 		got[tc.name] = entry

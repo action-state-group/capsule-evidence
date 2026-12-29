@@ -4,6 +4,7 @@ package bundlecore_test
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/action-state-group/agent-action-capsule/go/witness"
@@ -20,44 +21,43 @@ import (
 func TestFixedBytesEarlierForm(t *testing.T) {
 	parentWitDir := loadFixedWitnessDirectory(t, "parent-witness-directory.json")
 
-	earlierRaw, err := os.ReadFile("testdata/fixed-bundle.json")
-	require.NoError(t, err)
-	earlierVal, err := bundlecore.DecodeBundleJSON(earlierRaw)
-	require.NoError(t, err)
-
 	cases := []struct {
-		name     string
-		value    map[string]interface{}
-		dir      *witness.Directory
-		expected string
+		name      string
+		inputPath string
+		dir       *witness.Directory
+		expected  string
 	}{
 		{
-			name:     "fixed-bundle-earlier-form",
-			value:    earlierVal,
-			expected: "earlier-form-assess.json",
+			name:      "fixed-bundle-earlier-form",
+			inputPath: "testdata/fixed-bundle.json",
+			expected:  "earlier-form-assess.json",
 		},
 		{
-			name:     "empty-history-signed",
-			value:    loadFixedBundle(t, "bundle-empty-history-signed.json"),
-			expected: "assess-empty-history-signed.json",
+			name:      "empty-history-signed",
+			inputPath: filepath.Join(fixedInputsDir, "bundle-empty-history-signed.json"),
+			expected:  "assess-empty-history-signed.json",
 		},
 		{
-			name:     "parent-witness-pos-witnessed-whole",
-			value:    loadFixedBundle(t, "bundle-parent-witness-pos-witnessed-whole.json"),
-			dir:      parentWitDir,
-			expected: "assess-parent-witness-pos-witnessed-whole.json",
+			name:      "parent-witness-pos-witnessed-whole",
+			inputPath: filepath.Join(fixedInputsDir, "bundle-parent-witness-pos-witnessed-whole.json"),
+			dir:       parentWitDir,
+			expected:  "assess-parent-witness-pos-witnessed-whole.json",
 		},
 		{
-			name:     "parent-witness-neg-path-edited",
-			value:    loadFixedBundle(t, "bundle-parent-witness-neg-path-edited.json"),
-			dir:      parentWitDir,
-			expected: "assess-parent-witness-neg-path-edited.json",
+			name:      "parent-witness-neg-path-edited",
+			inputPath: filepath.Join(fixedInputsDir, "bundle-parent-witness-neg-path-edited.json"),
+			dir:       parentWitDir,
+			expected:  "assess-parent-witness-neg-path-edited.json",
 		},
 	}
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			verdict, pageVerdict, report, assessErr := bundlecore.AssessBundleWithKeys(c.value, c.dir, nil, nil)
+			raw, err := os.ReadFile(c.inputPath)
+			require.NoError(t, err)
+			val, err := bundlecore.DecodeBundleJSON(raw)
+			require.NoError(t, err)
+			verdict, pageVerdict, report, assessErr := bundlecore.AssessBundleWithKeys(val, c.dir, nil, nil)
 			assertMatchesExpectedJSON(t, c.expected, map[string]any{
 				"verdict":      verdict,
 				"page_verdict": pageVerdict,

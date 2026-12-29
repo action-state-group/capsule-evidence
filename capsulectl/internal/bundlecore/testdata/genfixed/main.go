@@ -526,11 +526,12 @@ func run(outDir, cliTestdata, existingFixedBundle string) error {
 		}
 		var kindAlone bool
 		env := &bundlecore.AssessEnv{Directory: &witnessDir}
-		v, pv, _ := bundlecore.BundleAssessment(decoded, env, &kindAlone)
+		v, pv, rep := bundlecore.BundleAssessment(decoded, env, &kindAlone)
 		bundleAssessmentOut["receipt_kind_alone_true"] = map[string]any{
 			"verdict":            v,
 			"page_verdict":       pv,
 			"receipt_kind_alone": kindAlone,
+			"report":             rep,
 		}
 	}
 	{
@@ -540,11 +541,12 @@ func run(outDir, cliTestdata, existingFixedBundle string) error {
 		}
 		var kindAlone bool
 		env := &bundlecore.AssessEnv{Directory: &witnessDir}
-		v, pv, _ := bundlecore.BundleAssessment(decoded, env, &kindAlone)
+		v, pv, rep := bundlecore.BundleAssessment(decoded, env, &kindAlone)
 		bundleAssessmentOut["receipt_kind_alone_false"] = map[string]any{
 			"verdict":            v,
 			"page_verdict":       pv,
 			"receipt_kind_alone": kindAlone,
+			"report":             rep,
 		}
 	}
 	{
@@ -553,11 +555,12 @@ func run(outDir, cliTestdata, existingFixedBundle string) error {
 			return err
 		}
 		env := &bundlecore.AssessEnv{}
-		v, pv, _ := bundlecore.BundleAssessment(decoded, env)
+		v, pv, rep := bundlecore.BundleAssessment(decoded, env)
 		bundleAssessmentOut["empty_history_no_cp"] = map[string]any{
 			"verdict":      v,
 			"page_verdict": pv,
 			"no_history":   env.NoHistory,
+			"report":       rep,
 		}
 	}
 	{
@@ -566,12 +569,13 @@ func run(outDir, cliTestdata, existingFixedBundle string) error {
 			return err
 		}
 		env := &bundlecore.AssessEnv{}
-		v, pv, _ := bundlecore.BundleAssessment(decoded, env)
+		v, pv, rep := bundlecore.BundleAssessment(decoded, env)
 		bundleAssessmentOut["mldsa_untrusted"] = map[string]any{
 			"verdict":         v,
 			"page_verdict":    pv,
 			"untrusted_count": len(env.Untrusted),
 			"unchecked_count": len(env.Unchecked),
+			"report":          rep,
 		}
 	}
 	{
@@ -580,12 +584,13 @@ func run(outDir, cliTestdata, existingFixedBundle string) error {
 			return err
 		}
 		env := &bundlecore.AssessEnv{}
-		v, pv, _ := bundlecore.BundleAssessment(decoded, env)
+		v, pv, rep := bundlecore.BundleAssessment(decoded, env)
 		bundleAssessmentOut["mldsa_unchecked"] = map[string]any{
 			"verdict":         v,
 			"page_verdict":    pv,
 			"untrusted_count": len(env.Untrusted),
 			"unchecked_count": len(env.Unchecked),
+			"report":          rep,
 		}
 	}
 	if err := writeJSON(filepath.Join(expDir, "bundle-assessment-env.json"), bundleAssessmentOut); err != nil {
@@ -945,11 +950,7 @@ func run(outDir, cliTestdata, existingFixedBundle string) error {
 			"envelope_ok": ok,
 		}
 		if ok {
-			entry["envelope_profile"] = env.Profile
-			entry["envelope_responder"] = env.Responder
-			entry["envelope_anchor"] = env.Anchor.Digest
-			entry["envelope_artifact_digest"] = env.ArtifactDigest
-			entry["envelope_issued_at"] = env.IssuedAt
+			entry["envelope"] = env
 		}
 		interopOut[name] = entry
 	}
