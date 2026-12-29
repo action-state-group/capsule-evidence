@@ -9,8 +9,11 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import hashlib
+import io
 import json
 import os
+import re
+import shutil
 import signal
 import sqlite3
 import subprocess
@@ -25,11 +28,13 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
-from cll.log import ContentionError
+from cll.log import ClosedError, ContentionError
 from cll.log import sqlite as log_sqlite
 
 if not hasattr(log_sqlite.SqliteStore, "transaction"):
     pytest.fail("the ledger needs checkpointed-local-log 0.10 or later")
+
+from test_witness_bindings import servers  # noqa: F401 -- fixture
 
 from capsule_evidence import signing, sql_ledger
 from capsule_evidence.artifact.memory import MemoryArtifactStore
@@ -460,7 +465,7 @@ def test_deadlock_is_retried(tmp_path, monkeypatch):
 def test_unshareable_pair_is_refused(place, tmp_path):
     ledger = place.open()
     log, records, connection = ledger._log, ledger._records, ledger._records_connection
-    options = {"checkpoint_log_id": "x", "identity": ledger._identity_of}
+    options = {"derived_log_id": "x", "dialect": place.backend, "identity": ledger._identity_of}
 
     def compose(log=log, records=records, connection=connection, name=ledger.name):
         SqlLedger._compose(name, log, records, records_connection=connection, **options)
@@ -483,7 +488,8 @@ def test_unshareable_pair_is_refused(place, tmp_path):
             log,
             other_store,
             records_connection=elsewhere,
-            checkpoint_log_id="x",
+            derived_log_id="x",
+            dialect=place.backend,
             identity=log_sqlite.database_identity,
         )
     elsewhere.close()
@@ -1261,3 +1267,189 @@ def test_a_ledger_that_lost_a_store_table_is_refused(tmp_path):
         c.execute("DROP TABLE capsule_store_artifacts")
     with pytest.raises(sql_ledger.RefusedError, match="missing capsule_store_artifacts"):
         SqlLedger.open(tmp_path)
+
+
+# -- the public log_id (#1507, #1520) ---------------------------------------
+
+
+def _published(ledger: SqlLedger, signer, label: str):
+    ledger.append(entry(label))
+    return ledger.publish_checkpoint(signer, cadence_entries=1)
+
+
+def test_a_new_ledger_signs_under_its_own_random_log_id(place):
+    ledger = place.open()
+    log_id = ledger.checkpoint_log_id
+    assert re.fullmatch("[0-9a-f]{64}", log_id)
+    assert log_id != ledger._derived_log_id
+    assert _published(ledger, place.signer, "a").log_id == log_id
+    assert place.open().checkpoint_log_id == log_id
+
+
+def test_a_ledger_that_has_published_under_its_path_or_name_keeps_it(place):
+    old = place.open(new_log_id=False)  # as an earlier release, or an import, makes it
+    first = _published(old, place.signer, "a")
+    assert first.log_id == old._derived_log_id
+    later = _published(place.open(), place.signer, "b")
+    assert (later.log_id, later.prev_size) == (first.log_id, first.mmr_size)
+
+
+def test_two_new_ledgers_at_one_path_both_publish(tmp_path, monkeypatch, servers):  # noqa: F811
+    """A witness binds a log_id to the first key it sees (#1520)."""
+    from _stub_receipt import checkpoint_dict_from_cose
+    from cll.checkpoint import register_checkpoint
+    from test_witness_bindings import _CllHandler
+
+    class _FirstKey(_CllHandler):
+        keys: dict = {}
+        refused: list = []
+
+        def do_POST(self):
+            raw = self.rfile.read(int(self.headers["Content-Length"]))
+            body = checkpoint_dict_from_cose(raw)
+            if self.keys.setdefault(body["log_id"], body["key_id"]) != body["key_id"]:
+                self.refused.append(body["log_id"])
+                self.send_response(403)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            self.rfile = io.BytesIO(raw)
+            super().do_POST()
+
+    url = servers(_FirstKey)
+    accepted = []
+    for owner in ("first", "second"):
+        directory = tmp_path / "app" / "ledger"
+        ledger = SqlLedger.open(directory)
+        signer = signing.LocalKeypairSigner(tmp_path / f"{owner}.pem")
+        checkpoint = _published(ledger, signer, owner)
+        statement = stamps(ledger)[-1][1]["checkpoint_cose"]
+        ledger.close()
+        shutil.rmtree(directory)
+        register_checkpoint(bytes.fromhex(statement), url)
+        accepted.append(checkpoint.log_id)
+    assert accepted[0] != accepted[1]
+    assert not _FirstKey.refused
+
+
+def test_a_restored_backup_goes_on_in_the_same_chain(tmp_path):
+    directory, backup = tmp_path / "ledger", tmp_path / "backup"
+    signer = signing.LocalKeypairSigner(tmp_path / "key.pem")
+    with SqlLedger.open(directory) as ledger:
+        first = _published(ledger, signer, "a")
+    shutil.copytree(directory, backup)
+    shutil.rmtree(directory)
+    shutil.copytree(backup, directory)
+    with SqlLedger.open(directory) as ledger:
+        later = _published(ledger, signer, "b")
+    assert (later.log_id, later.prev_size) == (first.log_id, first.mmr_size)
+
+
+def test_a_ledger_opened_at_another_path_starts_its_own_chain(tmp_path):
+    directory, moved = tmp_path / "ledger", tmp_path / "moved"
+    signer = signing.LocalKeypairSigner(tmp_path / "key.pem")
+    with SqlLedger.open(directory) as ledger:
+        first = _published(ledger, signer, "a")
+    shutil.copytree(directory, moved)
+    with SqlLedger.open(moved) as ledger:
+        copied = _published(ledger, signer, "b")
+    assert copied.log_id != first.log_id and copied.prev_size == 0
+    assert re.fullmatch("[0-9a-f]{64}", copied.log_id)
+    with SqlLedger.open(moved) as ledger:
+        assert ledger.checkpoint_log_id == copied.log_id
+    with SqlLedger.open(directory) as ledger:
+        assert ledger.checkpoint_log_id == first.log_id
+
+
+def test_a_log_key_mismatch_says_what_to_do(monkeypatch):
+    from cll.checkpoint import CheckpointError
+
+    from capsule_evidence import witness
+
+    def refused(*_args, **_kwargs):
+        raise CheckpointError('TS returned HTTP 403: {"detail": {"error": "log_key_mismatch"}}')
+
+    monkeypatch.setattr("cll.checkpoint.register_checkpoint", refused)
+    checkpoint = type("Checkpoint", (), {"log_id": "a" * 64})()
+    with pytest.raises(CheckpointError, match="log_key_mismatch.*move the ledger to a folder of its own"):
+        witness._register_with(b"", "http://witness.invalid", checkpoint)
+
+
+def test_a_writer_that_came_first_keeps_its_log_id(place, monkeypatch):
+    """The empty check and the new id are one transaction under the log lock."""
+    ledger = place.open(new_log_id=False)
+    ledger.append(entry("a"))
+    monkeypatch.setattr(ledger, "count", lambda: 0)  # empty when first asked
+    ledger._assign_log_id()
+    assert ledger.checkpoint_log_id == ledger._derived_log_id
+
+
+def test_log_id_of_a_closed_ledger_is_the_one_read_or_an_error(place):
+    read, unread = place.open(), place.open()
+    log_id = read.checkpoint_log_id
+    read.close()
+    unread.close()
+    assert read.checkpoint_log_id == log_id
+    with pytest.raises(ClosedError):
+        _ = unread.checkpoint_log_id
+
+
+@pytest.mark.parametrize("place", ["sqlite"], indirect=True)
+def test_a_new_ledger_that_cannot_store_an_id_is_refused(place, monkeypatch):
+    monkeypatch.setattr(sql_ledger, "_ID_TABLE", "CREATE NOTHING")
+    with pytest.raises(Exception, match="syntax error"):
+        place.open()
+
+
+@pytest.mark.skipif(not MYSQL, reason="set CAPSULE_STORAGE_TEST_MYSQL for MySQL integration tests")
+def test_a_mysql_user_with_no_grant_on_the_id_table_does_not_sign_under_the_name(tmp_path):
+    import pymysql
+
+    signer = signing.LocalKeypairSigner(tmp_path / "key.pem")
+    new, published = f"t{uuid.uuid4().hex}", f"t{uuid.uuid4().hex}"
+    SqlLedger.open(MYSQL_URL, new).close()
+    with SqlLedger.open(MYSQL_URL, published, new_log_id=False) as ledger:
+        first = _published(ledger, signer, "a")
+    user = f"u{uuid.uuid4().hex[:20]}"
+    host, port = MYSQL.rsplit(":", 1)
+    admin = pymysql.connect(host=host, port=int(port), user="root", database="capsule_storage_test", autocommit=True)
+    with admin, admin.cursor() as cursor:
+        cursor.execute(f"CREATE USER {user}@'%'")
+        try:
+            cursor.execute("SHOW TABLES")
+            for (table,) in cursor.fetchall():
+                if table != "capsule_ledger_id":
+                    cursor.execute(f"GRANT SELECT, INSERT, UPDATE ON `{table}` TO {user}@'%'")
+            url = f"mysql://{user}@{MYSQL}/capsule_storage_test"
+            with SqlLedger.open(url, new, create=False) as ledger:
+                with pytest.raises(sql_ledger.RefusedError, match="capsule_ledger_id"):
+                    _ = ledger.checkpoint_log_id
+            with SqlLedger.open(url, published, create=False) as ledger:
+                assert ledger.checkpoint_log_id == first.log_id
+        finally:
+            cursor.execute(f"DROP USER {user}@'%'")
+
+
+def test_a_continued_import_drops_an_id_made_beforehand(place, monkeypatch):
+    source = place.open(new_log_id=False)
+    _published(source, place.signer, "a")
+    state = source.checkpoint_state()
+    if place.name is None:
+        dest = SqlLedger.open(str(Path(place.locator).with_name("dest")))
+    else:
+        dest = SqlLedger.open(place.locator, f"t{uuid.uuid4().hex}")
+    with dest:
+        assert dest.checkpoint_log_id != dest._derived_log_id
+        made = dest.checkpoint_log_id
+        records = [position.record for position in source.entries(0, 1000)]
+
+        def fail(*_args, **_kwargs):
+            raise ContentionError("lost")
+
+        with monkeypatch.context() as patch:
+            patch.setattr("cll.log.sql.Transaction.commit_cll", fail)
+            with pytest.raises(sql_ledger.RefusedError, match="checkpoint state"):
+                dest.append_many(records, from_start=True, checkpoint=state)
+        assert dest.checkpoint_log_id == made and dest.count() == 0
+        dest.append_many(records, from_start=True, checkpoint=state)
+        assert dest.checkpoint_log_id == dest._derived_log_id

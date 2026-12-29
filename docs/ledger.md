@@ -37,11 +37,40 @@ namespace, so a log is never read against another log's records. A name is 1 to
 |---|---|---|
 | Opened with | a directory; the file is `ledger.db` in it | a `mysql://` or `postgres://` (`postgresql://`) URL and the name |
 | Stored name | the fixed name `seal` (not the `seal()` call), so a moved directory still opens and reads; its next checkpoint starts a new chain ([Checkpoints](#checkpoints)) | the given name |
-| Checkpoint `log_id` | SHA-256 of the directory's resolved path | the name |
+| Checkpoint `log_id` | random, made with the ledger ([below](#the-checkpoint-log_id)) | random, made with the ledger |
 
 A database URL carries credentials: it is never put in an error, a `repr` or a
 record. A directory that holds an older ledger (`ledger.jsonl` or
 `manifest.json`) is refused.
+
+### The checkpoint `log_id`
+
+A witness holds a `log_id` under the first key it sees, and publishes it, so a
+new ledger takes 32 random bytes (64 hex characters) as its own: two ledgers at
+one folder path, or with one name, stay two logs, and neither the path nor the
+name leaves the machine. It is stored in the ledger's database
+(`capsule_ledger_id`) with what it was made at. A directory opened at another
+path takes a new one, so a copy or a moved ledger starts its own chain; a
+backup restored to the same path goes on in the same chain.
+
+A database user that only reads and writes entries needs `SELECT` on
+`capsule_ledger_id` too.
+
+A ledger an earlier release made, and one `ledger import` continued a chain
+into, keeps the
+SHA-256 of its resolved folder path, or for a server ledger its name, and so
+its chain. Another ledger can have the same one; a witness then refuses it
+(`log_key_mismatch`). Move that directory to a path of its own, or seal to a
+server ledger with a new name. An earlier release does not read the stored id:
+it signs a new ledger under the path or name, which is another chain.
+
+To see the `log_id` a ledger's latest checkpoint carries, export it and read
+the last `checkpoint_stamp` line:
+
+```sh
+capsule-evidence ledger export --jsonl LEDGER -o out.jsonl
+jq -r 'select(.kind == "checkpoint_stamp") | .checkpoint.log_id' out.jsonl | tail -1
+```
 
 The two components must be able to share one transaction. A log without a
 transaction capability, a store without `put_tx`, a store under another
@@ -332,5 +361,5 @@ makes one due, so an idle ledger publishes none.
    covers what made its own due, it is done; otherwise it builds the next one.
 
 A signer whose key differs from the latest checkpoint's does not publish and
-reports it. Under a new checkpoint `log_id` (a moved directory) the next
-checkpoint starts a new chain.
+reports it. Under a new checkpoint `log_id` (a directory opened at another
+path) the next checkpoint starts a new chain.

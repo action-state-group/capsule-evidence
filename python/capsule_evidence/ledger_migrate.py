@@ -835,7 +835,7 @@ def import_to_sql(
             for raw in keys:
                 record_public_key(staged.path / "imported.pem", public_key_from_raw(raw))
             report.public_keys_copied = len(keys)
-        with SqlLedger.open(locator, name, create=True) as ledger:
+        with SqlLedger.open(locator, name, create=True, new_log_id=plan.state is None) as ledger:
             held = ledger.count()
             if (held > len(records) and not _published) or (
                 local and not fresh and held != len(records) and not (_published and held > len(records))
