@@ -1031,8 +1031,9 @@ func bundleCommands() []*cobra.Command {
 				if err != nil {
 					return err
 				}
-				err = AtomicFile(htmlPath, []byte(page), false)
-				if published(htmlPath, err) {
+				var placed bool
+				placed, err = placeFile(htmlPath, []byte(page), false)
+				if placed {
 					sayNotice()
 					sayWrote(c, htmlPath)
 				}
@@ -1051,8 +1052,9 @@ func bundleCommands() []*cobra.Command {
 				if htmlPath != "" && pageErr == nil {
 					page = htmlPath
 				}
-				err = AtomicFile(out, encoded, false)
-				if published(out, err) {
+				var placed bool
+				placed, err = placeFile(out, encoded, false)
+				if placed {
 					sayNotice()
 					sayWrote(c, out)
 				}
@@ -1169,16 +1171,6 @@ func existingOutput(flag, path, page string, recorded bool, err error) error {
 // sayWrote names on stderr a file the command wrote; stdout is the result.
 func sayWrote(c *cobra.Command, path string) {
 	fmt.Fprintf(c.ErrOrStderr(), "Wrote %s.\n", shownPath(path))
-}
-
-// published reports whether AtomicFile, which returned err, wrote the new file
-// path: it can fail after that, on the directory's sync.
-func published(path string, err error) bool {
-	if link := (*os.LinkError)(nil); err == nil || errors.As(err, &link) {
-		return err == nil
-	}
-	_, missing := os.Lstat(path)
-	return missing == nil
 }
 
 // sameFile reports whether a and b name one existing file, through any alias.

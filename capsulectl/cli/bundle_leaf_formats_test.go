@@ -230,6 +230,7 @@ func TestReaderNoticeOnALateFailure(t *testing.T) {
 		code, stdout, stderr := runCapsulectl(t, "bundle", "--profile", r.p.Name, "--root", root, "--out", out)
 		assert.NotEqual(t, 0, code)
 		assert.Equal(t, 1, strings.Count(stderr, readerNotice), stderr)
+		assert.Equal(t, 1, strings.Count(stderr, "Wrote "+out+".\n"), stderr)
 		assert.FileExists(t, out)
 		assert.NotContains(t, printedErrorObject(t, stdout), "reader_notice")
 	}
