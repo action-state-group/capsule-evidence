@@ -1,0 +1,3 @@
+### Changed (capsulectl): a PR capsule cites what it digests with `acted_on`
+
+`pr-capsule-request.sh` now writes the registered `citation_purpose` `acted_on` on every reference. `diff_digest`, `ci_result_digest`, `review_digest` and `prompt_digest` are the PR profile's own roles, read from each entry's position and type (`capsulectl/docs/PR-CAPSULE-PROFILE.md`). New capsules get new `capsule_id`s; earlier ones keep their ids, and position and type give their roles too. The new `pr-capsule-check.sh` rejects a references list that does not decode into roles, and the producer runs it on every request it writes. The change is StevenMih's, from capsule-cli#225.
