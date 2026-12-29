@@ -720,6 +720,7 @@ func TestIndexedStaleReadersLeaveTheIndex(t *testing.T) {
 		_, err = holder.Exec("BEGIN IMMEDIATE")
 		require.NoError(t, err)
 
+		arrived := arrivals(t)
 		var wait sync.WaitGroup
 		for range 2 {
 			reader, err := NewIndexed(path, indexPath, "ns", trusted)
@@ -731,13 +732,24 @@ func TestIndexedStaleReadersLeaveTheIndex(t *testing.T) {
 				assert.NoError(t, err)
 			}()
 		}
-		time.Sleep(20 * time.Millisecond)
+		<-arrived
+		<-arrived
+		waiting = func() {}
 		_, err = holder.Exec("ROLLBACK")
 		require.NoError(t, err)
 		require.NoError(t, holder.Close())
 		wait.Wait()
 		requireMarker(t, indexed)
 	}
+}
+
+// arrivals receives once for each time a store is about to wait for a lock.
+func arrivals(t *testing.T) <-chan struct{} {
+	t.Helper()
+	arrived := make(chan struct{}, 16)
+	waiting = func() { arrived <- struct{}{} }
+	t.Cleanup(func() { waiting = func() {} })
+	return arrived
 }
 
 func requireMarker(t *testing.T, s *Store) {
@@ -762,12 +774,15 @@ func TestIndexedRowThatDoesNotScanIsRebuilt(t *testing.T) {
 	warm, err := NewIndexed(path, indexPath, "ns", trusted)
 	require.NoError(t, err)
 	require.NoError(t, warm.catchUp())
-	cold, err := NewIndexed(path, indexPath, "ns", trusted)
-	require.NoError(t, err)
 
-	for name, reader := range map[string]*Store{"warm": warm, "cold": cold} {
+	for _, name := range []string{"warm", "cold"} {
 		for _, column := range []string{"length", "offset"} {
 			t.Run(name+" "+column, func(t *testing.T) {
+				reader := warm
+				if name == "cold" {
+					reader, err = NewIndexed(path, indexPath, "ns", trusted)
+					require.NoError(t, err)
+				}
 				require.NoError(t, writer.withIndex(func(tx *sql.Tx) error {
 					_, err := tx.Exec("UPDATE lines SET " + column + "='x'")
 					return err
@@ -800,12 +815,15 @@ func TestIndexedWaitingReplacerKeepsTheNewIndex(t *testing.T) {
 	require.NoError(t, err)
 	reader, err := NewIndexed(path, indexPath, "ns", trusted)
 	require.NoError(t, err)
+	arrived := arrivals(t)
 	done := make(chan error, 1)
 	go func() {
 		_, err := reader.Get(t.Context(), spurious)
 		done <- err
 	}()
-	time.Sleep(200 * time.Millisecond) // a slower reader passes too: it sees the repair
+	<-arrived // its first lookup
+	<-arrived // the replacement lock: it has seen the damage
+	waiting = func() {}
 	require.NoError(t, writer.withIndex(func(tx *sql.Tx) error {
 		_, err := tx.Exec("DELETE FROM lines WHERE capsule_id=?; CREATE TABLE marker (v INTEGER)", spurious)
 		return err
@@ -905,6 +923,37 @@ func TestIndexedDamagedJournalSizesNothing(t *testing.T) {
 			if name == "a huge span" {
 				assert.Less(t, after.TotalAlloc-before.TotalAlloc, uint64(info.Size()/2))
 			}
+		})
+	}
+}
+
+// A table with other columns is damage: the index is made again.
+func TestIndexedAnotherSchemaIsReplaced(t *testing.T) {
+	rec, pub := testutil.Record(t, "jsonl-other-schema")
+	trusted := []ed25519.PublicKey{pub}
+	for name, schema := range map[string]string{
+		"two columns":    "DROP TABLE lines; CREATE TABLE lines (capsule_id TEXT PRIMARY KEY, offset INTEGER)",
+		"other names":    "DROP TABLE journal; CREATE TABLE journal (a, b, c, d)",
+		"no primary key": "DROP TABLE lines; CREATE TABLE lines (capsule_id TEXT, offset INTEGER NOT NULL, length INTEGER NOT NULL)",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			path, indexPath := filepath.Join(dir, "a.jsonl"), filepath.Join(dir, "a.index")
+			writer, err := NewIndexed(path, indexPath, "ns", trusted)
+			require.NoError(t, err)
+			require.NoError(t, writer.Init(t.Context()))
+			require.NoError(t, writer.Put(t.Context(), rec))
+			db, err := sql.Open("sqlite", indexPath)
+			require.NoError(t, err)
+			_, err = db.Exec(schema)
+			require.NoError(t, err)
+			require.NoError(t, db.Close())
+
+			reader, err := NewIndexed(path, indexPath, "ns", trusted)
+			require.NoError(t, err)
+			got, err := reader.Get(t.Context(), rec.CapsuleID)
+			require.NoError(t, err)
+			assert.Equal(t, rec.Capsule, got.Capsule)
 		})
 	}
 }

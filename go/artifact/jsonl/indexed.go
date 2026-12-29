@@ -24,9 +24,14 @@ import (
 	"modernc.org/sqlite" // the derived index
 )
 
-const indexSchema = `
-CREATE TABLE IF NOT EXISTS journal (id INTEGER PRIMARY KEY CHECK (id = 1), covered INTEGER NOT NULL, last_offset INTEGER NOT NULL, last_digest BLOB NOT NULL);
-CREATE TABLE IF NOT EXISTS lines (capsule_id TEXT PRIMARY KEY, offset INTEGER NOT NULL, length INTEGER NOT NULL);`
+// The index's tables, each as SQLite keeps it in sqlite_master.
+const (
+	journalTable = `CREATE TABLE journal (id INTEGER PRIMARY KEY CHECK (id = 1), covered INTEGER NOT NULL, last_offset INTEGER NOT NULL, last_digest BLOB NOT NULL)`
+	linesTable   = `CREATE TABLE lines (capsule_id TEXT PRIMARY KEY, offset INTEGER NOT NULL, length INTEGER NOT NULL)`
+)
+
+// waiting is called before a store waits for a lock of the index; tests set it.
+var waiting = func() {}
 
 // NewIndexed is New through a derived index at indexPath, so that opening the
 // store and reading or writing one record do not cost in proportion to the
@@ -135,6 +140,7 @@ func (s *Store) withIndexOpen(create bool, f func(*sql.Tx) error) (result error)
 		return err
 	}
 	defer func() { result = errors.Join(result, db.Close()) }()
+	waiting()
 	tx, err := db.Begin()
 	if err != nil {
 		if !create {
@@ -147,7 +153,7 @@ func (s *Store) withIndexOpen(create bool, f func(*sql.Tx) error) (result error)
 		return err
 	}
 	if create {
-		if _, err := tx.Exec(indexSchema); err != nil {
+		if err := makeSchema(tx); err != nil {
 			return errors.Join(err, tx.Rollback())
 		}
 	}
@@ -155,6 +161,25 @@ func (s *Store) withIndexOpen(create bool, f func(*sql.Tx) error) (result error)
 		return errors.Join(err, tx.Rollback())
 	}
 	return tx.Commit()
+}
+
+// makeSchema creates the tables the index lacks. A table that is not the one
+// this code creates, column for column, is a damaged index.
+func makeSchema(tx *sql.Tx) error {
+	for _, table := range []string{journalTable, linesTable} {
+		if _, err := tx.Exec(strings.Replace(table, "TABLE", "TABLE IF NOT EXISTS", 1)); err != nil {
+			return err
+		}
+	}
+	var other int
+	if err := tx.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('journal','lines') AND sql NOT IN (?,?)",
+		journalTable, linesTable).Scan(&other); err != nil {
+		return err
+	}
+	if other > 0 {
+		return fmt.Errorf("%w: another schema", errIndexDamaged)
+	}
+	return nil
 }
 
 // catchUp brings the index up to the file, once (or again if the index file
@@ -239,10 +264,6 @@ func damaged(err error) bool {
 		switch failure.Code() & 0xff {
 		case 11, 19, 20, 26: // CORRUPT, CONSTRAINT, MISMATCH, NOTADB
 			return true
-		case 1: // ERROR is also any failed statement: only a wrong schema counts
-			message := failure.Error()
-			return strings.Contains(message, "no such table") || strings.Contains(message, "no such column") ||
-				strings.Contains(message, "has no column")
 		}
 		return false
 	}
@@ -258,6 +279,7 @@ func (s *Store) lockReplacing() (func(), error) {
 	if err != nil {
 		return nil, err
 	}
+	waiting()
 	tx, err := db.Begin()
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("jsonl index: replacement lock: %w", err), db.Close())
