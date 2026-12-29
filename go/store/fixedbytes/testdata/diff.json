@@ -1,0 +1,58 @@
+{
+  "cases": [
+    {
+      "name": "diff-narrower-root",
+      "dropped_records": [
+        "665aa65a7c2e3b289fee08affe00ae1a33db251dda80fdd7d543911145456da7"
+      ],
+      "dropped_payloads": [
+        "3d378d2165b6bdd03b38eec377f6351b5c67f754191952706f7fb9fa55ad40ee"
+      ],
+      "subset": true
+    },
+    {
+      "name": "diff-withhold-payloads",
+      "dropped_payloads": [
+        "3d378d2165b6bdd03b38eec377f6351b5c67f754191952706f7fb9fa55ad40ee",
+        "c2d6bb123e083756eeb4a59313c74ceae7899a1215bda35de1e2ce06d69e4d50"
+      ],
+      "subset": true
+    },
+    {
+      "name": "diff-suppress-header",
+      "dropped_records": [
+        "4b46a4c86b038936c2655c41590d6b6a77e4764b61033a737e9864ca78e3f37a",
+        "f21f23a96b5f5a431a926f3c36e2d77f0defd8182c6e9ac19664110d8d2a64a9"
+      ],
+      "subset": true
+    },
+    {
+      "name": "diff-identical-level",
+      "subset": true,
+      "empty": true
+    },
+    {
+      "name": "diff-non-subset-extra",
+      "extra": [
+        "payload:3d378d2165b6bdd03b38eec377f6351b5c67f754191952706f7fb9fa55ad40ee",
+        "record:665aa65a7c2e3b289fee08affe00ae1a33db251dda80fdd7d543911145456da7"
+      ]
+    },
+    {
+      "name": "refuse-higher-invalid-json",
+      "err": "higher bundle: evidencerequest: invalid: bundle JSON: unexpected EOF"
+    },
+    {
+      "name": "refuse-lower-invalid-json",
+      "err": "lower bundle: evidencerequest: invalid: bundle JSON: unexpected EOF"
+    },
+    {
+      "name": "refuse-different-logs",
+      "err": "evidencerequest: invalid: the bundles are not of one log (\"book-a-log\", \"book-b-log\")"
+    },
+    {
+      "name": "refuse-unauthenticated-anchor",
+      "err": "evidencerequest: invalid: a bundle's anchor is not authenticated: that takes a verified checkpoint and passing interval coverage, and a producer's selection of records is not enough"
+    }
+  ]
+}
