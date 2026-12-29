@@ -8,6 +8,8 @@ import (
 	"crypto/ecdsa"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/url"
@@ -127,8 +129,11 @@ func (r ruleSet) String() string {
 
 // setOf returns the rule set whose name for kind (terms, deal, order_entry)
 // is effect.type typ.
-func setOf(typ any, kind string) ruleSet {
-	switch typ {
+func setOf(typ wireStr, kind string) ruleSet {
+	if !typ.valid() {
+		return setNone
+	}
+	switch typ.val {
 	case "ucp." + kind:
 		return setLegacy
 	case "commerce." + kind:
@@ -139,12 +144,12 @@ func setOf(typ any, kind string) ruleSet {
 
 // purposeProblem is the 2026-12-16 rule that every entry of a record's
 // references is cited acted_on (§6); the 2026-12-06 note has no such rule.
-func purposeProblem(set ruleSet, refs []any) string {
+func purposeProblem(set ruleSet, refs []wireObj[capsuleRefWire]) string {
 	if set != setNeutral {
 		return ""
 	}
 	for i, rv := range refs {
-		if rm, _ := rv.(map[string]any); rm["citation_purpose"] != "acted_on" {
+		if rv.val == nil || !rv.val.CitationPurpose.is("acted_on") {
 			return fmt.Sprintf("references[%d] is not cited acted_on", i)
 		}
 	}
@@ -154,12 +159,12 @@ func purposeProblem(set ruleSet, refs []any) string {
 // typeProblem is the role row's problem for a record whose effect.type is not
 // kind's name under any version, or whose names are not the anchor's: a deal
 // whose records mix the two sets of names matches neither version.
-func typeProblem(typ any, kind string, set, anchor ruleSet) string {
+func typeProblem(typ wireStr, kind string, set, anchor ruleSet) string {
 	switch {
 	case set == setNone:
 		return fmt.Sprintf("effect.type is not %q or %q", "commerce."+kind, "ucp."+kind)
 	case anchor != setNone && set != anchor:
-		return fmt.Sprintf("effect.type %q is a %s name, but the deal's records are %s names: a deal whose records mix the two sets of names matches neither version", typ, set, anchor)
+		return fmt.Sprintf("effect.type %q is a %s name, but the deal's records are %s names: a deal whose records mix the two sets of names matches neither version", typ.val, set, anchor)
 	}
 	return ""
 }
@@ -168,19 +173,16 @@ func typeProblem(typ any, kind string, set, anchor ruleSet) string {
 // order object, or nil when it carries no member. origin is the transaction's
 // merchant origin: the signed webhook's UCP-Agent origin, else the policy's
 // ucp.keys.origin.
-func evidenceLinkReports(obj map[string]any, origin string, policy adapter.TrustPolicy, response bool) []adapter.PropertyResult {
-	raw, present := obj[ExtensionMember]
-	if !present {
+func evidenceLinkReports(obj *ucpObject, origin string, policy adapter.TrustPolicy, response bool) []adapter.PropertyResult {
+	if !obj.EvidenceLink.present {
 		return nil
 	}
-	_, isOrder := obj["checkout_id"]
+	isOrder := obj.CheckoutID.present()
 	e := &elCheck{obj: obj, origin: origin, policy: policy, isOrder: isOrder, response: response}
-	member, _ := raw.(map[string]any)
-	if member == nil {
+	if !obj.EvidenceLink.isObject() {
 		e.add(PropELMember, adapter.Fail, methodELMember, "the member is not an object", nil)
 		return e.out
 	}
-	e.member = member
 	e.loadProfile()
 	if isOrder {
 		e.order()
@@ -191,8 +193,7 @@ func evidenceLinkReports(obj map[string]any, origin string, policy adapter.Trust
 }
 
 type elCheck struct {
-	obj     map[string]any
-	member  map[string]any
+	obj     *ucpObject
 	origin  string
 	policy  adapter.TrustPolicy
 	isOrder bool
@@ -203,13 +204,19 @@ type elCheck struct {
 	// profile is the retained business profile when it is bound to origin.
 	profile *elProfile
 	// recorded inputs, parsed lazily.
-	capsules map[string]any
-	terms    map[string]any
+	capsules   map[string]wireRawObj[capsuleWire]
+	capsuleIDs map[string]cachedCapsuleID
+	terms      map[string]jsontext.Value
 	// checkout is the held completed checkout of an order, if any.
-	held    map[string]any
+	held    *ucpObject
 	mandate *string
 	// mixed is set when an order's records do not all carry one set of names.
 	mixed bool
+}
+
+type cachedCapsuleID struct {
+	id  string
+	err error
 }
 
 func (e *elCheck) add(prop string, st adapter.Status, method, detail string, extra map[string]string) {
@@ -222,7 +229,7 @@ func target(t string) map[string]string { return map[string]string{"target": t} 
 
 type elProfile struct {
 	recordKeys    []recordKey
-	sealedTerms   map[string]any
+	sealedTerms   ref
 	cardForms     []string
 	endpointOrigs []string
 }
@@ -245,25 +252,38 @@ func (e *elCheck) loadProfile() {
 		e.add(PropELProfile, adapter.Fail, methodELProfile, fmt.Sprintf("the profile was retained from %s; the transaction is %s's: it is not used", pin, e.origin), nil)
 		return
 	}
-	v, err := ijson.Parse(text)
-	if err != nil {
-		e.add(PropELProfile, adapter.Fail, methodELProfile, "the profile is not I-JSON: "+err.Error(), nil)
-		return
+	var ks keySet
+	var root *elProfileDoc
+	if jsontext.Value(text).Kind() == '{' {
+		var err error
+		root, err = parseIJSONObject[elProfileDoc](text)
+		if err != nil {
+			e.add(PropELProfile, adapter.Fail, methodELProfile, "the profile is not I-JSON: "+err.Error(), nil)
+			return
+		}
+		ks, err = keySetFromSlice(root.Keys)
+		if err != nil {
+			e.add(PropELProfile, adapter.Fail, methodELProfile, "the profile's keys[] are unreadable: "+err.Error(), nil)
+			return
+		}
+	} else {
+		if _, err := ijson.Parse(text); err != nil {
+			e.add(PropELProfile, adapter.Fail, methodELProfile, "the profile is not I-JSON: "+err.Error(), nil)
+			return
+		}
+		var err error
+		ks, err = parseKeySet(text)
+		if err != nil {
+			e.add(PropELProfile, adapter.Fail, methodELProfile, "the profile's keys[] are unreadable: "+err.Error(), nil)
+			return
+		}
+		root = &elProfileDoc{}
 	}
-	ks, err := parseKeySet(text)
-	if err != nil {
-		e.add(PropELProfile, adapter.Fail, methodELProfile, "the profile's keys[] are unreadable: "+err.Error(), nil)
-		return
-	}
-	root, _ := v.(map[string]any)
-	u, _ := root["ucp"].(map[string]any)
-	caps, _ := u["capabilities"].(map[string]any)
-	entries, _ := caps[ExtensionMember].([]any)
-	var cfg map[string]any
-	for _, en := range entries {
-		if m, ok := en.(map[string]any); ok {
-			if c, ok := m["config"].(map[string]any); ok {
-				cfg = c
+	var cfg *elProfileConfigWire
+	if u := root.UCP.val; u != nil && u.Capabilities.val != nil {
+		for _, en := range u.Capabilities.val.EvidenceLink.items {
+			if en.val != nil && en.val.Config.val != nil {
+				cfg = en.val.Config.val
 				break
 			}
 		}
@@ -272,7 +292,7 @@ func (e *elCheck) loadProfile() {
 		e.add(PropELProfile, adapter.Fail, methodELProfile, "the profile's capabilities carry no "+ExtensionMember+" config", nil)
 		return
 	}
-	kids, _ := cfg["record_kids"].([]any)
+	kids := cfg.RecordKids.items
 	keys, passedOver, err := readRecordKeys(ks, kids)
 	if err != nil {
 		e.add(PropELProfile, adapter.Fail, methodELProfile, err.Error(), nil)
@@ -282,34 +302,40 @@ func (e *elCheck) loadProfile() {
 		e.add(PropELProfile, adapter.Fail, methodELProfile, "config.record_kids is empty or absent", nil)
 		return
 	}
-	p := &elProfile{recordKeys: keys}
-	p.sealedTerms, _ = cfg["sealed_terms"].(map[string]any)
-	if _, why := readRef(p.sealedTerms, true, false); why != "" {
+	sealedObj := cfg.SealedTerms
+	if sealedObj.val == nil {
+		// Preserve main's detail text when config.sealed_terms is absent or
+		// not an object: main passed a typed nil map to readRef, which passed
+		// the object check and failed on type.
+		sealedObj.val = &elRefWire{}
+	}
+	sealedRef, why := readRef(sealedObj, true, false)
+	if why != "" {
 		e.add(PropELProfile, adapter.Fail, methodELProfile, "config.sealed_terms: "+why, nil)
 		return
 	}
-	if k, bad := extraKey(cfg, "record_kids", "card_forms", "sealed_terms", "history_card", "evidence_requests"); bad {
+	if k, bad := firstExtraKey(cfg.Extra); bad {
 		e.add(PropELProfile, adapter.Fail, methodELProfile, "config has an unexpected member "+quote(k), nil)
 		return
 	}
 	// The merchant's card and Evidence Request endpoint (§14, 2026-12-16): each
 	// is optional on its own; they are read for form and not fetched here.
-	if why := configLinkProblem(cfg, "history_card", true); why != "" {
+	if why := configLinkProblem(cfg.HistoryCard, true); why != "" {
 		e.add(PropELProfile, adapter.Fail, methodELProfile, "config.history_card: "+why, nil)
 		return
 	}
-	if why := configLinkProblem(cfg, "evidence_requests", false); why != "" {
+	if why := configLinkProblem(cfg.EvidenceRequests, false); why != "" {
 		e.add(PropELProfile, adapter.Fail, methodELProfile, "config.evidence_requests: "+why, nil)
 		return
 	}
-	if rawForms, present := cfg["card_forms"]; present {
-		forms, isArr := rawForms.([]any)
-		if !isArr {
+	p := &elProfile{recordKeys: keys, sealedTerms: sealedRef}
+	if cfg.CardForms.present {
+		if !cfg.CardForms.valid {
 			e.add(PropELProfile, adapter.Fail, methodELProfile, "config.card_forms is not an array", nil)
 			return
 		}
-		for _, f := range forms {
-			fs, ok := f.(string)
+		for _, f := range cfg.CardForms.items {
+			fs, ok := f.str()
 			if !ok || fs == "" {
 				e.add(PropELProfile, adapter.Fail, methodELProfile, "config.card_forms has a member that is not a string", nil)
 				return
@@ -317,12 +343,12 @@ func (e *elCheck) loadProfile() {
 			p.cardForms = append(p.cardForms, fs)
 		}
 	}
-	services, _ := u["services"].(map[string]any)
-	shop, _ := services["dev.ucp.shopping"].([]any)
-	for _, s := range shop {
-		if m, ok := s.(map[string]any); ok {
-			if ep, _ := m["endpoint"].(string); ep != "" {
-				p.endpointOrigs = append(p.endpointOrigs, originOf(ep))
+	if u := root.UCP.val; u != nil && u.Services.val != nil {
+		for _, s := range u.Services.val.Shopping.items {
+			if s.val != nil {
+				if ep := s.val.Endpoint.val; ep != "" {
+					p.endpointOrigs = append(p.endpointOrigs, originOf(ep))
+				}
 			}
 		}
 	}
@@ -336,31 +362,30 @@ func (e *elCheck) loadProfile() {
 
 // configLinkProblem checks an optional config member that is an object with an
 // HTTPS uri, and a nonempty form when withForm is set.
-func configLinkProblem(cfg map[string]any, name string, withForm bool) string {
-	v, has := cfg[name]
-	if !has {
+func configLinkProblem(link wireObj[elConfigLink], withForm bool) string {
+	if !link.present {
 		return ""
 	}
-	m, ok := v.(map[string]any)
-	if !ok {
+	if link.val == nil {
 		return "not an object"
 	}
-	allowed := []string{"uri"}
-	if withForm {
-		allowed = append(allowed, "form")
-	}
-	if k, bad := extraKey(m, allowed...); bad {
+	if k, bad := firstExtraKey(link.val.Extra); bad {
 		return "unexpected member " + quote(k)
 	}
-	if withForm {
-		if f, _ := m["form"].(string); f == "" {
-			return "form is missing or not a nonempty string"
-		}
+	if !withForm && link.val.Form.present() {
+		return `unexpected member "form"`
 	}
-	if u, _ := m["uri"].(string); !strings.HasPrefix(u, "https://") || originOf(u) == "" {
+	if withForm && (!link.val.Form.valid() || link.val.Form.val == "") {
+		return "form is missing or not a nonempty string"
+	}
+	if !isHTTPSURL(link.val.URI) {
 		return "uri is not an HTTPS URL"
 	}
 	return ""
+}
+
+func isHTTPSURL(s wireStr) bool {
+	return s.valid() && strings.HasPrefix(s.val, "https://") && originOf(s.val) != ""
 }
 
 // originOf returns scheme://host[:port] of an absolute URL, or "" when the
@@ -375,27 +400,12 @@ func originOf(s string) string {
 
 // --- recorded inputs ------------------------------------------------------
 
-func (e *elCheck) recordedObject(name string) map[string]any {
-	text := e.policy.Recorded[name]
-	if len(text) == 0 {
-		return nil
-	}
-	v, err := ijson.Parse(text)
-	if err != nil {
-		return nil
-	}
-	m, _ := v.(map[string]any)
-	return m
-}
-
 func (e *elCheck) recordedMandate() (string, bool) {
 	if e.mandate == nil {
 		s := ""
 		ok := false
 		if text := e.policy.Recorded[RecordedMandate]; len(text) > 0 {
-			if v, err := ijson.Parse(text); err == nil {
-				s, ok = v.(string)
-			}
+			s, ok = parseIJSONString(text)
 		}
 		if !ok {
 			e.mandate = new(string)
@@ -407,9 +417,11 @@ func (e *elCheck) recordedMandate() (string, bool) {
 	return *e.mandate, *e.mandate != ""
 }
 
-func (e *elCheck) heldCheckout() map[string]any {
+func (e *elCheck) heldCheckout() *ucpObject {
 	if e.held == nil {
-		e.held = e.recordedObject(RecordedCheckout)
+		if text := e.policy.Recorded[RecordedCheckout]; len(text) > 0 {
+			e.held, _ = parseUCPObject(text)
+		}
 	}
 	return e.held
 }
@@ -422,45 +434,44 @@ type ref struct {
 }
 
 // readRef reads a typed digest reference, reporting why it is not one.
-func readRef(v any, needDocument, allowProofs bool) (ref, string) {
-	m, ok := v.(map[string]any)
-	if !ok {
+func readRef(obj wireObj[elRefWire], needDocument, allowProofs bool) (ref, string) {
+	if obj.val == nil {
 		return ref{}, "not an object"
 	}
+	m := obj.val
 	var r ref
-	allowed := []string{"type", "digest_alg", "digest", "uri"}
-	if needDocument {
-		allowed = append(allowed, "document_uri")
-	}
-	if allowProofs {
-		allowed = append(allowed, "proofs")
-	}
-	if k, bad := extraKey(m, allowed...); bad {
+	if k, bad := firstExtraKey(m.Extra); bad {
 		return r, "unexpected member " + quote(k)
 	}
-	if m["type"] != "agent-action-capsule" {
+	if !needDocument && m.DocumentURI.present() {
+		return r, `unexpected member "document_uri"`
+	}
+	if !allowProofs && m.Proofs.present() {
+		return r, `unexpected member "proofs"`
+	}
+	if !m.Type.is("agent-action-capsule") {
 		return r, `type is not "agent-action-capsule"`
 	}
-	if m["digest_alg"] != "SHA-256" {
+	if !m.DigestAlg.is("SHA-256") {
 		return r, `digest_alg is not "SHA-256"`
 	}
-	r.digest, _ = m["digest"].(string)
-	if !hex64.MatchString(r.digest) {
+	r.digest = m.Digest.val
+	if !isHex64(m.Digest) {
 		return r, "digest is not 64 lowercase hexadecimal digits"
 	}
-	r.uri, _ = m["uri"].(string)
-	if !strings.HasPrefix(r.uri, "https://") || originOf(r.uri) == "" {
+	r.uri = m.URI.val
+	if !isHTTPSURL(m.URI) {
 		return r, "uri is not an HTTPS URL"
 	}
-	if pv, has := m["proofs"]; has {
+	if m.Proofs.present() {
 		// The proof file's URL (§13.1): carried, not fetched or verified here.
-		if ps, _ := pv.(string); !strings.HasPrefix(ps, "https://") || originOf(ps) == "" {
+		if !isHTTPSURL(m.Proofs) {
 			return r, "proofs is not an HTTPS URL"
 		}
 	}
 	if needDocument {
-		r.documentURI, _ = m["document_uri"].(string)
-		if !strings.HasPrefix(r.documentURI, "https://") || originOf(r.documentURI) == "" {
+		r.documentURI = m.DocumentURI.val
+		if !isHTTPSURL(m.DocumentURI) {
 			return r, "document_uri is not an HTTPS URL"
 		}
 	}
@@ -470,53 +481,68 @@ func readRef(v any, needDocument, allowProofs bool) (ref, string) {
 // capsule is a resolved record. ok is true when it was supplied and
 // recomputes to its reference's digest; the other rows are reported either way.
 type capsule struct {
-	m  map[string]any
-	id string
+	doc *capsuleWire
+	raw jsontext.Value
+	id  string
 }
 
 func (e *elCheck) loadCapsules() {
 	if e.capsules == nil {
-		e.capsules = e.recordedObject(RecordedCapsules)
+		if text := e.policy.Recorded[RecordedCapsules]; len(text) > 0 {
+			if m, err := parseIJSONObject[map[string]wireRawObj[capsuleWire]](text); err == nil {
+				e.capsules = *m
+			}
+		}
 		if e.capsules == nil {
-			e.capsules = map[string]any{}
+			e.capsules = map[string]wireRawObj[capsuleWire]{}
 		}
 	}
+}
+
+func (e *elCheck) capsuleIDFor(uri string, raw jsontext.Value) (string, error) {
+	if e.capsuleIDs == nil {
+		e.capsuleIDs = map[string]cachedCapsuleID{}
+	}
+	if c, ok := e.capsuleIDs[uri]; ok {
+		return c.id, c.err
+	}
+	id, err := computeCapsuleIDRaw(raw)
+	e.capsuleIDs[uri] = cachedCapsuleID{id: id, err: err}
+	return id, err
 }
 
 // peek returns a supplied capsule that recomputes to r, without reporting
 // rows: the rules a record's names choose are known before its rows are.
-func (e *elCheck) peek(r ref) map[string]any {
+func (e *elCheck) peek(r ref) *capsuleWire {
 	e.loadCapsules()
-	m, _ := e.capsules[r.uri].(map[string]any)
-	if m == nil {
+	entry, ok := e.capsules[r.uri]
+	if !ok || entry.val == nil {
 		return nil
 	}
-	if id, err := canonical.ComputeCapsuleID(m); err != nil || id != r.digest || m["capsule_id"] != id {
+	if id, err := e.capsuleIDFor(r.uri, entry.raw); err != nil || id != r.digest || !entry.val.CapsuleID.is(id) {
 		return nil
 	}
-	return m
+	return entry.val
 }
 
 // peekByDigest returns a supplied capsule whose capsule_id is digest: a deal
 // capsule cites its terms capsule by digest alone.
-func (e *elCheck) peekByDigest(digest string) map[string]any {
+func (e *elCheck) peekByDigest(digest string) *capsuleWire {
 	e.loadCapsules()
-	for _, v := range e.capsules {
-		m, _ := v.(map[string]any)
-		if m == nil || m["capsule_id"] != digest {
+	for uri, entry := range e.capsules {
+		if entry.val == nil || !entry.val.CapsuleID.is(digest) {
 			continue
 		}
-		if id, err := canonical.ComputeCapsuleID(m); err == nil && id == digest {
-			return m
+		if id, err := e.capsuleIDFor(uri, entry.raw); err == nil && id == digest {
+			return entry.val
 		}
 	}
 	return nil
 }
 
 // recordSet is the rule set of a capsule's own effect.type.
-func recordSet(m map[string]any, kind string) ruleSet {
-	eff, _ := m["effect"].(map[string]any)
-	return setOf(eff["type"], kind)
+func recordSet(m *capsuleWire, kind string) ruleSet {
+	return setOf(m.effect().Type, kind)
 }
 
 // resolve reports the reference, resolved, capsule_id, signature, key_id and
@@ -525,9 +551,8 @@ func recordSet(m map[string]any, kind string) ruleSet {
 func (e *elCheck) resolve(role string, r ref) *capsule {
 	x := target(role)
 	e.loadCapsules()
-	raw, supplied := e.capsules[r.uri]
-	m, isObj := raw.(map[string]any)
-	if !supplied || !isObj {
+	entry, supplied := e.capsules[r.uri]
+	if !supplied || entry.val == nil {
 		why := "unresolved: no capsule was supplied for " + r.uri
 		if supplied {
 			why = "unresolved: the capsule supplied for " + r.uri + " is not an object"
@@ -537,7 +562,7 @@ func (e *elCheck) resolve(role string, r ref) *capsule {
 	}
 	e.add(PropELResolved, adapter.Pass, methodELResolved, r.uri, x)
 
-	id, err := canonical.ComputeCapsuleID(m)
+	id, err := e.capsuleIDFor(r.uri, entry.raw)
 	switch {
 	case err != nil:
 		e.add(PropELCapsuleID, adapter.Fail, methodELCapsuleID, "unresolved link: the capsule's id cannot be recomputed: "+err.Error(), x)
@@ -545,21 +570,21 @@ func (e *elCheck) resolve(role string, r ref) *capsule {
 	case id != r.digest:
 		e.add(PropELCapsuleID, adapter.Fail, methodELCapsuleID, fmt.Sprintf("unresolved link: the capsule recomputes to %s, not the reference's %s", id, r.digest), x)
 		return nil
-	case m["capsule_id"] != id:
+	case !entry.val.CapsuleID.is(id):
 		e.add(PropELCapsuleID, adapter.Fail, methodELCapsuleID, "unresolved link: the capsule's carried capsule_id is not the recomputed one", x)
 		return nil
 	}
 	e.add(PropELCapsuleID, adapter.Pass, methodELCapsuleID, id, x)
-	e.signature(id, m, x)
-	return &capsule{m: m, id: id}
+	e.signature(id, entry.val, entry.raw, x)
+	return &capsule{doc: entry.val, raw: entry.raw, id: id}
 }
 
 // signature reports the producer signature, the key_id binding and the
 // attribution as three rows, so "signature valid but not attributable" is
 // reported apart from "signature invalid".
-func (e *elCheck) signature(id string, m map[string]any, x map[string]string) {
-	sigHex, hasSig := m["signature"].(string)
-	keyHex, hasKey := m["key_id"].(string)
+func (e *elCheck) signature(id string, m *capsuleWire, raw jsontext.Value, x map[string]string) {
+	sigHex, hasSig := m.Signature.str()
+	keyHex, hasKey := m.KeyID.str()
 	if !hasSig && !hasKey {
 		e.add(PropELSignature, adapter.NotPresent, methodELSignature, "the record carries no producer signature", x)
 		e.add(PropELKeyID, adapter.NotPresent, methodELKeyID, "no key_id", x)
@@ -602,7 +627,7 @@ func (e *elCheck) signature(id string, m map[string]any, x map[string]string) {
 		return
 	}
 	if res.Alg != envelope.COSEAlgorithmEdDSA {
-		e.mldsaSigner(m, keyHex, candidates, res, x)
+		e.mldsaSigner(raw, keyHex, candidates, res, x)
 		return
 	}
 	verified := hex.EncodeToString(res.PublicKey)
@@ -628,12 +653,12 @@ func (e *elCheck) signature(id string, m map[string]any, x map[string]string) {
 // mldsaSigner reports the rows of an ML-DSA envelope that verified. Only the
 // profile's record keys were candidates, so the key it verified under is one;
 // key_id must name that key, in either thumbprint hash it may use.
-func (e *elCheck) mldsaSigner(m map[string]any, keyHex string, candidates []cosekey.Key, res envelope.VerificationResult, x map[string]string) {
+func (e *elCheck) mldsaSigner(raw jsontext.Value, keyHex string, candidates []cosekey.Key, res envelope.VerificationResult, x map[string]string) {
 	kid, _ := e.profile.kidOf(cosekey.KtyAKP, res.PublicKey)
 	// Two keys may share a kid, so the thumbprint says which one signed.
 	thumbprint := cosekey.Thumbprint(cosekey.Key{Kty: cosekey.KtyAKP, Alg: res.Alg, Pub: res.PublicKey}, crypto.SHA256)
 	e.add(PropELSignature, adapter.Pass, methodELSignature, fmt.Sprintf("verified under %x (record key %s)", thumbprint, quote(kid)), x)
-	if _, ok := envelope.RecordSigner(m, candidates); !ok {
+	if !recordSignerOK(raw, candidates) {
 		e.add(PropELKeyID, adapter.Fail, methodELKeyID, fmt.Sprintf("key_id %s does not name the key the envelope verified under (record key %s)", keyHex, quote(kid)), x)
 		e.add(PropELAttribution, adapter.Fail, methodELAttribution, "signature valid but not attributable: key_id was rewritten", x)
 		return
@@ -671,18 +696,19 @@ func keyIDMayName(keyHex string, data []byte, candidates []cosekey.Key) bool {
 // --- checkout -------------------------------------------------------------
 
 func (e *elCheck) checkout() {
-	m := e.member
-	dealID, _ := m["deal_id"].(string)
+	var m elCheckoutMemberWire
+	_ = jsonv2.Unmarshal(e.obj.EvidenceLink.raw, &m)
+	dealID := m.DealID.val
 	var problems []string
 	// The request half carries only buyer_card; every response once the
 	// merchant has assigned a deal id carries deal_id and terms (§4).
-	_, hasDeal := m["deal_id"]
-	_, hasTerms := m["terms"]
-	_, hasCard := m["buyer_card"]
-	_, hasStatus := e.obj["status"]
+	hasDeal := m.DealID.present()
+	hasTerms := m.Terms.present
+	hasCard := m.BuyerCard.present
+	hasStatus := e.obj.Status.present()
 	isResponse := hasStatus || e.response
 	requestHalf := !hasDeal && !hasTerms && !isResponse
-	if k, bad := extraKey(m, "deal_id", "terms", "buyer_card"); bad {
+	if k, bad := firstExtraKey(m.Extra); bad {
 		problems = append(problems, "unexpected member "+quote(k))
 	}
 	var termsRef ref
@@ -697,16 +723,16 @@ func (e *elCheck) checkout() {
 		if dealID == "" {
 			problems = append(problems, "deal_id is missing")
 		}
-		termsRef, why = readRef(m["terms"], true, false)
+		termsRef, why = readRef(m.Terms, true, false)
 		if why != "" {
 			problems = append(problems, "terms: "+why)
 		}
 	}
 	if hasCard {
-		if why := cardProblem(m["buyer_card"]); why != "" {
+		if why := cardProblem(m.BuyerCard); why != "" {
 			problems = append(problems, "buyer_card: "+why)
 		} else if e.profile != nil {
-			form, _ := m["buyer_card"].(map[string]any)["form"].(string)
+			form := m.BuyerCard.val.Form.val
 			if !slices.Contains(e.profile.cardForms, form) {
 				problems = append(problems, "buyer_card: form "+quote(form)+" is not one of the profile's card_forms")
 			}
@@ -726,27 +752,27 @@ func (e *elCheck) checkout() {
 	}
 }
 
-func cardProblem(v any) string {
-	c, ok := v.(map[string]any)
-	if !ok {
+func cardProblem(obj wireObj[elBuyerCardWire]) string {
+	if obj.val == nil {
 		return "not an object"
 	}
-	if k, bad := extraKey(c, "form", "digest_alg", "digest", "expected_pin", "uri"); bad {
+	c := obj.val
+	if k, bad := firstExtraKey(c.Extra); bad {
 		return "unexpected member " + quote(k)
 	}
-	if s, _ := c["form"].(string); s == "" {
+	if !c.Form.valid() || c.Form.val == "" {
 		return "form is missing"
 	}
-	if c["digest_alg"] != "SHA-256" {
+	if !c.DigestAlg.is("SHA-256") {
 		return `digest_alg is not "SHA-256"`
 	}
-	if s, _ := c["digest"].(string); !hex64.MatchString(s) {
+	if !isHex64(c.Digest) {
 		return "digest is not 64 lowercase hexadecimal digits"
 	}
-	if s, _ := c["expected_pin"].(string); !hex64.MatchString(s) {
+	if !isHex64(c.ExpectedPin) {
 		return "expected_pin is not 64 lowercase hexadecimal digits"
 	}
-	if s, _ := c["uri"].(string); !strings.HasPrefix(s, "https://") || originOf(s) == "" {
+	if !isHTTPSURL(c.URI) {
 		return "uri is not an HTTPS URL"
 	}
 	return ""
@@ -776,26 +802,26 @@ func (e *elCheck) mandateRows() {
 		e.add(PropELMandateMatch, adapter.Fail, methodELMandate, "the mandate's payload is not base64url", nil)
 		return
 	}
-	v, err := ijson.Parse(payload)
-	embedded, isObj := v.(map[string]any)
-	if err != nil || !isObj {
+	embedded, err := parseUCPObject(payload)
+	if err != nil {
 		e.add(PropELMandateMatch, adapter.Fail, methodELMandate, "the mandate's payload is not a JSON object", nil)
 		return
 	}
-	if !sameID(embedded["id"], e.obj["id"]) {
+	if !sameID(embedded.ID, e.obj.ID) {
 		e.add(PropELMandateMatch, adapter.Fail, methodELMandate, "the mandate embeds another checkout (id differs from the session's)", nil)
 		return
 	}
-	got, gotErr := ijson.JCS(embedded[ExtensionMember])
-	want, wantErr := ijson.JCS(e.member)
-	switch {
-	case embedded[ExtensionMember] == nil:
+	if embedded.EvidenceLink.isNullOrAbsent() {
 		e.add(PropELMandateMatch, adapter.Fail, methodELMandate, "mandate_scope_mismatch: the mandate's embedded checkout carries no extension member", nil)
-	case gotErr != nil || wantErr != nil || !bytes.Equal(got, want):
-		e.add(PropELMandateMatch, adapter.Fail, methodELMandate, "mandate_scope_mismatch: the extension member at completion differs from the one the mandate embeds", nil)
-	default:
-		e.add(PropELMandateMatch, adapter.Pass, methodELMandate, "the member equals the mandate's embedded one", nil)
+		return
 	}
+	got, gotErr := jcsRaw(embedded.EvidenceLink.raw)
+	want, wantErr := jcsRaw(e.obj.EvidenceLink.raw)
+	if gotErr != nil || wantErr != nil || !bytes.Equal(got, want) {
+		e.add(PropELMandateMatch, adapter.Fail, methodELMandate, "mandate_scope_mismatch: the extension member at completion differs from the one the mandate embeds", nil)
+		return
+	}
+	e.add(PropELMandateMatch, adapter.Pass, methodELMandate, "the member equals the mandate's embedded one", nil)
 }
 
 // mandateSignature reports PropELMandateSig for a recorded mandate: PASS or
@@ -821,15 +847,13 @@ func (e *elCheck) mandateSignature(mandate string) {
 		e.add(PropELMandateSig, adapter.Fail, methodELMandateSig, "the mandate's protected header is not base64url without padding", nil)
 		return
 	}
-	hv, err := ijson.Parse(hb)
-	hdr, isObj := hv.(map[string]any)
-	if err != nil || !isObj {
+	hdr, err := parseIJSONObject[jwsHeader](hb)
+	if err != nil {
 		e.add(PropELMandateSig, adapter.Fail, methodELMandateSig, "the mandate's protected header is not a JSON object", nil)
 		return
 	}
-	alg, _ := hdr["alg"].(string)
-	kid, _ := hdr["kid"].(string)
-	if _, crit := hdr["crit"]; crit {
+	alg, kid := hdr.Alg.val, hdr.Kid.val
+	if hdr.Crit {
 		e.add(PropELMandateSig, adapter.Fail, methodELMandateSig, "the mandate's protected header has crit, and no extension is understood", nil)
 		return
 	}
@@ -929,12 +953,8 @@ func isCompactJWS(s string) bool {
 func (e *elCheck) termsRows(r ref, dealID string) {
 	x := target("terms")
 	standing := false
-	var sealed map[string]any
 	if e.profile != nil {
-		sealed = e.profile.sealedTerms
-		if sealed != nil {
-			standing = sealed["digest"] == r.digest
-		}
+		standing = e.profile.sealedTerms.digest == r.digest
 	}
 	// A per-buyer reference is served only from the origin of the merchant's
 	// checkout endpoint; a platform never sends checkout credentials
@@ -959,38 +979,38 @@ func (e *elCheck) termsRows(r ref, dealID string) {
 		e.add(PropELTermsDocument, adapter.NotChecked, methodELTerms, "unresolved: the terms capsule is not resolved", x)
 		return
 	}
-	eff, _ := c.m["effect"].(map[string]any)
-	refs, _ := c.m["references"].([]any)
+	eff := c.doc.effect()
+	refs := c.doc.References.items
 	var problems []string
-	termsSet := setOf(eff["type"], "terms")
-	if p := typeProblem(eff["type"], "terms", termsSet, setNone); p != "" {
+	termsSet := setOf(eff.Type, "terms")
+	if p := typeProblem(eff.Type, "terms", termsSet, setNone); p != "" {
 		problems = append(problems, p)
 	}
 	if p := purposeProblem(termsSet, refs); p != "" {
 		problems = append(problems, p)
 	}
-	if eff["status"] != "confirmed" {
+	if !eff.Status.is("confirmed") {
 		problems = append(problems, `effect.status is not "confirmed"`)
 	}
-	if _, has := eff["request_digest"]; has {
+	if eff.RequestDigest.present() {
 		problems = append(problems, "effect.request_digest is present")
 	}
-	if d, _ := eff["response_digest"].(string); !hex64.MatchString(d) {
+	if !isHex64(eff.ResponseDigest) {
 		problems = append(problems, "effect.response_digest is not a digest")
 	}
 	if standing {
-		if _, has := eff["external_ref"]; has || len(refs) != 0 {
+		if eff.ExternalRef.present() || len(refs) != 0 {
 			problems = append(problems, "the standing terms capsule has an external_ref or references")
 		}
 	} else if e.profile != nil {
-		if eff["external_ref"] != dealID {
+		if !eff.ExternalRef.is(dealID) {
 			problems = append(problems, "effect.external_ref is not the deal id")
 		}
-	} else if _, has := eff["external_ref"]; has {
+	} else if eff.ExternalRef.present() {
 		// Without a profile standing terms cannot be told from per-buyer terms,
 		// so each shape is checked as it stands: per-buyer terms name the deal
 		// and cite one standing terms capsule.
-		if eff["external_ref"] != dealID {
+		if !eff.ExternalRef.is(dealID) {
 			problems = append(problems, "effect.external_ref is not the deal id")
 		}
 		if len(refs) != 1 || !isTypedCapsuleRef(refs[0]) {
@@ -1006,16 +1026,16 @@ func (e *elCheck) termsRows(r ref, dealID string) {
 	}
 
 	switch {
-	case e.profile == nil || sealed == nil:
+	case e.profile == nil:
 		e.add(PropELTermsStanding, adapter.NotChecked, methodELTerms, "no bound profile: the profile's sealed_terms is not known", x)
 	case standing:
-		if sealed["uri"] != r.uri || sealed["document_uri"] != r.documentURI {
+		if e.profile.sealedTerms.uri != r.uri || e.profile.sealedTerms.documentURI != r.documentURI {
 			e.add(PropELTermsStanding, adapter.Fail, methodELTerms, "the terms reference has the profile's digest but other locators", x)
 		} else {
 			e.add(PropELTermsStanding, adapter.Pass, methodELTerms, "the profile's sealed_terms", x)
 		}
 	default:
-		if len(refs) == 1 && citesDigest(refs[0], sealed["digest"]) {
+		if len(refs) == 1 && citesDigest(refs[0], e.profile.sealedTerms.digest) {
 			e.add(PropELTermsStanding, adapter.Pass, methodELTerms, "a per-buyer capsule that cites the profile's sealed_terms", x)
 		} else {
 			e.add(PropELTermsStanding, adapter.Fail, methodELTerms, "a per-buyer terms capsule must cite the profile's sealed_terms alone", x)
@@ -1025,9 +1045,13 @@ func (e *elCheck) termsRows(r ref, dealID string) {
 	// The terms file: its JCS digest, not its octets, is compared, so a
 	// reordered or re-spaced equal file passes.
 	if e.terms == nil {
-		e.terms = e.recordedObject(RecordedTermsFiles)
+		if text := e.policy.Recorded[RecordedTermsFiles]; len(text) > 0 {
+			if m, err := parseIJSONObject[map[string]jsontext.Value](text); err == nil {
+				e.terms = *m
+			}
+		}
 		if e.terms == nil {
-			e.terms = map[string]any{}
+			e.terms = map[string]jsontext.Value{}
 		}
 	}
 	file, has := e.terms[r.documentURI]
@@ -1035,8 +1059,8 @@ func (e *elCheck) termsRows(r ref, dealID string) {
 		e.add(PropELTermsDocument, adapter.NotChecked, methodELTerms, "unresolved: no terms file was supplied for "+r.documentURI, x)
 		return
 	}
-	digest, err := canonical.JSONDigest(file)
-	want, _ := eff["response_digest"].(string)
+	digest, err := jsonDigestRaw(file)
+	want := eff.ResponseDigest.val
 	switch {
 	case err != nil:
 		e.add(PropELTermsDocument, adapter.Fail, methodELTerms, "the terms file has no JCS form: "+err.Error(), x)
@@ -1048,46 +1072,45 @@ func (e *elCheck) termsRows(r ref, dealID string) {
 }
 
 // isTypedCapsuleRef reports whether v is a whole typed reference to a capsule.
-func isTypedCapsuleRef(v any) bool {
-	m, ok := v.(map[string]any)
-	return ok && m["type"] == "agent-action-capsule" && m["digest_alg"] == "SHA-256" && isHex64(m["digest"])
+func isTypedCapsuleRef(v wireObj[capsuleRefWire]) bool {
+	return v.val != nil && v.val.Type.is("agent-action-capsule") && v.val.DigestAlg.is("SHA-256") && isHex64(v.val.Digest)
 }
 
 // citesDigest reports whether a capsule's references entry is a whole typed
 // reference to the capsule with this digest.
-func citesDigest(v any, digest any) bool {
-	m, ok := v.(map[string]any)
-	want, wok := digest.(string)
-	got, gok := m["digest"].(string)
-	return ok && wok && gok && m["type"] == "agent-action-capsule" && m["digest_alg"] == "SHA-256" && got == want && hex64.MatchString(want)
+func citesDigest(v wireObj[capsuleRefWire], digest string) bool {
+	return isTypedCapsuleRef(v) && v.val.Digest.val == digest
 }
 
 // sameID reports whether two JSON values are the same nonempty string: ids
 // are compared as strings, never as arbitrary JSON values.
-func sameID(a, b any) bool {
-	s, ok := a.(string)
-	t, ok2 := b.(string)
-	return ok && ok2 && s != "" && s == t
+func sameID(a, b wireStr) bool {
+	return a.valid() && b.valid() && a.val != "" && a.val == b.val
+}
+
+func sameIDStr(a wireStr, b string) bool {
+	return a.valid() && a.val != "" && a.val == b
 }
 
 // --- order ----------------------------------------------------------------
 
 func (e *elCheck) order() {
-	m := e.member
-	dealID, _ := m["deal_id"].(string)
+	var m elOrderMemberWire
+	_ = jsonv2.Unmarshal(e.obj.EvidenceLink.raw, &m)
+	dealID := m.DealID.val
 	var problems []string
 	if dealID == "" {
 		problems = append(problems, "deal_id is missing")
 	}
-	if k, bad := extraKey(m, "deal_id", "deal", "records"); bad {
+	if k, bad := firstExtraKey(m.Extra); bad {
 		problems = append(problems, "unexpected member "+quote(k))
 	}
 	// The deal capsule is named "once it exists" (§5).
-	_, hasDealRef := m["deal"]
+	hasDealRef := m.Deal.present
 	var dealRef ref
 	why := ""
 	if hasDealRef {
-		if dealRef, why = readRef(m["deal"], false, true); why != "" {
+		if dealRef, why = readRef(m.Deal, false, true); why != "" {
 			problems = append(problems, "deal: "+why)
 		}
 	}
@@ -1097,28 +1120,34 @@ func (e *elCheck) order() {
 	}
 	var entries []entryRef
 	seen := map[string]bool{}
-	recs, _ := m["records"].([]any)
-	if _, present := m["records"]; present && recs == nil {
+	if m.Records.present && !m.Records.valid {
 		problems = append(problems, "records is not an array")
 	}
+	recs := m.Records.items
 	for i, rv := range recs {
-		rm, _ := rv.(map[string]any)
-		tg, _ := rm["target"].(map[string]any)
-		kind, _ := tg["kind"].(string)
-		id, _ := tg["id"].(string)
-		rr, why := readRef(rm["record"], false, true)
-		if k, bad := extraKey(rm, "target", "record"); bad {
-			why = "unexpected member " + quote(k)
-		} else if k, bad := extraKey(tg, "kind", "id"); bad {
-			why = "target has an unexpected member " + quote(k)
+		var kind, id, rwhy string
+		var rr ref
+		if rv.val != nil {
+			if rv.val.Target.val != nil {
+				kind = rv.val.Target.val.Kind.val
+				id = rv.val.Target.val.ID.val
+			}
+			rr, rwhy = readRef(rv.val.Record, false, true)
+			if k, bad := firstExtraKey(rv.val.Extra); bad {
+				rwhy = "unexpected member " + quote(k)
+			} else if rv.val.Target.val != nil {
+				if k, bad := firstExtraKey(rv.val.Target.val.Extra); bad {
+					rwhy = "target has an unexpected member " + quote(k)
+				}
+			}
 		}
 		switch {
 		case kind != "fulfillment_event" && kind != "adjustment", id == "":
 			problems = append(problems, fmt.Sprintf("records[%d]: target is not a fulfillment_event or adjustment with an id", i))
 		case seen[kind+"/"+id]:
 			problems = append(problems, fmt.Sprintf("records[%d]: more than one entry names %s/%s", i, kind, id))
-		case why != "":
-			problems = append(problems, fmt.Sprintf("records[%d]: record: %s", i, why))
+		case rwhy != "":
+			problems = append(problems, fmt.Sprintf("records[%d]: record: %s", i, rwhy))
 		default:
 			seen[kind+"/"+id] = true
 			entries = append(entries, entryRef{kind, id, rr})
@@ -1139,10 +1168,10 @@ func (e *elCheck) order() {
 	if hasDealRef && why == "" {
 		if m := e.peek(dealRef); m != nil {
 			anchor = recordSet(m, "deal")
-			if refs, _ := m["references"].([]any); anchor != setNone {
-				for _, rv := range refs {
-					if rm, _ := rv.(map[string]any); rm["type"] == "agent-action-capsule" {
-						if d, _ := rm["digest"].(string); d != "" {
+			if anchor != setNone {
+				for _, rv := range m.References.items {
+					if rv.val != nil && rv.val.Type.is("agent-action-capsule") {
+						if d := rv.val.Digest.val; d != "" {
 							if tm := e.peekByDigest(d); tm != nil {
 								termsSet = recordSet(tm, "terms")
 							}
@@ -1185,7 +1214,7 @@ func (e *elCheck) order() {
 // checkout named, its checkout_id is the checkout's id, and the deal id is the
 // checkout's. Without a checkout the records and links are still verified, and
 // nothing about the buyer's authorization is reported.
-func (e *elCheck) chain(dealID string, held map[string]any, dealResolved bool, records int, memberOK bool) {
+func (e *elCheck) chain(dealID string, held *ucpObject, dealResolved bool, records int, memberOK bool) {
 	// A deal finishes under the version it started with (§16): records that mix
 	// the two sets of names are no chain, with or without a held checkout.
 	if e.mixed {
@@ -1207,18 +1236,16 @@ func (e *elCheck) chain(dealID string, held map[string]any, dealResolved bool, r
 		return
 	}
 	var problems []string
-	ord, _ := held["order"].(map[string]any)
-	if held["status"] != "completed" {
+	if !held.Status.is("completed") {
 		problems = append(problems, `the held checkout's status is not "completed"`)
 	}
-	if ord == nil || !sameID(ord["id"], e.obj["id"]) {
+	if held.Order.val == nil || !sameID(held.Order.val.ID, e.obj.ID) {
 		problems = append(problems, "order.id is not the one the completed checkout named")
 	}
-	if !sameID(held["id"], e.obj["checkout_id"]) {
+	if !sameID(held.ID, e.obj.CheckoutID) {
 		problems = append(problems, "order.checkout_id is not the checkout's id")
 	}
-	hm, _ := held[ExtensionMember].(map[string]any)
-	if hm == nil || !sameID(hm["deal_id"], dealID) {
+	if hm := held.checkoutMember(); hm == nil || !sameIDStr(hm.DealID, dealID) {
 		problems = append(problems, "the order's deal_id is not the checkout's")
 	}
 	// The ids agreeing is not the chain: the deal capsule must commit to this
@@ -1251,61 +1278,60 @@ func (e *elCheck) chain(dealID string, held map[string]any, dealResolved bool, r
 	}
 }
 
-func (e *elCheck) dealRows(c *capsule, dealID string, held map[string]any, termsSet ruleSet) {
+func (e *elCheck) dealRows(c *capsule, dealID string, held *ucpObject, termsSet ruleSet) {
 	x := target("deal")
-	eff, _ := c.m["effect"].(map[string]any)
-	set := setOf(eff["type"], "deal")
+	eff := c.doc.effect()
+	set := setOf(eff.Type, "deal")
 	var problems []string
-	if p := typeProblem(eff["type"], "deal", set, setNone); p != "" {
+	if p := typeProblem(eff.Type, "deal", set, setNone); p != "" {
 		problems = append(problems, p)
 	}
 	if set != setNone && termsSet != setNone && termsSet != set {
 		e.mixed = true
 		problems = append(problems, fmt.Sprintf("the terms capsule it cites names %s, the deal %s: a deal whose records mix the two sets of names matches neither version", termsSet, set))
 	}
-	if eff["status"] != "confirmed" {
+	if !eff.Status.is("confirmed") {
 		problems = append(problems, `effect.status is not "confirmed"`)
 	}
-	if eff["external_ref"] != dealID {
+	if !eff.ExternalRef.is(dealID) {
 		problems = append(problems, "effect.external_ref is not the deal id")
 	}
-	responseDigest, _ := eff["response_digest"].(string)
-	if !hex64.MatchString(responseDigest) {
+	responseDigest := eff.ResponseDigest.val
+	if !isHex64(eff.ResponseDigest) {
 		problems = append(problems, "effect.response_digest is not a digest")
 	}
-	refs, _ := c.m["references"].([]any)
+	refs := c.doc.References.items
 	var deal dealRefs
 	if set == setNeutral {
 		// 2026-12-16: the mandate is an optional typed reference, never request_digest.
-		if _, has := eff["request_digest"]; has {
+		if eff.RequestDigest.present() {
 			problems = append(problems, "a commerce.deal capsule carries a request_digest: the mandate is a typed reference, so the names and the shape match neither version")
 		}
 		deal = readDealRefs(refs, responseDigest)
 		problems = append(problems, deal.problems...)
-		if held != nil && !ap2Negotiated(held) && deal.mandate != nil {
+		if held != nil && !ap2Negotiated(held) && deal.mandate != "" {
 			problems = append(problems, "the deal cites an AP2 mandate but the checkout carries none")
 		}
 	} else {
 		// 2026-12-06 (and unknown names, which already failed): request_digest is the
 		// mandate's JSON digest, and absent without AP2.
-		_, hasReq := eff["request_digest"]
-		reqDigest, _ := eff["request_digest"].(string)
+		hasReq := eff.RequestDigest.present()
 		switch {
 		case held != nil && !ap2Negotiated(held):
 			if hasReq {
 				problems = append(problems, "effect.request_digest is present but the checkout carries no AP2 mandate")
 			}
-		case held != nil && !hex64.MatchString(reqDigest):
+		case held != nil && !isHex64(eff.RequestDigest):
 			problems = append(problems, "effect.request_digest is not the digest of an AP2 mandate")
-		case hasReq && !hex64.MatchString(reqDigest):
+		case hasReq && !isHex64(eff.RequestDigest):
 			problems = append(problems, "effect.request_digest is not a digest")
 		}
 		if len(refs) != 1 {
 			problems = append(problems, "references is not the terms capsule alone")
-		} else if rm, ok := refs[0].(map[string]any); !ok || rm["type"] != "agent-action-capsule" || rm["digest_alg"] != "SHA-256" || !isHex64(rm["digest"]) {
+		} else if !isTypedCapsuleRef(refs[0]) {
 			problems = append(problems, "references[0] is not a typed capsule reference")
 		} else {
-			deal.terms = rm["digest"]
+			deal.terms = refs[0].val.Digest.val
 		}
 	}
 	if len(problems) > 0 {
@@ -1318,19 +1344,20 @@ func (e *elCheck) dealRows(c *capsule, dealID string, held map[string]any, terms
 		e.add(PropELDealCheckout, adapter.NotChecked, methodELDeal, "no completed checkout was supplied", x)
 		e.add(PropELDealTerms, adapter.NotChecked, methodELDeal, "no completed checkout was supplied", x)
 	} else {
-		d, err := canonical.JSONDigest(held)
+		d, err := jsonDigestRaw(held.raw)
 		switch {
 		case err != nil:
 			e.add(PropELDealCheckout, adapter.Fail, methodELDeal, "the held checkout has no JCS form: "+err.Error(), x)
-		case eff["response_digest"] != d:
+		case !eff.ResponseDigest.is(d):
 			e.add(PropELDealCheckout, adapter.Fail, methodELDeal, fmt.Sprintf("the deal capsule does not commit to the held checkout (its response_digest is not %s)", d), x)
 		default:
 			e.add(PropELDealCheckout, adapter.Pass, methodELDeal, "the deal capsule commits to the completed checkout", x)
 		}
-		hm, _ := held[ExtensionMember].(map[string]any)
-		tr, _ := hm["terms"].(map[string]any)
-		wantTerms, _ := tr["digest"].(string)
-		if tr != nil && hex64.MatchString(wantTerms) && deal.terms == wantTerms {
+		var wantTerms wireStr
+		if hm := held.checkoutMember(); hm != nil && hm.Terms.val != nil {
+			wantTerms = hm.Terms.val.Digest
+		}
+		if isHex64(wantTerms) && deal.terms == wantTerms.val {
 			e.add(PropELDealTerms, adapter.Pass, methodELDeal, "the deal capsule cites the checkout's terms capsule", x)
 		} else {
 			e.add(PropELDealTerms, adapter.Fail, methodELDeal, "the deal capsule must cite the checkout's terms capsule alone", x)
@@ -1341,9 +1368,9 @@ func (e *elCheck) dealRows(c *capsule, dealID string, held map[string]any, terms
 	switch {
 	case set == setNeutral && deal.badMandate:
 		e.add(PropELDealMandate, adapter.Fail, methodELDeal, "the deal capsule's "+TypeAP2Mandate+" reference is not a SHA-256 typed digest reference", x)
-	case set == setNeutral && deal.mandate == nil && deal.unaccepted == "":
+	case set == setNeutral && deal.mandate == "" && deal.unaccepted == "":
 		e.add(PropELDealMandate, adapter.NotChecked, methodELDeal, "no approval proof: the deal capsule cites no "+TypeAP2Mandate+" (never reported as approved)", x)
-	case set == setNeutral && deal.mandate == nil:
+	case set == setNeutral && deal.mandate == "":
 		e.add(PropELDealMandate, adapter.NotChecked, methodELDeal, fmt.Sprintf("unresolved: the deal capsule's reference type %q is not an accepted approval proof; no approval proof is shown", deal.unaccepted), x)
 	case !ok:
 		e.add(PropELDealMandate, adapter.NotChecked, methodELDeal, "no mandate was supplied ("+RecordedMandate+")", x)
@@ -1356,7 +1383,7 @@ func (e *elCheck) dealRows(c *capsule, dealID string, held map[string]any, terms
 		}
 	default:
 		d, err := canonical.JSONDigest(mandate)
-		if err != nil || eff["request_digest"] != d {
+		if err != nil || !eff.RequestDigest.is(d) {
 			e.add(PropELDealMandate, adapter.Fail, methodELDeal, "the deal capsule's request_digest is not the JSON digest of the supplied mandate string", x)
 		} else {
 			e.add(PropELDealMandate, adapter.Pass, methodELDeal, "", x)
@@ -1375,8 +1402,8 @@ const (
 // dealRefs is what a commerce.deal capsule's references say.
 type dealRefs struct {
 	problems   []string
-	terms      any    // the terms capsule's digest
-	mandate    any    // the AP2 mandate reference's digest, nil without one
+	terms      string // the terms capsule's digest
+	mandate    string // the AP2 mandate reference's digest, empty without one
 	unaccepted string // the type of an approval proof this reader does not accept
 	badMandate bool   // an ap2.checkout_mandate reference that is not a SHA-256 typed digest
 }
@@ -1385,32 +1412,32 @@ type dealRefs struct {
 // terms capsule, exactly one protocol reference equal to response_digest and
 // of the protocol this reader reads (UCP), and at most one approval proof;
 // every entry is cited acted_on.
-func readDealRefs(refs []any, response string) dealRefs {
+func readDealRefs(refs []wireObj[capsuleRefWire], response string) dealRefs {
 	var out dealRefs
-	var capsules, protocols, proofs []map[string]any
+	var capsules, protocols, proofs []*capsuleRefWire
 	for i, rv := range refs {
-		rm, ok := rv.(map[string]any)
-		if !ok {
+		if rv.val == nil {
 			out.problems = append(out.problems, fmt.Sprintf("references[%d] is not an object", i))
 			continue
 		}
+		rm := rv.val
 		// Other members are AAC's own reference metadata (such as retention),
 		// which AAC's verifier checks; the extension reads identity and purpose.
-		if typ, _ := rm["type"].(string); typ == "" {
+		if !rm.Type.valid() || rm.Type.val == "" {
 			out.problems = append(out.problems, fmt.Sprintf("references[%d] has no type", i))
 			continue
 		}
-		if rm["digest_alg"] != "SHA-256" || !isHex64(rm["digest"]) {
+		if !rm.DigestAlg.is("SHA-256") || !isHex64(rm.Digest) {
 			out.problems = append(out.problems, fmt.Sprintf("references[%d] is not a SHA-256 typed digest reference", i))
-			if rm["type"] == TypeAP2Mandate {
+			if rm.Type.is(TypeAP2Mandate) {
 				out.badMandate = true
 			}
 			continue
 		}
-		if rm["citation_purpose"] != "acted_on" {
+		if !rm.CitationPurpose.is("acted_on") {
 			out.problems = append(out.problems, fmt.Sprintf("references[%d] is not cited acted_on", i))
 		}
-		switch rm["type"] {
+		switch rm.Type.val {
 		case "agent-action-capsule":
 			capsules = append(capsules, rm)
 		case TypeUCPCheckout, TypeACPCheckoutSession:
@@ -1422,23 +1449,23 @@ func readDealRefs(refs []any, response string) dealRefs {
 	if len(capsules) != 1 {
 		out.problems = append(out.problems, fmt.Sprintf("the deal capsule cites %d capsules, not the terms capsule alone", len(capsules)))
 	} else {
-		out.terms = capsules[0]["digest"]
+		out.terms = capsules[0].Digest.val
 	}
 	switch {
 	case len(protocols) != 1:
 		out.problems = append(out.problems, fmt.Sprintf("the deal capsule carries %d protocol references, not one", len(protocols)))
-	case protocols[0]["digest"] != response:
+	case protocols[0].Digest.val != response:
 		out.problems = append(out.problems, "the protocol reference does not equal response_digest")
-	case protocols[0]["type"] != TypeUCPCheckout:
-		out.problems = append(out.problems, fmt.Sprintf("the protocol reference names %v, not %s, the protocol that carried this checkout", protocols[0]["type"], TypeUCPCheckout))
+	case protocols[0].Type.val != TypeUCPCheckout:
+		out.problems = append(out.problems, fmt.Sprintf("the protocol reference names %v, not %s, the protocol that carried this checkout", protocols[0].Type.val, TypeUCPCheckout))
 	}
 	switch {
 	case len(proofs) > 1:
 		out.problems = append(out.problems, "the deal capsule cites more than one approval proof")
-	case len(proofs) == 1 && proofs[0]["type"] == TypeAP2Mandate:
-		out.mandate = proofs[0]["digest"]
+	case len(proofs) == 1 && proofs[0].Type.is(TypeAP2Mandate):
+		out.mandate = proofs[0].Digest.val
 	case len(proofs) == 1:
-		out.unaccepted, _ = proofs[0]["type"].(string)
+		out.unaccepted = proofs[0].Type.val
 		if out.unaccepted == "" {
 			out.unaccepted = "(no type)"
 		}
@@ -1447,8 +1474,8 @@ func readDealRefs(refs []any, response string) dealRefs {
 }
 
 func (e *elCheck) entryRows(c *capsule, kind, id, dealID string, deal *capsule, x map[string]string, anchor ruleSet) {
-	eff, _ := c.m["effect"].(map[string]any)
-	refs, _ := c.m["references"].([]any)
+	eff := c.doc.effect()
+	refs := c.doc.References.items
 
 	// Each record cites the deal capsule, as a whole reference.
 	switch {
@@ -1461,23 +1488,23 @@ func (e *elCheck) entryRows(c *capsule, kind, id, dealID string, deal *capsule, 
 	}
 
 	var problems []string
-	set := setOf(eff["type"], "order_entry")
+	set := setOf(eff.Type, "order_entry")
 	if p := purposeProblem(set, refs); p != "" {
 		problems = append(problems, p)
 	}
-	if p := typeProblem(eff["type"], "order_entry", set, anchor); p != "" {
+	if p := typeProblem(eff.Type, "order_entry", set, anchor); p != "" {
 		problems = append(problems, p)
 		if set != setNone {
 			e.mixed = true
 		}
 	}
-	if eff["status"] != "confirmed" {
+	if !eff.Status.is("confirmed") {
 		problems = append(problems, `effect.status is not "confirmed"`)
 	}
-	if eff["external_ref"] != dealID {
+	if !eff.ExternalRef.is(dealID) {
 		problems = append(problems, "effect.external_ref is not the order's deal id")
 	}
-	if _, has := eff["request_digest"]; has {
+	if eff.RequestDigest.present() {
 		problems = append(problems, "effect.request_digest is present")
 	}
 	entry, n := e.entry(kind, id)
@@ -1487,8 +1514,8 @@ func (e *elCheck) entryRows(c *capsule, kind, id, dealID string, deal *capsule, 
 	case n > 1:
 		problems = append(problems, "the snapshot has more than one "+kind+" "+id+": the reference names no single entry")
 	default:
-		d, err := canonical.JSONDigest(entry)
-		if err != nil || eff["response_digest"] != d {
+		d, err := jsonDigestRaw(entry)
+		if err != nil || !eff.ResponseDigest.is(d) {
 			problems = append(problems, "effect.response_digest is not the JSON digest of the entry exactly as the snapshot shows it")
 		}
 	}
@@ -1500,19 +1527,20 @@ func (e *elCheck) entryRows(c *capsule, kind, id, dealID string, deal *capsule, 
 }
 
 // entry finds the fulfillment event or adjustment a (kind, id) names.
-func (e *elCheck) entry(kind, id string) (any, int) {
-	var list []any
+func (e *elCheck) entry(kind, id string) (jsontext.Value, int) {
+	var list []wireRawObj[ucpEntryItem]
 	if kind == "fulfillment_event" {
-		f, _ := e.obj["fulfillment"].(map[string]any)
-		list, _ = f["events"].([]any)
+		if f := e.obj.Fulfillment.val; f != nil {
+			list = f.Events.items
+		}
 	} else {
-		list, _ = e.obj["adjustments"].([]any)
+		list = e.obj.Adjustments.items
 	}
-	var found any
+	var found jsontext.Value
 	n := 0
-	for _, v := range list {
-		if m, ok := v.(map[string]any); ok && m["id"] == id {
-			found = v
+	for _, item := range list {
+		if item.val != nil && item.val.ID.is(id) {
+			found = item.raw
 			n++
 		}
 	}
@@ -1552,19 +1580,7 @@ func evidenceLinkProperties() []adapter.Property {
 	return out
 }
 
-// extraKey returns a member of m that is not in allowed ("" when none): the
-// extension's schema gives every object additionalProperties false.
-func extraKey(m map[string]any, allowed ...string) (string, bool) {
-	for k := range m {
-		if !slices.Contains(allowed, k) {
-			return k, true
-		}
-	}
-	return "", false
-}
-
-// isHex64 reports whether v is a JSON string of 64 lowercase hexadecimal digits.
-func isHex64(v any) bool {
-	s, ok := v.(string)
-	return ok && hex64.MatchString(s)
+// isHex64 reports whether s is a JSON string of 64 lowercase hexadecimal digits.
+func isHex64(s wireStr) bool {
+	return s.valid() && hex64.MatchString(s.val)
 }

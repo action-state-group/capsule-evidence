@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/action-state-group/capsule-evidence/go/store/adapter"
-	"github.com/action-state-group/capsule-evidence/go/store/adapter/internal/ijson"
 )
 
 // Verdict is Judge's answer about a checkout that is waiting for payment.
@@ -87,9 +86,8 @@ func Judge(raw []byte, policy adapter.TrustPolicy) Judgement {
 
 	// Anything but one JSON object is refused here: the adapter also reads
 	// HTTP messages, whose body would skip the status and expiry checks below.
-	v, err := ijson.Parse(raw)
-	co, _ := v.(map[string]any)
-	if _, isOrder := co["checkout_id"]; err != nil || co == nil || isOrder {
+	co, err := parseUCPObject(raw)
+	if err != nil || co.CheckoutID.present() {
 		open = append(open, "the input is not a UCP checkout")
 	} else {
 		policy.KeySets = maps.Clone(policy.KeySets)
@@ -102,9 +100,9 @@ func Judge(raw []byte, policy adapter.TrustPolicy) Judgement {
 		case len(profile) > 0:
 			policy.KeySets[KeySetName] = profile
 		}
-		j.Properties = Adapter{}.Check(raw, policy)
-		if status, _ := co["status"].(string); status != statusReady {
-			open = append(open, fmt.Sprintf("the checkout's status is %q: only one that is %q can be valid, since this checks before payment", status, statusReady))
+		j.Properties = checkCheckoutObject(co, policy)
+		if co.Status.val != statusReady {
+			open = append(open, fmt.Sprintf("the checkout's status is %q: only one that is %q can be valid, since this checks before payment", co.Status.val, statusReady))
 		}
 		if failedOperation(co) {
 			open = append(open, `the response's ucp.status is not "success": the seller reports that the operation failed`)
@@ -146,21 +144,17 @@ func Judge(raw []byte, policy adapter.TrustPolicy) Judgement {
 
 // listsNoKeys reports a retained profile that is an object with no key at all.
 func listsNoKeys(profile []byte) bool {
-	v, err := ijson.Parse(profile)
-	o, isObject := v.(map[string]any)
-	if err != nil || !isObject {
+	p, err := parseIJSONObject[profileKeysWire](profile)
+	if err != nil {
 		return false
 	}
-	keys, _ := o["keys"].([]any)
-	return len(keys) == 0
+	return len(p.Keys.items) == 0
 }
 
 // failedOperation reports a response whose ucp.status is there and is not
 // "success", its default.
-func failedOperation(co map[string]any) bool {
-	u, _ := co["ucp"].(map[string]any)
-	status, present := u["status"]
-	return present && status != "success"
+func failedOperation(co *ucpObject) bool {
+	return co != nil && co.UCP.val != nil && co.UCP.val.Status.present() && !co.UCP.val.Status.is("success")
 }
 
 // rfc3339 is the form of an RFC 3339 time. time.Parse alone takes offsets such
@@ -168,13 +162,12 @@ func failedOperation(co map[string]any) bool {
 var rfc3339 = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$`)
 
 // expiry holds the checkout to its expires_at, when it states one.
-func (j *Judgement) expiry(co map[string]any, failed, open *[]string) {
-	stated, present := co["expires_at"]
-	if !present {
+func (j *Judgement) expiry(co *ucpObject, failed, open *[]string) {
+	if !co.ExpiresAt.present() {
 		j.Expiry = "no expiry was stated"
 		return
 	}
-	j.ExpiresAt, _ = stated.(string)
+	j.ExpiresAt = co.ExpiresAt.val
 	at, err := time.Parse(time.RFC3339, j.ExpiresAt)
 	switch {
 	case err != nil || !rfc3339.MatchString(j.ExpiresAt):
@@ -188,7 +181,7 @@ func (j *Judgement) expiry(co map[string]any, failed, open *[]string) {
 
 // noAuthorization says which of the two ways a checkout came to carry no
 // merchant authorization: AP2 is optional in UCP.
-func noAuthorization(co map[string]any) string {
+func noAuthorization(co *ucpObject) string {
 	if ap2Negotiated(co) {
 		return "the checkout lists AP2 and carries no merchant_authorization"
 	}

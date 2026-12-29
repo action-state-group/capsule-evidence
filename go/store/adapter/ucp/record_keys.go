@@ -31,12 +31,12 @@ var mldsaAlgorithms = map[string]int64{"ML-DSA-65": cosekey.AlgMLDSA65, "ML-DSA-
 // config that names only OKP/Ed25519 entries keeps the earlier rule instead:
 // the first entry UCP lets verify is the name's key, and a name with none is
 // an error.
-func readRecordKeys(ks keySet, kids []any) (keys []recordKey, passed []string, err error) {
+func readRecordKeys(ks keySet, kids []wireStr) (keys []recordKey, passed []string, err error) {
 	onlyEd25519 := !slices.ContainsFunc(ks, func(entry jwk) bool {
-		return !entry.isEd25519() && slices.Contains(kids, any(entry.kid))
+		return !entry.isEd25519() && slices.ContainsFunc(kids, func(k wireStr) bool { return k.is(entry.Kid.val) })
 	})
 	for _, k := range kids {
-		name, ok := k.(string)
+		name, ok := k.str()
 		if !ok {
 			return nil, nil, errors.New("config.record_kids has a member that is not a string")
 		}
@@ -45,7 +45,7 @@ func readRecordKeys(ks keySet, kids []any) (keys []recordKey, passed []string, e
 		}
 		var named keySet
 		for _, entry := range ks {
-			if entry.kid == name {
+			if entry.Kid.val == name {
 				named = append(named, entry)
 			}
 		}
@@ -79,44 +79,47 @@ func notAmongKeys(name string) error {
 	return errors.New("record_kids names " + quote(name) + ", which is not among keys[]")
 }
 
-func (k jwk) isEd25519() bool { return k.str("kty") == "OKP" && k.str("crv") == "Ed25519" }
+func (k jwk) isEd25519() bool { return k.Kty.is("OKP") && k.Crv.is("Ed25519") }
 
 func (k jwk) ed25519Key() (cosekey.Key, string) {
 	pub, err := k.publicKey()
 	if err != nil {
 		return cosekey.Key{}, err.Error()
 	}
-	// publicKey gives an OKP/Ed25519 entry no other type.
-	return cosekey.Key{Kty: cosekey.KtyOKP, Crv: cosekey.CrvEd25519, Pub: pub.(ed25519.PublicKey)}, ""
+	ed, ok := pub.(ed25519.PublicKey)
+	if !ok {
+		return cosekey.Key{}, "not an Ed25519 key"
+	}
+	return cosekey.Key{Kty: cosekey.KtyOKP, Crv: cosekey.CrvEd25519, Pub: ed}, ""
 }
 
 // recordKey reads the entry as a record key, or says why it is not one.
 func (k jwk) recordKey() (cosekey.Key, string) {
-	if _, ok, why := (keySet{k}).lookup(k.kid); !ok {
+	if _, ok, why := (keySet{k}).lookup(k.Kid.val); !ok {
 		return cosekey.Key{}, why
 	}
-	if use, present := k.raw["use"]; present && use != "sig" {
+	if k.Use.present() && !k.Use.is("sig") {
 		return cosekey.Key{}, `use is not "sig"`
 	}
 	switch {
 	case k.isEd25519():
 		return k.ed25519Key()
-	case k.str("kty") != "AKP":
-		kind := "kty " + quote(k.str("kty"))
-		if crv := k.str("crv"); crv != "" {
+	case !k.Kty.is("AKP"):
+		kind := "kty " + quote(k.Kty.val)
+		if crv := k.Crv.val; crv != "" {
 			kind += " crv " + quote(crv)
 		}
 		return cosekey.Key{}, kind + " is not a record key type: OKP/Ed25519 or AKP"
 	}
-	alg, ok := mldsaAlgorithms[k.str("alg")]
+	alg, ok := mldsaAlgorithms[k.Alg.val]
 	if !ok {
 		return cosekey.Key{}, "alg is not ML-DSA-65 or ML-DSA-87"
 	}
-	if _, present := k.raw["priv"]; present {
+	if k.Priv {
 		return cosekey.Key{}, "it carries priv, the private key"
 	}
 	size := cosekey.PublicKeySize(alg)
-	text := k.str("pub")
+	text := k.Pub.val
 	pub, err := b64url.DecodeString(text)
 	// The length of the text is checked too: the decoder skips CR and LF even
 	// when strict.

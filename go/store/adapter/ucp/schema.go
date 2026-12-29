@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io/fs"
 	"strings"
@@ -15,6 +16,8 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"golang.org/x/text/language"
 	"golang.org/x/text/message"
+
+	"github.com/action-state-group/capsule-evidence/go/store/adapter/internal/ijson"
 )
 
 // The UCP JSON schemas, vendored unchanged from
@@ -124,10 +127,17 @@ func loadSchemas() {
 	orderSchema, schemaErr = c.Compile(orderSchemaURL)
 }
 
-// validate validates a value returned by ijson.Parse against the checkout
-// (AP2-extended) or order schema. It returns a one-line reason on a
-// violation.
-func validate(order bool, v any) (ok bool, reason string, err error) {
+// validate validates raw I-JSON octets against the checkout (AP2-extended) or
+// order schema. It returns a one-line reason on an I-JSON or schema violation.
+func validate(order bool, raw []byte) (ok bool, reason string, err error) {
+	v, perr := ijson.Parse(raw)
+	if perr != nil {
+		return false, "not I-JSON: " + perr.Error(), nil
+	}
+	return validateValue(order, v)
+}
+
+func validateValue(order bool, v any) (ok bool, reason string, err error) {
 	schemaOnce.Do(loadSchemas)
 	if schemaErr != nil {
 		return false, "", schemaErr
@@ -137,7 +147,8 @@ func validate(order bool, v any) (ok bool, reason string, err error) {
 		sch = orderSchema
 	}
 	if verr := sch.Validate(v); verr != nil {
-		if ve, isVE := verr.(*jsonschema.ValidationError); isVE {
+		var ve *jsonschema.ValidationError
+		if errors.As(verr, &ve) {
 			return false, firstLeaf(ve), nil
 		}
 		return false, verr.Error(), nil

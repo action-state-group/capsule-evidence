@@ -17,7 +17,6 @@ import (
 
 	"github.com/action-state-group/capsule-evidence/go/httpsig"
 	"github.com/action-state-group/capsule-evidence/go/store/adapter"
-	"github.com/action-state-group/capsule-evidence/go/store/adapter/internal/ijson"
 )
 
 // The §4(e) properties of the Order Event Webhook, in declaration order.
@@ -198,9 +197,9 @@ var errNotHeld = errors.New("not held")
 // checkOrderBody reports §4(e) for an order body held without its request:
 // the webhook rows are NOT_PRESENT and native_check is NOT_PRESENT (§4(d),
 // §5).
-func checkOrderBody(v any, policy adapter.TrustPolicy) []adapter.PropertyResult {
+func checkOrderBody(order *ucpObject, policy adapter.TrustPolicy) []adapter.PropertyResult {
 	r := newRows()
-	r.orderSchema(v, nil)
+	r.orderSchema(order.raw)
 	for _, p := range []string{PropWebhookComponents, PropWebhookCoverage, PropWebhookDigest, PropWebhookKey, PropWebhookSignature} {
 		m := methodComponents
 		switch p {
@@ -220,20 +219,15 @@ func checkOrderBody(v any, policy adapter.TrustPolicy) []adapter.PropertyResult 
 	return r.out
 }
 
-func (r *rows) orderSchema(v any, parseErr error) {
+func (r *rows) orderSchema(raw []byte) {
+	ok, why, err := validate(true, raw)
 	switch {
-	case parseErr != nil:
-		r.add(PropOrderSchema, adapter.Fail, methodSchema, "not I-JSON: "+parseErr.Error())
+	case err != nil:
+		r.add(PropOrderSchema, adapter.NotChecked, methodSchema, "schemas unavailable: "+err.Error())
+	case ok:
+		r.add(PropOrderSchema, adapter.Pass, methodSchema, "")
 	default:
-		ok, why, err := validate(true, v)
-		switch {
-		case err != nil:
-			r.add(PropOrderSchema, adapter.NotChecked, methodSchema, "schemas unavailable: "+err.Error())
-		case ok:
-			r.add(PropOrderSchema, adapter.Pass, methodSchema, "")
-		default:
-			r.add(PropOrderSchema, adapter.Fail, methodSchema, why)
-		}
+		r.add(PropOrderSchema, adapter.Fail, methodSchema, why)
 	}
 }
 
@@ -251,8 +245,7 @@ func checkWebhook(raw []byte, policy adapter.TrustPolicy) []adapter.PropertyResu
 		return r.out
 	}
 	r := newRows()
-	body, perr := ijson.Parse(h.body)
-	r.orderSchema(body, perr)
+	r.orderSchema(h.body)
 
 	origin, agentErr := ucpAgentOrigin(h)
 	labels, inputs, sigs, sfErr := signatureHeaders(h)

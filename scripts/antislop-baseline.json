@@ -62,12 +62,6 @@
   "noadhoctypeswitch": 1,
   "noanyreturn": 2
  },
- "go/store/adapter/ucp": {
-  "noanyreturn": 1,
-  "noerrorassert": 1,
-  "nountypedmap": 26,
-  "safetyassert": 4
- },
  "go/store/internal/shelfscript": {
   "noanyreturn": 14,
   "nountypedmap": 3,
