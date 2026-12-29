@@ -233,11 +233,11 @@ func applyReader(env *AssessEnv, reader ExtensionReader, ctx *ExtensionContext, 
 	// The reader gets its own copy of everything the core reported or still
 	// reads (the member bundle a composed container checks after this call
 	// included), so nothing it does can change what the core found.
-	ctx.Value = deepCopy(ctx.Value).(map[string]interface{})
-	ctx.Result = deepCopy(ctx.Result).(aacbundle.VerificationResult)
-	ctx.Witnesses = deepCopy(ctx.Witnesses).(aacbundle.ClaimResult)
-	ctx.Receipts = deepCopy(ctx.Receipts).([]map[string]any)
-	ctx.SignatureStates = deepCopy(ctx.SignatureStates).(map[string]string)
+	ctx.Value = deepCopy(ctx.Value)
+	ctx.Result = deepCopy(ctx.Result)
+	ctx.Witnesses = deepCopy(ctx.Witnesses)
+	ctx.Receipts = deepCopy(ctx.Receipts)
+	ctx.SignatureStates = deepCopy(ctx.SignatureStates)
 	var reported []map[string]any
 	add := func(from []aacbundle.ClaimResult) []map[string]any {
 		out := readerClaims(name, from, &claims)
@@ -301,11 +301,16 @@ func applyReader(env *AssessEnv, reader ExtensionReader, ctx *ExtensionContext, 
 // deepCopy is v with every map, slice, pointer and interface value copied, so
 // the copy shares no memory with v (unexported struct fields keep their
 // shallow copy).
-func deepCopy(v any) any {
-	if v == nil {
-		return nil
+func deepCopy[T any](v T) T {
+	rv := reflect.ValueOf(v)
+	if !rv.IsValid() {
+		var zero T
+		return zero
 	}
-	return deepCopyValue(reflect.ValueOf(v)).Interface()
+	if out, ok := deepCopyValue(rv).Interface().(T); ok {
+		return out
+	}
+	return v
 }
 
 func deepCopyValue(v reflect.Value) reflect.Value {
