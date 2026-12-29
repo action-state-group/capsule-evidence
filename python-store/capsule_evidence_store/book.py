@@ -2025,7 +2025,11 @@ def _without_unread_detail(reply: Message) -> Reply | None:
     """A refusal whose ``detail`` is not a text string, read as the refusal
     without it; ``detail`` is outside the signed members (profile §6.3)."""
     value = _decoded_or_none(reply)
-    if not isinstance(value, dict) or "artifact_digest" in value or isinstance(value.get("detail", ""), str):
+    if not isinstance(value, dict) or "artifact_digest" in value or "detail" not in value:
+        return None
+    # That reading keeps a JSON number as text: the type is read off the octets.
+    given = json.loads(reply.octets) if reply.media_type == MEDIA_TYPE_JSON else value
+    if isinstance(given["detail"], str):
         return None
     del value["detail"]
     try:
