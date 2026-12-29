@@ -106,8 +106,8 @@ by a channel you trust.
 `capsulectl verify --profile me` checks your own store: every record, log
 position and original.
 
-A countersignature over a bundle is checked against a countersigner list you
-choose; none is built in. The hosted countersigner at countersign.actionstate.ai
+`countersign verify` names a bundle's countersigner from a list you choose;
+none is built in. The hosted countersigner at countersign.actionstate.ai
 publishes its own:
 
 ```bash
