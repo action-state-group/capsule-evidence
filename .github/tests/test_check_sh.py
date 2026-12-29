@@ -1460,7 +1460,7 @@ class LightRunTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.dir)
         self.repo = self.dir / "repo"
         for name in ("scripts/check.sh", "scripts/check-reap.sh", ".github/scripts/examples.sh",
-                     ".github/workflows/rust.yml", "ts/test/aac-pin.ts"):
+                     ".github/workflows/rust.yml", "ts/test/aac-pin.ts", "scripts/antislop.py", ".custom-gcl.yml"):
             (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, self.repo / name)
         (self.repo / "go").mkdir()
@@ -1502,8 +1502,10 @@ class LightRunTests(unittest.TestCase):
             (stubs / tool).chmod(0o755)
         _hide_mounts(stubs)
         # ASG_CHECK_BASE, when this run has one, names a commit of the real repository.
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("DOCKER_", "GIT_", "ASG_CHECK_"))}
-        self.env = {**env, "HOME": str(self.dir), "CALLS": str(self.calls), "GO_CALLS": str(self.go_calls),
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("DOCKER_", "GIT_", "ASG_CHECK_", "ANTISLOP_"))}
+        # An empty temporary directory: antislop.py finds no linter it built.
+        (self.dir / "tmp").mkdir()
+        self.env = {**env, "TMPDIR": str(self.dir / "tmp"), "HOME": str(self.dir), "CALLS": str(self.calls), "GO_CALLS": str(self.go_calls),
                     "LOCAL": self.local, "CAPSULE_EMIT_CHECK_CACHE": str(self.dir / "cache"),
                     "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": f"url.{aac}.insteadOf",
                     "GIT_CONFIG_VALUE_0": "https://github.com/action-state-group/agent-action-capsule.git",
@@ -1537,6 +1539,46 @@ class LightRunTests(unittest.TestCase):
         self.assertIn("==> lanes: lints\n", p.stdout)
         self.assertIn(f"==> docker: {self.local}\n", p.stdout)
         self.assertEqual(self._docker_runs(), [])
+
+    def _antislop(self, script=None):
+        """A committed docs change on top of origin/main, with scripts/antislop.py replaced there by script."""
+        if script is not None:
+            (self.repo / "scripts/antislop.py").write_text(script)
+            _git("commit", "-q", "-am", "fake linter", cwd=self.repo)
+        _git("update-ref", "refs/remotes/origin/main", "HEAD", cwd=self.repo)
+        (self.repo / "README.md").write_text("x\n")
+        _git("add", "README.md", cwd=self.repo)
+        _git("commit", "-q", "-s", "-m", "change", cwd=self.repo)
+        return self._check()
+
+    def _installed(self, status):
+        return self._antislop("import sys\ndef run(*a, **k): pass\ndef binary(): return 'built'\n"
+                              "if __name__ == '__main__':\n"
+                              f"    open({str(self.dir / 'antislop-args')!r}, 'w').write(' '.join(sys.argv[1:]))\n"
+                              f"    sys.exit({status})\n")
+
+    def test_an_absent_antislop_linter_is_a_visible_skip(self):
+        p = self._antislop()
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("skip  antislop: the linter is not installed", p.stdout)
+
+    def test_an_installed_antislop_linter_checks_against_the_merge_base(self):
+        p = self._installed(0)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("ok    antislop", p.stdout)
+        base = _git("rev-parse", "HEAD~1", cwd=self.repo)
+        self.assertEqual((self.dir / "antislop-args").read_text(), f"check --base {base}")
+
+    def test_an_antislop_finding_fails_the_check(self):
+        p = self._installed(1)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("FAIL  antislop", p.stdout)
+
+    def test_a_broken_antislop_script_fails_rather_than_skips(self):
+        p = self._antislop("raise ImportError('broken')\n")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("FAIL  antislop (cannot tell", p.stdout)
+        self.assertNotIn("skip  antislop", p.stdout)
 
     def test_a_go_change_tests_its_package_against_the_databases_it_started(self):
         _git("update-ref", "refs/remotes/origin/main", "HEAD", cwd=self.repo)

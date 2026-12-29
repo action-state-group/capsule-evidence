@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-# The anti-slop-go floor (scripts/antislop.py): its 8 default rules on every Go module, tests included.
+# The anti-slop-go floor (scripts/antislop.py): its 8 default rules on every Go module.
 # A finding already counted in scripts/antislop-baseline.json is allowed until it is removed; no new one is.
+# The floor counts shipped code: in _test.go files only nomonkeypatch applies (the exclusion below).
 version: "2"
 linters:
   default: none
@@ -11,6 +12,13 @@ linters:
         type: module
         description: Rejects low-evidence Go patterns.
         original-url: github.com/JacobJNilsson/anti-slop-go
+  # Every rule the plugin can report, except nomonkeypatch: a test that asserts the wrong shape fails on its own,
+  # a test that patches a global does not. A rule added to the plugin applies to test files until listed here.
+  exclusions:
+    rules:
+      - path: _test\.go$
+        linters: [antislop]
+        text: "^(noadhoctypeswitch|noanyparam|noanyreturn|noerrorassert|nointerfacereturn|nolaundering|noreflect|nountypedmap|safetyassert|fullstructcomp|errsemantics|separategotwant|justifypanic): "
 # Written exceptions, each with its reason: none yet.
 issues:
   max-issues-per-linter: 0
