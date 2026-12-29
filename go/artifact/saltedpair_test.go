@@ -45,6 +45,7 @@ func signedRecord(t *testing.T, mark string, committed, content []byte) (Record,
 	require.NoError(t, json.Unmarshal(sealed.Payload, &capsule))
 	delete(capsule, "capsule_id")
 	if mark != "" {
+		// Seal writes both members as objects for a record with a payload.
 		capsule["model_attestation"].(map[string]any)["compute_attestation"].(map[string]any)["agent_input_commitment"] = mark
 	}
 	id, err := emit.DigestJSON(capsule)

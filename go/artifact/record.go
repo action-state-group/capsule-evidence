@@ -205,7 +205,7 @@ func verify(record Record, trusted []ed25519.PublicKey, o options) (map[string]A
 			}
 			// The mark says how the digest was taken, so it is read first: under
 			// one this reader does not know the content is not checked.
-			mark := commitmentAt(capsule, a.Binding)
+			mark := commitmentAt(record.Capsule, a.Binding)
 			if a.Binding != "" && (mark == "" || mark == emit.CommitmentSaltedPair) {
 				digest, digestErr := emit.DigestJSON(json.RawMessage(a.Content))
 				if digestErr != nil || digest != committed {
@@ -372,17 +372,25 @@ func verifyPadding(id string, padding map[string]any) error {
 	return nil
 }
 
-// commitmentAt is the commitment mark of an agent input or output digest, "" for
-// none. A mark that is not a string is one no reader knows.
-func commitmentAt(capsule map[string]any, field DigestField) string {
+// commitmentAt is the commitment mark of an agent input or output digest in the
+// verified capsule bytes, "" for none. A mark that is not a string is one no
+// reader knows. Member names are read exactly, through maps.
+func commitmentAt(encoded json.RawMessage, field DigestField) string {
 	name := map[DigestField]string{PayloadDigest: "agent_input_commitment", AgentOutputDigest: "agent_output_commitment"}[field]
-	ma, _ := capsule["model_attestation"].(map[string]any)
-	compute, _ := ma["compute_attestation"].(map[string]any)
-	value, marked := compute[name]
-	if !marked {
-		return ""
+	member := encoded
+	for _, key := range []string{"model_attestation", "compute_attestation", name} {
+		var object map[string]json.RawMessage
+		if json.Unmarshal(member, &object) != nil {
+			return ""
+		}
+		value, present := object[key]
+		if !present {
+			return ""
+		}
+		member = value
 	}
-	if mark, ok := value.(string); ok && mark != "" {
+	var mark string
+	if json.Unmarshal(member, &mark) == nil && mark != "" {
 		return mark
 	}
 	return "?"
