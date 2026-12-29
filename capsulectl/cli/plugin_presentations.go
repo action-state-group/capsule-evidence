@@ -113,7 +113,8 @@ type PresentationModule struct {
 	ID         string
 	TrustClass string
 	Manifest   map[string]interface{} //nolint:antislop // exported field kept, page builders read it; typed form Document
-	// Document is the manifest, typed.
+	// Document is the manifest, typed, for reading. Write Manifest, not this:
+	// this drops an empty list under forbids.
 	Document PresentationManifest `json:"-"`
 	Script   *PresentationFile
 	Styles   []PresentationFile
