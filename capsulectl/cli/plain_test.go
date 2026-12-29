@@ -188,7 +188,7 @@ func TestAResultFollowedByAFailure(t *testing.T) {
 }
 
 // A bundle written to --out whose result is only the notice to older readers
-// names the file and the next step.
+// names the next step; stderr names the file.
 func TestAWrittenBundleNamesTheNextStep(t *testing.T) {
 	cmd := &cobra.Command{Use: "bundle"}
 	cmd.Flags().String("out", "", "")
@@ -196,7 +196,7 @@ func TestAWrittenBundleNamesTheNextStep(t *testing.T) {
 	(&cobra.Command{Use: "capsulectl"}).AddCommand(cmd)
 	out, ok := plainResult(cmd, []byte(`{"spec_version":"capsule-cli-result/v1","reader_notice":"older readers"}`))
 	require.True(t, ok)
-	assert.Equal(t, "Wrote b.json.\nNext: capsulectl verify --bundle b.json\n", out)
+	assert.Equal(t, "Next: capsulectl verify --bundle b.json\n", out)
 }
 
 // With the switch a terminal gets the error object a pipe gets.

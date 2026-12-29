@@ -169,7 +169,7 @@ func TestBundleAndDiscloseWarnAboutOlderReaders(t *testing.T) {
 
 				code, stdout, stderr := run("--out", path("b.json"))
 				require.Equal(t, 0, code, stderr)
-				assert.Equal(t, line, stderr)
+				assert.Equal(t, line+"Wrote "+path("b.json")+".\n", stderr)
 				if line == "" {
 					assert.Empty(t, stdout)
 				} else {
@@ -188,7 +188,7 @@ func TestBundleAndDiscloseWarnAboutOlderReaders(t *testing.T) {
 
 				code, _, stderr = run("--html", path("page.html"), "--out", path("with-page.json"))
 				require.Equal(t, 0, code, stderr)
-				assert.Equal(t, line, stderr, "once for both files")
+				assert.Equal(t, line+"Wrote "+path("page.html")+".\nWrote "+path("with-page.json")+".\n", stderr, "the notice once for both files")
 
 				code, stdout, stderr = run("--out", path("b.json"))
 				assert.Equal(t, 2, code)
@@ -230,6 +230,7 @@ func TestReaderNoticeOnALateFailure(t *testing.T) {
 		code, stdout, stderr := runCapsulectl(t, "bundle", "--profile", r.p.Name, "--root", root, "--out", out)
 		assert.NotEqual(t, 0, code)
 		assert.Equal(t, 1, strings.Count(stderr, readerNotice), stderr)
+		assert.Equal(t, 1, strings.Count(stderr, "Wrote "+out+".\n"), stderr)
 		assert.FileExists(t, out)
 		assert.NotContains(t, printedErrorObject(t, stdout), "reader_notice")
 	}

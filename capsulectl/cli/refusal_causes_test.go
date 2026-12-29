@@ -98,7 +98,7 @@ func TestBundleOutputChecksKeepThePageRefusalFallback(t *testing.T) {
 	out := filepath.Join(dir, "b.json")
 	code, stdout, stderr := runCapsulectl(t, "bundle", "--profile", "rep", "--root", root, "--html", html, "--out", out)
 	assert.Equal(t, 3, code, stdout)
-	assert.Equal(t, "capsulectl: "+ErrPartial.Error()+": no page written: its report would show 0 of 1 rows, because the records its rows cite are not in this bundle\n", stderr)
+	assert.Equal(t, "Wrote "+out+".\ncapsulectl: "+ErrPartial.Error()+": no page written: its report would show 0 of 1 rows, because the records its rows cite are not in this bundle\n", stderr)
 	assert.FileExists(t, out, "the JSON is still written")
 
 	entries := len(d.logIDs())

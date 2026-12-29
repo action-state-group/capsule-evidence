@@ -108,20 +108,18 @@ func readOnly[T any](result []byte, v *T) bool {
 }
 
 // wroteBundle names the next step for a bundle written to --out. The result
-// carries at most the notice about older readers, which stderr already says.
+// carries at most the notice about older readers, which stderr already says,
+// as it names the file (sayWrote).
 func wroteBundle(c *cobra.Command, result []byte) string {
 	var r struct {
 		ReaderNotice json.RawMessage `json:"reader_notice"`
 	}
 	out, _ := c.Flags().GetString("out")
-	if out == "" || !readOnly(result, &r) {
+	// No command can name an unsafe path.
+	if out == "" || out != terminalSafe(out) || !readOnly(result, &r) {
 		return ""
 	}
-	if out != terminalSafe(out) {
-		// No command can name it safely.
-		return "Wrote " + terminalSafe(out) + "."
-	}
-	return "Wrote " + out + ".\nNext: capsulectl verify --bundle " + shellWord(out)
+	return "Next: capsulectl verify --bundle " + shellWord(out)
 }
 
 // shellWord is s as one word of a printed command line.
