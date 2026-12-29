@@ -181,6 +181,10 @@ fn a_member_a_capsule_cannot_carry_appends_nothing() {
         let e = book.append(&entry(&[(name, value)])).unwrap_err();
         assert!(matches!(e, ShelfError::Invalid(_)), "{name}: {e}");
     }
+    // Canonical by itself, one level too deep inside the capsule.
+    let too_deep = (0..128).fold(json!(1), |inner, _| json!([inner]));
+    let e = book.append(&entry(&[("x", too_deep)])).unwrap_err();
+    assert!(matches!(e, ShelfError::Invalid(_)), "{e}");
     assert_eq!(book.size(), 0);
 }
 
