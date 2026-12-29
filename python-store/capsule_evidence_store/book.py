@@ -1277,12 +1277,17 @@ class Book:
         except InvalidError as why:
             raise self._note_unverified(request_record_id, "", why) from None
         digest = _digest(reply.octets)
+        unread: list[str] = []
         try:
             parsed = parse_reply(reply)
         except InvalidError as why:
-            if reply.media_type in (MEDIA_TYPE_JSON, MEDIA_TYPE_CBOR) and _claims_an_answer(reply):
+            parsed = _without_unread_detail(reply)
+            if parsed is not None:
+                unread = ["detail"]
+            elif reply.media_type in (MEDIA_TYPE_JSON, MEDIA_TYPE_CBOR) and _claims_an_answer(reply):
                 raise self._note_unverified(request_record_id, digest, why) from None
-            raise
+            else:
+                raise
         carried = carried_receipts(_decoded(reply), parsed.envelope.anchor_digest if parsed.envelope else "")
         with self._lock:
             sent = self._sent(request_record_id)
@@ -1300,6 +1305,8 @@ class Book:
             self._flush_pending()
             if self._outcome_recorded(request_record_id):
                 raise InvalidError(f"an outcome is already recorded for request {sent.digest}")
+            if unread:
+                statement = {**statement, "unread": unread}
             return self._append(Entry(RECORD_TYPE_RESPONSE, OBSERVED_EVENT, links=(Link(CITES, request_record_id),),
                                       statement=statement, payloads=(reply.octets,)))
 
@@ -2012,6 +2019,20 @@ def _claims_an_answer(reply: Message) -> bool:
     transport condition."""
     value = _decoded_or_none(reply)
     return isinstance(value, dict) and ("artifact_digest" in value or "reason" in value)
+
+
+def _without_unread_detail(reply: Message) -> Reply | None:
+    """A refusal whose ``detail`` is not a text string, read as the refusal
+    without it; ``detail`` is outside the signed members (profile §6.3)."""
+    value = _decoded_or_none(reply)
+    if not isinstance(value, dict) or "artifact_digest" in value or isinstance(value.get("detail", ""), str):
+        return None
+    del value["detail"]
+    try:
+        parsed = parse_reply(Message(jcs(value)))
+    except (InvalidError, TypeError, ValueError):
+        return None
+    return parsed if parsed.refusal is not None else None
 
 
 def _verify_reply(sent: _Sent, parsed: Reply, keys: ResponderKeys, carried: list[dict]) -> dict:

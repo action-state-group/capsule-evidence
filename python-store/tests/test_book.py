@@ -1063,3 +1063,15 @@ def test_a_new_sqlite_log_has_the_mmr01_leaf(tmp_path):
         (node0,) = connection.execute("SELECT node FROM cll_nodes WHERE log_id = 'leaf-log' AND position = 0").fetchone()
     assert bytes(node0) == core.leaf_for(core.LEAF_FORMAT_MMR01, 0, bytes.fromhex(record_id))
     assert checkpoint.root == node0.hex()
+
+
+def test_a_refusal_with_an_unreadable_detail_is_still_the_outcome(clock, responder):
+    r, records = responder
+    q = book(clock, "requester")
+    sent, reply = ask(q, r, eb.Subject("record", "0" * 64))
+    assert reply.refusal is not None
+    octets = json.dumps({**json.loads(reply.message.octets), "detail": 7}).encode()
+    record = q.record_response(sent.record_id, eb.Message(octets), keys_of(r))
+    statement = record.header.statement
+    assert (statement["outcome"], statement["unread"]) == (eb.OUTCOME_REFUSAL, ["detail"])
+    assert q.reply_octets(record.record_id) == octets
