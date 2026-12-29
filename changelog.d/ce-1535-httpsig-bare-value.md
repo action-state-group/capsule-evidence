@@ -1,0 +1,3 @@
+### Changed (go): `httpsig` bare items use `BareValue`; `Member.Param` and `SerializeBare` changed (#1535)
+
+In `github.com/action-state-group/capsule-evidence/go/httpsig`, `Member.Param`, `SerializeBare`, `Param.Val`, and `Item.Val` now use the typed `BareValue` struct (`BareKind`, `IntValue`/`StringValue`/`TokenValue`/`BytesValue`/`BoolValue`, and `Kind`/`As*` accessors) instead of `any`. This is a breaking API change: callers of `Member.Param`, `SerializeBare`, `Param.Val`, or `Item.Val` must change to construct and read `BareValue`. `Sign`, `Verify`, `ContentDigest`, and `TargetURI` are unchanged.
