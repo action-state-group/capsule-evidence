@@ -154,8 +154,9 @@ use `NewEd25519SigningIdentity`);
 identity keeps working (the example above uses one). `NewMLDSA65SigningIdentity` and
 `NewMLDSA87SigningIdentity` take a `*mldsa.PrivateKey` and sign with ML-DSA-65
 (-49) or ML-DSA-87 (-50) instead. `NewSigningIdentity` takes an external signer
-of any of the three algorithms. For the CNSA 2.0 profile, sign with the identity
-`WithCNSA2` returns (it leaves the original unchanged):
+of any of the three algorithms. For a SHA-384 `kid`, as the CNSA 2.0 profile asks,
+sign with the identity `WithCNSA2` returns (it leaves the original unchanged).
+Capsule ids stay SHA-256, so the record is not a CNSA 2.0 profile record:
 
 ```go
 identity, err = identity.WithCNSA2() // ML-DSA-87 only

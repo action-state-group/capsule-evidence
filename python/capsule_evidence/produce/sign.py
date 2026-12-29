@@ -53,8 +53,9 @@ class SigningIdentity:
     construction and signature creation.
 
     ``private_key`` is an ``Ed25519PrivateKey``, ``MLDSA65PrivateKey`` or
-    ``MLDSA87PrivateKey``. ``cnsa2`` selects the CNSA 2.0 profile, ML-DSA-87
-    only: ``kid`` is then the SHA-384 thumbprint."""
+    ``MLDSA87PrivateKey``. ``cnsa2`` (ML-DSA-87 only) makes ``kid`` the SHA-384
+    thumbprint. Capsule ids and other digests stay SHA-256, so the record is
+    not a CNSA 2.0 profile record."""
 
     __slots__ = ("_private_key", "_alg", "_public_key", "_key_id")
 
@@ -131,8 +132,9 @@ def new_mldsa65_signing_identity(private_key: bytes | Any) -> SigningIdentity:
 
 def new_mldsa87_signing_identity(private_key: bytes | Any, *, cnsa2: bool = False) -> SigningIdentity:
     """Construct an ML-DSA-87 signing identity from an ``MLDSA87PrivateKey`` or
-    its 32-byte seed; ``cnsa2`` selects the CNSA 2.0 profile, so one key can
-    appear under two ``key_id`` values. See
+    its 32-byte seed; ``cnsa2`` makes ``kid`` the SHA-384 thumbprint (digests
+    stay SHA-256: not a CNSA 2.0 profile record), so one key can appear under
+    two ``key_id`` values. See
     :func:`new_mldsa65_signing_identity` for verification."""
     return SigningIdentity(_mldsa_private_key("ML-DSA-87", private_key), cnsa2=cnsa2)
 
