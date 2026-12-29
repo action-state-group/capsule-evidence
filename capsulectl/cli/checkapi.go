@@ -161,9 +161,9 @@ func CheckActionDigest(name, payloadDigest string, argv []string, program, cwd s
 	return checkActionDigest(name, payloadDigest, argv, program, cwd, context)
 }
 
-func (c Checker) request(kind, digest string, payload map[string]any, idPrefix ...string) (Request, error) {
-	if len(digest) < 16 {
-		return Request{}, InputError("the action digest must be the 64 hex characters CheckActionDigest returns")
+func (c Checker) request(kind, digest string, payload map[string]any, idPrefix ...string) (Request, error) { //nolint:antislop // a JSON object of the caller's own members, with kind added
+	if err := checkDigestLength(digest); err != nil {
+		return Request{}, err
 	}
 	payload = maps.Clone(payload)
 	if payload == nil {
@@ -174,11 +174,24 @@ func (c Checker) request(kind, digest string, payload map[string]any, idPrefix .
 	if err != nil {
 		return Request{}, err
 	}
-	now := time.Now().UTC()
 	prefix := kind
 	if len(idPrefix) > 0 {
 		prefix = idPrefix[0]
 	}
+	return c.sealRequest(prefix, digest, body), nil
+}
+
+func checkDigestLength(digest string) error {
+	if len(digest) < 16 {
+		return InputError("the action digest must be the 64 hex characters CheckActionDigest returns")
+	}
+	return nil
+}
+
+// sealRequest is the seal request for a check payload; digest has passed
+// checkDigestLength.
+func (c Checker) sealRequest(prefix, digest string, body []byte) Request {
+	now := time.Now().UTC()
 	return Request{
 		Version: "capsule-seal-request/v1",
 		Capsule: emit.Input{
@@ -189,7 +202,25 @@ func (c Checker) request(kind, digest string, payload map[string]any, idPrefix .
 			Timestamp:  now,
 		},
 		Payload: body,
-	}, nil
+	}
+}
+
+// answerPayload is the payload of an answer capsule. Its fields are in the
+// order of their JSON names, the order the payload has always had. A conforming
+// answer carries Answer, Plugin and Reasons; a failure carries Failure and
+// FailureDetail.
+type answerPayload struct {
+	ActionDigest       string         `json:"action_digest"`
+	Answer             *CheckAnswer   `json:"answer,omitempty"`
+	EffectiveDecision  string         `json:"effective_decision"`
+	Failure            string         `json:"failure,omitempty"`
+	FailureDetail      *string        `json:"failure_detail,omitempty"`
+	InputSHA256        string         `json:"input_sha256"`
+	Kind               string         `json:"kind"`
+	Plugin             *CheckPluginID `json:"plugin,omitempty"`
+	RawOutputSHA256    string         `json:"raw_output_sha256"`
+	RawOutputTruncated bool           `json:"raw_output_truncated,omitempty"`
+	Reasons            *[]CheckReason `json:"reasons,omitempty"`
 }
 
 // SealAnswer seals the plugin's outcome as the answer capsule of the log. It
@@ -200,30 +231,32 @@ func (c Checker) request(kind, digest string, payload map[string]any, idPrefix .
 // failure class is sealed as a refuse. The action must not run unless this
 // returns without error.
 func (c Checker) SealAnswer(ctx context.Context, actionDigest string, out CheckOutcome) (string, error) {
-	answer := map[string]any{"action_digest": actionDigest, "input_sha256": out.InputSHA256, "raw_output_sha256": ""}
+	answer := answerPayload{ActionDigest: actionDigest, InputSHA256: out.InputSHA256, Kind: checkAnswerKind}
 	if out.Failure != CheckFailureUnavailable { // an unavailable plugin never ran: no output to digest
-		answer["raw_output_sha256"] = checkSHA256Hex(out.Raw)
+		answer.RawOutputSHA256 = checkSHA256Hex(out.Raw)
 	}
 	var agentOutput json.RawMessage
 	if out.Failure != "" {
-		answer["effective_decision"] = DecisionRefuse
-		answer["failure"], answer["failure_detail"] = out.Failure, out.Detail
-		if out.Truncated {
-			answer["raw_output_truncated"] = true
-		}
+		answer.EffectiveDecision = DecisionRefuse
+		answer.Failure, answer.FailureDetail = out.Failure, &out.Detail
+		answer.RawOutputTruncated = out.Truncated
 	} else {
 		parsed, err := ParseCheckAnswer(out.Raw)
 		if err != nil {
 			return "", fmt.Errorf("the outcome has no conforming answer bytes: %w", err)
 		}
-		answer["effective_decision"] = parsed.Decision
-		answer["answer"], answer["plugin"], answer["reasons"] = parsed, parsed.Plugin, parsed.Reasons
+		answer.EffectiveDecision = parsed.Decision
+		answer.Answer, answer.Plugin, answer.Reasons = &parsed, &parsed.Plugin, &parsed.Reasons
 		agentOutput = json.RawMessage(out.Raw)
 	}
-	req, err := c.request(checkAnswerKind, actionDigest, answer)
+	if err := checkDigestLength(actionDigest); err != nil {
+		return "", err
+	}
+	body, err := json.Marshal(answer)
 	if err != nil {
 		return "", err
 	}
+	req := c.sealRequest(checkAnswerKind, actionDigest, body)
 	req.AgentOutput = agentOutput
 	pub, err := c.publish(ctx, req)
 	if err != nil {
@@ -258,7 +291,8 @@ func (c Checker) identityLog() (CheckIdentityLog, error) {
 // ownKeys are the public keys of what the checker signs with.
 func (c Checker) ownKeys() (ed []ed25519.PublicKey, cose []cosekey.Key) {
 	if c.Identity == nil || len(c.Key) != 0 {
-		ed = append(ed, c.Key.Public().(ed25519.PublicKey))
+		public, _ := c.Key.Public().(ed25519.PublicKey) // always one
+		ed = append(ed, public)
 	}
 	if c.Identity != nil {
 		if c.Identity.Algorithm() == algorithmEdDSA {
@@ -275,7 +309,7 @@ func (c Checker) ownKeys() (ed []ed25519.PublicKey, cose []cosekey.Key) {
 // answer_capsule_id and human_answer_capsule_id (it ran on a person's answer)
 // gets the signed action_id prefix check-release:<answer id>, which is how
 // the answer is later found spent even when the payload is purged.
-func (c Checker) ActionRecordRequest(actionDigest string, record map[string]any) (Request, error) {
+func (c Checker) ActionRecordRequest(actionDigest string, record map[string]any) (Request, error) { //nolint:antislop // the record is the caller's own JSON object
 	var idPrefix []string
 	if id, ok := record["answer_capsule_id"].(string); ok && record["human_answer_capsule_id"] != nil {
 		idPrefix = []string{checkReleasePrefix + id}
@@ -287,7 +321,7 @@ func (c Checker) ActionRecordRequest(actionDigest string, record map[string]any)
 // frozen one, set even when publishing fails: after an action that already
 // ran, the caller reports it pending and completes it later with
 // PublishFrozen, and nothing runs again.
-func (c Checker) SealActionRecord(ctx context.Context, actionDigest string, record map[string]any) (Publication, Request, error) {
+func (c Checker) SealActionRecord(ctx context.Context, actionDigest string, record map[string]any) (Publication, Request, error) { //nolint:antislop // the record is the caller's own JSON object
 	req, err := c.ActionRecordRequest(actionDigest, record)
 	if err != nil {
 		return Publication{}, req, err
@@ -314,7 +348,7 @@ func (c Checker) PublishFrozen(ctx context.Context, req Request) (Publication, e
 // payload is not found.
 func (c Checker) FindActionRecord(ctx context.Context, answerCapsuleID, humanAnswerCapsuleID string) (id string, found bool, err error) {
 	own, ownCOSE := c.ownKeys()
-	err = checkScan(ctx, c.Log, func(rid string, rec artifact.Record, _ map[string]any) bool {
+	err = checkScan(ctx, c.Log, func(rid string, rec artifact.Record, _ map[string]any) bool { //nolint:antislop // any record's payload: any JSON object
 		m, verr := verifiedPayload(rec, own, ownCOSE...)
 		if verr == nil {
 			human, _ := m["human_answer_capsule_id"].(string)
@@ -451,6 +485,13 @@ func (c Checker) claim(ctx context.Context, answer artifact.Record) (string, err
 	return id, nil
 }
 
+// claimPayload is the payload of a claim capsule, in the order of its JSON
+// names: the claim's capsule id depends on these bytes.
+type claimPayload struct {
+	AnswerCapsuleID string `json:"answer_capsule_id"`
+	Kind            string `json:"kind"`
+}
+
 // claimRecord is the claim capsule for an ask_human answer: deterministic, so
 // every claimant, and a later reader, derives the same capsule id.
 func (c Checker) claimRecord(answer artifact.Record) (artifact.Record, error) {
@@ -463,7 +504,7 @@ func (c Checker) claimRecord(answer artifact.Record) (artifact.Record, error) {
 	if err != nil {
 		return artifact.Record{}, InputError("the check answer carries no readable timestamp")
 	}
-	body, _ := json.Marshal(map[string]any{"kind": checkClaimKind, "answer_capsule_id": answer.CapsuleID})
+	body, _ := json.Marshal(claimPayload{AnswerCapsuleID: answer.CapsuleID, Kind: checkClaimKind})
 	req := Request{
 		Version: "capsule-seal-request/v1",
 		Capsule: emit.Input{ActionID: "check-claim:" + answer.CapsuleID, ActionType: emit.ActionTypeFYI, Operator: "capsulectl", Developer: "capsulectl", Timestamp: at},
@@ -478,7 +519,7 @@ func (c Checker) claimRecord(answer artifact.Record) (artifact.Record, error) {
 // checkScan calls fn with the payload of every record of the log that carries
 // one (nil when the payload is purged or absent: fn may still read the signed
 // capsule). A read error stops the scan with that error.
-func checkScan(ctx context.Context, log CheckLog, fn func(id string, rec artifact.Record, payload map[string]any) bool) error {
+func checkScan(ctx context.Context, log CheckLog, fn func(id string, rec artifact.Record, payload map[string]any) bool) error { //nolint:antislop // any record's payload: any JSON object
 	return log.Entries(ctx, func(id string, rec artifact.Record) bool {
 		m, err := checkPayloadOf(rec)
 		if err != nil {
@@ -492,7 +533,7 @@ func checkScan(ctx context.Context, log CheckLog, fn func(id string, rec artifac
 // merely a record in a shared artifact store.
 func (c Checker) answerHeld(ctx context.Context, answerID string) (bool, error) {
 	var held bool
-	err := checkScan(ctx, c.Log, func(id string, _ artifact.Record, _ map[string]any) bool {
+	err := checkScan(ctx, c.Log, func(id string, _ artifact.Record, _ map[string]any) bool { //nolint:antislop // any record's payload: any JSON object
 		held = id == answerID
 		return held
 	})
@@ -504,7 +545,7 @@ func (c Checker) answerHeld(ctx context.Context, answerID string) (bool, error) 
 func (c Checker) answerReleased(ctx context.Context, answerID string) (bool, error) {
 	var used bool
 	marker := checkReleasePrefix + answerID
-	err := checkScan(ctx, c.Log, func(_ string, rec artifact.Record, m map[string]any) bool {
+	err := checkScan(ctx, c.Log, func(_ string, rec artifact.Record, m map[string]any) bool { //nolint:antislop // any record's payload: any JSON object
 		// The signed capsule's action_id names the answer a record ran on, so
 		// the check survives a purged payload.
 		if capsule, err := emit.DecodePayload(rec.Capsule); err == nil {

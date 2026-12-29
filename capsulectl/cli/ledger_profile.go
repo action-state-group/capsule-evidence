@@ -578,11 +578,11 @@ func verifyLedger(c *cobra.Command, p Profile) (err error) {
 	if !stamped {
 		found.unchecked = append(found.unchecked, storeCheck{Sequence: covered, Check: "checkpoint_stamp", Reason: bundlecore.LedgerWords("finding.ledger.no_stamp", nil)})
 	}
-	out := map[string]any{
-		"log_id": p.LogID, "entries": position,
-		"not_verified_evidence": map[string]*classCount{"unsigned_capsule": apart[artifact.ClassUnsignedCapsule], "entry": apart[artifact.ClassEntry]},
-		"checkpoint":            "not_performed: stamps are checked, the log is not replayed against them",
-		"business_truth":        "not_performed",
+	out := &storeReport{
+		LogID: p.LogID, Entries: position,
+		NotVerifiedEvidence: map[string]*classCount{"unsigned_capsule": apart[artifact.ClassUnsignedCapsule], "entry": apart[artifact.ClassEntry]},
+		Checkpoint:          "not_performed: stamps are checked, the log is not replayed against them",
+		BusinessTruth:       "not_performed",
 	}
 	// A position passed only when neither its record nor the whole-store
 	// checks found anything.
@@ -606,13 +606,14 @@ func verifyLedger(c *cobra.Command, p Profile) (err error) {
 				passed++
 			}
 		}
-		out["records_passed"] = passed
+		out.RecordsPassed = passed
 		// The usual line says a file is unchanged since it was locked, which
 		// nothing says of an unsigned record.
 		if len(failed)+len(unchecked) == 0 {
-			Narrate(out, NarrateWith(c, func(w Wording) Narration {
+			said := NarrateWith(c, func(w Wording) Narration {
 				return Narration{Voice: VoiceReport, Say: w.Line("say.verify.ledger", nil)}
-			}))
+			})
+			out.Narration = &said
 		}
 	}
 	return reportStore(c, out, found)

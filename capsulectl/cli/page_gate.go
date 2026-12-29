@@ -23,31 +23,47 @@ import (
 // report/v1 root would show fewer rows than it has. The bundle is judged as
 // `verify --bundle` reads it from a file (its JSON, decoded the same way), so
 // the page and the file can never get different verdicts.
-func PageGate(value map[string]interface{}) error {
+func PageGate(value map[string]interface{}) error { //nolint:antislop // for a caller with a decoded map; Bundle.PageGate is the typed form
 	return PageGateWith(value, nil)
 }
+
+// PageGate is PageGate for this bundle.
+func (b Bundle) PageGate() error { return PageGate(b.members) }
 
 // PageGateWith is PageGate with an optional factory of readers for the
 // extensions the core does not read (see ExtensionReader), so a caller's own
 // gate judges a page as its own verb judges the file. The core's gate passes nil.
-func PageGateWith(value map[string]interface{}, newReader ExtensionReaderFactory) error {
+func PageGateWith(value map[string]interface{}, newReader ExtensionReaderFactory) error { //nolint:antislop // for a caller with a decoded map; Bundle.PageGateWith is the typed form
 	return PageGateWithKeys(value, nil, newReader)
 }
 
+// PageGateWith is PageGateWith for this bundle.
+func (b Bundle) PageGateWith(newReader ExtensionReaderFactory) error {
+	return PageGateWith(b.members, newReader)
+}
+
 // PageGateWithKeys: a program imports capsulectl/bundlecheck, the import for checking a bundle.
-func PageGateWithKeys(value map[string]interface{}, keys []cosekey.Key, newReader ExtensionReaderFactory) error {
+func PageGateWithKeys(value map[string]interface{}, keys []cosekey.Key, newReader ExtensionReaderFactory) error { //nolint:antislop // for a caller with a decoded map; Bundle.PageGateWithKeys is the typed form
 	return bundlecore.PageGateWithKeys(value, keys, newReader)
 }
 
+// PageGateWithKeys is PageGateWithKeys for this bundle.
+func (b Bundle) PageGateWithKeys(keys []cosekey.Key, newReader ExtensionReaderFactory) error {
+	return PageGateWithKeys(b.members, keys, newReader)
+}
+
 // UnmetClaims: a program imports capsulectl/bundlecheck, the import for checking a bundle.
-func UnmetClaims(result map[string]any) []string {
+func UnmetClaims(result map[string]any) []string { //nolint:antislop // the report as BundleVerdict returns it; BundleReport.UnmetClaims is the typed form
 	return bundlecore.UnmetClaims(result)
 }
 
 // ReportRowsShown: a program imports capsulectl/bundlecheck, the import for checking a bundle.
-func ReportRowsShown(value map[string]interface{}) (shown, total int, ok bool) {
+func ReportRowsShown(value map[string]interface{}) (shown, total int, ok bool) { //nolint:antislop // for a caller with a decoded map; Bundle.ReportRowsShown is the typed form
 	return bundlecore.ReportRowsShown(value)
 }
+
+// ReportRowsShown is ReportRowsShown for this bundle.
+func (b Bundle) ReportRowsShown() (shown, total int, ok bool) { return ReportRowsShown(b.members) }
 
 // errMLDSAPage refuses a page, or a link to one, of a bundle whose records
 // are signed with ML-DSA: the page's own check reads Ed25519 only.
@@ -55,8 +71,8 @@ var errMLDSAPage = Hint(ErrPartial, "no page written: a page cannot check ML-DSA
 
 // hasMLDSARecord reports that a record of the bundle is signed with ML-DSA
 // under one of keys.
-func hasMLDSARecord(bundle map[string]interface{}, keys []cosekey.Key) bool {
-	records, _ := bundle["records"].([]interface{})
+func hasMLDSARecord(bundle Bundle, keys []cosekey.Key) bool {
+	records, _ := bundle.members["records"].([]interface{})
 	for _, record := range records {
 		signer, ok := envelope.RecordSigner(record, keys)
 		if ok && (signer.Alg == envelope.COSEAlgorithmMLDSA65 || signer.Alg == envelope.COSEAlgorithmMLDSA87) {

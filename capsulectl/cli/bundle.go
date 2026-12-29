@@ -950,7 +950,7 @@ func bundleCommands() []*cobra.Command {
 				}
 			}
 			// A permalink opens the same page, hosted.
-			if permalink && hasMLDSARecord(value, cose) {
+			if permalink && hasMLDSARecord(BundleOf(value), cose) {
 				return errMLDSAPage
 			}
 			if disclosure || permalink {
