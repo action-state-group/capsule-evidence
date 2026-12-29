@@ -40,6 +40,7 @@ from capsule_evidence.store_backed_ledger import (
     STATEMENT,
     AlreadyInLogError,
     AppendChainMismatchError,
+    CapsuleIdMismatchError,
     ChainBrokenError,
     EnvelopeError,
     ImportRefusedError,
@@ -50,6 +51,7 @@ from capsule_evidence.store_backed_ledger import (
     StaleLedgerError,
     StatementInvalidError,
     StoreError,
+    _recompute,
     check_statement_matches,
     compute_record_id,
     import_flat,
@@ -555,3 +557,12 @@ def test_statement_check_takes_only_cose_sign1_and_profile_critical_headers(sign
     to_sign = cbor2.dumps(["Signature1", header, b"", message.value[2]], canonical=True)
     resigned = cbor2.dumps(cbor2.CBORTag(18, [header, {}, message.value[2], PRIVATE.sign(to_sign)]))
     assert check_statement_matches(rust_line(0), line["capsule_id"], resigned) is None
+
+
+def test_replay_refuses_a_record_that_declares_digest_alg():
+    """The read recomputes SHA-256 only, so a SHA-384 label over a SHA-256 id
+    is refused by this module, not only by the installed library."""
+    body = {"digest_alg": "SHA-384", "record_type": "x"}
+    record_id = compute_record_id(body)
+    with pytest.raises(CapsuleIdMismatchError, match="its writer must seal new records without it"):
+        _recompute(1, {"capsule_id": record_id, **body}, record_id)

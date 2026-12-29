@@ -19,11 +19,13 @@ Test categories:
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import tempfile
 
 import pytest
+from agent_action_capsule.canonical import jcs
 
 import capsule_evidence
 from capsule_evidence import CANONICALIZATION_ID, cli, seal
@@ -439,3 +441,13 @@ class TestWireTranscript:
             + str('canonicalization_id' not in
                   capsule.get('model_attestation', {}).get('compute_attestation', {}))
         )
+
+
+def test_a_declared_digest_alg_is_refused_whatever_the_id():
+    """This function computes SHA-256 only, so a SHA-384 label over a SHA-256
+    id is not VERIFIED."""
+    record = dict(_emit_no_anchor().capsule, digest_alg="SHA-384")
+    body = {k: v for k, v in record.items() if k not in ("capsule_id", "producer_envelope", "key_id", "signature")}
+    record["capsule_id"] = hashlib.sha256(jcs(body)).hexdigest()
+    result = verify_canonicalization_id(record)
+    assert result.verdict == CanonicalizationVerdict.NON_CONFORMING

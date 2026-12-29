@@ -41,6 +41,8 @@ pub enum JcsError {
     UnsafeInteger,
     #[error("value is not JSON-serializable here")]
     NotSerializable,
+    #[error("this record declares digest_alg; a SHA-256 record leaves it out, so its writer must seal new records without it")]
+    UnsupportedDigestAlg,
 }
 
 impl From<CanonicalError> for JcsError {
@@ -68,6 +70,10 @@ pub fn json_digest(v: &Value) -> Result<String, JcsError> {
 /// `chain` and `references` included, is in the preimage.
 pub fn compute_capsule_id(record: &Value) -> Result<String, JcsError> {
     let obj = record.as_object().ok_or(JcsError::NotSerializable)?;
+    // Only SHA-256 is computed here, so no other declaration can be checked.
+    if obj.contains_key("digest_alg") {
+        return Err(JcsError::UnsupportedDigestAlg);
+    }
     let preimage: Map<String, Value> = obj
         .iter()
         .filter(|(k, _)| *k != "capsule_id" && !canonical::is_local_only_field(k))
@@ -87,6 +93,15 @@ pub fn decode_record(data: &[u8]) -> Result<Value, DecodeError> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_declared_digest_alg_has_no_capsule_id() {
+        let record = json!({"digest_alg": "SHA-384", "record_type": "x"});
+        assert!(matches!(
+            compute_capsule_id(&record),
+            Err(JcsError::UnsupportedDigestAlg)
+        ));
+    }
 
     #[test]
     fn local_only_fields_are_the_canonicalizers() {
