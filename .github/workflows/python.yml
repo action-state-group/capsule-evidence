@@ -187,7 +187,11 @@ jobs:
           pip install build
           python -m build --wheel --outdir "$RUNNER_TEMP/store-dist" python-store
           python -m venv "$RUNNER_TEMP/store-venv"
-          "$RUNNER_TEMP/store-venv/bin/pip" install -q ./python "$RUNNER_TEMP"/store-dist/*.whl \
+          "$RUNNER_TEMP/store-venv/bin/pip" install -q ./python "$RUNNER_TEMP"/store-dist/*.whl
+          # main goes in on its own: named beside this checkout, pip would hold it
+          # to the release ceiling, and a release there would turn this job red.
+          "$RUNNER_TEMP/store-venv/bin/pip" uninstall -y -q agent-action-capsule checkpointed-local-log
+          "$RUNNER_TEMP/store-venv/bin/pip" install -q \
             "agent-action-capsule @ git+https://github.com/action-state-group/agent-action-capsule.git@main#subdirectory=python" \
             "checkpointed-local-log @ git+https://github.com/action-state-group/checkpointed-local-log.git@main#subdirectory=python"
           "$RUNNER_TEMP/store-venv/bin/python" -c "import capsule_evidence_store"
