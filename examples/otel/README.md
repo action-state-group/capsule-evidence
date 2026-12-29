@@ -33,6 +33,14 @@ records, give them that file with the ledger, and they pass it with
 `capsule-evidence verify --public-key-file`. Never share
 `ledger.signing_key.pem`, the private key.
 
+## Seeing spans in a trace backend
+
+Quickstarts N, 1, 2, 3 and 5 do not send their spans to a trace backend: they
+install no OTLP exporter, and `run.sh` ignores the OTel settings in your shell,
+so `OTEL_EXPORTER_OTLP_*` has no effect. To see a run in a trace viewer, use
+the demo flow, `sh examples/otel/demo.sh` ([DEMO.md](DEMO.md)), which starts
+Jaeger and exports to it.
+
 Files shared by the quickstarts:
 
 - [`agent.py`](agent.py): the claims agent, its Pydantic decision model and the

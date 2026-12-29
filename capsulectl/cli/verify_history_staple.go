@@ -515,6 +515,9 @@ func alsoServed(c *cobra.Command) ([]evidencerequest.Exchange, error) {
 	paths, _ := c.Flags().GetStringArray("also-served")
 	var out []evidencerequest.Exchange
 	for _, path := range paths {
+		if err := requirePath("--also-served", path); err != nil {
+			return nil, err
+		}
 		raw, err := ReadInput(path)
 		if err != nil {
 			return nil, err

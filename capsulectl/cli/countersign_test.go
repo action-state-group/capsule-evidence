@@ -1979,3 +1979,30 @@ func TestCountersignRequestNamesTheDisclosuresMember(t *testing.T) {
 	require.ErrorIs(t, err, ErrInput)
 	assert.Equal(t, "countersign request refuses a bundle carrying disclosures; submit a bundle with no disclosures member", SafeError(err))
 }
+
+func TestASubmissionTheServiceDidNotAcceptSaysWhy(t *testing.T) {
+	const secret = "service-body-secret"
+	for code, next := range map[int]string{
+		401: "accept your signing key", 404: "check the --service URL", 422: "check the bundle and --window",
+		429: "wait", 500: "again later", 418: "service's operator",
+	} {
+		server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(code)
+			_, _ = w.Write([]byte(secret))
+		}))
+		var out map[string]any
+		err := postJSON(t.Context(), server.Client(), server.URL, map[string]any{}, &out)
+		server.Close()
+		require.Error(t, err)
+		assert.Equal(t, 1, ExitCode(err))
+		msg := SafeError(err)
+		assert.Contains(t, msg, fmt.Sprintf("HTTP %d", code))
+		assert.Contains(t, msg, next)
+		assert.NotContains(t, msg, secret)
+	}
+	gone := httptest.NewTLSServer(http.NotFoundHandler())
+	gone.Close()
+	var out map[string]any
+	err := postJSON(t.Context(), gone.Client(), gone.URL, map[string]any{}, &out)
+	assert.Contains(t, SafeError(err), "could not be reached")
+}

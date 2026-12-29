@@ -283,7 +283,52 @@ func postJSON(ctx context.Context, client *http.Client, target string, body, out
 	req.Header.Set("Content-Type", "application/json")
 	direct := *client
 	direct.Transport = refuseRedirects{client.Transport}
-	return doJSON(&direct, req, target, out)
+	return submitError(doJSON(&direct, req, target, out))
+}
+
+// errNotCountersigned is the class of a submission the service did not accept;
+// it exits 1.
+var errNotCountersigned = errors.New("no countersignature")
+
+// httpStatusError is a response with a status other than 200. Its text names
+// the address asked, never anything the response held.
+type httpStatusError struct {
+	target string
+	code   int
+}
+
+func (e httpStatusError) Error() string {
+	return fmt.Sprintf("%s returned status %d", e.target, e.code)
+}
+
+// submitError says why a submission to --service failed, in words the person
+// can act on. Nothing the service sent is repeated: it could hold a secret.
+func submitError(err error) error {
+	var status httpStatusError
+	var sent *url.Error
+	var shown *bundlecore.HintError
+	switch {
+	case errors.As(err, &shown):
+		return err
+	case errors.As(err, &status):
+		next := "confirm the --service URL and the request with the service's operator"
+		switch {
+		case status.code == http.StatusUnauthorized || status.code == http.StatusForbidden:
+			next = "the service does not accept this signer: ask its operator to accept your signing key"
+		case status.code == http.StatusNotFound || status.code == http.StatusMethodNotAllowed:
+			next = "nothing takes submissions at this address: check the --service URL"
+		case status.code == http.StatusBadRequest || status.code == http.StatusUnprocessableEntity:
+			next = "the service refused the submission: check the bundle and --window, and ask its operator whether it accepts your signing key"
+		case status.code == http.StatusTooManyRequests:
+			next = "wait, then send the request again"
+		case status.code >= http.StatusInternalServerError:
+			next = "the service failed: send the request again later"
+		}
+		return Hint(errNotCountersigned, fmt.Sprintf("--service answered HTTP %d; %s", status.code, next))
+	case errors.As(err, &sent):
+		return Hint(errNotCountersigned, "--service could not be reached; check the --service URL and the network, then send the request again")
+	}
+	return err
 }
 
 // getJSON is postJSON's read-only counterpart, used for the directory fetch.
@@ -298,7 +343,7 @@ func getJSON(ctx context.Context, client *http.Client, target string, out any) e
 func doJSON(client *http.Client, req *http.Request, target string, out any) error {
 	resp, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("request to %s failed: %w", target, err)
+		return fmt.Errorf("request to %s failed: %w", target, err) // err is a *url.Error
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxCountersignResponse+1))
@@ -306,7 +351,7 @@ func doJSON(client *http.Client, req *http.Request, target string, out any) erro
 		return err
 	}
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("%s returned status %d", target, resp.StatusCode)
+		return httpStatusError{target, resp.StatusCode}
 	}
 	if len(raw) > maxCountersignResponse {
 		return fmt.Errorf("%s response exceeds size limit", target)
@@ -1142,6 +1187,9 @@ func countersignCommands() *cobra.Command {
 	verify := &cobra.Command{Use: "verify BUNDLE", Short: "Verify every countersignatures[] entry's signature over the bundle digest and statement, check its receipt, and resolve its signer", Args: OneArg, RunE: func(c *cobra.Command, args []string) error {
 		profile, err := Selected(c)
 		if err != nil {
+			return err
+		}
+		if err := requirePath("BUNDLE", args[0]); err != nil {
 			return err
 		}
 		raw, err := ReadInput(args[0])

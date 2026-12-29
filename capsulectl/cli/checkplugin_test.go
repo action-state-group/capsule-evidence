@@ -852,3 +852,18 @@ func TestRecordAnswerWithoutAnOperatorIsRefusedBeforeSealing(t *testing.T) {
 	_, statErr := os.Stat(out)
 	assert.True(t, os.IsNotExist(statErr))
 }
+
+// The person is told that the pinned plugin changed and what to do, with no
+// path and no hash.
+func TestAChangedCheckPluginSaysToPinItAgain(t *testing.T) {
+	root := pluginRoot(t)
+	bin := writeLauncher(t, root, "checker", "#!/bin/sh\n", 0o755)
+	_, cleanup, err := checkExecutableCopy(ProfileRulesChecker{Command: []string{bin}, SHA256: strings.Repeat("0", 64)})
+	defer cleanup()
+	require.Error(t, err)
+	assert.Equal(t, 1, ExitCode(err))
+	msg := SafeError(err)
+	assert.Contains(t, msg, "changed since it was pinned")
+	assert.Contains(t, msg, "--rules-checker")
+	assert.NotContains(t, msg, root)
+}

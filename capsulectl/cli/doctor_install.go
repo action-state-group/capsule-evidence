@@ -218,7 +218,7 @@ func profilePlugin(p Profile) string { return p.LogPlugin() }
 // version without checking it.
 func pluginInstallCheck(name string) (map[string]any, string) {
 	check := map[string]any{"name": name, "installed": false}
-	plugins, _ := discoverPluginFor(name)
+	plugins, refused := discoverPluginFor(name)
 	for _, info := range plugins {
 		if info.Name != name {
 			continue
@@ -236,6 +236,11 @@ func pluginInstallCheck(name string) (map[string]any, string) {
 			check["version_check"] = "matches"
 		}
 		return check, ""
+	}
+	// A refused plugin is installed: the refusal, not an install, is the next step.
+	if err := refusedPluginError(name, refused); err != nil {
+		check["installed"], check["refused"] = true, true
+		return check, SafeError(err)
 	}
 	return check, "capsulectl-" + name + " is not installed: install the plugin file from its release, then run capsulectl plugin install ./capsulectl-" + name
 }

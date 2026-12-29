@@ -165,6 +165,9 @@ func EvidenceRespondCommand(run func(c *cobra.Command, p Profile, in EvidenceRes
 		if in.Output == "" {
 			return InputError("--output is required: the file to write the result to")
 		}
+		if e := requirePath("--request", requestPath); e != nil {
+			return e
+		}
 		if in.Request, e = ReadInput(requestPath); e != nil {
 			return e
 		}

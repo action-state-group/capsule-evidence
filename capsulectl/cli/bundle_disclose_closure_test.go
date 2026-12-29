@@ -108,3 +108,19 @@ func TestPayloadsAllNeedsTheClosuresOriginalsOnly(t *testing.T) {
 	_, err = AssembleBundle(t.Context(), store, log, profile.LogID, options)
 	require.ErrorContains(t, err, "not retained")
 }
+
+func TestACitationSpelledOtherThanSHA256IsWarned(t *testing.T) {
+	ref := func(alg, id string) map[string]interface{} {
+		return map[string]interface{}{"type": "agent-action-capsule", "digest_alg": alg, "digest": id}
+	}
+	record := func(id string, refs ...any) map[string]interface{} {
+		return map[string]interface{}{"capsule_id": id, "references": refs}
+	}
+	bundle := map[string]interface{}{"records": []interface{}{
+		record("a"), record("b"), record("root", ref("sha256", "a"), ref("SHA-256", "b"), ref("sha-256", "b"), ref("sha256", "absent")),
+	}}
+	warnings := unfollowedCitations(bundle, "root", 2)
+	require.Len(t, warnings, 1, "b is followed by its other citation, and no record is absent")
+	assert.Contains(t, warnings[0], "record root cites a ")
+	assert.Empty(t, unfollowedCitations(bundle, "root", 0), "no citation is followed at depth 0")
+}
