@@ -45,9 +45,7 @@
   "nomonkeypatch": 1
  },
  "go/httpsig": {
-  "noadhoctypeswitch": 2,
-  "noanyreturn": 2,
-  "safetyassert": 10
+  "safetyassert": 9
  },
  "go/otelcollector/capsuleexporter": {
   "noadhoctypeswitch": 1,
@@ -80,7 +78,7 @@
   "noanyreturn": 4,
   "noerrorassert": 1,
   "nountypedmap": 161,
-  "safetyassert": 269
+  "safetyassert": 268
  },
  "go/store/adapter/x402": {
   "nountypedmap": 14,
