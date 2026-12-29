@@ -32,6 +32,33 @@ The public log page and the READMEs now say that for an ML-DSA key the witness i
 
 - CI: anti-slop-go runs on the Go code against a baseline that may only fall, and a check fails when code that moved to another repository comes back.
 
+### Changed (python): a shorter first-use notice when no witness is configured
+
+It says the same things in fewer words. ([#1259](https://github.com/action-state-group/capsule-evidence/issues/1259))
+
+### Changed (python, capsulectl): a pass that leaves something open says so (#1492, #1497)
+
+- `verify --bundle --json` and `capsulectl verify --bundle` name, in a new member `not_independently_verified`, the checks that pass but rest on a checkpoint in the earlier form. The member is present only when there is one. `verdict`, `proven`, `status`, `findings` and the exit code are unchanged.
+- `verify --store` says, on the line of an `errored` record that states no effect, that whether the action took effect is not known. `verify --bundle --json` adds `errored_effect_unknown` to that record's `messages`. Verdicts and exit codes are unchanged.
+
+### Fixed (artifact stores, Go, Python, Rust, TypeScript): `init` refuses a SQLite or MySQL store that lost a table
+
+`init` made a missing table again, empty, and answered no error, so lost content was not noticed. It now refuses (`invalid`), naming the missing tables, unless the store has no artifact table, all of them, or only the two record tables of the layout before the index tables, which it upgrades without touching rows. PostgreSQL already refused. A Python or Rust SQLite or MySQL ledger opened to provision (`create`, the default) refuses such a store, naming the missing tables. The order `find` returns records put inside one transaction is now said to be undefined. ([#1415](https://github.com/action-state-group/capsule-evidence/issues/1415))
+
+### Fixed (python): a refused float's path names one field
+
+`{"a.b": 1.5}` and `{"a": {"b": 1.5}}` were both reported as `a.b`, and an empty key as an empty path. A key that is empty or holds `.`, `[` or `]` is now bracket-quoted (`["a.b"]`). ([#1285](https://github.com/action-state-group/capsule-evidence/issues/1285))
+
+### Fixed (python-store): the checkpoint of an empty log is read, as the Go store does
+
+`read_checkpoint` refused a signed checkpoint with `log_size` 0 and a zero-length commitment. It now reads it, in either claims form. Neither store signs one before its first record, so only a checkpoint of another program's log was affected. ([#1433](https://github.com/action-state-group/capsule-evidence/issues/1433))
+
+### Fixed (share one action): a chat with its own sign-in can answer (#1519)
+
+- The starter page again lets a chat that signs its user in inside its own process answer by repeating the request: the pasted edit returns before the action, and a test shows the action does not run.
+- While `exchange start` waits, the pasted edit refuses to act in a process that lacks the set-up, so a repeated request cannot run the action a second time.
+- The page says the app keeps its own sign-in and agent IDs, and that the record replaces nothing.
+
 ## capsulectl 0.1.33 — 2026-12-28
 
 For a user of capsulectl 0.1.32: at a terminal, commands now print a few plain lines, with the next command where there is one. What a program reads is unchanged.
