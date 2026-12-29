@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -197,7 +198,9 @@ func (s *Store) syncIndex(afterScan func(*sql.Tx) error, replacing bool) error {
 		})
 	}
 	txErr := run()
-	ofLookup := func() bool { return scanErr == nil && afterErr != nil }
+	// An error of the caller's lookup is returned as it is, unless it is a row
+	// that does not scan.
+	ofLookup := func() bool { return scanErr == nil && afterErr != nil && !errors.Is(afterErr, errIndexDamaged) }
 	if txErr != nil && !ofLookup() && damaged(txErr) {
 		if !replacing {
 			unlock, err := s.lockReplacing()
@@ -234,8 +237,12 @@ func damaged(err error) bool {
 	var failure *sqlite.Error
 	if errors.As(err, &failure) {
 		switch failure.Code() & 0xff {
-		case 1, 11, 19, 20, 26: // ERROR (the schema), CORRUPT, CONSTRAINT, MISMATCH, NOTADB
+		case 11, 19, 20, 26: // CORRUPT, CONSTRAINT, MISMATCH, NOTADB
 			return true
+		case 1: // ERROR is also any failed statement: only a wrong schema counts
+			message := failure.Error()
+			return strings.Contains(message, "no such table") || strings.Contains(message, "no such column") ||
+				strings.Contains(message, "has no column")
 		}
 		return false
 	}
@@ -390,10 +397,11 @@ func (s *Store) entryLocked(id string) (indexEntry, bool, error) {
 	if err != nil {
 		return indexEntry{}, false, err
 	}
-	if ok {
-		if good, err := s.isLineOf(id, entry); err != nil || good {
-			return entry, true, err
-		}
+	if !ok {
+		return indexEntry{}, false, nil
+	}
+	if good, err := s.isLineOf(id, entry); err != nil || good {
+		return entry, true, err
 	}
 	if err := s.forgetIndex(); err != nil {
 		return indexEntry{}, false, err
@@ -418,7 +426,7 @@ func (s *Store) indexedEntry(id string, replacing bool) (entry indexEntry, ok bo
 		if err == nil {
 			return entry, ok, nil
 		}
-		if !errors.Is(err, os.ErrNotExist) {
+		if !errors.Is(err, os.ErrNotExist) && !errors.Is(err, errIndexDamaged) {
 			return indexEntry{}, false, err
 		}
 		s.caughtUp = false
@@ -446,6 +454,9 @@ func (s *Store) isLineOf(id string, entry indexEntry) (bool, error) {
 	}
 	if entry.offset < 0 || entry.length < 0 || entry.offset >= info.Size() || entry.length >= info.Size()-entry.offset {
 		return false, nil
+	}
+	if entry.length > int64(math.MaxInt) {
+		return true, nil // no buffer holds it here: readAt says so
 	}
 	if entry.offset > 0 {
 		var before [1]byte

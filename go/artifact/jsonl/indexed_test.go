@@ -708,7 +708,16 @@ func TestIndexedStaleReadersLeaveTheIndex(t *testing.T) {
 		plain, err := New(path, "ns", trusted)
 		require.NoError(t, err)
 		require.NoError(t, plain.Put(t.Context(), recs[1])) // the index is now stale
-		before, err := os.Stat(indexPath)
+		// A table only this index file has: it is gone if the file is replaced.
+		require.NoError(t, indexed.withIndex(func(tx *sql.Tx) error {
+			_, err := tx.Exec("CREATE TABLE marker (v INTEGER)")
+			return err
+		}))
+		// Both readers meet a held write lock, so they contend for it.
+		holder, err := sql.Open("sqlite", indexPath)
+		require.NoError(t, err)
+		holder.SetMaxOpenConns(1)
+		_, err = holder.Exec("BEGIN IMMEDIATE")
 		require.NoError(t, err)
 
 		var wait sync.WaitGroup
@@ -722,11 +731,88 @@ func TestIndexedStaleReadersLeaveTheIndex(t *testing.T) {
 				assert.NoError(t, err)
 			}()
 		}
-		wait.Wait()
-		after, err := os.Stat(indexPath)
+		time.Sleep(20 * time.Millisecond)
+		_, err = holder.Exec("ROLLBACK")
 		require.NoError(t, err)
-		require.True(t, os.SameFile(before, after), "the index was replaced")
+		require.NoError(t, holder.Close())
+		wait.Wait()
+		requireMarker(t, indexed)
 	}
+}
+
+func requireMarker(t *testing.T, s *Store) {
+	t.Helper()
+	require.NoError(t, s.withIndex(func(tx *sql.Tx) error {
+		var count int
+		return tx.QueryRow("SELECT COUNT(*) FROM marker").Scan(&count)
+	}), "the index was replaced")
+}
+
+// A row that does not scan is damage, to a store that has read the index and to
+// one that has not.
+func TestIndexedRowThatDoesNotScanIsRebuilt(t *testing.T) {
+	rec, pub := testutil.Record(t, "jsonl-unscannable")
+	trusted := []ed25519.PublicKey{pub}
+	dir := t.TempDir()
+	path, indexPath := filepath.Join(dir, "a.jsonl"), filepath.Join(dir, "a.index")
+	writer, err := NewIndexed(path, indexPath, "ns", trusted)
+	require.NoError(t, err)
+	require.NoError(t, writer.Init(t.Context()))
+	require.NoError(t, writer.Put(t.Context(), rec))
+	warm, err := NewIndexed(path, indexPath, "ns", trusted)
+	require.NoError(t, err)
+	require.NoError(t, warm.catchUp())
+	cold, err := NewIndexed(path, indexPath, "ns", trusted)
+	require.NoError(t, err)
+
+	for name, reader := range map[string]*Store{"warm": warm, "cold": cold} {
+		for _, column := range []string{"length", "offset"} {
+			t.Run(name+" "+column, func(t *testing.T) {
+				require.NoError(t, writer.withIndex(func(tx *sql.Tx) error {
+					_, err := tx.Exec("UPDATE lines SET " + column + "='x'")
+					return err
+				}))
+				_, err := reader.Get(t.Context(), rec.CapsuleID)
+				require.NoError(t, err)
+			})
+		}
+	}
+}
+
+// A reader that waited to replace an index another replaced returns what the
+// new one says, a miss included, and keeps it.
+func TestIndexedWaitingReplacerKeepsTheNewIndex(t *testing.T) {
+	rec, pub := testutil.Record(t, "jsonl-waiting-replacer")
+	trusted := []ed25519.PublicKey{pub}
+	spurious := strings.Repeat("1", 64)
+	dir := t.TempDir()
+	path, indexPath := filepath.Join(dir, "a.jsonl"), filepath.Join(dir, "a.index")
+	writer, err := NewIndexed(path, indexPath, "ns", trusted)
+	require.NoError(t, err)
+	require.NoError(t, writer.Init(t.Context()))
+	require.NoError(t, writer.Put(t.Context(), rec))
+	require.NoError(t, writer.withIndex(func(tx *sql.Tx) error {
+		_, err := tx.Exec("INSERT INTO lines VALUES (?,1,1)", spurious)
+		return err
+	}))
+
+	unlock, err := writer.lockReplacing()
+	require.NoError(t, err)
+	reader, err := NewIndexed(path, indexPath, "ns", trusted)
+	require.NoError(t, err)
+	done := make(chan error, 1)
+	go func() {
+		_, err := reader.Get(t.Context(), spurious)
+		done <- err
+	}()
+	time.Sleep(200 * time.Millisecond) // a slower reader passes too: it sees the repair
+	require.NoError(t, writer.withIndex(func(tx *sql.Tx) error {
+		_, err := tx.Exec("DELETE FROM lines WHERE capsule_id=?; CREATE TABLE marker (v INTEGER)", spurious)
+		return err
+	}))
+	unlock()
+	require.ErrorIs(t, <-done, artifact.ErrNotFound)
+	requireMarker(t, writer)
 }
 
 // An index another connection holds past the busy timeout is an error, and
@@ -786,6 +872,20 @@ func TestIndexedDamagedJournalSizesNothing(t *testing.T) {
 	info, err := os.Stat(path)
 	require.NoError(t, err)
 
+	t.Run("an entry over many lines", func(t *testing.T) {
+		require.NoError(t, writer.withIndex(func(tx *sql.Tx) error {
+			_, err := tx.Exec("UPDATE lines SET offset=0, length=?", info.Size()-1)
+			return err
+		}))
+		reader, err := NewIndexed(path, indexPath, "ns", trusted)
+		require.NoError(t, err)
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		_, err = reader.Get(t.Context(), rec.CapsuleID)
+		runtime.ReadMemStats(&after)
+		require.NoError(t, err)
+		assert.Less(t, after.TotalAlloc-before.TotalAlloc, uint64(info.Size()/2))
+	})
 	for name, set := range map[string]string{
 		"a huge span":  fmt.Sprintf("covered=%d, last_offset=0", info.Size()),
 		"not a number": "covered='x'",
