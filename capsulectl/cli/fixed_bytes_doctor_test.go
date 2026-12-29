@@ -3,7 +3,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -29,7 +28,7 @@ func TestFixedBytesDoctorPluginCheck(t *testing.T) {
 	}
 	printed := func() string {
 		check, _ := pluginInstallCheck("deal")
-		raw, err := json.Marshal(check)
+		raw, err := marshalPlain(check) // as the CLI prints it, no HTML escaping
 		require.NoError(t, err)
 		return strings.NewReplacer(filepath.Join(resolved, "capsulectl-deal"), "PATH", launcher, "PATH").Replace(string(raw))
 	}
