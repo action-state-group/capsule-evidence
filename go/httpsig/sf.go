@@ -67,19 +67,44 @@ func BoolValue(v bool) BareValue {
 func (v BareValue) Kind() BareKind { return v.kind }
 
 // AsInt reports whether v is an Integer bare item and returns its value.
-func (v BareValue) AsInt() (int64, bool) { return v.num, v.kind == BareInt }
+func (v BareValue) AsInt() (int64, bool) {
+	if v.kind != BareInt {
+		return 0, false
+	}
+	return v.num, true
+}
 
 // AsString reports whether v is a String bare item and returns its value.
-func (v BareValue) AsString() (string, bool) { return v.text, v.kind == BareString }
+func (v BareValue) AsString() (string, bool) {
+	if v.kind != BareString {
+		return "", false
+	}
+	return v.text, true
+}
 
 // AsToken reports whether v is a Token bare item and returns its value.
-func (v BareValue) AsToken() (Token, bool) { return Token(v.text), v.kind == BareToken }
+func (v BareValue) AsToken() (Token, bool) {
+	if v.kind != BareToken {
+		return "", false
+	}
+	return Token(v.text), true
+}
 
 // AsBytes reports whether v is a Byte Sequence bare item and returns its value.
-func (v BareValue) AsBytes() ([]byte, bool) { return v.raw, v.kind == BareBytes }
+func (v BareValue) AsBytes() ([]byte, bool) {
+	if v.kind != BareBytes {
+		return nil, false
+	}
+	return v.raw, true
+}
 
 // AsBool reports whether v is a Boolean bare item and returns its value.
-func (v BareValue) AsBool() (bool, bool) { return v.num != 0, v.kind == BareBool }
+func (v BareValue) AsBool() (bool, bool) {
+	if v.kind != BareBool {
+		return false, false
+	}
+	return v.num != 0, true
+}
 
 // String formats the carried bare value for diagnostic messages.
 func (v BareValue) String() string {
