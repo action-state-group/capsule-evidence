@@ -63,6 +63,31 @@ It says the same things in fewer words. ([#1259](https://github.com/action-state
 
 - At a terminal, `profile create --interactive` no longer adds "Next: capsulectl store init" after the lines it printed to paste.
 
+### Changed (capsulectl): plugin handshakes are decoded after one warm-up decode
+
+- Each plugin scan decodes an empty plugin declaration once before it starts the goroutines that ask the installed plugins, for the race-detector report of [#1534](https://github.com/action-state-group/capsule-evidence/issues/1534). No behaviour changes.
+
+### Changed (go): `httpsig` bare items use `BareValue`; `Member.Param` and `SerializeBare` changed (#1535)
+
+In `github.com/action-state-group/capsule-evidence/go/httpsig`, `Member.Param`, `SerializeBare`, `Param.Val`, and `Item.Val` now use the typed `BareValue` struct (`BareKind`, `IntValue`/`StringValue`/`TokenValue`/`BytesValue`/`BoolValue`, and `Kind`/`As*` accessors) instead of `any`. This is a breaking API change: callers of `Member.Param`, `SerializeBare`, `Param.Val`, or `Item.Val` must change to construct and read `BareValue`. `Sign`, `Verify`, `ContentDigest`, and `TargetURI` are unchanged.
+
+### Changed (python): a refused ADK call says that nothing went out (#1485)
+
+- `emit_blocked` and `emit_denied` of the ADK listener now write effect `planned`, typed by the tool's declared effect type or its name, as the other listeners do. Older records keep what they say.
+
+### Fixed: small documentation and help gaps (#1078, #978, #1438, #939)
+
+- `capsulectl verify --history` help states that a `{history, request, reply}` file's messages are `{media_type, octets_text}` objects, and that a printed staple is given unchanged.
+- The changelog's `ledger import` sentences say when a checkpoint chain continues or is refused, and name the library in the 0.19.0 note.
+
+### Changed: a new ledger signs checkpoints under a random `log_id` of its own
+
+A directory ledger signed its checkpoints under the SHA-256 of its folder path, and a server ledger under its name, so two ledgers could share one `log_id`, and a witness refused the second (`log_key_mismatch`), and the name of a server ledger was published. A new ledger now takes a random `log_id`, stored in its database; a directory opened at another path takes a new one. A ledger that already exists, and one an import continued a chain into, keeps the `log_id` it had. A database user with table-level grants must be given `SELECT` on the new `capsule_ledger_id` table; on MySQL, a server ledger that has never published refuses to sign until then. To see which one a ledger uses, see [ledgers](../docs/ledger.md#the-checkpoint-log_id). ([#1507](https://github.com/action-state-group/capsule-evidence/issues/1507), [#1520](https://github.com/action-state-group/capsule-evidence/issues/1520))
+
+### Fixed (artifact/jsonl, Go): a contended derived index is left in place, and a damaged one is rebuilt without taking memory from it
+
+`NewIndexed` deleted the shared index on any failed scan, SQLite contention included. Its transactions now take the write lock as they begin, and the file is replaced, one replacer at a time (`<index>.lock`), only when it is damaged: SQLite reports it so, a row does not scan, or an entry is not its record's line. Lengths read from the index no longer size an allocation before they are checked against the file. ([#1244](https://github.com/action-state-group/capsule-evidence/issues/1244))
+
 ## capsulectl 0.1.33 — 2026-12-28
 
 For a user of capsulectl 0.1.32: at a terminal, commands now print a few plain lines, with the next command where there is one. What a program reads is unchanged.
