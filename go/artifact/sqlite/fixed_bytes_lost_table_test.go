@@ -7,7 +7,6 @@
 package sqlite_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -42,7 +41,5 @@ func TestFixedBytesSQLiteLostTable(t *testing.T) {
 	wantPath := filepath.Join("testdata", "fixedbytes", "sqlite-lost-table.json")
 	want, err := os.ReadFile(wantPath)
 	require.NoError(t, err)
-	if !bytes.Equal(want, got) {
-		t.Fatalf("sqlite lost-table Init differs from %s:\nwant:\n%s\ngot:\n%s", wantPath, want, got)
-	}
+	require.Equal(t, string(want), string(got), "sqlite lost-table Init differs from %s", wantPath)
 }

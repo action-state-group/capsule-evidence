@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Standalone expected-bytes generator for go/artifact/jsonl fixed-bytes tests.
+// Standalone expected-bytes generator for go/artifact/jsonl fixed-bytes tests
+// (writes jsonl.json only; jsonl-indexed-recovery.json holds main's PR #1532
+// sidecar refusals and damaged-index recovery and is not generated from the tag).
 // Run against an archived copy of the go/v0.19.0 tag:
 //
 //	mkdir -p /tmp/ce-v0190 && git archive go/v0.19.0 | tar -x -C /tmp/ce-v0190
@@ -247,6 +249,9 @@ func computeSuite() (jsonlSuite, error) {
 		{"torn-unterminated-line", validLine, rec1.CapsuleID},
 		{"corrupt-json-line", "{not-json\n", rec1.CapsuleID},
 	} {
+		if tc.line == validLine+"\n" {
+			return s, fmt.Errorf("disk edge case %s did not mutate validLine", tc.name)
+		}
 		edgePath := filepath.Join(tmp, "edge-"+tc.name+".jsonl")
 		if err := os.WriteFile(edgePath, []byte(tc.line), 0o600); err != nil {
 			return s, err

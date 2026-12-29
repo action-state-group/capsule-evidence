@@ -8,7 +8,7 @@
 package sqlclass_test
 
 import (
-	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -44,10 +44,17 @@ type fixedTxRow struct {
 	Err   string `json:"err,omitempty"`
 }
 
+type fixedRetryRow struct {
+	Name     string `json:"name"`
+	Attempts int    `json:"attempts"`
+	Err      string `json:"err,omitempty"`
+}
+
 type fixedSQLClassSuite struct {
-	CheckDuplicate []fixedDupRow `json:"check_duplicate"`
-	Column         []fixedColRow `json:"column"`
-	Transactions   []fixedTxRow  `json:"transactions"`
+	CheckDuplicate []fixedDupRow   `json:"check_duplicate"`
+	Column         []fixedColRow   `json:"column"`
+	Transactions   []fixedTxRow    `json:"transactions"`
+	Retry          []fixedRetryRow `json:"retry"`
 }
 
 func TestFixedBytesSQLClass(t *testing.T) {
@@ -140,6 +147,39 @@ func TestFixedBytesSQLClass(t *testing.T) {
 	}
 	s.Transactions = append(s.Transactions, rbRow)
 
+	errTransient := errors.New("transient")
+	errPermanent := errors.New("permanent")
+	isTransient := func(e error) bool { return errors.Is(e, errTransient) }
+	canceledCtx, cancel := context.WithCancel(ctx)
+	cancel()
+
+	for _, tc := range []struct {
+		name  string
+		c     context.Context
+		failN int
+		err   error
+	}{
+		{"retry-succeeds-first", ctx, 0, nil},
+		{"retry-non-retryable", ctx, 1, errPermanent},
+		{"retry-succeeds-third", ctx, 2, errTransient},
+		{"retry-exhausted-five", ctx, 10, errTransient},
+		{"retry-canceled-ctx", canceledCtx, 0, nil},
+	} {
+		attempts := 0
+		rerr := sqlclass.Retry(tc.c, isTransient, func() error {
+			attempts++
+			if attempts <= tc.failN {
+				return tc.err
+			}
+			return nil
+		})
+		rRow := fixedRetryRow{Name: tc.name, Attempts: attempts}
+		if rerr != nil {
+			rRow.Err = rerr.Error()
+		}
+		s.Retry = append(s.Retry, rRow)
+	}
+
 	got, err := json.MarshalIndent(s, "", "  ")
 	require.NoError(t, err)
 	got = append(got, '\n')
@@ -147,9 +187,7 @@ func TestFixedBytesSQLClass(t *testing.T) {
 	wantPath := filepath.Join("testdata", "fixedbytes", "sqlclass.json")
 	want, err := os.ReadFile(wantPath)
 	require.NoError(t, err)
-	if !bytes.Equal(want, got) {
-		t.Fatalf("artifact/internal/sqlclass fixed bytes differ from %s", wantPath)
-	}
+	require.Equal(t, string(want), string(got), "artifact/internal/sqlclass fixed bytes differ from %s", wantPath)
 }
 
 func fixedStrings(vals []any) []string {

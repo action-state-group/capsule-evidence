@@ -275,6 +275,41 @@ func computeSuite() (sqliteSuite, error) {
 	}
 	s.Steps = append(s.Steps, stepRow{Name: "reindex-and-find", PageJSON: string(p3Raw)})
 
+	pageDB, err := openDB(filepath.Join(tmp, "page.db"))
+	if err != nil {
+		return s, err
+	}
+	defer pageDB.Close()
+	pst, err := sqlitestore.New(pageDB, "ns-page", nil, artifact.AnySigner(), artifact.Admit(artifact.ClassEntry))
+	if err != nil {
+		return s, err
+	}
+	if err := pst.Init(ctx); err != nil {
+		return s, err
+	}
+	if err := pst.InitIndex(ctx, nil); err != nil {
+		return s, err
+	}
+	for i := 1; i <= 11; i++ {
+		rec := artifact.Record{
+			CapsuleID: fmt.Sprintf("%064x", i),
+			Class:     artifact.ClassEntry,
+			Capsule:   []byte(fmt.Sprintf("entry-%02d", i)),
+		}
+		if err := pst.Put(ctx, rec); err != nil {
+			return s, err
+		}
+	}
+	p10, err := pst.Find(ctx, artifact.Query{Limit: 10})
+	if err != nil {
+		return s, err
+	}
+	p10Raw, err := json.Marshal(p10)
+	if err != nil {
+		return s, err
+	}
+	s.Steps = append(s.Steps, stepRow{Name: "find-page-cursor-10", PageJSON: string(p10Raw)})
+
 	return s, nil
 }
 

@@ -14,6 +14,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	jsonv2 "encoding/json/v2"
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -187,6 +188,25 @@ func TestFixedBytesSQLite(t *testing.T) {
 	require.NoError(t, err)
 	s.Steps = append(s.Steps, fixedStepRow{Name: "reindex-and-find", PageJSON: string(p3Raw)})
 
+	pageDB := fixedOpenDB(t, filepath.Join(t.TempDir(), "page.db"))
+	pst, err := sqlitestore.New(pageDB, "ns-page", nil, artifact.AnySigner(), artifact.Admit(artifact.ClassEntry))
+	require.NoError(t, err)
+	require.NoError(t, pst.Init(ctx))
+	require.NoError(t, pst.InitIndex(ctx, nil))
+	for i := 1; i <= 11; i++ {
+		rec := artifact.Record{
+			CapsuleID: fmt.Sprintf("%064x", i),
+			Class:     artifact.ClassEntry,
+			Capsule:   []byte(fmt.Sprintf("entry-%02d", i)),
+		}
+		require.NoError(t, pst.Put(ctx, rec))
+	}
+	p10, err := pst.Find(ctx, artifact.Query{Limit: 10})
+	require.NoError(t, err)
+	p10Raw, err := json.Marshal(p10)
+	require.NoError(t, err)
+	s.Steps = append(s.Steps, fixedStepRow{Name: "find-page-cursor-10", PageJSON: string(p10Raw)})
+
 	got, err := json.MarshalIndent(s, "", "  ")
 	require.NoError(t, err)
 	got = append(got, '\n')
@@ -194,7 +214,5 @@ func TestFixedBytesSQLite(t *testing.T) {
 	wantPath := filepath.Join("testdata", "fixedbytes", "sqlite.json")
 	want, err := os.ReadFile(wantPath)
 	require.NoError(t, err)
-	if !bytes.Equal(want, got) {
-		t.Fatalf("artifact/sqlite fixed bytes differ from %s", wantPath)
-	}
+	require.Equal(t, string(want), string(got), "artifact/sqlite fixed bytes differ from %s", wantPath)
 }

@@ -596,7 +596,7 @@ func computeSuite(rustFixturePath string) (artifactSuite, error) {
 		return s, err
 	}
 	validWire := string(validWireBytes)
-	for _, tc := range []struct{ name, raw string }{
+	for i, tc := range []struct{ name, raw string }{
 		{"valid-wire-record", validWire},
 		{"missing-capsule-id", strings.Replace(validWire, `"capsule_id":"`+prepRec.CapsuleID+`",`, ``, 1)},
 		{"missing-capsule", strings.Replace(validWire, `"capsule":"`, `"other_capsule":"`, 1)},
@@ -611,6 +611,9 @@ func computeSuite(rustFixturePath string) (artifactSuite, error) {
 		{"case-variant-state", strings.Replace(validWire, `"state":"present"`, `"State":"present"`, 1)},
 		{"case-variant-class", strings.Replace(validWire, `{`, `{"Class":"entry",`, 1)},
 	} {
+		if i > 0 && tc.raw == validWire {
+			return s, fmt.Errorf("wire case %s did not mutate validWire", tc.name)
+		}
 		row := wireRecordRow{Name: tc.name}
 		var r artifact.Record
 		if uerr := jsonv2.Unmarshal([]byte(tc.raw), &r); uerr != nil {

@@ -198,6 +198,7 @@ func TestFixedBytesJSONL(t *testing.T) {
 		{"torn-unterminated-line", validLine, rec1.CapsuleID},
 		{"corrupt-json-line", "{not-json\n", rec1.CapsuleID},
 	} {
+		require.NotEqual(t, validLine+"\n", tc.line, "disk edge case %s did not mutate validLine", tc.name)
 		edgePath := filepath.Join(tmp, "edge-"+tc.name+".jsonl")
 		require.NoError(t, os.WriteFile(edgePath, []byte(tc.line), 0o600))
 		edgeRow := fixedDiskEdgeRow{Name: tc.name}
@@ -246,7 +247,5 @@ func TestFixedBytesJSONL(t *testing.T) {
 	wantPath := filepath.Join("testdata", "fixedbytes", "jsonl.json")
 	want, err := os.ReadFile(wantPath)
 	require.NoError(t, err)
-	if !bytes.Equal(want, got) {
-		t.Fatalf("artifact/jsonl fixed bytes differ from %s", wantPath)
-	}
+	require.Equal(t, string(want), string(got), "artifact/jsonl fixed bytes differ from %s", wantPath)
 }

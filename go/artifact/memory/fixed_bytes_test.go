@@ -157,7 +157,5 @@ func TestFixedBytesMemory(t *testing.T) {
 	wantPath := filepath.Join("testdata", "fixedbytes", "memory.json")
 	want, err := os.ReadFile(wantPath)
 	require.NoError(t, err)
-	if !bytes.Equal(want, got) {
-		t.Fatalf("artifact/memory fixed bytes differ from %s", wantPath)
-	}
+	require.Equal(t, string(want), string(got), "artifact/memory fixed bytes differ from %s", wantPath)
 }

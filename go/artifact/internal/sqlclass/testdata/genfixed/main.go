@@ -42,10 +42,17 @@ type txRow struct {
 	Err   string `json:"err,omitempty"`
 }
 
+type retryRow struct {
+	Name     string `json:"name"`
+	Attempts int    `json:"attempts"`
+	Err      string `json:"err,omitempty"`
+}
+
 type sqlClassSuite struct {
-	CheckDuplicate []dupRow `json:"check_duplicate"`
-	Column         []colRow `json:"column"`
-	Transactions   []txRow  `json:"transactions"`
+	CheckDuplicate []dupRow   `json:"check_duplicate"`
+	Column         []colRow   `json:"column"`
+	Transactions   []txRow    `json:"transactions"`
+	Retry          []retryRow `json:"retry"`
 }
 
 func toStrings(vals []any) []string {
@@ -179,6 +186,39 @@ func computeSuite() (sqlClassSuite, error) {
 		rbRow.Err = rbErr.Error()
 	}
 	s.Transactions = append(s.Transactions, rbRow)
+
+	errTransient := errors.New("transient")
+	errPermanent := errors.New("permanent")
+	isTransient := func(e error) bool { return errors.Is(e, errTransient) }
+	canceledCtx, cancel := context.WithCancel(ctx)
+	cancel()
+
+	for _, tc := range []struct {
+		name  string
+		c     context.Context
+		failN int
+		err   error
+	}{
+		{"retry-succeeds-first", ctx, 0, nil},
+		{"retry-non-retryable", ctx, 1, errPermanent},
+		{"retry-succeeds-third", ctx, 2, errTransient},
+		{"retry-exhausted-five", ctx, 10, errTransient},
+		{"retry-canceled-ctx", canceledCtx, 0, nil},
+	} {
+		attempts := 0
+		rerr := sqlclass.Retry(tc.c, isTransient, func() error {
+			attempts++
+			if attempts <= tc.failN {
+				return tc.err
+			}
+			return nil
+		})
+		rRow := retryRow{Name: tc.name, Attempts: attempts}
+		if rerr != nil {
+			rRow.Err = rerr.Error()
+		}
+		s.Retry = append(s.Retry, rRow)
+	}
 
 	return s, nil
 }

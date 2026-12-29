@@ -528,7 +528,7 @@ func TestFixedBytesArtifact(t *testing.T) {
 	validWireBytes, err := jsonv2.Marshal(prepRec)
 	require.NoError(t, err)
 	validWire := string(validWireBytes)
-	for _, tc := range []struct{ name, raw string }{
+	for i, tc := range []struct{ name, raw string }{
 		{"valid-wire-record", validWire},
 		{"missing-capsule-id", strings.Replace(validWire, `"capsule_id":"`+prepRec.CapsuleID+`",`, ``, 1)},
 		{"missing-capsule", strings.Replace(validWire, `"capsule":"`, `"other_capsule":"`, 1)},
@@ -543,6 +543,9 @@ func TestFixedBytesArtifact(t *testing.T) {
 		{"case-variant-state", strings.Replace(validWire, `"state":"present"`, `"State":"present"`, 1)},
 		{"case-variant-class", strings.Replace(validWire, `{`, `{"Class":"entry",`, 1)},
 	} {
+		if i > 0 {
+			require.NotEqual(t, validWire, tc.raw, "wire case %s did not mutate validWire", tc.name)
+		}
 		row := fixedWireRecordRow{Name: tc.name}
 		var r artifact.Record
 		if uerr := jsonv2.Unmarshal([]byte(tc.raw), &r); uerr != nil {
@@ -571,7 +574,5 @@ func TestFixedBytesArtifact(t *testing.T) {
 	wantPath := filepath.Join("testdata", "fixedbytes", "artifact.json")
 	want, err := os.ReadFile(wantPath)
 	require.NoError(t, err)
-	if !bytes.Equal(want, got) {
-		t.Fatalf("artifact fixed bytes differ from %s", wantPath)
-	}
+	require.Equal(t, string(want), string(got), "artifact fixed bytes differ from %s", wantPath)
 }

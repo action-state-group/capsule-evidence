@@ -59,5 +59,30 @@
       "count": 1,
       "err": "abort-tx"
     }
+  ],
+  "retry": [
+    {
+      "name": "retry-succeeds-first",
+      "attempts": 1
+    },
+    {
+      "name": "retry-non-retryable",
+      "attempts": 1,
+      "err": "permanent"
+    },
+    {
+      "name": "retry-succeeds-third",
+      "attempts": 3
+    },
+    {
+      "name": "retry-exhausted-five",
+      "attempts": 5,
+      "err": "transient"
+    },
+    {
+      "name": "retry-canceled-ctx",
+      "attempts": 0,
+      "err": "context canceled"
+    }
   ]
 }

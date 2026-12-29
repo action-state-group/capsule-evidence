@@ -8,7 +8,6 @@
 package index_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -327,7 +326,5 @@ func TestFixedBytesArtifactIndex(t *testing.T) {
 	wantPath := filepath.Join("testdata", "fixedbytes", "index.json")
 	want, err := os.ReadFile(wantPath)
 	require.NoError(t, err)
-	if !bytes.Equal(want, got) {
-		t.Fatalf("artifact/internal/index fixed bytes differ from %s", wantPath)
-	}
+	require.Equal(t, string(want), string(got), "artifact/internal/index fixed bytes differ from %s", wantPath)
 }
