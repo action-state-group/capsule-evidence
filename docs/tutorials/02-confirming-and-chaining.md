@@ -24,7 +24,6 @@ from capsule_evidence import seal
 attempt = seal(
     None, action="write_order", operator="acme-co", developer="po-agent@v1",
     effect={"type": "write_order", "status": "dispatched"},   # attempted
-    verdict="executed",
 )
 
 # 2) later, your system confirms it really landed
@@ -32,7 +31,6 @@ done = seal(
     None, action="write_order", operator="acme-co", developer="po-agent@v1",
     effect={"type": "write_order", "status": "confirmed"},    # observed
     confirms=attempt.capsule_id,                           # ← the chain link
-    verdict="executed",
 )
 
 print("attempt:", attempt.capsule_id[:12])

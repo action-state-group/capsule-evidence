@@ -27,7 +27,7 @@ PACK = EXAMPLES / "amaury-receipt-pack"
 
 
 def _verdicts(capsules):
-    return [c["disposition"].get("verdict_class") for c in capsules]
+    return [(c.get("disposition") or {}).get("verdict_class") for c in capsules]
 
 
 def _assert_registered(capsules):
@@ -52,7 +52,9 @@ def test_quickstart_demo_writes_registered_verdict_classes(tmp_path, monkeypatch
     capsules = read_ledger(tmp_path / "capsule-ledger")
     assert capsules
     _assert_registered(capsules)
-    _confirmation(capsules)
+    # The quickstart's confirmation states no decision, so none is recorded.
+    confirmed = [c for c in capsules if (c.get("effect") or {}).get("status") == "confirmed"]
+    assert confirmed and all("disposition" not in c for c in confirmed)
     capsys.readouterr()
 
 
