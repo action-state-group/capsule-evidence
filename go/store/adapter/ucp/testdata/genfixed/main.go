@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Standalone generator for fixed-bytes characterization inputs and expected
-// outputs of package ucp. Run explicitly against the pinned release tag
-// (go/v0.19.0), never from `go test`:
+// outputs of package ucp. Run explicitly in a checkout of the pinned release
+// tag (go/v0.19.0), never from `go test`:
 //
-//	cd go && go run ./store/adapter/ucp/testdata/genfixed -out ./store/adapter/ucp/testdata/fixed
+//	git worktree add --detach /tmp/ucp-v0190 go/v0.19.0
+//	cd /tmp/ucp-v0190/go && go run ./store/adapter/ucp/testdata/genfixed -out <repo>/go/store/adapter/ucp/testdata/fixed
+//
+// Note: Go's crypto/mldsa.PrivateKey.Sign uses hedged signing (the io.Reader
+// argument is ignored), so rerunning varies only the ML-DSA signature hex in
+// inputs/evidence-link.json; all expected/*.json files reproduce byte for byte.
 package main
 
 import (
@@ -81,7 +86,7 @@ type fixedPropertyRow struct {
 	Method       string            `json:"method"`
 	Detail       string            `json:"detail"`
 	DetailFields map[string]string `json:"detail_fields,omitempty"`
-	WireJSON     json.RawMessage   `json:"wire_json"`
+	WireJSON     string            `json:"wire_json"`
 }
 
 type fixedCheckExpected struct {
@@ -97,7 +102,7 @@ type fixedJudgement struct {
 	Expiry     string             `json:"expiry,omitempty"`
 	Reasons    []string           `json:"reasons"`
 	Properties []fixedPropertyRow `json:"properties"`
-	WireJSON   json.RawMessage    `json:"wire_json"`
+	WireJSON   string             `json:"wire_json"`
 }
 
 type fixedJudgeExpected struct {
@@ -495,7 +500,7 @@ func snapshotRows(rs []adapter.PropertyResult) []fixedPropertyRow {
 			Method:       r.Method,
 			Detail:       r.Detail,
 			DetailFields: r.DetailFields,
-			WireJSON:     json.RawMessage(wire),
+			WireJSON:     string(wire),
 		}
 	}
 	return out
@@ -516,7 +521,7 @@ func snapshotJudgement(j ucp.Judgement) fixedJudgement {
 		Expiry:     j.Expiry,
 		Reasons:    j.Reasons,
 		Properties: snapshotRows(j.Properties),
-		WireJSON:   json.RawMessage(wire),
+		WireJSON:   string(wire),
 	}
 }
 
@@ -979,40 +984,41 @@ func signCapsule(unsignedJSON string, id emit.SigningIdentity) (capsuleJSON stri
 }
 
 type elFixtureWorld struct {
-	profileJSON            string
-	profileMLDSAJSON       string
-	termsDocJSON           string
-	termsDocDigest         string
-	termsCapsuleJSON       string
-	termsCapsuleID         string
-	termsCapsuleOtherKey   string
-	termsCapsuleMLDSA      string
-	perBuyerTermsJSON      string
-	perBuyerTermsID        string
-	legacyTermsCapsuleJSON string
-	legacyTermsCapsuleID   string
-	checkoutPresented      string
-	checkoutCompleted      string
-	mandateJWS             string
-	mandateSDJWT           string
-	dealCapsuleJSON        string
-	dealCapsuleID          string
-	dealNoMandateJSON      string
-	dealNoMandateID        string
-	legacyDealJSON         string
-	legacyDealID           string
-	evtEntryJSON           string
-	evtCapsuleJSON         string
-	evtCapsuleID           string
-	adjEntryJSON           string
-	adjCapsuleJSON         string
-	adjCapsuleID           string
-	legacyEvtCapsuleJSON   string
-	legacyEvtCapsuleID     string
-	orderBodyNeutral       string
-	orderBodyLegacy        string
-	orderBodyMixed         string
-	orderBodyNoMandate     string
+	profileJSON             string
+	profileMLDSAJSON        string
+	termsDocJSON            string
+	termsDocDigest          string
+	termsCapsuleJSON        string
+	termsCapsuleID          string
+	termsCapsuleOtherKey    string
+	termsCapsuleMLDSA       string
+	perBuyerTermsJSON       string
+	perBuyerTermsID         string
+	legacyTermsCapsuleJSON  string
+	legacyTermsCapsuleID    string
+	checkoutPresented       string
+	checkoutCompleted       string
+	legacyCheckoutCompleted string
+	mandateJWS              string
+	mandateSDJWT            string
+	dealCapsuleJSON         string
+	dealCapsuleID           string
+	dealNoMandateJSON       string
+	dealNoMandateID         string
+	legacyDealJSON          string
+	legacyDealID            string
+	evtEntryJSON            string
+	evtCapsuleJSON          string
+	evtCapsuleID            string
+	adjEntryJSON            string
+	adjCapsuleJSON          string
+	adjCapsuleID            string
+	legacyEvtCapsuleJSON    string
+	legacyEvtCapsuleID      string
+	orderBodyNeutral        string
+	orderBodyLegacy         string
+	orderBodyMixed          string
+	orderBodyNoMandate      string
 }
 
 func unsignedCapsuleJSON(actionID, ts, effectJSON, refsJSON string) string {
@@ -1163,6 +1169,11 @@ func buildELWorld(tk testKeys) elFixtureWorld {
   },`)
 	w.checkoutCompleted = signCheckoutTemplate(completedTmpl, tk.p256, crypto.SHA256, "ES256", kidP256)
 
+	// Legacy completed checkout (cites legacyTermsCapsuleID so legacy order chain passes).
+	legacyCompletedTmpl := replaceOnce(completedTmpl, w.termsCapsuleID, w.legacyTermsCapsuleID)
+	legacyCompletedTmpl = replaceOnce(legacyCompletedTmpl, termsURI, legacyTermsURI)
+	w.legacyCheckoutCompleted = signCheckoutTemplate(legacyCompletedTmpl, tk.p256, crypto.SHA256, "ES256", kidP256)
+
 	// Compact JWS mandate embedding the presented checkout, signed by platform P-256 key.
 	platformHdr := fmt.Sprintf(`{"alg":"ES256","kid":%q}`, kidPlatform)
 	w.mandateJWS = signCompactJWS([]byte(w.checkoutPresented), tk.platformP256, crypto.SHA256, platformHdr)
@@ -1171,6 +1182,7 @@ func buildELWorld(tk testKeys) elFixtureWorld {
 
 	// Deal capsules:
 	completedDigest := jsonDigestOfText(w.checkoutCompleted)
+	legacyCompletedDigest := jsonDigestOfText(w.legacyCheckoutCompleted)
 	mandateDigest := jsonDigestOfString(w.mandateJWS)
 
 	dealUnsigned := unsignedCapsuleJSON("deal-001", "2026-12-16T12:02:00Z",
@@ -1184,7 +1196,7 @@ func buildELWorld(tk testKeys) elFixtureWorld {
 	w.dealNoMandateJSON, w.dealNoMandateID = signCapsule(dealNoManUnsigned, tk.edIdentity)
 
 	legacyDealUnsigned := unsignedCapsuleJSON("legacy-deal-001", "2026-12-06T12:02:00Z",
-		fmt.Sprintf(`{"status":"confirmed","effect_attestation":"runtime_claimed","type":"ucp.deal","external_ref":%q,"request_digest":%q,"response_digest":%q}`, dealID, mandateDigest, completedDigest),
+		fmt.Sprintf(`{"status":"confirmed","effect_attestation":"runtime_claimed","type":"ucp.deal","external_ref":%q,"request_digest":%q,"response_digest":%q}`, dealID, mandateDigest, legacyCompletedDigest),
 		fmt.Sprintf(`[{"type":"agent-action-capsule","digest_alg":"SHA-256","digest":%q}]`, w.legacyTermsCapsuleID))
 	w.legacyDealJSON, w.legacyDealID = signCapsule(legacyDealUnsigned, tk.edIdentity)
 
@@ -1337,16 +1349,9 @@ func buildEvidenceLinkCases(tk testKeys, w elFixtureWorld) []fixedCheckInput {
 	mldsaUnresolvedP := w.policy(tk, false, false, false)
 	mldsaUnresolvedP.Recorded[ucp.RecordedCapsules] = fmt.Sprintf(`{%q:%s}`, testOrigin+"/records/terms-standing.json", w.termsCapsuleMLDSA)
 
-	// Legacy checkout completed (for joining legacy order).
-	legacyHeldTmpl := replaceOnce(
-		replaceOnce(w.checkoutCompleted, `"merchant_authorization": "`+extractMA(w.checkoutCompleted)+`"`, `"merchant_authorization": "__MA__"`),
-		w.termsCapsuleID,
-		w.legacyTermsCapsuleID,
-	)
-	legacyHeldTmpl = replaceOnce(legacyHeldTmpl, testOrigin+"/records/terms-standing.json", testOrigin+"/records/legacy-terms.json")
-	legacyHeld := signCheckoutTemplate(legacyHeldTmpl, tk.p256, crypto.SHA256, "ES256", kidP256)
-	// Legacy deal commits to the standard w.checkoutCompleted digest; for clean chain check, join with w.checkoutCompleted holding legacy terms digest in policy? No: legacyDealUnsigned used w.checkoutCompleted's digest and w.legacyTermsCapsuleID; let's check both checkout & terms match cleanly by using fullP (which holds w.checkoutCompleted) — wait: in legacy mode dealRows checks checkout's terms.digest == legacyTermsCapsuleID, so let's supply legacyHeld AND re-sign legacyDeal for legacyHeld? Better: keep legacyHeld as-is and let's just test legacy order with fullP (showing legacy deal role PASS + terms mismatch) OR make a clean legacy-only policy where legacyHeld matches? Even better: no-held-checkout policy for clean legacy order role PASS without mismatch, plus fullP! Wait: we want a 100% PASS legacy chain! Let's check: legacyDealUnsigned was computed over w.checkoutCompleted; if we want legacy chain PASS, we only need legacyOrder checked with no-held OR compute legacyDeal over legacyHeld. Let's check `order-body-legacy-without-held` (all legacy deal + entry rows PASS, chain NOT_CHECKED) — wait, why not pass `legacyHeld`? Because `legacyDealUnsigned` used `completedDigest` (of `w.checkoutCompleted`). So let's keep `legacyNoHeldP` cleanly!
-	_ = legacyHeld
+	// Legacy order with matching completed checkout held (chain PASS) and without held checkout (chain NOT_CHECKED).
+	legacyHeldP := clonePolicy(fullP)
+	legacyHeldP.Recorded[ucp.RecordedCheckout] = w.legacyCheckoutCompleted
 	legacyNoHeldP := clonePolicy(fullP)
 	delete(legacyNoHeldP.Recorded, ucp.RecordedCheckout)
 
@@ -1396,6 +1401,14 @@ func buildEvidenceLinkCases(tk testKeys, w elFixtureWorld) []fixedCheckInput {
 	ordELNullRecords := w.orderBodyNeutral[:recIdx] + `"records":null}}`
 	ordELCaseKey := replaceOnce(w.orderBodyNeutral, `"deal_id":"deal_fixed_001"`, `"Deal_ID":"deal_fixed_001"`)
 
+	// Direct mutations of order records[] entries (target kind/id, duplicate target, extra members, bad ref).
+	ordELRecBadKind := replaceOnce(w.orderBodyNeutral, `"kind":"fulfillment_event"`, `"kind":"shipment"`)
+	ordELRecEmptyID := replaceOnce(w.orderBodyNeutral, `{"kind":"fulfillment_event","id":"evt_ship_1"}`, `{"kind":"fulfillment_event","id":""}`)
+	ordELRecDupTarget := replaceOnce(w.orderBodyNeutral, `{"kind":"adjustment","id":"adj_ref_1"}`, `{"kind":"fulfillment_event","id":"evt_ship_1"}`)
+	ordELRecExtraTarget := replaceOnce(w.orderBodyNeutral, `{"kind":"fulfillment_event","id":"evt_ship_1"}`, `{"kind":"fulfillment_event","id":"evt_ship_1","extra_t":"x"}`)
+	ordELRecExtraEntry := replaceOnce(w.orderBodyNeutral, `{"target":{"kind":"fulfillment_event"`, `{"extra_e":"x","target":{"kind":"fulfillment_event"`)
+	ordELRecBadRefAlg := replaceOnce(w.orderBodyNeutral, `"record":{"type":"agent-action-capsule","digest_alg":"SHA-256"`, `"record":{"type":"agent-action-capsule","digest_alg":"SHA-512"`)
+
 	return []fixedCheckInput{
 		{Name: "checkout-request-half-buyer-card-valid", RawText: reqHalf, Policy: fullP},
 		{Name: "checkout-standing-terms-and-mandate-valid", RawText: w.checkoutPresented, Policy: fullP},
@@ -1411,10 +1424,17 @@ func buildEvidenceLinkCases(tk testKeys, w elFixtureWorld) []fixedCheckInput {
 		{Name: "checkout-mldsa65-record-key-valid", RawText: w.checkoutPresented, Policy: mldsaValidP},
 		{Name: "checkout-mldsa65-unresolved-key", RawText: w.checkoutPresented, Policy: mldsaUnresolvedP},
 		{Name: "order-neutral-chain-valid", RawText: w.orderBodyNeutral, Policy: fullP},
+		{Name: "order-legacy-chain-valid", RawText: w.orderBodyLegacy, Policy: legacyHeldP},
 		{Name: "order-legacy-without-held-checkout", RawText: w.orderBodyLegacy, Policy: legacyNoHeldP},
 		{Name: "order-mixed-names-fail", RawText: w.orderBodyMixed, Policy: fullP},
 		{Name: "order-deal-no-mandate-proof", RawText: w.orderBodyNoMandate, Policy: fullP},
 		{Name: "order-missing-held-checkout", RawText: w.orderBodyNeutral, Policy: noHeldP},
+		{Name: "order-el-record-bad-target-kind", RawText: ordELRecBadKind, Policy: fullP},
+		{Name: "order-el-record-empty-target-id", RawText: ordELRecEmptyID, Policy: fullP},
+		{Name: "order-el-record-duplicate-target", RawText: ordELRecDupTarget, Policy: fullP},
+		{Name: "order-el-record-extra-target-member", RawText: ordELRecExtraTarget, Policy: fullP},
+		{Name: "order-el-record-extra-entry-member", RawText: ordELRecExtraEntry, Policy: fullP},
+		{Name: "order-el-record-bad-ref-alg", RawText: ordELRecBadRefAlg, Policy: fullP},
 		{Name: "webhook-order-with-evidence-link-valid", RawText: webhookEL, Policy: fullP},
 		{Name: "http-response-checkout-with-evidence-link", RawText: respCheckoutEL, Policy: fullP},
 		{Name: "http-response-order-with-evidence-link", RawText: respOrderEL, Policy: fullP},

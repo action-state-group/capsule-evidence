@@ -18,9 +18,10 @@ import (
 // Fixed-bytes characterization tests for package ucp.
 //
 // Inputs and expected outputs under testdata/fixed/ are generated separately
-// against the pinned release tag (go/v0.19.0) by:
+// in a checkout of the pinned release tag (go/v0.19.0) by:
 //
-//	cd go && go run ./store/adapter/ucp/testdata/genfixed
+//	git worktree add --detach /tmp/ucp-v0190 go/v0.19.0
+//	cd /tmp/ucp-v0190/go && go run ./store/adapter/ucp/testdata/genfixed -out <repo>/go/store/adapter/ucp/testdata/fixed
 //
 // These tests only read those files and never rewrite them.
 
@@ -45,7 +46,7 @@ type fixedPropertyRow struct {
 	Method       string            `json:"method"`
 	Detail       string            `json:"detail"`
 	DetailFields map[string]string `json:"detail_fields,omitempty"`
-	WireJSON     json.RawMessage   `json:"wire_json"`
+	WireJSON     string            `json:"wire_json"`
 }
 
 type fixedCheckExpected struct {
@@ -61,7 +62,7 @@ type fixedJudgement struct {
 	Expiry     string             `json:"expiry,omitempty"`
 	Reasons    []string           `json:"reasons"`
 	Properties []fixedPropertyRow `json:"properties"`
-	WireJSON   json.RawMessage    `json:"wire_json"`
+	WireJSON   string             `json:"wire_json"`
 }
 
 type fixedJudgeExpected struct {
@@ -131,7 +132,7 @@ func fixedSnapshotRows(t *testing.T, rs []adapter.PropertyResult) []fixedPropert
 			Method:       r.Method,
 			Detail:       r.Detail,
 			DetailFields: r.DetailFields,
-			WireJSON:     json.RawMessage(wire),
+			WireJSON:     string(wire),
 		}
 	}
 	return out
@@ -155,7 +156,7 @@ func fixedSnapshotJudgement(t *testing.T, j ucp.Judgement) fixedJudgement {
 		Expiry:     j.Expiry,
 		Reasons:    j.Reasons,
 		Properties: fixedSnapshotRows(t, j.Properties),
-		WireJSON:   json.RawMessage(wire),
+		WireJSON:   string(wire),
 	}
 }
 

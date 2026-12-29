@@ -11,15 +11,7 @@
           "check": "ucp.order.schema",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "PASS",
-          "method": "JSON Schema 2020-12, UCP v2026-08-25",
-          "detail": {
-            "check": "ucp.order.schema",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"JSON Schema 2020-12, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.order.schema\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -30,15 +22,7 @@
           "check": "ucp.webhook.components",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "RFC 9421 §2 component set",
-          "detail": {
-            "check": "ucp.webhook.components",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 9421 §2 component set\",\"detail\":{\"check\":\"ucp.webhook.components\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -49,15 +33,7 @@
           "check": "ucp.webhook.coverage",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "UCP Identity Resolution Algorithm step 5",
-          "detail": {
-            "check": "ucp.webhook.coverage",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"UCP Identity Resolution Algorithm step 5\",\"detail\":{\"check\":\"ucp.webhook.coverage\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -68,15 +44,7 @@
           "check": "ucp.webhook.content_digest",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "RFC 9530 sha-256 over raw body",
-          "detail": {
-            "check": "ucp.webhook.content_digest",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 9530 sha-256 over raw body\",\"detail\":{\"check\":\"ucp.webhook.content_digest\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -87,15 +55,7 @@
           "check": "ucp.webhook.key",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "UCP profile keys[] lookup by kid, live",
-          "detail": {
-            "check": "ucp.webhook.key",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"UCP profile keys[] lookup by kid, live\",\"detail\":{\"check\":\"ucp.webhook.key\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -106,15 +66,7 @@
           "check": "ucp.webhook.signature",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "RFC 9421 \u003calg\u003e over signature base",
-          "detail": {
-            "check": "ucp.webhook.signature",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 9421 \\u003calg\\u003e over signature base\",\"detail\":{\"check\":\"ucp.webhook.signature\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -125,27 +77,14 @@
           "check": "ucp.order",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "none: UCP defines no object signature for this object",
-          "detail": {
-            "check": "ucp.order",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: UCP defines no object signature for this object\",\"detail\":{\"check\":\"ucp.order\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "ucp.business_trust",
         "status": "PASS",
         "method": "relying party policy test-only-ucp-policy",
         "detail": "https://merchant.example",
-        "wire_json": {
-          "property": "ucp.business_trust",
-          "status": "PASS",
-          "method": "relying party policy test-only-ucp-policy",
-          "detail": "https://merchant.example"
-        }
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
       }
     ]
   },
@@ -161,15 +100,7 @@
           "check": "ucp.order.schema",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "FAIL",
-          "method": "JSON Schema 2020-12, UCP v2026-08-25",
-          "detail": {
-            "check": "ucp.order.schema",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"JSON Schema 2020-12, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.order.schema\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -180,15 +111,7 @@
           "check": "ucp.webhook.components",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "RFC 9421 §2 component set",
-          "detail": {
-            "check": "ucp.webhook.components",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 9421 §2 component set\",\"detail\":{\"check\":\"ucp.webhook.components\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -199,15 +122,7 @@
           "check": "ucp.webhook.coverage",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "UCP Identity Resolution Algorithm step 5",
-          "detail": {
-            "check": "ucp.webhook.coverage",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"UCP Identity Resolution Algorithm step 5\",\"detail\":{\"check\":\"ucp.webhook.coverage\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -218,15 +133,7 @@
           "check": "ucp.webhook.content_digest",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "RFC 9530 sha-256 over raw body",
-          "detail": {
-            "check": "ucp.webhook.content_digest",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 9530 sha-256 over raw body\",\"detail\":{\"check\":\"ucp.webhook.content_digest\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -237,15 +144,7 @@
           "check": "ucp.webhook.key",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "UCP profile keys[] lookup by kid, live",
-          "detail": {
-            "check": "ucp.webhook.key",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"UCP profile keys[] lookup by kid, live\",\"detail\":{\"check\":\"ucp.webhook.key\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -256,15 +155,7 @@
           "check": "ucp.webhook.signature",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "RFC 9421 \u003calg\u003e over signature base",
-          "detail": {
-            "check": "ucp.webhook.signature",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 9421 \\u003calg\\u003e over signature base\",\"detail\":{\"check\":\"ucp.webhook.signature\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -275,27 +166,14 @@
           "check": "ucp.order",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "none: UCP defines no object signature for this object",
-          "detail": {
-            "check": "ucp.order",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: UCP defines no object signature for this object\",\"detail\":{\"check\":\"ucp.order\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "ucp.business_trust",
         "status": "PASS",
         "method": "relying party policy test-only-ucp-policy",
         "detail": "https://merchant.example",
-        "wire_json": {
-          "property": "ucp.business_trust",
-          "status": "PASS",
-          "method": "relying party policy test-only-ucp-policy",
-          "detail": "https://merchant.example"
-        }
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
       }
     ]
   },
@@ -311,15 +189,7 @@
           "check": "ucp.order.schema",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "FAIL",
-          "method": "JSON Schema 2020-12, UCP v2026-08-25",
-          "detail": {
-            "check": "ucp.order.schema",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"JSON Schema 2020-12, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.order.schema\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -330,15 +200,7 @@
           "check": "ucp.webhook.components",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "RFC 9421 §2 component set",
-          "detail": {
-            "check": "ucp.webhook.components",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 9421 §2 component set\",\"detail\":{\"check\":\"ucp.webhook.components\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -349,15 +211,7 @@
           "check": "ucp.webhook.coverage",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "UCP Identity Resolution Algorithm step 5",
-          "detail": {
-            "check": "ucp.webhook.coverage",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"UCP Identity Resolution Algorithm step 5\",\"detail\":{\"check\":\"ucp.webhook.coverage\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -368,15 +222,7 @@
           "check": "ucp.webhook.content_digest",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "RFC 9530 sha-256 over raw body",
-          "detail": {
-            "check": "ucp.webhook.content_digest",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 9530 sha-256 over raw body\",\"detail\":{\"check\":\"ucp.webhook.content_digest\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -387,15 +233,7 @@
           "check": "ucp.webhook.key",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "UCP profile keys[] lookup by kid, live",
-          "detail": {
-            "check": "ucp.webhook.key",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"UCP profile keys[] lookup by kid, live\",\"detail\":{\"check\":\"ucp.webhook.key\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -406,15 +244,7 @@
           "check": "ucp.webhook.signature",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "RFC 9421 \u003calg\u003e over signature base",
-          "detail": {
-            "check": "ucp.webhook.signature",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 9421 \\u003calg\\u003e over signature base\",\"detail\":{\"check\":\"ucp.webhook.signature\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -425,27 +255,14 @@
           "check": "ucp.order",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "none: UCP defines no object signature for this object",
-          "detail": {
-            "check": "ucp.order",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: UCP defines no object signature for this object\",\"detail\":{\"check\":\"ucp.order\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "ucp.business_trust",
         "status": "PASS",
         "method": "relying party policy test-only-ucp-policy",
         "detail": "https://merchant.example",
-        "wire_json": {
-          "property": "ucp.business_trust",
-          "status": "PASS",
-          "method": "relying party policy test-only-ucp-policy",
-          "detail": "https://merchant.example"
-        }
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
       }
     ]
   },
@@ -461,15 +278,7 @@
           "check": "ucp.order.schema",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "PASS",
-          "method": "JSON Schema 2020-12, UCP v2026-08-25",
-          "detail": {
-            "check": "ucp.order.schema",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"PASS\",\"method\":\"JSON Schema 2020-12, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.order.schema\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -480,15 +289,7 @@
           "check": "ucp.webhook.components",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "RFC 9421 §2 component set",
-          "detail": {
-            "check": "ucp.webhook.components",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 9421 §2 component set\",\"detail\":{\"check\":\"ucp.webhook.components\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -499,15 +300,7 @@
           "check": "ucp.webhook.coverage",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "UCP Identity Resolution Algorithm step 5",
-          "detail": {
-            "check": "ucp.webhook.coverage",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"UCP Identity Resolution Algorithm step 5\",\"detail\":{\"check\":\"ucp.webhook.coverage\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -518,15 +311,7 @@
           "check": "ucp.webhook.content_digest",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "RFC 9530 sha-256 over raw body",
-          "detail": {
-            "check": "ucp.webhook.content_digest",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 9530 sha-256 over raw body\",\"detail\":{\"check\":\"ucp.webhook.content_digest\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -537,15 +322,7 @@
           "check": "ucp.webhook.key",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "UCP profile keys[] lookup by kid, live",
-          "detail": {
-            "check": "ucp.webhook.key",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"UCP profile keys[] lookup by kid, live\",\"detail\":{\"check\":\"ucp.webhook.key\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -556,15 +333,7 @@
           "check": "ucp.webhook.signature",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "RFC 9421 \u003calg\u003e over signature base",
-          "detail": {
-            "check": "ucp.webhook.signature",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 9421 \\u003calg\\u003e over signature base\",\"detail\":{\"check\":\"ucp.webhook.signature\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -575,27 +344,14 @@
           "check": "ucp.order",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "none: UCP defines no object signature for this object",
-          "detail": {
-            "check": "ucp.order",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: UCP defines no object signature for this object\",\"detail\":{\"check\":\"ucp.order\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "ucp.business_trust",
         "status": "PASS",
         "method": "relying party policy test-only-ucp-policy",
         "detail": "https://merchant.example",
-        "wire_json": {
-          "property": "ucp.business_trust",
-          "status": "PASS",
-          "method": "relying party policy test-only-ucp-policy",
-          "detail": "https://merchant.example"
-        }
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
       }
     ]
   },
@@ -611,15 +367,7 @@
           "check": "ucp.order.schema",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "FAIL",
-          "method": "JSON Schema 2020-12, UCP v2026-08-25",
-          "detail": {
-            "check": "ucp.order.schema",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"JSON Schema 2020-12, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.order.schema\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -630,15 +378,7 @@
           "check": "ucp.webhook.components",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "RFC 9421 §2 component set",
-          "detail": {
-            "check": "ucp.webhook.components",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 9421 §2 component set\",\"detail\":{\"check\":\"ucp.webhook.components\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -649,15 +389,7 @@
           "check": "ucp.webhook.coverage",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "UCP Identity Resolution Algorithm step 5",
-          "detail": {
-            "check": "ucp.webhook.coverage",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"UCP Identity Resolution Algorithm step 5\",\"detail\":{\"check\":\"ucp.webhook.coverage\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -668,15 +400,7 @@
           "check": "ucp.webhook.content_digest",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "RFC 9530 sha-256 over raw body",
-          "detail": {
-            "check": "ucp.webhook.content_digest",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 9530 sha-256 over raw body\",\"detail\":{\"check\":\"ucp.webhook.content_digest\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -687,15 +411,7 @@
           "check": "ucp.webhook.key",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "UCP profile keys[] lookup by kid, live",
-          "detail": {
-            "check": "ucp.webhook.key",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"UCP profile keys[] lookup by kid, live\",\"detail\":{\"check\":\"ucp.webhook.key\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -706,15 +422,7 @@
           "check": "ucp.webhook.signature",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "RFC 9421 \u003calg\u003e over signature base",
-          "detail": {
-            "check": "ucp.webhook.signature",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 9421 \\u003calg\\u003e over signature base\",\"detail\":{\"check\":\"ucp.webhook.signature\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -725,27 +433,14 @@
           "check": "ucp.order",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "none: UCP defines no object signature for this object",
-          "detail": {
-            "check": "ucp.order",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: UCP defines no object signature for this object\",\"detail\":{\"check\":\"ucp.order\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "ucp.business_trust",
         "status": "PASS",
         "method": "relying party policy test-only-ucp-policy",
         "detail": "https://merchant.example",
-        "wire_json": {
-          "property": "ucp.business_trust",
-          "status": "PASS",
-          "method": "relying party policy test-only-ucp-policy",
-          "detail": "https://merchant.example"
-        }
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
       }
     ]
   },
@@ -761,15 +456,7 @@
           "check": "ucp.order.schema",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "FAIL",
-          "method": "JSON Schema 2020-12, UCP v2026-08-25",
-          "detail": {
-            "check": "ucp.order.schema",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"JSON Schema 2020-12, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.order.schema\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -780,15 +467,7 @@
           "check": "ucp.webhook.components",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "RFC 9421 §2 component set",
-          "detail": {
-            "check": "ucp.webhook.components",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 9421 §2 component set\",\"detail\":{\"check\":\"ucp.webhook.components\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -799,15 +478,7 @@
           "check": "ucp.webhook.coverage",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "UCP Identity Resolution Algorithm step 5",
-          "detail": {
-            "check": "ucp.webhook.coverage",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"UCP Identity Resolution Algorithm step 5\",\"detail\":{\"check\":\"ucp.webhook.coverage\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -818,15 +489,7 @@
           "check": "ucp.webhook.content_digest",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "RFC 9530 sha-256 over raw body",
-          "detail": {
-            "check": "ucp.webhook.content_digest",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 9530 sha-256 over raw body\",\"detail\":{\"check\":\"ucp.webhook.content_digest\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -837,15 +500,7 @@
           "check": "ucp.webhook.key",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "UCP profile keys[] lookup by kid, live",
-          "detail": {
-            "check": "ucp.webhook.key",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"UCP profile keys[] lookup by kid, live\",\"detail\":{\"check\":\"ucp.webhook.key\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -856,15 +511,7 @@
           "check": "ucp.webhook.signature",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "RFC 9421 \u003calg\u003e over signature base",
-          "detail": {
-            "check": "ucp.webhook.signature",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 9421 \\u003calg\\u003e over signature base\",\"detail\":{\"check\":\"ucp.webhook.signature\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -875,27 +522,14 @@
           "check": "ucp.order",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "none: UCP defines no object signature for this object",
-          "detail": {
-            "check": "ucp.order",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: UCP defines no object signature for this object\",\"detail\":{\"check\":\"ucp.order\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "ucp.business_trust",
         "status": "PASS",
         "method": "relying party policy test-only-ucp-policy",
         "detail": "https://merchant.example",
-        "wire_json": {
-          "property": "ucp.business_trust",
-          "status": "PASS",
-          "method": "relying party policy test-only-ucp-policy",
-          "detail": "https://merchant.example"
-        }
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
       }
     ]
   },
@@ -911,15 +545,7 @@
           "check": "ucp.order.schema",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "FAIL",
-          "method": "JSON Schema 2020-12, UCP v2026-08-25",
-          "detail": {
-            "check": "ucp.order.schema",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"JSON Schema 2020-12, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.order.schema\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -930,15 +556,7 @@
           "check": "ucp.webhook.components",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "RFC 9421 §2 component set",
-          "detail": {
-            "check": "ucp.webhook.components",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 9421 §2 component set\",\"detail\":{\"check\":\"ucp.webhook.components\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -949,15 +567,7 @@
           "check": "ucp.webhook.coverage",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "UCP Identity Resolution Algorithm step 5",
-          "detail": {
-            "check": "ucp.webhook.coverage",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"UCP Identity Resolution Algorithm step 5\",\"detail\":{\"check\":\"ucp.webhook.coverage\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -968,15 +578,7 @@
           "check": "ucp.webhook.content_digest",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "RFC 9530 sha-256 over raw body",
-          "detail": {
-            "check": "ucp.webhook.content_digest",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 9530 sha-256 over raw body\",\"detail\":{\"check\":\"ucp.webhook.content_digest\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -987,15 +589,7 @@
           "check": "ucp.webhook.key",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "UCP profile keys[] lookup by kid, live",
-          "detail": {
-            "check": "ucp.webhook.key",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"UCP profile keys[] lookup by kid, live\",\"detail\":{\"check\":\"ucp.webhook.key\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -1006,15 +600,7 @@
           "check": "ucp.webhook.signature",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "RFC 9421 \u003calg\u003e over signature base",
-          "detail": {
-            "check": "ucp.webhook.signature",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 9421 \\u003calg\\u003e over signature base\",\"detail\":{\"check\":\"ucp.webhook.signature\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -1025,27 +611,14 @@
           "check": "ucp.order",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "none: UCP defines no object signature for this object",
-          "detail": {
-            "check": "ucp.order",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: UCP defines no object signature for this object\",\"detail\":{\"check\":\"ucp.order\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "ucp.business_trust",
         "status": "PASS",
         "method": "relying party policy test-only-ucp-policy",
         "detail": "https://merchant.example",
-        "wire_json": {
-          "property": "ucp.business_trust",
-          "status": "PASS",
-          "method": "relying party policy test-only-ucp-policy",
-          "detail": "https://merchant.example"
-        }
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
       }
     ]
   },
@@ -1061,15 +634,7 @@
           "check": "ucp.order.schema",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "FAIL",
-          "method": "JSON Schema 2020-12, UCP v2026-08-25",
-          "detail": {
-            "check": "ucp.order.schema",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"JSON Schema 2020-12, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.order.schema\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -1080,15 +645,7 @@
           "check": "ucp.webhook.components",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "RFC 9421 §2 component set",
-          "detail": {
-            "check": "ucp.webhook.components",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 9421 §2 component set\",\"detail\":{\"check\":\"ucp.webhook.components\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -1099,15 +656,7 @@
           "check": "ucp.webhook.coverage",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "UCP Identity Resolution Algorithm step 5",
-          "detail": {
-            "check": "ucp.webhook.coverage",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"UCP Identity Resolution Algorithm step 5\",\"detail\":{\"check\":\"ucp.webhook.coverage\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -1118,15 +667,7 @@
           "check": "ucp.webhook.content_digest",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "RFC 9530 sha-256 over raw body",
-          "detail": {
-            "check": "ucp.webhook.content_digest",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 9530 sha-256 over raw body\",\"detail\":{\"check\":\"ucp.webhook.content_digest\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -1137,15 +678,7 @@
           "check": "ucp.webhook.key",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "UCP profile keys[] lookup by kid, live",
-          "detail": {
-            "check": "ucp.webhook.key",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"UCP profile keys[] lookup by kid, live\",\"detail\":{\"check\":\"ucp.webhook.key\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -1156,15 +689,7 @@
           "check": "ucp.webhook.signature",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "RFC 9421 \u003calg\u003e over signature base",
-          "detail": {
-            "check": "ucp.webhook.signature",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 9421 \\u003calg\\u003e over signature base\",\"detail\":{\"check\":\"ucp.webhook.signature\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -1175,27 +700,14 @@
           "check": "ucp.order",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "none: UCP defines no object signature for this object",
-          "detail": {
-            "check": "ucp.order",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: UCP defines no object signature for this object\",\"detail\":{\"check\":\"ucp.order\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "ucp.business_trust",
         "status": "PASS",
         "method": "relying party policy test-only-ucp-policy",
         "detail": "https://merchant.example",
-        "wire_json": {
-          "property": "ucp.business_trust",
-          "status": "PASS",
-          "method": "relying party policy test-only-ucp-policy",
-          "detail": "https://merchant.example"
-        }
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
       }
     ]
   },
@@ -1211,15 +723,7 @@
           "check": "ucp.checkout.schema",
           "object": "ucp.checkout"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "FAIL",
-          "method": "ucp-schema validate --response --op read, UCP v2026-08-25",
-          "detail": {
-            "check": "ucp.checkout.schema",
-            "object": "ucp.checkout"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"ucp-schema validate --response --op read, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.checkout.schema\",\"object\":\"ucp.checkout\"}}"
       },
       {
         "property": "native_check",
@@ -1230,15 +734,7 @@
           "check": "ucp.merchant_authorization.present",
           "object": "ucp.checkout"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "UCP AP2 Mandates §Business Authorization",
-          "detail": {
-            "check": "ucp.merchant_authorization.present",
-            "object": "ucp.checkout"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"UCP AP2 Mandates §Business Authorization\",\"detail\":{\"check\":\"ucp.merchant_authorization.present\",\"object\":\"ucp.checkout\"}}"
       },
       {
         "property": "native_check",
@@ -1249,15 +745,7 @@
           "check": "ucp.merchant_authorization.form",
           "object": "ucp.checkout"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "RFC 7515 Appendix F detached JWS",
-          "detail": {
-            "check": "ucp.merchant_authorization.form",
-            "object": "ucp.checkout"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 7515 Appendix F detached JWS\",\"detail\":{\"check\":\"ucp.merchant_authorization.form\",\"object\":\"ucp.checkout\"}}"
       },
       {
         "property": "native_check",
@@ -1268,15 +756,7 @@
           "check": "ucp.merchant_authorization.alg",
           "object": "ucp.checkout"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "AP2 v0.2 algorithm rule",
-          "detail": {
-            "check": "ucp.merchant_authorization.alg",
-            "object": "ucp.checkout"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"AP2 v0.2 algorithm rule\",\"detail\":{\"check\":\"ucp.merchant_authorization.alg\",\"object\":\"ucp.checkout\"}}"
       },
       {
         "property": "native_check",
@@ -1287,15 +767,7 @@
           "check": "ucp.merchant_authorization.key",
           "object": "ucp.checkout"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "UCP profile keys[] lookup by kid, live",
-          "detail": {
-            "check": "ucp.merchant_authorization.key",
-            "object": "ucp.checkout"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"UCP profile keys[] lookup by kid, live\",\"detail\":{\"check\":\"ucp.merchant_authorization.key\",\"object\":\"ucp.checkout\"}}"
       },
       {
         "property": "native_check",
@@ -1306,15 +778,7 @@
           "check": "ucp.merchant_authorization.signature",
           "object": "ucp.checkout"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)",
-          "detail": {
-            "check": "ucp.merchant_authorization.signature",
-            "object": "ucp.checkout"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)\",\"detail\":{\"check\":\"ucp.merchant_authorization.signature\",\"object\":\"ucp.checkout\"}}"
       },
       {
         "property": "native_check",
@@ -1325,27 +789,14 @@
           "check": "ucp.checkout",
           "object": "ucp.checkout"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "none: UCP defines no object signature for this object",
-          "detail": {
-            "check": "ucp.checkout",
-            "object": "ucp.checkout"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: UCP defines no object signature for this object\",\"detail\":{\"check\":\"ucp.checkout\",\"object\":\"ucp.checkout\"}}"
       },
       {
         "property": "ucp.business_trust",
         "status": "PASS",
         "method": "relying party policy test-only-ucp-policy",
         "detail": "https://merchant.example",
-        "wire_json": {
-          "property": "ucp.business_trust",
-          "status": "PASS",
-          "method": "relying party policy test-only-ucp-policy",
-          "detail": "https://merchant.example"
-        }
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
       }
     ]
   },
@@ -1361,15 +812,7 @@
           "check": "ucp.order.schema",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "FAIL",
-          "method": "JSON Schema 2020-12, UCP v2026-08-25",
-          "detail": {
-            "check": "ucp.order.schema",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"FAIL\",\"method\":\"JSON Schema 2020-12, UCP v2026-08-25\",\"detail\":{\"check\":\"ucp.order.schema\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -1380,15 +823,7 @@
           "check": "ucp.webhook.components",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "RFC 9421 §2 component set",
-          "detail": {
-            "check": "ucp.webhook.components",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 9421 §2 component set\",\"detail\":{\"check\":\"ucp.webhook.components\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -1399,15 +834,7 @@
           "check": "ucp.webhook.coverage",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "UCP Identity Resolution Algorithm step 5",
-          "detail": {
-            "check": "ucp.webhook.coverage",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"UCP Identity Resolution Algorithm step 5\",\"detail\":{\"check\":\"ucp.webhook.coverage\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -1418,15 +845,7 @@
           "check": "ucp.webhook.content_digest",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "RFC 9530 sha-256 over raw body",
-          "detail": {
-            "check": "ucp.webhook.content_digest",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 9530 sha-256 over raw body\",\"detail\":{\"check\":\"ucp.webhook.content_digest\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -1437,15 +856,7 @@
           "check": "ucp.webhook.key",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "UCP profile keys[] lookup by kid, live",
-          "detail": {
-            "check": "ucp.webhook.key",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"UCP profile keys[] lookup by kid, live\",\"detail\":{\"check\":\"ucp.webhook.key\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -1456,15 +867,7 @@
           "check": "ucp.webhook.signature",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "RFC 9421 \u003calg\u003e over signature base",
-          "detail": {
-            "check": "ucp.webhook.signature",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"RFC 9421 \\u003calg\\u003e over signature base\",\"detail\":{\"check\":\"ucp.webhook.signature\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "native_check",
@@ -1475,27 +878,14 @@
           "check": "ucp.order",
           "object": "ucp.order"
         },
-        "wire_json": {
-          "property": "native_check",
-          "status": "NOT_PRESENT",
-          "method": "none: UCP defines no object signature for this object",
-          "detail": {
-            "check": "ucp.order",
-            "object": "ucp.order"
-          }
-        }
+        "wire_json": "{\"property\":\"native_check\",\"status\":\"NOT_PRESENT\",\"method\":\"none: UCP defines no object signature for this object\",\"detail\":{\"check\":\"ucp.order\",\"object\":\"ucp.order\"}}"
       },
       {
         "property": "ucp.business_trust",
         "status": "PASS",
         "method": "relying party policy test-only-ucp-policy",
         "detail": "https://merchant.example",
-        "wire_json": {
-          "property": "ucp.business_trust",
-          "status": "PASS",
-          "method": "relying party policy test-only-ucp-policy",
-          "detail": "https://merchant.example"
-        }
+        "wire_json": "{\"property\":\"ucp.business_trust\",\"status\":\"PASS\",\"method\":\"relying party policy test-only-ucp-policy\",\"detail\":\"https://merchant.example\"}"
       }
     ]
   }
