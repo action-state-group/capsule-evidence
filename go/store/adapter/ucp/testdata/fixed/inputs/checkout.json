@@ -1,0 +1,778 @@
+[
+  {
+    "name": "valid-es256",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzI1NiIsImtpZCI6InRlc3Qtb25seS11Y3AtcDI1NiJ9..ZGe6kVAtm-jA8FQ4A3JLyVSPtsb_vJiluxHx8NzZiFUmKbOQqFoobspgxgpUMhV-FjkUYoYLHbF4w3H5XQDfIA\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "valid-es384",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzM4NCIsImtpZCI6InRlc3Qtb25seS11Y3AtcDM4NCJ9..KeQmwSzg198FsQFzvASG6uRBCgXiPDKHvd7pr5O5oj53TGXieR9v-ESFIw6waGFsBTeI7ipZbMC3wRhUeirFeqw_9ozYQJ6USZto4Xm3O1xLnu1RiVkAw_kX4qCA0gGZ\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "valid-es512",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzUxMiIsImtpZCI6InRlc3Qtb25seS11Y3AtcDUyMSJ9..AQJO1KUi3NmfESCFqtn2QuNncj99iN8chF4b0CAZnz24GjJSbF7kbIsrWPdVjX8xt8HXbMnnAh1omXYHS2sTvmWAAMb1CrIwMDLlERxcNLNCgQKGXhxXwiTgXrWx8t1aJ1bnMwH45G-ci4mJERG167SbNfRFa7RF3JcMGPHpaCrsnayj\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "valid-no-ap2",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "valid-bare-keys-array-and-op-pin",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzI1NiIsImtpZCI6InRlc3Qtb25seS11Y3AtcDI1NiJ9..ZGe6kVAtm-jA8FQ4A3JLyVSPtsb_vJiluxHx8NzZiFUmKbOQqFoobspgxgpUMhV-FjkUYoYLHbF4w3H5XQDfIA\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z",
+        "ucp.keys.source": "fixed-keys.json",
+        "ucp.operation": "update"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]"
+      }
+    }
+  },
+  {
+    "name": "valid-canceled-status",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"canceled\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzI1NiIsImtpZCI6InRlc3Qtb25seS11Y3AtcDI1NiJ9..CFF46zORpkYVteVp4Zqkwe6j-tT6LwM4938qjoUldi6LPDF75Vc4J0RzTDe5imiofSaZE1jQ1A2Fbc1oLfvtbQ\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "refusal-tampered-signature",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5401}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzI1NiIsImtpZCI6InRlc3Qtb25seS11Y3AtcDI1NiJ9..ZGe6kVAtm-jA8FQ4A3JLyVSPtsb_vJiluxHx8NzZiFUmKbOQqFoobspgxgpUMhV-FjkUYoYLHbF4w3H5XQDfIA\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "refusal-ap2-negotiated-missing-ma",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "refusal-bad-alg-rs256",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJSUzI1NiIsImtpZCI6InRlc3Qtb25seS11Y3AtcDI1NiJ9..J_gdBNT6873de8lfkGrDdiGTE72IJTobXRvjUsXELmg3iBYCaxBy7-FPxXnvr8CKSNKCpBz_ClE0UR4Sn_Bipw\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "refusal-header-missing-kid",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzI1NiJ9..g9PHsL5PSgB9DCN8Oc5MWdN04PjuEMv4VTU5Jp59R2FEU1DELl0gQ9snF6JadY2sZXcw1yhoeTrErH4VLL2eQw\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "refusal-header-crit",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzI1NiIsImtpZCI6InRlc3Qtb25seS11Y3AtcDI1NiIsImNyaXQiOlsiZXhwIl19..6EwckR6PMtnKO5AJdGlbd3E3txI_OPdrE_2DmxxUOJKwHx1hxVw6nKbic7nM6_ihZem7GR979WHuKvdcj1iA0w\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "refusal-detached-jws-bad-form",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"not.a.detached.jws\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "refusal-ma-not-string",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": 12345\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "refusal-unknown-kid",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzI1NiIsImtpZCI6InVua25vd24ta2lkIn0..ACCIhyXdxKuDN3ALajM8FzVId6c_b4tHHzujGxymnHexMDqCz8drMccXDmsL4sR2iIrFLzYcezQhMN9PIQI3Cg\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "refusal-key-use-enc",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzI1NiIsImtpZCI6InRlc3Qtb25seS11Y3AtZW5jIn0..zjJDrc3a-VnPHkE3QouL2-qZDQcO6nbqyR5-wQmxJXWLGbri5fJOs2BUuUmO4a7tHnps3pSmIkwXeBqA076XBw\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "refusal-key-ops-no-verify",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzI1NiIsImtpZCI6InRlc3Qtb25seS11Y3Atbm8tdmVyaWZ5In0..NIr86Lc5_aFHi13weC1uwZlFdsmzmbTXvoFSfRX4FQZqn-c66kTbkvjo68yCCc7x1WFSIplQWk0_nfHsCZ3Ytw\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "refusal-key-wrong-curve",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzI1NiIsImtpZCI6InRlc3Qtb25seS11Y3AtcDM4NCJ9..J44ZLF6ARvJIBN8M7yGfa2Lzh27TgY0MIXMsc42W6OtRxxvNzMuFesvB6b3V9Fh39Z80brYUr9x5Mr-_boiKuw\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "refusal-key-unsupported-kty",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzI1NiIsImtpZCI6InRlc3Qtb25seS11Y3AtcnNhIn0..j5iwifsYV81GSQZnfeQZvFYDWrxWbp8hJrVVdj48xOxlOLw9Ea0Iq5Iw8U6LGsENBJ0nGBKixW0e69RfCZ1xGA\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "refusal-key-off-curve-ec",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzI1NiIsImtpZCI6InRlc3Qtb25seS11Y3Atb2ZmLWN1cnZlIn0..y9NuXCeXk6eyC7StJB2ePaZ5xuwZmrsUJECDJHzYVA0s1zSU5Y5xsfW3G6JP8ic8u1hPSGXjme2vaRXtUaXAEQ\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "refusal-no-key-set",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzI1NiIsImtpZCI6InRlc3Qtb25seS11Y3AtcDI1NiJ9..ZGe6kVAtm-jA8FQ4A3JLyVSPtsb_vJiluxHx8NzZiFUmKbOQqFoobspgxgpUMhV-FjkUYoYLHbF4w3H5XQDfIA\"\n  }\n}",
+    "policy": {}
+  },
+  {
+    "name": "refusal-key-set-as-pin",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzI1NiIsImtpZCI6InRlc3Qtb25seS11Y3AtcDI1NiJ9..ZGe6kVAtm-jA8FQ4A3JLyVSPtsb_vJiluxHx8NzZiFUmKbOQqFoobspgxgpUMhV-FjkUYoYLHbF4w3H5XQDfIA\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}",
+        "ucp.keys.origin": "https://merchant.example"
+      }
+    }
+  },
+  {
+    "name": "refusal-key-set-unreadable",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzI1NiIsImtpZCI6InRlc3Qtb25seS11Y3AtcDI1NiJ9..ZGe6kVAtm-jA8FQ4A3JLyVSPtsb_vJiluxHx8NzZiFUmKbOQqFoobspgxgpUMhV-FjkUYoYLHbF4w3H5XQDfIA\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{not valid json"
+      }
+    }
+  },
+  {
+    "name": "refusal-business-trust-rejected",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzI1NiIsImtpZCI6InRlc3Qtb25seS11Y3AtcDI1NiJ9..ZGe6kVAtm-jA8FQ4A3JLyVSPtsb_vJiluxHx8NzZiFUmKbOQqFoobspgxgpUMhV-FjkUYoYLHbF4w3H5XQDfIA\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin.rejected": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "refusal-business-trust-unlisted",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzI1NiIsImtpZCI6InRlc3Qtb25seS11Y3AtcDI1NiJ9..ZGe6kVAtm-jA8FQ4A3JLyVSPtsb_vJiluxHx8NzZiFUmKbOQqFoobspgxgpUMhV-FjkUYoYLHbF4w3H5XQDfIA\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://other.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "refusal-business-trust-no-origin",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzI1NiIsImtpZCI6InRlc3Qtb25seS11Y3AtcDI1NiJ9..ZGe6kVAtm-jA8FQ4A3JLyVSPtsb_vJiluxHx8NzZiFUmKbOQqFoobspgxgpUMhV-FjkUYoYLHbF4w3H5XQDfIA\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "refusal-empty-input",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "refusal-malformed-json",
+    "raw_text": "{",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "refusal-json-array",
+    "raw_text": "[]",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "refusal-json-null",
+    "raw_text": "null",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "refusal-duplicate-key",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\", \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzI1NiIsImtpZCI6InRlc3Qtb25seS11Y3AtcDI1NiJ9..ZGe6kVAtm-jA8FQ4A3JLyVSPtsb_vJiluxHx8NzZiFUmKbOQqFoobspgxgpUMhV-FjkUYoYLHbF4w3H5XQDfIA\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "refusal-lone-surrogate",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\\ud800\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzI1NiIsImtpZCI6InRlc3Qtb25seS11Y3AtcDI1NiJ9..ZGe6kVAtm-jA8FQ4A3JLyVSPtsb_vJiluxHx8NzZiFUmKbOQqFoobspgxgpUMhV-FjkUYoYLHbF4w3H5XQDfIA\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "refusal-invalid-utf8",
+    "raw_hex": "7b226964223a22ff227d",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "edge-missing-member",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzI1NiIsImtpZCI6InRlc3Qtb25seS11Y3AtcDI1NiJ9..XCdiWhnugwxEZIvg2wZHf74RmezD4rKc6W547_nGR7tj-M1a6_GKhYvoCwvmayo6KOVDMS4oj5TQdsIdfzSvrQ\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "edge-extra-member",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\", \"unexpected_field\": \"x\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzI1NiIsImtpZCI6InRlc3Qtb25seS11Y3AtcDI1NiJ9..nDBN50oMqgjZMnlzQ0SePokfQ5X5V68FHCsQo7kkKsKKKFFNVxql7zSgSvVmsSNeyaUcUF8GxlFz7bVJlf3Cqg\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "edge-wrong-type-number-for-text",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": 840,\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzI1NiIsImtpZCI6InRlc3Qtb25seS11Y3AtcDI1NiJ9..MDtN9meBLaUm1LZDvy-u-xyphy-icJW_ew_AVAu8aSHZAHg54gbult2eZ2ul6OIMYWlqzhjrzgwqM7DIWBZQPA\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "edge-wrong-type-text-for-number",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": \"5000\"},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzI1NiIsImtpZCI6InRlc3Qtb25seS11Y3AtcDI1NiJ9..hpFFYGnyKIdjgzvcx-EazTSYtvEMPdmkahLeiMlUtTQIaN3-jB8HW31hJf8lXLGu8l49OE5t07TH7kPudjEdWw\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "edge-null-member-currency",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": null,\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzI1NiIsImtpZCI6InRlc3Qtb25seS11Y3AtcDI1NiJ9..Df-b5WtgP34B7wGhBkGmFlm0vuMzh-I_R-4RsXiGlPxprMZyIoysRA50Qw4704UDwwy3NX2dkiJE5kqdX69lcA\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "edge-null-member-ap2",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": null\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "edge-case-variant-status",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"Status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzI1NiIsImtpZCI6InRlc3Qtb25seS11Y3AtcDI1NiJ9..KNXAbICgb0aS4lM64nSTrquOg3W1tKE_kjN1ZbxAhPIjuVs8SkJ0jkIqmCn4KKmAAg4EAzdNBOnU7bD2gQNENw\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "edge-case-variant-ap2",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"AP2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzI1NiIsImtpZCI6InRlc3Qtb25seS11Y3AtcDI1NiJ9..ZGe6kVAtm-jA8FQ4A3JLyVSPtsb_vJiluxHx8NzZiFUmKbOQqFoobspgxgpUMhV-FjkUYoYLHbF4w3H5XQDfIA\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "edge-case-variant-jws-header-alg",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJBbGciOiJFUzI1NiIsImtpZCI6InRlc3Qtb25seS11Y3AtcDI1NiJ9..JMvFlYDtAq3J2_ygP008OIBoisSdQqeyPI7TF64V9_y6uaajKjhdI5xmELB8Pz7VbUpj1DHy7r1USvND8UpTVA\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  },
+  {
+    "name": "edge-case-variant-keyset-keys",
+    "raw_text": "{\n  \"ucp\": {\n    \"version\": \"2026-08-25\",\n    \"capabilities\": {\n      \"dev.ucp.shopping.checkout\": [{\"version\": \"2026-08-25\"}],\n      \"dev.ucp.common.payment.ap2_mandate\": [{\"version\": \"2026-08-25\", \"extends\": \"dev.ucp.shopping.checkout\"}]\n    },\n    \"payment_handlers\": {}\n  },\n  \"id\": \"chk_fixed_001\",\n  \"status\": \"completed\",\n  \"currency\": \"USD\",\n  \"line_items\": [\n    {\n      \"id\": \"li_1\",\n      \"item\": {\"id\": \"item_1\", \"title\": \"Widget\", \"price\": 2500},\n      \"quantity\": 2,\n      \"totals\": [\n        {\"type\": \"subtotal\", \"amount\": 5000},\n        {\"type\": \"total\", \"amount\": 5000}\n      ]\n    }\n  ],\n  \"totals\": [\n    {\"type\": \"subtotal\", \"amount\": 5000},\n    {\"type\": \"tax\", \"amount\": 400},\n    {\"type\": \"total\", \"amount\": 5400}\n  ],\n  \"links\": [\n    {\"type\": \"terms_of_service\", \"url\": \"https://merchant.example/terms\", \"title\": \"Terms\"}\n  ],\n  \"order\": {\n    \"id\": \"order_fixed_001\",\n    \"permalink_url\": \"https://merchant.example/orders/order_fixed_001\"\n  },\n  \"ap2\": {\n    \"merchant_authorization\": \"eyJhbGciOiJFUzI1NiIsImtpZCI6InRlc3Qtb25seS11Y3AtcDI1NiJ9..ZGe6kVAtm-jA8FQ4A3JLyVSPtsb_vJiluxHx8NzZiFUmKbOQqFoobspgxgpUMhV-FjkUYoYLHbF4w3H5XQDfIA\"\n  }\n}",
+    "policy": {
+      "pins": {
+        "policy.id": "test-only-ucp-policy",
+        "ucp.keys.origin": "https://merchant.example",
+        "ucp.keys.retained_at": "2026-10-17T12:00:00Z"
+      },
+      "keys": {
+        "ucp.business_origin": [
+          "https://merchant.example"
+        ]
+      },
+      "key_sets": {
+        "ucp.keys": "{\"Keys\":[{\"kid\":\"test-only-ucp-p256\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"sig\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-p384\",\"kty\":\"EC\",\"crv\":\"P-384\",\"x\":\"AxgU8o33VPr3zI-4fWLqhD8Axlvsd2z82ZwBz9LStjhbIjT3eJSmNMF4Z0H8jQly\",\"y\":\"_T97GsbqcDb7pMY9OmUtBNfBhGwbpwb5jLQbXnMc_7xzyyuoljZtAsSM20hygF6a\",\"use\":\"sig\",\"alg\":\"ES384\"},{\"kid\":\"test-only-ucp-p521\",\"kty\":\"EC\",\"crv\":\"P-521\",\"x\":\"AWkGjvfr36LG90XfUH0ZQYYom5px9n49jVT-AX0h9YT9UrKIM2PAfFDCbaxQ1Wc7tkwuTVckKBprdqKygRz9Iwqo\",\"y\":\"AFvb_Vgvc4SJP_uKDKTyLwrmr6nlhUSNv5_7ZgZkKu4XUcTlgTjo_-xOWVtFbGybdku-G9hlvjO_BFiC3NPmpu7P\",\"use\":\"sig\",\"alg\":\"ES512\"},{\"kid\":\"test-only-ucp-ed25519\",\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"tnnoaXLuH7pRcev-Ez4quTvEIhMOG10ixzbMOsE9Sm4\",\"use\":\"sig\",\"alg\":\"EdDSA\"},{\"kid\":\"test-only-ucp-enc\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"use\":\"enc\",\"alg\":\"ES256\"},{\"kid\":\"test-only-ucp-no-verify\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTg\",\"alg\":\"ES256\",\"key_ops\":[\"sign\"]},{\"kid\":\"test-only-ucp-rsa\",\"kty\":\"RSA\",\"n\":\"AQAB\",\"e\":\"AQAB\",\"use\":\"sig\"},{\"kid\":\"test-only-ucp-off-curve\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"qpeG2TSG5CYT54QBdeQHENTQgRr1DaQ326yKnjDMN6g\",\"y\":\"vbl7X8lEgAi7E2vT2z-hMoXGxSJapATfz3ktGQYgfTk\",\"use\":\"sig\",\"alg\":\"ES256\"}]}"
+      }
+    }
+  }
+]

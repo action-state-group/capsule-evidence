@@ -1,0 +1,3408 @@
+[
+  {
+    "name": "valid-webhook-es256",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "JSON Schema 2020-12, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.order.schema",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "JSON Schema 2020-12, UCP v2026-08-25",
+          "detail": {
+            "check": "ucp.order.schema",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 §2 component set",
+        "detail": "signature sig1: @method @authority @path content-digest content-type ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.components",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 §2 component set",
+          "detail": {
+            "check": "ucp.webhook.components",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP Identity Resolution Algorithm step 5",
+        "detail": "signature sig1: covers @method, @authority, @path, content-digest, content-type, ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.coverage",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "UCP Identity Resolution Algorithm step 5",
+          "detail": {
+            "check": "ucp.webhook.coverage",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9530 sha-256 over raw body",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.webhook.content_digest",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9530 sha-256 over raw body",
+          "detail": {
+            "check": "ucp.webhook.content_digest",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.key",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+          "detail": {
+            "check": "ucp.webhook.key",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.signature",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+          "detail": {
+            "check": "ucp.webhook.signature",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": {
+          "property": "ucp.business_trust",
+          "status": "PASS",
+          "method": "relying party policy test-only-ucp-policy",
+          "detail": "https://merchant.example"
+        }
+      }
+    ]
+  },
+  {
+    "name": "valid-webhook-ed25519",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "JSON Schema 2020-12, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.order.schema",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "JSON Schema 2020-12, UCP v2026-08-25",
+          "detail": {
+            "check": "ucp.order.schema",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 §2 component set",
+        "detail": "signature sig1: @method @authority @path content-digest content-type ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.components",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 §2 component set",
+          "detail": {
+            "check": "ucp.webhook.components",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP Identity Resolution Algorithm step 5",
+        "detail": "signature sig1: covers @method, @authority, @path, content-digest, content-type, ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.coverage",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "UCP Identity Resolution Algorithm step 5",
+          "detail": {
+            "check": "ucp.webhook.coverage",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9530 sha-256 over raw body",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.webhook.content_digest",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9530 sha-256 over raw body",
+          "detail": {
+            "check": "ucp.webhook.content_digest",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "signature sig1: kid \"test-only-ucp-ed25519\"",
+        "detail_fields": {
+          "check": "ucp.webhook.key",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+          "detail": {
+            "check": "ucp.webhook.key",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 ed25519 over signature base",
+        "detail": "signature sig1: kid \"test-only-ucp-ed25519\"",
+        "detail_fields": {
+          "check": "ucp.webhook.signature",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 ed25519 over signature base",
+          "detail": {
+            "check": "ucp.webhook.signature",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": {
+          "property": "ucp.business_trust",
+          "status": "PASS",
+          "method": "relying party policy test-only-ucp-policy",
+          "detail": "https://merchant.example"
+        }
+      }
+    ]
+  },
+  {
+    "name": "valid-webhook-query-and-idempotency",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "JSON Schema 2020-12, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.order.schema",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "JSON Schema 2020-12, UCP v2026-08-25",
+          "detail": {
+            "check": "ucp.order.schema",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 §2 component set",
+        "detail": "signature sig1: @method @authority @path @query content-digest content-type idempotency-key ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.components",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 §2 component set",
+          "detail": {
+            "check": "ucp.webhook.components",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP Identity Resolution Algorithm step 5",
+        "detail": "signature sig1: covers @method, @authority, @path, @query, content-digest, content-type, idempotency-key, ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.coverage",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "UCP Identity Resolution Algorithm step 5",
+          "detail": {
+            "check": "ucp.webhook.coverage",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9530 sha-256 over raw body",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.webhook.content_digest",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9530 sha-256 over raw body",
+          "detail": {
+            "check": "ucp.webhook.content_digest",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.key",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+          "detail": {
+            "check": "ucp.webhook.key",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.signature",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+          "detail": {
+            "check": "ucp.webhook.signature",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": {
+          "property": "ucp.business_trust",
+          "status": "PASS",
+          "method": "relying party policy test-only-ucp-policy",
+          "detail": "https://merchant.example"
+        }
+      }
+    ]
+  },
+  {
+    "name": "valid-webhook-lf-and-mixed-header-case",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "JSON Schema 2020-12, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.order.schema",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "JSON Schema 2020-12, UCP v2026-08-25",
+          "detail": {
+            "check": "ucp.order.schema",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 §2 component set",
+        "detail": "signature sig1: @method @authority @path content-digest content-type ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.components",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 §2 component set",
+          "detail": {
+            "check": "ucp.webhook.components",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP Identity Resolution Algorithm step 5",
+        "detail": "signature sig1: covers @method, @authority, @path, content-digest, content-type, ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.coverage",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "UCP Identity Resolution Algorithm step 5",
+          "detail": {
+            "check": "ucp.webhook.coverage",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9530 sha-256 over raw body",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.webhook.content_digest",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9530 sha-256 over raw body",
+          "detail": {
+            "check": "ucp.webhook.content_digest",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.key",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+          "detail": {
+            "check": "ucp.webhook.key",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.signature",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+          "detail": {
+            "check": "ucp.webhook.signature",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": {
+          "property": "ucp.business_trust",
+          "status": "PASS",
+          "method": "relying party policy test-only-ucp-policy",
+          "detail": "https://merchant.example"
+        }
+      }
+    ]
+  },
+  {
+    "name": "valid-webhook-second-sig-passes",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "JSON Schema 2020-12, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.order.schema",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "JSON Schema 2020-12, UCP v2026-08-25",
+          "detail": {
+            "check": "ucp.order.schema",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 §2 component set",
+        "detail": "signature sig1: @method @authority @path content-digest content-type ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.components",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 §2 component set",
+          "detail": {
+            "check": "ucp.webhook.components",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP Identity Resolution Algorithm step 5",
+        "detail": "signature sig1: covers @method, @authority, @path, content-digest, content-type, ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.coverage",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "UCP Identity Resolution Algorithm step 5",
+          "detail": {
+            "check": "ucp.webhook.coverage",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9530 sha-256 over raw body",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.webhook.content_digest",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9530 sha-256 over raw body",
+          "detail": {
+            "check": "ucp.webhook.content_digest",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.key",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+          "detail": {
+            "check": "ucp.webhook.key",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.signature",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+          "detail": {
+            "check": "ucp.webhook.signature",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": {
+          "property": "ucp.business_trust",
+          "status": "PASS",
+          "method": "relying party policy test-only-ucp-policy",
+          "detail": "https://merchant.example"
+        }
+      }
+    ]
+  },
+  {
+    "name": "refusal-body-mutated",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "JSON Schema 2020-12, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.order.schema",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "JSON Schema 2020-12, UCP v2026-08-25",
+          "detail": {
+            "check": "ucp.order.schema",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 §2 component set",
+        "detail": "signature sig1: @method @authority @path content-digest content-type ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.components",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 §2 component set",
+          "detail": {
+            "check": "ucp.webhook.components",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP Identity Resolution Algorithm step 5",
+        "detail": "signature sig1: covers @method, @authority, @path, content-digest, content-type, ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.coverage",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "UCP Identity Resolution Algorithm step 5",
+          "detail": {
+            "check": "ucp.webhook.coverage",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "RFC 9530 sha-256 over raw body",
+        "detail": "digest_mismatch: sha-256 of the raw body differs from Content-Digest",
+        "detail_fields": {
+          "check": "ucp.webhook.content_digest",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "FAIL",
+          "method": "RFC 9530 sha-256 over raw body",
+          "detail": {
+            "check": "ucp.webhook.content_digest",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.key",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+          "detail": {
+            "check": "ucp.webhook.key",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.signature",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+          "detail": {
+            "check": "ucp.webhook.signature",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": {
+          "property": "ucp.business_trust",
+          "status": "PASS",
+          "method": "relying party policy test-only-ucp-policy",
+          "detail": "https://merchant.example"
+        }
+      }
+    ]
+  },
+  {
+    "name": "refusal-sig-bit-flipped",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "JSON Schema 2020-12, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.order.schema",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "JSON Schema 2020-12, UCP v2026-08-25",
+          "detail": {
+            "check": "ucp.order.schema",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 §2 component set",
+        "detail": "signature sig1: @method @authority @path content-digest content-type ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.components",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 §2 component set",
+          "detail": {
+            "check": "ucp.webhook.components",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP Identity Resolution Algorithm step 5",
+        "detail": "signature sig1: covers @method, @authority, @path, content-digest, content-type, ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.coverage",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "UCP Identity Resolution Algorithm step 5",
+          "detail": {
+            "check": "ucp.webhook.coverage",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9530 sha-256 over raw body",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.webhook.content_digest",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9530 sha-256 over raw body",
+          "detail": {
+            "check": "ucp.webhook.content_digest",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.key",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+          "detail": {
+            "check": "ucp.webhook.key",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+        "detail": "signature sig1: signature_invalid: the signature does not verify over the rebuilt signature base",
+        "detail_fields": {
+          "check": "ucp.webhook.signature",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "FAIL",
+          "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+          "detail": {
+            "check": "ucp.webhook.signature",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": {
+          "property": "ucp.business_trust",
+          "status": "PASS",
+          "method": "relying party policy test-only-ucp-policy",
+          "detail": "https://merchant.example"
+        }
+      }
+    ]
+  },
+  {
+    "name": "refusal-coverage-insufficient",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "JSON Schema 2020-12, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.order.schema",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "JSON Schema 2020-12, UCP v2026-08-25",
+          "detail": {
+            "check": "ucp.order.schema",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 §2 component set",
+        "detail": "signature sig1: @method @authority @path content-digest content-type",
+        "detail_fields": {
+          "check": "ucp.webhook.components",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 §2 component set",
+          "detail": {
+            "check": "ucp.webhook.components",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "UCP Identity Resolution Algorithm step 5",
+        "detail": "signature sig1: coverage_insufficient: not covered: ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.coverage",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "FAIL",
+          "method": "UCP Identity Resolution Algorithm step 5",
+          "detail": {
+            "check": "ucp.webhook.coverage",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9530 sha-256 over raw body",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.webhook.content_digest",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9530 sha-256 over raw body",
+          "detail": {
+            "check": "ucp.webhook.content_digest",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.key",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+          "detail": {
+            "check": "ucp.webhook.key",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.signature",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+          "detail": {
+            "check": "ucp.webhook.signature",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": {
+          "property": "ucp.business_trust",
+          "status": "PASS",
+          "method": "relying party policy test-only-ucp-policy",
+          "detail": "https://merchant.example"
+        }
+      }
+    ]
+  },
+  {
+    "name": "refusal-covered-header-missing",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "JSON Schema 2020-12, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.order.schema",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "JSON Schema 2020-12, UCP v2026-08-25",
+          "detail": {
+            "check": "ucp.order.schema",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "RFC 9421 §2 component set",
+        "detail": "signature sig1: covered but not held: content-type",
+        "detail_fields": {
+          "check": "ucp.webhook.components",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "NOT_PRESENT",
+          "method": "RFC 9421 §2 component set",
+          "detail": {
+            "check": "ucp.webhook.components",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP Identity Resolution Algorithm step 5",
+        "detail": "signature sig1: covers @method, @authority, @path, content-digest, content-type, ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.coverage",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "UCP Identity Resolution Algorithm step 5",
+          "detail": {
+            "check": "ucp.webhook.coverage",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9530 sha-256 over raw body",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.webhook.content_digest",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9530 sha-256 over raw body",
+          "detail": {
+            "check": "ucp.webhook.content_digest",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.key",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+          "detail": {
+            "check": "ucp.webhook.key",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+        "detail": "signature sig1: a covered component is not held",
+        "detail_fields": {
+          "check": "ucp.webhook.signature",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "NOT_CHECKED",
+          "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+          "detail": {
+            "check": "ucp.webhook.signature",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": {
+          "property": "ucp.business_trust",
+          "status": "PASS",
+          "method": "relying party policy test-only-ucp-policy",
+          "detail": "https://merchant.example"
+        }
+      }
+    ]
+  },
+  {
+    "name": "refusal-duplicate-component",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "JSON Schema 2020-12, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.order.schema",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "JSON Schema 2020-12, UCP v2026-08-25",
+          "detail": {
+            "check": "ucp.order.schema",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 §2 component set",
+        "detail": "signature sig1: @method @method @authority @path content-digest content-type ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.components",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 §2 component set",
+          "detail": {
+            "check": "ucp.webhook.components",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP Identity Resolution Algorithm step 5",
+        "detail": "signature sig1: covers @method, @authority, @path, content-digest, content-type, ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.coverage",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "UCP Identity Resolution Algorithm step 5",
+          "detail": {
+            "check": "ucp.webhook.coverage",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9530 sha-256 over raw body",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.webhook.content_digest",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9530 sha-256 over raw body",
+          "detail": {
+            "check": "ucp.webhook.content_digest",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.key",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+          "detail": {
+            "check": "ucp.webhook.key",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+        "detail": "signature sig1: a component is covered twice (RFC 9421 §2.5)",
+        "detail_fields": {
+          "check": "ucp.webhook.signature",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "FAIL",
+          "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+          "detail": {
+            "check": "ucp.webhook.signature",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": {
+          "property": "ucp.business_trust",
+          "status": "PASS",
+          "method": "relying party policy test-only-ucp-policy",
+          "detail": "https://merchant.example"
+        }
+      }
+    ]
+  },
+  {
+    "name": "refusal-unknown-tag",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "JSON Schema 2020-12, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.order.schema",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "JSON Schema 2020-12, UCP v2026-08-25",
+          "detail": {
+            "check": "ucp.order.schema",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 §2 component set",
+        "detail": "signature sig1: @method @authority @path content-digest content-type ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.components",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 §2 component set",
+          "detail": {
+            "check": "ucp.webhook.components",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP Identity Resolution Algorithm step 5",
+        "detail": "signature sig1: covers @method, @authority, @path, content-digest, content-type, ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.coverage",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "UCP Identity Resolution Algorithm step 5",
+          "detail": {
+            "check": "ucp.webhook.coverage",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9530 sha-256 over raw body",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.webhook.content_digest",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9530 sha-256 over raw body",
+          "detail": {
+            "check": "ucp.webhook.content_digest",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.key",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+          "detail": {
+            "check": "ucp.webhook.key",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+        "detail": "signature sig1: tag \"other\" is not one UCP defines or accepts",
+        "detail_fields": {
+          "check": "ucp.webhook.signature",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "NOT_CHECKED",
+          "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+          "detail": {
+            "check": "ucp.webhook.signature",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": {
+          "property": "ucp.business_trust",
+          "status": "PASS",
+          "method": "relying party policy test-only-ucp-policy",
+          "detail": "https://merchant.example"
+        }
+      }
+    ]
+  },
+  {
+    "name": "refusal-web-bot-auth-bad-thumbprint",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "JSON Schema 2020-12, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.order.schema",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "JSON Schema 2020-12, UCP v2026-08-25",
+          "detail": {
+            "check": "ucp.order.schema",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 §2 component set",
+        "detail": "signature sig1: @method @authority @path content-digest content-type ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.components",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 §2 component set",
+          "detail": {
+            "check": "ucp.webhook.components",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP Identity Resolution Algorithm step 5",
+        "detail": "signature sig1: covers @method, @authority, @path, content-digest, content-type, ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.coverage",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "UCP Identity Resolution Algorithm step 5",
+          "detail": {
+            "check": "ucp.webhook.coverage",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9530 sha-256 over raw body",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.webhook.content_digest",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9530 sha-256 over raw body",
+          "detail": {
+            "check": "ucp.webhook.content_digest",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.key",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+          "detail": {
+            "check": "ucp.webhook.key",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+        "detail": "signature sig1: signature_invalid: web-bot-auth keyid is not the key's RFC 7638 thumbprint",
+        "detail_fields": {
+          "check": "ucp.webhook.signature",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "FAIL",
+          "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+          "detail": {
+            "check": "ucp.webhook.signature",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": {
+          "property": "ucp.business_trust",
+          "status": "PASS",
+          "method": "relying party policy test-only-ucp-policy",
+          "detail": "https://merchant.example"
+        }
+      }
+    ]
+  },
+  {
+    "name": "refusal-alg-mismatch",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "JSON Schema 2020-12, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.order.schema",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "JSON Schema 2020-12, UCP v2026-08-25",
+          "detail": {
+            "check": "ucp.order.schema",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 §2 component set",
+        "detail": "signature sig1: @method @authority @path content-digest content-type ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.components",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 §2 component set",
+          "detail": {
+            "check": "ucp.webhook.components",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP Identity Resolution Algorithm step 5",
+        "detail": "signature sig1: covers @method, @authority, @path, content-digest, content-type, ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.coverage",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "UCP Identity Resolution Algorithm step 5",
+          "detail": {
+            "check": "ucp.webhook.coverage",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9530 sha-256 over raw body",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.webhook.content_digest",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9530 sha-256 over raw body",
+          "detail": {
+            "check": "ucp.webhook.content_digest",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.key",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+          "detail": {
+            "check": "ucp.webhook.key",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+        "detail": "signature sig1: alg parameter ed25519 does not match the key (ecdsa-p256-sha256)",
+        "detail_fields": {
+          "check": "ucp.webhook.signature",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "FAIL",
+          "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+          "detail": {
+            "check": "ucp.webhook.signature",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": {
+          "property": "ucp.business_trust",
+          "status": "PASS",
+          "method": "relying party policy test-only-ucp-policy",
+          "detail": "https://merchant.example"
+        }
+      }
+    ]
+  },
+  {
+    "name": "refusal-ucp-agent-wrong-origin",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "JSON Schema 2020-12, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.order.schema",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "JSON Schema 2020-12, UCP v2026-08-25",
+          "detail": {
+            "check": "ucp.order.schema",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 §2 component set",
+        "detail": "signature sig1: @method @authority @path content-digest content-type ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.components",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 §2 component set",
+          "detail": {
+            "check": "ucp.webhook.components",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP Identity Resolution Algorithm step 5",
+        "detail": "signature sig1: covers @method, @authority, @path, content-digest, content-type, ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.coverage",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "UCP Identity Resolution Algorithm step 5",
+          "detail": {
+            "check": "ucp.webhook.coverage",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9530 sha-256 over raw body",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.webhook.content_digest",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9530 sha-256 over raw body",
+          "detail": {
+            "check": "ucp.webhook.content_digest",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "signature sig1: the retained key set is https://merchant.example's; the signer names https://other.example, for which no key set was retained",
+        "detail_fields": {
+          "check": "ucp.webhook.key",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "NOT_CHECKED",
+          "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+          "detail": {
+            "check": "ucp.webhook.key",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "RFC 9421 <alg> over signature base",
+        "detail": "signature sig1: no usable key",
+        "detail_fields": {
+          "check": "ucp.webhook.signature",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "NOT_CHECKED",
+          "method": "RFC 9421 \u003calg\u003e over signature base",
+          "detail": {
+            "check": "ucp.webhook.signature",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "INCONCLUSIVE",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://other.example is not listed by the policy",
+        "wire_json": {
+          "property": "ucp.business_trust",
+          "status": "INCONCLUSIVE",
+          "method": "relying party policy test-only-ucp-policy",
+          "detail": "https://other.example is not listed by the policy"
+        }
+      }
+    ]
+  },
+  {
+    "name": "refusal-ucp-agent-http-scheme",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "JSON Schema 2020-12, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.order.schema",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "JSON Schema 2020-12, UCP v2026-08-25",
+          "detail": {
+            "check": "ucp.order.schema",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 §2 component set",
+        "detail": "signature sig1: @method @authority @path content-digest content-type ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.components",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 §2 component set",
+          "detail": {
+            "check": "ucp.webhook.components",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP Identity Resolution Algorithm step 5",
+        "detail": "signature sig1: covers @method, @authority, @path, content-digest, content-type, ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.coverage",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "UCP Identity Resolution Algorithm step 5",
+          "detail": {
+            "check": "ucp.webhook.coverage",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9530 sha-256 over raw body",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.webhook.content_digest",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9530 sha-256 over raw body",
+          "detail": {
+            "check": "ucp.webhook.content_digest",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "UCP profile keys[] lookup by kid, live",
+        "detail": "signature sig1: UCP-Agent profile is not an HTTPS URL",
+        "detail_fields": {
+          "check": "ucp.webhook.key",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "FAIL",
+          "method": "UCP profile keys[] lookup by kid, live",
+          "detail": {
+            "check": "ucp.webhook.key",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "RFC 9421 <alg> over signature base",
+        "detail": "signature sig1: no usable key",
+        "detail_fields": {
+          "check": "ucp.webhook.signature",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "NOT_CHECKED",
+          "method": "RFC 9421 \u003calg\u003e over signature base",
+          "detail": {
+            "check": "ucp.webhook.signature",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "INCONCLUSIVE",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "the business origin is not known: the object does not name it and the policy gives no ucp.keys.origin",
+        "wire_json": {
+          "property": "ucp.business_trust",
+          "status": "INCONCLUSIVE",
+          "method": "relying party policy test-only-ucp-policy",
+          "detail": "the business origin is not known: the object does not name it and the policy gives no ucp.keys.origin"
+        }
+      }
+    ]
+  },
+  {
+    "name": "refusal-ucp-agent-bad-path",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "JSON Schema 2020-12, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.order.schema",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "JSON Schema 2020-12, UCP v2026-08-25",
+          "detail": {
+            "check": "ucp.order.schema",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 §2 component set",
+        "detail": "signature sig1: @method @authority @path content-digest content-type ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.components",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 §2 component set",
+          "detail": {
+            "check": "ucp.webhook.components",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP Identity Resolution Algorithm step 5",
+        "detail": "signature sig1: covers @method, @authority, @path, content-digest, content-type, ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.coverage",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "UCP Identity Resolution Algorithm step 5",
+          "detail": {
+            "check": "ucp.webhook.coverage",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9530 sha-256 over raw body",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.webhook.content_digest",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9530 sha-256 over raw body",
+          "detail": {
+            "check": "ucp.webhook.content_digest",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "UCP profile keys[] lookup by kid, live",
+        "detail": "signature sig1: UCP-Agent profile of a business must be /.well-known/ucp",
+        "detail_fields": {
+          "check": "ucp.webhook.key",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "FAIL",
+          "method": "UCP profile keys[] lookup by kid, live",
+          "detail": {
+            "check": "ucp.webhook.key",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "RFC 9421 <alg> over signature base",
+        "detail": "signature sig1: no usable key",
+        "detail_fields": {
+          "check": "ucp.webhook.signature",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "NOT_CHECKED",
+          "method": "RFC 9421 \u003calg\u003e over signature base",
+          "detail": {
+            "check": "ucp.webhook.signature",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "INCONCLUSIVE",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "the business origin is not known: the object does not name it and the policy gives no ucp.keys.origin",
+        "wire_json": {
+          "property": "ucp.business_trust",
+          "status": "INCONCLUSIVE",
+          "method": "relying party policy test-only-ucp-policy",
+          "detail": "the business origin is not known: the object does not name it and the policy gives no ucp.keys.origin"
+        }
+      }
+    ]
+  },
+  {
+    "name": "refusal-signature-input-malformed",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "JSON Schema 2020-12, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.order.schema",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "JSON Schema 2020-12, UCP v2026-08-25",
+          "detail": {
+            "check": "ucp.order.schema",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "RFC 9421 §2 component set",
+        "detail": "malformed Signature-Input: unexpected '(' at 6",
+        "detail_fields": {
+          "check": "ucp.webhook.components",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "FAIL",
+          "method": "RFC 9421 §2 component set",
+          "detail": {
+            "check": "ucp.webhook.components",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "UCP Identity Resolution Algorithm step 5",
+        "detail": "malformed Signature-Input: unexpected '(' at 6",
+        "detail_fields": {
+          "check": "ucp.webhook.coverage",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "FAIL",
+          "method": "UCP Identity Resolution Algorithm step 5",
+          "detail": {
+            "check": "ucp.webhook.coverage",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9530 sha-256 over raw body",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.webhook.content_digest",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9530 sha-256 over raw body",
+          "detail": {
+            "check": "ucp.webhook.content_digest",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "UCP profile keys[] lookup by kid, live",
+        "detail": "malformed Signature-Input: unexpected '(' at 6",
+        "detail_fields": {
+          "check": "ucp.webhook.key",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "FAIL",
+          "method": "UCP profile keys[] lookup by kid, live",
+          "detail": {
+            "check": "ucp.webhook.key",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "RFC 9421 <alg> over signature base",
+        "detail": "malformed Signature-Input: unexpected '(' at 6",
+        "detail_fields": {
+          "check": "ucp.webhook.signature",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "FAIL",
+          "method": "RFC 9421 \u003calg\u003e over signature base",
+          "detail": {
+            "check": "ucp.webhook.signature",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": {
+          "property": "ucp.business_trust",
+          "status": "PASS",
+          "method": "relying party policy test-only-ucp-policy",
+          "detail": "https://merchant.example"
+        }
+      }
+    ]
+  },
+  {
+    "name": "refusal-signature-headers-absent",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "JSON Schema 2020-12, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.order.schema",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "JSON Schema 2020-12, UCP v2026-08-25",
+          "detail": {
+            "check": "ucp.order.schema",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "RFC 9421 §2 component set",
+        "detail": "the request carries no Signature-Input and Signature",
+        "detail_fields": {
+          "check": "ucp.webhook.components",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "NOT_PRESENT",
+          "method": "RFC 9421 §2 component set",
+          "detail": {
+            "check": "ucp.webhook.components",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "UCP Identity Resolution Algorithm step 5",
+        "detail": "the request carries no Signature-Input and Signature",
+        "detail_fields": {
+          "check": "ucp.webhook.coverage",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "NOT_PRESENT",
+          "method": "UCP Identity Resolution Algorithm step 5",
+          "detail": {
+            "check": "ucp.webhook.coverage",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9530 sha-256 over raw body",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.webhook.content_digest",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9530 sha-256 over raw body",
+          "detail": {
+            "check": "ucp.webhook.content_digest",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "UCP profile keys[] lookup by kid, live",
+        "detail": "the request carries no Signature-Input and Signature",
+        "detail_fields": {
+          "check": "ucp.webhook.key",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "NOT_PRESENT",
+          "method": "UCP profile keys[] lookup by kid, live",
+          "detail": {
+            "check": "ucp.webhook.key",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_PRESENT",
+        "method": "RFC 9421 <alg> over signature base",
+        "detail": "the request carries no Signature-Input and Signature",
+        "detail_fields": {
+          "check": "ucp.webhook.signature",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "NOT_PRESENT",
+          "method": "RFC 9421 \u003calg\u003e over signature base",
+          "detail": {
+            "check": "ucp.webhook.signature",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": {
+          "property": "ucp.business_trust",
+          "status": "PASS",
+          "method": "relying party policy test-only-ucp-policy",
+          "detail": "https://merchant.example"
+        }
+      }
+    ]
+  },
+  {
+    "name": "refusal-http-unreadable-no-blank-line",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "JSON Schema 2020-12, UCP v2026-08-25",
+        "detail": "the request could not be read: no empty line ends the header section",
+        "detail_fields": {
+          "check": "ucp.order.schema",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "NOT_CHECKED",
+          "method": "JSON Schema 2020-12, UCP v2026-08-25",
+          "detail": {
+            "check": "ucp.order.schema",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "RFC 9421 §2 component set",
+        "detail": "the request could not be read: no empty line ends the header section",
+        "detail_fields": {
+          "check": "ucp.webhook.components",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "FAIL",
+          "method": "RFC 9421 §2 component set",
+          "detail": {
+            "check": "ucp.webhook.components",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "",
+        "detail": "the request could not be read",
+        "detail_fields": {
+          "check": "ucp.webhook.coverage",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "NOT_CHECKED",
+          "method": "",
+          "detail": {
+            "check": "ucp.webhook.coverage",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "",
+        "detail": "the request could not be read",
+        "detail_fields": {
+          "check": "ucp.webhook.content_digest",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "NOT_CHECKED",
+          "method": "",
+          "detail": {
+            "check": "ucp.webhook.content_digest",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "",
+        "detail": "the request could not be read",
+        "detail_fields": {
+          "check": "ucp.webhook.key",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "NOT_CHECKED",
+          "method": "",
+          "detail": {
+            "check": "ucp.webhook.key",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "NOT_CHECKED",
+        "method": "",
+        "detail": "the request could not be read",
+        "detail_fields": {
+          "check": "ucp.webhook.signature",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "NOT_CHECKED",
+          "method": "",
+          "detail": {
+            "check": "ucp.webhook.signature",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "INCONCLUSIVE",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "the business origin is not known: the object does not name it and the policy gives no ucp.keys.origin",
+        "wire_json": {
+          "property": "ucp.business_trust",
+          "status": "INCONCLUSIVE",
+          "method": "relying party policy test-only-ucp-policy",
+          "detail": "the business origin is not known: the object does not name it and the policy gives no ucp.keys.origin"
+        }
+      }
+    ]
+  },
+  {
+    "name": "refusal-body-not-ijson",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "JSON Schema 2020-12, UCP v2026-08-25",
+        "detail": "not I-JSON: invalid character 'b' looking for beginning of value",
+        "detail_fields": {
+          "check": "ucp.order.schema",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "FAIL",
+          "method": "JSON Schema 2020-12, UCP v2026-08-25",
+          "detail": {
+            "check": "ucp.order.schema",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 §2 component set",
+        "detail": "signature sig1: @method @authority @path content-digest content-type ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.components",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 §2 component set",
+          "detail": {
+            "check": "ucp.webhook.components",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP Identity Resolution Algorithm step 5",
+        "detail": "signature sig1: covers @method, @authority, @path, content-digest, content-type, ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.coverage",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "UCP Identity Resolution Algorithm step 5",
+          "detail": {
+            "check": "ucp.webhook.coverage",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9530 sha-256 over raw body",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.webhook.content_digest",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9530 sha-256 over raw body",
+          "detail": {
+            "check": "ucp.webhook.content_digest",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.key",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+          "detail": {
+            "check": "ucp.webhook.key",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.signature",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+          "detail": {
+            "check": "ucp.webhook.signature",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": {
+          "property": "ucp.business_trust",
+          "status": "PASS",
+          "method": "relying party policy test-only-ucp-policy",
+          "detail": "https://merchant.example"
+        }
+      }
+    ]
+  },
+  {
+    "name": "edge-missing-member",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "JSON Schema 2020-12, UCP v2026-08-25",
+        "detail": "/: missing property 'permalink_url'",
+        "detail_fields": {
+          "check": "ucp.order.schema",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "FAIL",
+          "method": "JSON Schema 2020-12, UCP v2026-08-25",
+          "detail": {
+            "check": "ucp.order.schema",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 §2 component set",
+        "detail": "signature sig1: @method @authority @path content-digest content-type ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.components",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 §2 component set",
+          "detail": {
+            "check": "ucp.webhook.components",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP Identity Resolution Algorithm step 5",
+        "detail": "signature sig1: covers @method, @authority, @path, content-digest, content-type, ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.coverage",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "UCP Identity Resolution Algorithm step 5",
+          "detail": {
+            "check": "ucp.webhook.coverage",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9530 sha-256 over raw body",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.webhook.content_digest",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9530 sha-256 over raw body",
+          "detail": {
+            "check": "ucp.webhook.content_digest",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.key",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+          "detail": {
+            "check": "ucp.webhook.key",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.signature",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+          "detail": {
+            "check": "ucp.webhook.signature",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": {
+          "property": "ucp.business_trust",
+          "status": "PASS",
+          "method": "relying party policy test-only-ucp-policy",
+          "detail": "https://merchant.example"
+        }
+      }
+    ]
+  },
+  {
+    "name": "edge-extra-member",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "JSON Schema 2020-12, UCP v2026-08-25",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.order.schema",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "JSON Schema 2020-12, UCP v2026-08-25",
+          "detail": {
+            "check": "ucp.order.schema",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 §2 component set",
+        "detail": "signature sig1: @method @authority @path content-digest content-type ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.components",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 §2 component set",
+          "detail": {
+            "check": "ucp.webhook.components",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP Identity Resolution Algorithm step 5",
+        "detail": "signature sig1: covers @method, @authority, @path, content-digest, content-type, ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.coverage",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "UCP Identity Resolution Algorithm step 5",
+          "detail": {
+            "check": "ucp.webhook.coverage",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9530 sha-256 over raw body",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.webhook.content_digest",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9530 sha-256 over raw body",
+          "detail": {
+            "check": "ucp.webhook.content_digest",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.key",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+          "detail": {
+            "check": "ucp.webhook.key",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.signature",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+          "detail": {
+            "check": "ucp.webhook.signature",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": {
+          "property": "ucp.business_trust",
+          "status": "PASS",
+          "method": "relying party policy test-only-ucp-policy",
+          "detail": "https://merchant.example"
+        }
+      }
+    ]
+  },
+  {
+    "name": "edge-wrong-type-number-for-text",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "JSON Schema 2020-12, UCP v2026-08-25",
+        "detail": "/currency: got number, want string",
+        "detail_fields": {
+          "check": "ucp.order.schema",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "FAIL",
+          "method": "JSON Schema 2020-12, UCP v2026-08-25",
+          "detail": {
+            "check": "ucp.order.schema",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 §2 component set",
+        "detail": "signature sig1: @method @authority @path content-digest content-type ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.components",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 §2 component set",
+          "detail": {
+            "check": "ucp.webhook.components",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP Identity Resolution Algorithm step 5",
+        "detail": "signature sig1: covers @method, @authority, @path, content-digest, content-type, ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.coverage",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "UCP Identity Resolution Algorithm step 5",
+          "detail": {
+            "check": "ucp.webhook.coverage",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9530 sha-256 over raw body",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.webhook.content_digest",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9530 sha-256 over raw body",
+          "detail": {
+            "check": "ucp.webhook.content_digest",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.key",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+          "detail": {
+            "check": "ucp.webhook.key",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.signature",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+          "detail": {
+            "check": "ucp.webhook.signature",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": {
+          "property": "ucp.business_trust",
+          "status": "PASS",
+          "method": "relying party policy test-only-ucp-policy",
+          "detail": "https://merchant.example"
+        }
+      }
+    ]
+  },
+  {
+    "name": "edge-wrong-type-text-for-number",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "JSON Schema 2020-12, UCP v2026-08-25",
+        "detail": "/totals/0/amount: got string, want integer",
+        "detail_fields": {
+          "check": "ucp.order.schema",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "FAIL",
+          "method": "JSON Schema 2020-12, UCP v2026-08-25",
+          "detail": {
+            "check": "ucp.order.schema",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 §2 component set",
+        "detail": "signature sig1: @method @authority @path content-digest content-type ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.components",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 §2 component set",
+          "detail": {
+            "check": "ucp.webhook.components",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP Identity Resolution Algorithm step 5",
+        "detail": "signature sig1: covers @method, @authority, @path, content-digest, content-type, ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.coverage",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "UCP Identity Resolution Algorithm step 5",
+          "detail": {
+            "check": "ucp.webhook.coverage",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9530 sha-256 over raw body",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.webhook.content_digest",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9530 sha-256 over raw body",
+          "detail": {
+            "check": "ucp.webhook.content_digest",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.key",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+          "detail": {
+            "check": "ucp.webhook.key",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.signature",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+          "detail": {
+            "check": "ucp.webhook.signature",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": {
+          "property": "ucp.business_trust",
+          "status": "PASS",
+          "method": "relying party policy test-only-ucp-policy",
+          "detail": "https://merchant.example"
+        }
+      }
+    ]
+  },
+  {
+    "name": "edge-null-member",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "JSON Schema 2020-12, UCP v2026-08-25",
+        "detail": "/currency: got null, want string",
+        "detail_fields": {
+          "check": "ucp.order.schema",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "FAIL",
+          "method": "JSON Schema 2020-12, UCP v2026-08-25",
+          "detail": {
+            "check": "ucp.order.schema",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 §2 component set",
+        "detail": "signature sig1: @method @authority @path content-digest content-type ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.components",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 §2 component set",
+          "detail": {
+            "check": "ucp.webhook.components",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP Identity Resolution Algorithm step 5",
+        "detail": "signature sig1: covers @method, @authority, @path, content-digest, content-type, ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.coverage",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "UCP Identity Resolution Algorithm step 5",
+          "detail": {
+            "check": "ucp.webhook.coverage",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9530 sha-256 over raw body",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.webhook.content_digest",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9530 sha-256 over raw body",
+          "detail": {
+            "check": "ucp.webhook.content_digest",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.key",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+          "detail": {
+            "check": "ucp.webhook.key",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.signature",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+          "detail": {
+            "check": "ucp.webhook.signature",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": {
+          "property": "ucp.business_trust",
+          "status": "PASS",
+          "method": "relying party policy test-only-ucp-policy",
+          "detail": "https://merchant.example"
+        }
+      }
+    ]
+  },
+  {
+    "name": "edge-case-variant-key",
+    "rows": [
+      {
+        "property": "native_check",
+        "status": "FAIL",
+        "method": "JSON Schema 2020-12, UCP v2026-08-25",
+        "detail": "/: missing property 'currency'",
+        "detail_fields": {
+          "check": "ucp.order.schema",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "FAIL",
+          "method": "JSON Schema 2020-12, UCP v2026-08-25",
+          "detail": {
+            "check": "ucp.order.schema",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 §2 component set",
+        "detail": "signature sig1: @method @authority @path content-digest content-type ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.components",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 §2 component set",
+          "detail": {
+            "check": "ucp.webhook.components",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "UCP Identity Resolution Algorithm step 5",
+        "detail": "signature sig1: covers @method, @authority, @path, content-digest, content-type, ucp-agent",
+        "detail_fields": {
+          "check": "ucp.webhook.coverage",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "UCP Identity Resolution Algorithm step 5",
+          "detail": {
+            "check": "ucp.webhook.coverage",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9530 sha-256 over raw body",
+        "detail": "",
+        "detail_fields": {
+          "check": "ucp.webhook.content_digest",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9530 sha-256 over raw body",
+          "detail": {
+            "check": "ucp.webhook.content_digest",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.key",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "retained keys[] (https://merchant.example/.well-known/ucp) as of 2026-10-17T12:00:00Z",
+          "detail": {
+            "check": "ucp.webhook.key",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "native_check",
+        "status": "PASS",
+        "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+        "detail": "signature sig1: kid \"test-only-ucp-p256\"",
+        "detail_fields": {
+          "check": "ucp.webhook.signature",
+          "object": "ucp.order"
+        },
+        "wire_json": {
+          "property": "native_check",
+          "status": "PASS",
+          "method": "RFC 9421 ecdsa-p256-sha256 over signature base",
+          "detail": {
+            "check": "ucp.webhook.signature",
+            "object": "ucp.order"
+          }
+        }
+      },
+      {
+        "property": "ucp.business_trust",
+        "status": "PASS",
+        "method": "relying party policy test-only-ucp-policy",
+        "detail": "https://merchant.example",
+        "wire_json": {
+          "property": "ucp.business_trust",
+          "status": "PASS",
+          "method": "relying party policy test-only-ucp-policy",
+          "detail": "https://merchant.example"
+        }
+      }
+    ]
+  }
+]

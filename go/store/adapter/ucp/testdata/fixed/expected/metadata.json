@@ -1,0 +1,280 @@
+{
+  "name": "ucp",
+  "native_object": {
+    "protocol": "Universal Commerce Protocol v2026-08-25 (commit cd78fb38e819de77d9b527d110476eccb876f1bd), AP2 Mandates Extension; declaration agent-action-capsule spec/adapters/ucp-v0.md",
+    "objects": [
+      {
+        "name": "ucp.checkout (with ap2.merchant_authorization)",
+        "format": "UCP Checkout JSON (payment_ap2_mandate.json#/$defs/dev.ucp.shopping.checkout); ap2.merchant_authorization = <base64url-header>..<base64url-signature>, protected header {alg, kid}",
+        "octets": "the RFC 8785 form of the complete checkout as received, ap2 included (the input is read as I-JSON; any serialization of it gives the same octets)",
+        "issuer": "the business (merchant); the header names only alg and kid, so the signer is identified by context",
+        "issuer_resolution": "kid is looked up in a copy of the business profile's keys[] (served at <business-origin>/.well-known/ucp) that the relying party retained and supplies in its trust policy (ucp.keys, ucp.keys.origin, ucp.keys.source, ucp.keys.retained_at); never fetched. Whether that origin is the merchant meant is the policy's decision (ucp.business_origin, ucp.business_origin.rejected)",
+        "method": "UCP AP2 Mandates §Step 1 verify_merchant_authorization: detached JWS over JCS(checkout − ap2), key by kid from the business keys[]",
+        "natively_signed": true
+      },
+      {
+        "name": "ucp.checkout (AP2 not negotiated)",
+        "format": "UCP Checkout JSON without ap2",
+        "octets": "the octets as received",
+        "issuer": "the business, as the wrapping party claims",
+        "issuer_resolution": "none in the object; transport provenance (TLS, an RFC 9421 response signature checked on arrival) is the wrapping party's claim",
+        "method": "none: UCP defines no object signature for this object",
+        "natively_signed": false
+      },
+      {
+        "name": "ucp.order, in an Order Event Webhook request held whole",
+        "format": "an HTTP/1.1 request as received: request line, field lines (Host, Content-Type, UCP-Agent, Content-Digest, Signature-Input, Signature), empty line, the order JSON body",
+        "octets": "the raw request; the body octets unchanged",
+        "issuer": "the business named by UCP-Agent: profile=\"https://<origin>/.well-known/ucp\"",
+        "issuer_resolution": "keyid is looked up in the retained keys[] of that origin (trust policy ucp.keys); a key set retained for another origin is not used. UCP's authorization step (the order was created with this business) needs the creating checkout and is not performed",
+        "method": "UCP Message Signatures §REST Request Verification (verify_rest_request): RFC 9421 over the request as received, RFC 9530 Content-Digest, key by keyid from the keys[] of the profile in UCP-Agent",
+        "natively_signed": true
+      },
+      {
+        "name": "ucp.order, body only",
+        "format": "UCP Order JSON (shopping/order.json): the webhook body or a get_order response, without the request",
+        "octets": "the raw body octets as received",
+        "issuer": "the business, as the wrapping party claims",
+        "issuer_resolution": "none in the object",
+        "method": "none: UCP defines no object signature for this object",
+        "natively_signed": false
+      },
+      {
+        "name": "operation response held whole (signed with RFC 9421)",
+        "format": "an HTTP/1.1 response as received: status line, field lines (Content-Type, Content-Digest, Signature-Input, Signature), empty line, the checkout or order JSON body",
+        "octets": "the raw response; the body octets unchanged",
+        "issuer": "the holder of the business's HTTP signing key",
+        "issuer_resolution": "keyid is looked up in the retained keys[] (trust policy ucp.keys). The signature is message-level provenance for one response, not the issuer's signature over the object: the body's object keeps its own checks, and a checkout without AP2 or an order stays NOT_PRESENT",
+        "method": "UCP Message Signatures §REST Response Verification (verify_rest_response): RFC 9421 over @status and, with a body, content-digest and content-type; RFC 9530 Content-Digest",
+        "natively_signed": false
+      }
+    ],
+    "predicate": "AP2 checkout, native_check PASS: the holder possesses a UCP checkout object, and every member of it except ap2 was signed, in that exact JSON content, by the key with identifier kid in the business key set the verifier used; that key set was the one served at <business-origin>/.well-known/ucp, as of the time it was retained. When status is completed and order is present, this covers the business's signed statement of the order's id and permalink_url for that checkout, and nothing else about the order. Webhook held whole, native_check PASS: the holder possesses an HTTP request whose body is this order snapshot, signed with the covered components listed in its Signature-Input by the key keyid in the key set used for the business profile named in its UCP-Agent. Checkout without AP2, or order body alone: the holder possesses these exact octets, and the party that wrapped them says it received them from the named business origin over the named UCP transport.",
+    "not_supported": [
+      "that the business origin is the merchant the relying party has in mind (ucp.business_trust, the policy's decision)",
+      "that the key was listed in keys[] when it signed: the JWS carries no signing time, and keys leave keys[] on rotation and compromise",
+      "that the buyer or user authorized the purchase (that is ap2.checkout_mandate, its own wrapped type)",
+      "that payment settled, or that the order was fulfilled, shipped or not cancelled later",
+      "that a checkout is the last state of its session: each response signs one state",
+      "for a webhook: that the order state is current, that events arrived in the order sent, that an earlier snapshot was superseded, or that the business is the one that took the order"
+    ],
+    "properties": [
+      {
+        "name": "ucp.checkout.schema",
+        "object": "ucp.checkout",
+        "method": "ucp-schema validate --response --op <operation>, UCP v2026-08-25",
+        "supports": "the object is a UCP checkout response at the pinned version (operation from the ucp.operation pin, else inferred from status)"
+      },
+      {
+        "name": "ucp.merchant_authorization.present",
+        "object": "ucp.checkout",
+        "method": "UCP AP2 Mandates §Business Authorization",
+        "supports": "the checkout carries a merchant authorization (NOT_PRESENT: merchant_authorization_missing, or AP2 not negotiated)"
+      },
+      {
+        "name": "ucp.merchant_authorization.form",
+        "object": "ucp.checkout",
+        "method": "RFC 7515 Appendix F detached JWS",
+        "supports": "the authorization is a detached JWS with alg and kid"
+      },
+      {
+        "name": "ucp.merchant_authorization.alg",
+        "object": "ucp.checkout",
+        "method": "AP2 v0.2 algorithm rule",
+        "supports": "alg is ES256, ES384 or ES512 (all three verified here)"
+      },
+      {
+        "name": "ucp.merchant_authorization.key",
+        "object": "ucp.checkout",
+        "method": "UCP profile keys[] lookup by kid, live, or \"retained keys[] (<key-set source>)\", with \" as of <time>\" when the retention time is known",
+        "supports": "kid names a key usable for verification in the retained key set (NOT_CHECKED without one)"
+      },
+      {
+        "name": "ucp.merchant_authorization.signature",
+        "object": "ucp.checkout",
+        "method": "ES256/ES384/ES512 over JWS signing input of JCS(checkout − ap2)",
+        "supports": "the business key signed JCS(checkout − ap2) under that header (FAIL: merchant_authorization_invalid)"
+      },
+      {
+        "name": "ucp.order.schema",
+        "object": "ucp.order",
+        "method": "JSON Schema 2020-12, UCP v2026-08-25",
+        "supports": "the body is a UCP order at the pinned version"
+      },
+      {
+        "name": "ucp.webhook.components",
+        "object": "ucp.order webhook",
+        "method": "RFC 9421 §2 component set",
+        "supports": "the method, target and covered headers are held (NOT_PRESENT for a body alone)"
+      },
+      {
+        "name": "ucp.webhook.coverage",
+        "object": "ucp.order webhook",
+        "method": "UCP Identity Resolution Algorithm step 5",
+        "supports": "the signature covers every component UCP requires (FAIL: coverage_insufficient)"
+      },
+      {
+        "name": "ucp.webhook.content_digest",
+        "object": "ucp.order webhook",
+        "method": "RFC 9530 sha-256 over raw body",
+        "supports": "Content-Digest is the body's sha-256 (FAIL: digest_mismatch)"
+      },
+      {
+        "name": "ucp.webhook.key",
+        "object": "ucp.order webhook",
+        "method": "as ucp.merchant_authorization.key",
+        "supports": "keyid names a usable key in the key set retained for the UCP-Agent origin"
+      },
+      {
+        "name": "ucp.webhook.signature",
+        "object": "ucp.order webhook",
+        "method": "RFC 9421 <alg> over signature base",
+        "supports": "the signature verifies over the rebuilt RFC 9421 signature base (FAIL: signature_invalid)"
+      },
+      {
+        "name": "ucp.checkout",
+        "object": "ucp.checkout",
+        "method": "none: UCP defines no object signature for this object",
+        "supports": "reported only for a checkout without AP2, which has no native signature (§5): NOT_PRESENT. A checkout with AP2 has no single report; its native check passes when each ucp.checkout.schema and ucp.merchant_authorization.* report is PASS"
+      },
+      {
+        "name": "ucp.order",
+        "object": "ucp.order",
+        "method": "none: UCP defines no object signature for this object",
+        "supports": "reported only for an order body held without its request (§4(d), §5): NOT_PRESENT. A webhook held whole has no single report; its native check passes when each ucp.order.schema and ucp.webhook.* report is PASS"
+      },
+      {
+        "name": "ucp.business_trust",
+        "object": "each object",
+        "method": "relying party policy <policy.id>",
+        "supports": "the relying party's policy accepts the business origin (PASS), rejects it (FAIL), does not list it or cannot decide (INCONCLUSIVE), or was not supplied (NOT_CHECKED); reported beside the native checks, never inside them"
+      },
+      {
+        "name": "ucp.response_signature",
+        "object": "operation response",
+        "method": "RFC 9421 <alg> over <covered components>",
+        "supports": "the holder of the business's HTTP signing key (a key in the retained keys[]) sent these response bytes: message-level provenance. Reported as its own property, beside the object's checks and outside them; it never makes the object's native_check PASS. FAIL on a digest mismatch, an uncovered required component (@status; content-digest and content-type with a body), a keyid not in keys[], or a bad signature; NOT_PRESENT when the response carried no signature or covered components were not kept; NOT_CHECKED without a retained key set"
+      },
+      {
+        "name": "ucp.evidence_link.member",
+        "object": "ucp.evidence_link",
+        "method": "agent-action-capsule docs/interop/ucp-extension.md §4, §5: the member's form",
+        "supports": "the member has the form §4 and §5 give (FAIL otherwise)"
+      },
+      {
+        "name": "ucp.evidence_link.profile",
+        "object": "ucp.evidence_link",
+        "method": "docs/interop/ucp-extension.md §3, §6: the retained profile's config.record_kids name keys[] entries; the record keys are the OKP/Ed25519 and ML-DSA (AKP) ones that may verify; the profile is that of the transaction's origin",
+        "supports": "the retained profile is the transaction origin's and its config is well formed; a record_kids entry that is not an Ed25519 or ML-DSA record key is passed over (NOT_CHECKED without a profile)"
+      },
+      {
+        "name": "ucp.evidence_link.mandate_match",
+        "object": "ucp.evidence_link",
+        "method": "docs/interop/ucp-extension.md §4: the extension member of the mandate's embedded checkout equals the session's (compared; not a buyer authorization)",
+        "supports": "the member equals the one in the mandate's embedded checkout (compared; never a buyer authorization)"
+      },
+      {
+        "name": "ucp.evidence_link.mandate_signature",
+        "object": "ucp.evidence_link",
+        "method": "AP2 checkout_mandate, when it is a plain compact JWS (an SD-JWT with key binding is not read), signature (ES256, ES384 or ES512, JWS signing input header.payload as sent) under the platform key the retained key_sets.ucp.platform_keys lists for the header's kid; NOT_CHECKED without that key set",
+        "supports": "the mandate's compact JWS verifies under the platform key set the caller supplied (FAIL: it does not, or its header is unusable; NOT_CHECKED: no platform key set, an unreadable one, an SD-JWT (UCP's usual mandate form, SD-JWT with key binding, is not read: PASS applies only to a plain compact JWS), or an unsupported key type)"
+      },
+      {
+        "name": "ucp.evidence_link.chain",
+        "object": "ucp.evidence_link",
+        "method": "docs/interop/ucp-extension.md §5 Joining an order to a held checkout",
+        "supports": "order.id, checkout_id and deal_id agree with a held completed checkout (NOT_CHECKED without one); FAIL, with or without one, when the deal capsule fails its role or the order's records mix the ucp.* and commerce.* names"
+      },
+      {
+        "name": "ucp.evidence_link.resolved",
+        "object": "ucp.evidence_link",
+        "method": "the capsule the caller supplied for the reference's uri (the adapter fetches nothing)",
+        "supports": "the caller supplied the capsule a reference names (NOT_CHECKED: unresolved)"
+      },
+      {
+        "name": "ucp.evidence_link.capsule_id",
+        "object": "ucp.evidence_link",
+        "method": "AAC capsule_id: SHA-256 of the JCS form without capsule_id, signature and key_id (go/canonical ComputeCapsuleID), equal to the reference's digest",
+        "supports": "the supplied capsule recomputes to the reference's digest"
+      },
+      {
+        "name": "ucp.evidence_link.signature",
+        "object": "ucp.evidence_link",
+        "method": "AAC producer envelope over the recomputed capsule_id (go/envelope VerifyWithKeys); an ML-DSA envelope is verified under the profile's record keys",
+        "supports": "the producer envelope verifies over the recomputed capsule_id (NOT_CHECKED: an ML-DSA envelope no record key matches, unless key_id cannot name the key its signature names: FAIL)"
+      },
+      {
+        "name": "ucp.evidence_link.key_id",
+        "object": "ucp.evidence_link",
+        "method": "the record's key_id names the key the envelope verified under: the Ed25519 public key, or the ML-DSA key's COSE Key Thumbprint (go/envelope RecordSigner)",
+        "supports": "key_id names the key the envelope verified under"
+      },
+      {
+        "name": "ucp.evidence_link.attribution",
+        "object": "ucp.evidence_link",
+        "method": "docs/interop/ucp-extension.md §6 Attribution: that key is a record key that config.record_kids names in the retained profile's keys[]",
+        "supports": "that key is one of config.record_kids in the retained profile (NOT_CHECKED: signed by a key the profile does not name; FAIL: key_id was rewritten)"
+      },
+      {
+        "name": "ucp.evidence_link.terms.origin",
+        "object": "ucp.evidence_link",
+        "method": "docs/interop/ucp-extension.md §6 The terms file and the effect table",
+        "supports": "a per-buyer reference is on the merchant's checkout origin (NOT_CHECKED: unresolved)"
+      },
+      {
+        "name": "ucp.evidence_link.terms.role",
+        "object": "ucp.evidence_link",
+        "method": "docs/interop/ucp-extension.md §6 The terms file and the effect table",
+        "supports": "the terms capsule has the effect-table shape of commerce.terms (2026-12-16) or ucp.terms (2026-12-06)"
+      },
+      {
+        "name": "ucp.evidence_link.terms.standing",
+        "object": "ucp.evidence_link",
+        "method": "docs/interop/ucp-extension.md §6 The terms file and the effect table",
+        "supports": "the terms reference is the profile's sealed_terms, or a per-buyer capsule citing it"
+      },
+      {
+        "name": "ucp.evidence_link.terms.document",
+        "object": "ucp.evidence_link",
+        "method": "docs/interop/ucp-extension.md §6 The terms file and the effect table",
+        "supports": "the JCS digest of the supplied terms file is the capsule's response_digest (NOT_CHECKED without the file: unresolved)"
+      },
+      {
+        "name": "ucp.evidence_link.deal.role",
+        "object": "ucp.evidence_link",
+        "method": "docs/interop/ucp-extension.md §6 effect table, row commerce.deal (2026-12-16) or ucp.deal (2026-12-06, §16)",
+        "supports": "the deal capsule has the effect-table shape of commerce.deal (2026-12-16: one protocol reference, an optional approval proof, no request_digest) or ucp.deal (2026-12-06: the mandate in request_digest), and its terms capsule has the same names"
+      },
+      {
+        "name": "ucp.evidence_link.deal.checkout",
+        "object": "ucp.evidence_link",
+        "method": "docs/interop/ucp-extension.md §6 effect table, row commerce.deal (2026-12-16) or ucp.deal (2026-12-06, §16)",
+        "supports": "the deal capsule commits to the held completed checkout"
+      },
+      {
+        "name": "ucp.evidence_link.deal.terms",
+        "object": "ucp.evidence_link",
+        "method": "docs/interop/ucp-extension.md §6 effect table, row commerce.deal (2026-12-16) or ucp.deal (2026-12-06, §16)",
+        "supports": "the deal capsule cites the checkout's terms capsule"
+      },
+      {
+        "name": "ucp.evidence_link.deal.mandate",
+        "object": "ucp.evidence_link",
+        "method": "docs/interop/ucp-extension.md §6 effect table, row commerce.deal (2026-12-16) or ucp.deal (2026-12-06, §16)",
+        "supports": "the deal capsule's mandate (the ap2.checkout_mandate reference of commerce.deal, the request_digest of ucp.deal) is the JSON digest of the supplied mandate string (NOT_CHECKED, as no approval proof, for a commerce.deal that cites none)"
+      },
+      {
+        "name": "ucp.evidence_link.record.deal_link",
+        "object": "ucp.evidence_link",
+        "method": "docs/interop/ucp-extension.md §6 effect table, row commerce.order_entry (2026-12-16) or ucp.order_entry (2026-12-06, §16): the JSON digest of the entry the snapshot shows",
+        "supports": "each record cites the order's deal capsule"
+      },
+      {
+        "name": "ucp.evidence_link.record.entry",
+        "object": "ucp.evidence_link",
+        "method": "docs/interop/ucp-extension.md §6 effect table, row commerce.order_entry (2026-12-16) or ucp.order_entry (2026-12-06, §16): the JSON digest of the entry the snapshot shows",
+        "supports": "each record commits to its entry exactly as the snapshot shows it"
+      }
+    ]
+  }
+}
