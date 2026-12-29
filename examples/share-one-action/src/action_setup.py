@@ -94,8 +94,9 @@ After success before returning:
 if os.getenv("ONE_ACTION_HOME"):
     note(agent_id, "operation", ref)
 
+Keep the original return. Continue to step 2 for the READY check.
 
-Keep the original return. Continue to step 2 for the READY check."""
+To name the organisation accountable for the app, write the line as note(agent_id, "operation", ref, operator=name), where name comes from your app's own configuration. The name goes into the record, and so to whoever receives it. Without it the record names no operator."""
 
 
 def main():
@@ -125,6 +126,7 @@ else:
     print("Recording off. Payment or action completed without a record. Do not repeat the action.", file=_receipt_sys.stderr)
 
 Use your authenticated account ID, safe values and your framework's paused response (409).
+To name the organisation accountable for the app, write the line as note(agent_id, "operation", ref, operator=name), where name comes from your app's own configuration. The name goes into the record, and so to whoever receives it. Without it the record names no operator.
 After the handler, at module level before server startup, add this private local loader:
 
 try:

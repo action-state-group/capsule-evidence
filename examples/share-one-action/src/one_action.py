@@ -266,6 +266,14 @@ def main(args):
     elif args == ["prepare"]:
         prepare()
     elif args == ["check"]:
+        # Before the check, so the verdict stays the last line. An empty string
+        # only: a record without the member says nothing.
+        try:
+            unnamed = read(GOOD)["records"][0].get("operator") == ""
+        except (OSError, ValueError, LookupError, TypeError, AttributeError):
+            unnamed = False  # the verifier says what is wrong with the file
+        if unnamed:
+            print("operator: not given", flush=True)
         require(check(GOOD)["verdict"] == "VALID", "Original did not pass")
     elif args == ["edit"]:
         copy = read(GOOD)
@@ -432,7 +440,7 @@ def answer_armed():
 
 
 def record_for(account):
-    def note(agent_id, action, reference):
+    def note(agent_id, action, reference, *, operator=""):
         try:
             with write_lock():
                 folder = HOME / "later" if GOOD.exists() else HOME
@@ -449,6 +457,7 @@ def record_for(account):
                     {"reference": reference},
                     None,
                     owner=account,
+                    operator=operator,
                     traced=traced,
                     folder=folder,
                 )

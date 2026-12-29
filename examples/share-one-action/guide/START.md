@@ -42,6 +42,8 @@ python -m action_setup
 
 In the pasted lines, check that the signed-in account is passed before the action runs, and that the agent ID and your own reference for the action are passed after it succeeds. Do not pass tokens or private text.
 
+To name the organisation accountable for the app, write the line as `note(agent_id, "operation", ref, operator=name)`, where `name` comes from your app's own configuration. The name goes into the record, and so to whoever receives it. Without it the record names no operator. `python -m one_action check` then says `operator: not given`.
+
 ## 2 · Ready check
 
 Run your test only after this says READY.
