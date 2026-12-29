@@ -4,6 +4,7 @@ package cli
 
 import (
 	"encoding/hex"
+	"encoding/json"
 	"testing"
 
 	"github.com/action-state-group/agent-action-capsule/go/disclosure"
@@ -110,19 +111,17 @@ func TestPayloadsAllNeedsTheClosuresOriginalsOnly(t *testing.T) {
 }
 
 func TestACitationSpelledOtherThanSHA256IsWarned(t *testing.T) {
-	ref := func(alg, id string) map[string]interface{} {
-		return map[string]interface{}{"type": "agent-action-capsule", "digest_alg": alg, "digest": id}
+	ref := func(alg, id string) citation {
+		return citation{Type: "agent-action-capsule", DigestAlg: alg, Digest: id}
 	}
-	record := func(id string, refs ...any) map[string]interface{} {
-		return map[string]interface{}{"capsule_id": id, "references": refs}
-	}
-	bundle := map[string]interface{}{"records": []interface{}{
-		record("a"), record("b"), record("root", ref("sha256", "a"), ref("SHA-256", "b"), ref("sha-256", "b"), ref("sha256", "absent")),
+	view := citationView{Records: []citedRecord{
+		{CapsuleID: "a"}, {CapsuleID: "b"},
+		{CapsuleID: "root", References: []citation{ref("sha256", "a"), ref("SHA-256", "b"), ref("sha-256", "b"), ref("sha256", "absent")}},
 	}}
-	warnings := unfollowedCitations(bundle, "root", 2)
+	warnings := unfollowedCitations(view, "root", 2)
 	require.Len(t, warnings, 1, "b is followed by its other citation, and no record is absent")
 	assert.Contains(t, warnings[0], "record root cites a ")
-	assert.Empty(t, unfollowedCitations(bundle, "root", 0), "no citation is followed at depth 0")
-	bundle["disclosures"] = map[string]interface{}{"a": map[string]interface{}{}}
-	assert.Empty(t, unfollowedCitations(bundle, "root", 2), "a was disclosed all the same")
+	assert.Empty(t, unfollowedCitations(view, "root", 0), "no citation is followed at depth 0")
+	view.Disclosures = map[string]json.RawMessage{"a": nil}
+	assert.Empty(t, unfollowedCitations(view, "root", 2), "a was disclosed all the same")
 }

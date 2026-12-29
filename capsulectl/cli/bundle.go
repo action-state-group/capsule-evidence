@@ -223,55 +223,67 @@ func citationClosure(ctx context.Context, source aacbundle.ProofSource, options 
 	return ids, nil
 }
 
+// citationView is what unfollowedCitations reads of a bundle.
+type citationView struct {
+	Records     []citedRecord              `json:"records"`
+	Disclosures map[string]json.RawMessage `json:"disclosures"`
+}
+
+type citedRecord struct {
+	CapsuleID string `json:"capsule_id"`
+	Chain     struct {
+		Parent string `json:"parent_capsule_id"`
+	} `json:"chain"`
+	References []citation `json:"references"`
+}
+
+type citation struct {
+	Type      string `json:"type"`
+	DigestAlg string `json:"digest_alg"`
+	Digest    string `json:"digest"`
+}
+
 // unfollowedCitations names each record of this log that the root's closure
 // cites with a digest_alg spelled other than SHA-256. The closure does not
 // follow such a reference (AAC's walk), so the cited record's originals are not
 // disclosed for it.
-func unfollowedCitations(bundle map[string]interface{}, root string, depth int) []string {
+func unfollowedCitations(view citationView, root string, depth int) []string {
 	if depth < 0 {
 		depth = 2
 	}
-	records := map[string]map[string]interface{}{}
-	list, _ := bundle["records"].([]interface{})
-	for _, raw := range list {
-		record, _ := raw.(map[string]interface{})
-		if id, ok := record["capsule_id"].(string); ok {
-			records[id] = record
-		}
+	records := make(map[string]citedRecord, len(view.Records))
+	for _, record := range view.Records {
+		records[record.CapsuleID] = record
 	}
 	closure := map[string]bool{root: true}
 	var other [][2]string
 	for level := []string{root}; depth > 0 && len(level) > 0; depth-- {
 		var next []string
-		follow := func(id any) {
-			if target, ok := id.(string); ok && records[target] != nil && !closure[target] {
+		follow := func(target string) {
+			if _, held := records[target]; held && !closure[target] {
 				closure[target] = true
 				next = append(next, target)
 			}
 		}
 		for _, id := range level {
-			chain, _ := records[id]["chain"].(map[string]interface{})
-			follow(chain["parent_capsule_id"])
-			references, _ := records[id]["references"].([]interface{})
-			for _, raw := range references {
-				reference, _ := raw.(map[string]interface{})
-				if reference["type"] != "agent-action-capsule" {
+			follow(records[id].Chain.Parent)
+			for _, reference := range records[id].References {
+				if reference.Type != "agent-action-capsule" {
 					continue
 				}
-				if reference["digest_alg"] == "SHA-256" {
-					follow(reference["digest"])
-				} else if digest, ok := reference["digest"].(string); ok && records[digest] != nil {
-					other = append(other, [2]string{id, digest})
+				if reference.DigestAlg == "SHA-256" {
+					follow(reference.Digest)
+				} else if _, held := records[reference.Digest]; held {
+					other = append(other, [2]string{id, reference.Digest})
 				}
 			}
 		}
 		level = next
 	}
 	// What was disclosed decides: a plugin's log may follow such a reference.
-	disclosed, _ := bundle["disclosures"].(map[string]interface{})
 	var warnings []string
 	for _, pair := range other {
-		if _, ok := disclosed[pair[1]]; !ok && !closure[pair[1]] {
+		if _, ok := view.Disclosures[pair[1]]; !ok && !closure[pair[1]] {
 			warnings = append(warnings, fmt.Sprintf("record %s cites %s with a digest_alg other than \"SHA-256\", which is not followed: the cited record's originals are not disclosed", pair[0], pair[1]))
 		}
 	}
@@ -897,7 +909,15 @@ func bundleCommands() []*cobra.Command {
 				return errMLDSAPage
 			}
 			if disclosure || permalink {
-				for _, warning := range unfollowedCitations(value, root, closureDepth) {
+				var view citationView
+				raw, err := json.Marshal(value)
+				if err == nil {
+					err = json.Unmarshal(raw, &view)
+				}
+				if err != nil {
+					return err
+				}
+				for _, warning := range unfollowedCitations(view, root, closureDepth) {
 					fmt.Fprintln(c.ErrOrStderr(), "warning: "+warning)
 				}
 			}
