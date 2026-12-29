@@ -107,7 +107,9 @@ function validate(input: Input): void {
         'compute attestation commitment must be "salted-pair/1" beside its digest',
       );
   if (
-    input.effect === undefined &&
+    (input.effect === undefined ||
+      input.effect.status === "planned" ||
+      input.effect.status === "confirmed") &&
     input.disposition?.verdictClass === "errored"
   ) {
     throw new TypeError(

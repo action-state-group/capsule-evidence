@@ -1,6 +1,6 @@
 ### Changed
 
-- **Break:** a record with verdict `errored` and no effect is now refused, in Python (`seal`, `build_capsule`, `produce.build`), Go (`Build`), TypeScript (`build`) and Rust (`produce::build`). Nothing is filled in. `seal` also refuses an errored effect with no `status`. Records already written read as before.
+- **Break:** a record with verdict `errored` and no effect, or a `planned` or `confirmed` effect (draft -07 5.5.2 pairs `errored` with `dispatched_unconfirmed`, which neither derives), is now refused, in Python (`seal`, `build_capsule`, `produce.build`), Go (`Build`), TypeScript (`build`) and Rust (`produce::build`). Nothing is filled in. `seal` also refuses an errored effect with no `status`. An `errored` record may state `dispatched`, `failed` or `reverted`. Records already written read as before.
 
   Before: `seal(payload, verdict="errored")`
 

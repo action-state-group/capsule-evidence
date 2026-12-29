@@ -70,7 +70,7 @@ def refuse_failing(capsule: dict[str, Any]) -> None:
 def _require_errored_effect(effect: EffectRecord | None, disposition: Disposition | None) -> None:
     """An errored action may have done something: the caller says what, and
     nothing is filled in."""
-    if effect is None and disposition is not None and disposition.verdict_class == "errored":
+    if (effect is None or effect.status in ("planned", "confirmed")) and disposition is not None and disposition.verdict_class == "errored":
         raise InvariantError(
             "an 'errored' verdict needs an effect. For an action that threw and may have been sent, write "
             "effect=EffectRecord(type=<your action's type>, status=\"dispatched\", "

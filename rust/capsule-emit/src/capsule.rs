@@ -372,7 +372,8 @@ pub fn seal_body(input: &CapsuleInput) -> Result<Map<String, Value>, SealError> 
     Ok(body)
 }
 
-/// An errored action may have done something, so its record states an effect;
+/// An errored action may have done something, so its record states an effect
+/// that derives `dispatched_unconfirmed`;
 /// nothing is filled in.
 fn require_errored_effect(body: &Map<String, Value>) -> Result<(), SealError> {
     let errored = body
@@ -384,7 +385,7 @@ fn require_errored_effect(body: &Map<String, Value>) -> Result<(), SealError> {
         .get("effect")
         .and_then(|e| e.get("status"))
         .and_then(Value::as_str);
-    if errored && status.is_none_or(str::is_empty) {
+    if errored && status.is_none_or(|s| s.is_empty() || s == "planned" || s == "confirmed") {
         return Err(SealError::EffectInvariant(
             "an \"errored\" verdict needs an effect. For an action that threw and may have been sent, add the \
              member \"effect\": {\"type\": <your action's type>, \"status\": \"dispatched\", \

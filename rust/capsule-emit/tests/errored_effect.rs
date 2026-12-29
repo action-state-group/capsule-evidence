@@ -83,6 +83,15 @@ fn errored_local_record_needs_the_effect_member() {
         .unwrap_err()
         .to_string();
     assert!(refused.contains("needs an effect"), "{refused}");
+    let planned = json!({"type": "pay", "status": "planned"});
+    let confirmed = json!({"type": "pay", "status": "confirmed", "response_digest": "a".repeat(64),
+                           "effect_attestation": "runtime_claimed"});
+    for other in [planned.clone(), confirmed] {
+        let refused = seal(Map::from_iter([("effect".to_string(), other)]))
+            .unwrap_err()
+            .to_string();
+        assert!(refused.contains("needs an effect"), "{refused}");
+    }
     let effect = json!({"type": "pay", "status": "dispatched", "irreversibility_class": "reversible",
                         "effect_attestation": "runtime_claimed"});
     let record = seal(Map::from_iter([("effect".to_string(), effect)])).unwrap();
@@ -94,6 +103,11 @@ fn errored_local_record_needs_the_effect_member() {
     let refused = finish_seal(body.clone()).unwrap_err().to_string();
     assert!(refused.contains("needs an effect"), "{refused}");
 
+    body.insert("effect".into(), planned);
+    let refused = finish_seal(body.clone()).unwrap_err().to_string();
+    assert!(refused.contains("needs an effect"), "{refused}");
+    body.remove("effect");
+
     // Only sealing refuses: a record already written without the effect
     // still verifies.
     body.remove("capsule_id");
@@ -102,4 +116,41 @@ fn errored_local_record_needs_the_effect_member() {
     let mut written = Value::Object(body);
     written["capsule_id"] = json!(compute_capsule_id(&written).unwrap());
     assert!(agent_action_capsule::verify::verify(&written, None).ok);
+}
+
+/// Draft -07 5.5.2: an errored record derives `effect_mode`
+/// `dispatched_unconfirmed`. `planned` and `confirmed` do not.
+#[test]
+fn errored_effect_statuses() {
+    let effect = |status: &str| Effect {
+        effect_type: "pay".into(),
+        status: status.into(),
+        irreversibility_class: "reversible".into(),
+        effect_attestation: if status == "planned" {
+            String::new()
+        } else {
+            "runtime_claimed".into()
+        },
+        response_digest: if status == "confirmed" {
+            "a".repeat(64)
+        } else {
+            String::new()
+        },
+        ..Default::default()
+    };
+    for status in ["planned", "confirmed"] {
+        let refused = build(input(Some(effect(status))))
+            .map(|_| ())
+            .unwrap_err()
+            .to_string();
+        assert!(refused.contains("needs an effect"), "{refused}");
+    }
+    for status in ["dispatched", "failed", "reverted"] {
+        let built = build(input(Some(effect(status)))).unwrap();
+        let record = serde_json::from_slice(&built.json).unwrap();
+        assert!(
+            agent_action_capsule::verify::verify(&record, None).ok,
+            "{status}"
+        );
+    }
 }

@@ -260,7 +260,7 @@ func validateInput(input Input) error {
 			return err
 		}
 	}
-	if input.Effect == nil && input.Disposition != nil && input.Disposition.VerdictClass == VerdictErrored {
+	if (input.Effect == nil || input.Effect.Status == EffectPlanned || input.Effect.Status == EffectConfirmed) && input.Disposition != nil && input.Disposition.VerdictClass == VerdictErrored {
 		return fmt.Errorf("an %q verdict needs an effect. For an action that threw and may have been sent, write "+
 			`Effect: &emit.Effect{Type: <your action's type>, Status: "dispatched", `+
 			`IrreversibilityClass: <your action's class>, EffectAttestation: "runtime_claimed"}`, VerdictErrored)

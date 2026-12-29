@@ -362,10 +362,15 @@ fn validate_input(input: &Input, binding: Option<&Binding>) -> Result<(), Produc
     }
     if let Some(effect) = &input.effect {
         validate_effect(effect)?;
-    } else if input
-        .disposition
+    }
+    if input
+        .effect
         .as_ref()
-        .is_some_and(|d| d.verdict_class == "errored")
+        .is_none_or(|e| e.status == EFFECT_PLANNED || e.status == EFFECT_CONFIRMED)
+        && input
+            .disposition
+            .as_ref()
+            .is_some_and(|d| d.verdict_class == "errored")
     {
         return invalid(
             "an \"errored\" verdict needs an effect. For an action that threw and may have been sent, write \

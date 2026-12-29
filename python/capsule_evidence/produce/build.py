@@ -204,7 +204,8 @@ def _validate_input(input: Input, binding: dict[str, Any] | None) -> None:
         _validate_disposition(input.disposition)
     if input.effect is not None:
         _validate_effect(input.effect)
-    elif input.disposition is not None and input.disposition.verdict_class == "errored":
+    if ((input.effect is None or input.effect.status in (EffectStatus.PLANNED, EffectStatus.CONFIRMED))
+            and input.disposition is not None and input.disposition.verdict_class == "errored"):
         raise ValueError(
             "an 'errored' verdict needs an effect. For an action that threw and may have been sent, write "
             "effect=Effect(type=<your action's type>, status=\"dispatched\", "

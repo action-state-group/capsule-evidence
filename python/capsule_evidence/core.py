@@ -664,7 +664,7 @@ class LogEntry:
 def _require_errored_status(verdict: str | None, effect: Any) -> None:
     """An errored action may have done something: the caller says it was sent,
     and the status is never filled in for them."""
-    if verdict == "errored" and (effect is None or not effect.get("status")):
+    if verdict == "errored" and (effect is None or effect.get("status") in (None, "", "planned", "confirmed")):
         raise InvariantError(
             "an 'errored' verdict needs an effect with a status. For an action that threw and may have been "
             'sent, write effect={"status": "dispatched"}'

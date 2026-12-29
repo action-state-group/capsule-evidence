@@ -32,3 +32,33 @@ describe("an errored verdict", () => {
     expect(result.ok).toBe(true);
   });
 });
+
+// Draft -07 5.5.2: an errored record derives effect_mode
+// dispatched_unconfirmed. "planned" and "confirmed" do not.
+describe("an errored effect status", () => {
+  const effect = { type: "pay", irreversibilityClass: "reversible" };
+
+  it.each([
+    { status: "planned" as const },
+    {
+      status: "confirmed" as const,
+      effectAttestation: "runtime_claimed",
+      responseDigest: "a".repeat(64),
+    },
+  ])("refuses $status", async (other) => {
+    await expect(
+      build({ ...input, effect: { ...effect, ...other } }),
+    ).rejects.toThrow("needs an effect");
+  });
+
+  it.each(["dispatched", "failed", "reverted"] as const)(
+    "builds and verifies %s",
+    async (status) => {
+      const built = await build({
+        ...input,
+        effect: { ...effect, status, effectAttestation: "runtime_claimed" },
+      });
+      expect((await verifyCapsule(built.json)).ok).toBe(true);
+    },
+  );
+});

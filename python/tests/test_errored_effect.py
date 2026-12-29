@@ -56,3 +56,37 @@ def test_produce_build_refuses_errored_without_an_effect():
     with pytest.raises(ValueError, match="needs an effect"):
         produced(None)
     assert verify_capsule(dict(produced(Effect(**_FULL)).value, capsule_id=produced(Effect(**_FULL)).capsule_id)).ok
+
+
+# Draft -07 5.5.2: an errored record derives effect_mode dispatched_unconfirmed.
+# "planned" derives not_applicable and "confirmed" derives confirmed.
+def _produced(effect, verdict="errored"):
+    return build(Input(
+        action_id="a", action_type="decide", operator="o", developer="d", timestamp="2026-12-29T00:00:00Z",
+        disposition=ProducedDisposition(decision="accept", approver="policy", verdict_class=verdict), effect=effect,
+    ))
+
+
+@pytest.mark.parametrize("status", ["planned", "confirmed"])
+def test_errored_refuses_a_status_of_another_effect_mode(status, tmp_path, monkeypatch):
+    monkeypatch.setenv("CAPSULE_WITNESS", "off")
+    extra = {"response_digest": "a" * 64, "effect_attestation": "runtime_claimed"} if status == "confirmed" else {}
+    with pytest.raises(InvariantError, match="needs an effect"):
+        capsule_evidence.seal({"n": 1}, ledger=str(tmp_path / "l"), verdict="errored", effect={"status": status})
+    with pytest.raises(InvariantError, match="needs an effect"):
+        _build_capsule(effect=EffectRecord(type="pay", status=status, irreversibility_class="reversible", **extra))
+    with pytest.raises(ValueError, match="needs an effect"):
+        _produced(Effect(type="pay", status=status, irreversibility_class="reversible", **extra))
+
+
+@pytest.mark.parametrize("status", ["dispatched", "failed", "reverted"])
+def test_errored_states_a_dispatched_status(status, tmp_path, monkeypatch):
+    monkeypatch.setenv("CAPSULE_WITNESS", "off")
+    sealed = capsule_evidence.seal(
+        {"n": 1}, ledger=str(tmp_path / "l"), verdict="errored", effect={"status": status},
+    ).capsule
+    assert verify_capsule(sealed).ok
+    full = dict(_FULL, status=status)
+    assert verify_capsule(_build_capsule(effect=EffectRecord(**full))).ok
+    built = _produced(Effect(**full))
+    assert verify_capsule(dict(built.value, capsule_id=built.capsule_id)).ok
