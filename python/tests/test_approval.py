@@ -452,3 +452,22 @@ def test_a_non_resolving_relation_does_not_close_a_pending_item(tmp_path):
         anchor=False,
     )
     assert [c["capsule_id"] for c in list_pending(tmp_path / "ledger.jsonl")] == [blocked["capsule_id"]]
+
+
+def test_a_persons_rejection_is_not_pending_and_a_policy_block_is(tmp_path):
+    ledger = tmp_path / "ledger"
+    seal = {"operator": "o", "developer": "d", "ledger": ledger, "anchor": False, "action_type": "decide",
+            "verdict": "blocked", "effect": {"type": "pay", "status": "planned"}}
+    policy = _emit_capsule(action="pay", **seal).capsule_id
+    gate = _emit_capsule(action="ship", **seal).capsule_id
+    refused = _emit_capsule(action="ship", decision="reject", approver="human", human_disposed=True, confirms=gate, **seal)
+    assert [c["capsule_id"] for c in list_pending(ledger)] == [policy, gate]  # it closes no other record
+    assert refused.capsule["disposition"]["verdict_class"] == "blocked"
+
+
+def test_a_changed_rejection_stays_pending():
+    from capsule_evidence.approval import _persons_rejection
+
+    said = {"disposition": {"verdict_class": "blocked", "decision": "reject", "approver": "human",
+                            "human_disposed": True}, "capsule_id": "0" * 64}
+    assert not _persons_rejection(said)

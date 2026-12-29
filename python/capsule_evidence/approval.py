@@ -420,6 +420,20 @@ def _pending_inputs(ledger_path: str | os.PathLike) -> list[dict[str, Any]] | No
     return capsule_records([value for _, value in sorted(found.items())])
 
 
+def _persons_rejection(capsule: dict[str, Any]) -> bool:
+    """Whether ``capsule`` is a person saying no: that decision is final, so
+    the record is not an open item. A block by policy is, and so is a record
+    that no longer matches its id."""
+    disposition = capsule.get("disposition")
+    return (
+        _verdict_class(capsule) == "blocked"
+        and disposition.get("human_disposed") is True
+        and disposition.get("approver") == "human"
+        and disposition.get("decision") in ("reject", "deny")
+        and _recomputes(capsule)
+    )
+
+
 def list_pending(ledger_path: str | os.PathLike) -> list[dict[str, Any]]:
     """Return all capsules that are blocked with no resolution chained to them.
 
@@ -438,6 +452,10 @@ def list_pending(ledger_path: str | os.PathLike) -> list[dict[str, Any]]:
        ``capsule_id``; or one with the legacy ``"resolves"`` older releases
        wrote, which no binding applies to. A parent with no verdict class (a
        ``hold.reserve``) is closed by either, unbound.
+
+    A person's rejection (``human_disposed``, ``approver="human"``, decision
+    ``reject`` or ``deny``, verdict class ``blocked``) is not pending: nothing
+    is left to decide. It closes no other record.
 
     Fail-closed semantics: if the resolution capsule is absent (e.g. the
     process crashed before :func:`seal_approval` ran), the blocked capsule
@@ -494,7 +512,7 @@ def list_pending(ledger_path: str | os.PathLike) -> list[dict[str, Any]]:
         if not is_open:
             continue
         cid = cap.get("capsule_id", "")
-        if cid not in resolved_ids:
+        if cid not in resolved_ids and not _persons_rejection(cap):
             pending.append(cap)
 
     return pending
