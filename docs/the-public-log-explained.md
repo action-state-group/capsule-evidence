@@ -53,6 +53,11 @@ time, and how fast it grows. It learns **nothing** about what any record
 contains. Your vendors, amounts, operator, prompts, and outputs **never leave
 your machine.**
 
+Once the record store stamps its log on a schedule, each stamp adds one entry
+for each record book or journal that changed since the last one, and no filler
+entries, so the witness can tell about how many of your deals changed in each
+interval.
+
 | On the public log | Stays with you (in the ledger you hold) |
 |---|---|
 | the signed checkpoint described above | every capsule, and so each `capsule_id` |
