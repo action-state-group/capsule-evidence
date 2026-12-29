@@ -9,6 +9,7 @@ package main
 
 import (
 	"log"
+	"runtime/debug"
 
 	"go.opentelemetry.io/collector/component"
 	"go.opentelemetry.io/collector/confmap"
@@ -35,9 +36,36 @@ func components() (otelcol.Factories, error) {
 	return otelcol.Factories{Receivers: receivers, Exporters: exporters, Telemetry: otelconftelemetry.NewFactory()}, nil
 }
 
+// version is what `--version` prints: the module version of an installed
+// release or commit; for a build from a checkout, which records none, "dev-"
+// and the commit (with "-dirty" for uncommitted changes); else "dev".
+func version(info *debug.BuildInfo, ok bool) string {
+	if !ok {
+		return "dev"
+	}
+	if v := info.Main.Version; v != "" && v != "(devel)" {
+		return v
+	}
+	settings := map[string]string{}
+	for _, s := range info.Settings {
+		settings[s.Key] = s.Value
+	}
+	revision := settings["vcs.revision"]
+	if revision == "" {
+		return "dev"
+	}
+	if len(revision) > 12 {
+		revision = revision[:12]
+	}
+	if settings["vcs.modified"] == "true" {
+		return "dev-" + revision + "-dirty"
+	}
+	return "dev-" + revision
+}
+
 func main() {
 	settings := otelcol.CollectorSettings{
-		BuildInfo: component.BuildInfo{Command: "otelcol-capsule", Description: "OpenTelemetry Collector with the capsule exporter", Version: "dev"},
+		BuildInfo: component.BuildInfo{Command: "otelcol-capsule", Description: "OpenTelemetry Collector with the capsule exporter", Version: version(debug.ReadBuildInfo())},
 		Factories: components,
 		ConfigProviderSettings: otelcol.ConfigProviderSettings{
 			ResolverSettings: confmap.ResolverSettings{
