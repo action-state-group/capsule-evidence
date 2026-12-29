@@ -87,11 +87,15 @@ class Disposition:
 
 @dataclass(frozen=True)
 class Effect:
-    """An external side effect, binding request and response JSON by digest."""
+    """An external side effect, binding request and response JSON by digest.
+
+    ``irreversibility_class`` is required; ``None`` says that you do not know
+    it, and the Capsule is then sealed without the member.
+    """
 
     type: str
     status: str
-    irreversibility_class: str
+    irreversibility_class: str | None
     effect_attestation: str = ""
     request_digest: str = ""
     response_digest: str = ""

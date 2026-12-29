@@ -91,7 +91,7 @@ fn input_for(capsule: &Map<String, Value>, agent_input_digest: String) -> Input 
         effect: object("effect").map(|e| Effect {
             effect_type: text(e, "type"),
             status: text(e, "status"),
-            irreversibility_class: text(e, "irreversibility_class"),
+            irreversibility_class: Some(text(e, "irreversibility_class")),
             effect_attestation: text(e, "effect_attestation"),
             request_digest: text(e, "request_digest"),
             response_digest: text(e, "response_digest"),

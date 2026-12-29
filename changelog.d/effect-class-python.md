@@ -12,3 +12,4 @@
   After: `ConstraintRecord(id="spend_cap", result="fail", blocking=True)`
 - The framework adapters, `gate.gate_and_emit`, the `bilateral` calls and the MCP server's `capsule_record` still seal when no class is given: the record does not state one, and a warning names the action once per process. Give an adapter its tools' classes with `irreversibility_classes`; `None` there means you do not know, without a warning.
 - `approval.seal_approval` carries the `irreversibility_class` of the action it approves, when that record states one.
+- `produce.Effect` takes `irreversibility_class=None` if you do not know the class; the Capsule is then sealed without it.

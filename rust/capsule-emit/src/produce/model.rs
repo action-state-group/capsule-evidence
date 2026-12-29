@@ -87,15 +87,33 @@ pub struct Disposition {
 }
 
 /// An external side effect, binding request and response JSON by digest.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Effect {
     pub effect_type: String,
     pub status: String,
-    pub irreversibility_class: String,
+    /// Required. `None` says that you do not know the class: the Capsule is
+    /// then sealed without the member.
+    pub irreversibility_class: Option<String>,
     pub effect_attestation: String,
     pub request_digest: String,
     pub response_digest: String,
     pub external_ref: String,
+}
+
+impl Default for Effect {
+    /// The class is empty, which `build` refuses, and not `None`: leaving it
+    /// out must not read as "not known".
+    fn default() -> Self {
+        Self {
+            effect_type: String::new(),
+            status: String::new(),
+            irreversibility_class: Some(String::new()),
+            effect_attestation: String::new(),
+            request_digest: String::new(),
+            response_digest: String::new(),
+            external_ref: String::new(),
+        }
+    }
 }
 
 /// Links a format-4 Capsule to one parent Capsule.

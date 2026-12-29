@@ -409,3 +409,34 @@ fn a_record_that_declares_a_digest_alg_has_no_valid_producer_signature() {
         ));
     }
 }
+
+/// `None` says that the class is not known; a class that is only left out,
+/// through the default, is refused.
+#[test]
+fn a_class_that_is_not_known_is_left_out_of_the_record() {
+    let build = |effect: Effect| {
+        produce::build(Input {
+            effect: Some(effect),
+            ..input("class/1")
+        })
+    };
+    let planned = Effect {
+        effect_type: "write_order".into(),
+        status: "planned".into(),
+        ..Effect::default()
+    };
+    let built = build(Effect {
+        irreversibility_class: None,
+        ..planned.clone()
+    })
+    .unwrap();
+    assert_eq!(
+        built.value["effect"],
+        json!({"type": "write_order", "status": "planned"})
+    );
+    let refused = build(planned).unwrap_err().to_string();
+    assert!(
+        refused.contains("irreversibility class is required"),
+        "{refused}"
+    );
+}

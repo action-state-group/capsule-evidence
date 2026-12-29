@@ -209,3 +209,21 @@ def test_every_effect_in_the_documentation_says_its_class():
 @pytest.mark.parametrize("effect", ['{"status": "dispatched"}', 'dict(status="planned")', '{"type": "pay"}'])
 def test_the_documentation_check_sees_a_short_effect(effect):
     assert list(_effects_without_a_class(f"```python\nseal(order, effect={effect})\n```\n"))
+
+
+def test_the_storage_free_builder_takes_a_class_that_is_not_known():
+    from datetime import datetime, timezone
+
+    from capsule_evidence import produce
+
+    def build(effect):
+        return produce.build(produce.Input(
+            action_id="class/1", action_type="fyi", operator="example-org", developer="example-agent@v1",
+            timestamp=datetime(2026, 10, 1, tzinfo=timezone.utc), effect=effect))
+
+    built = build(produce.Effect(type="write_order", status="planned", irreversibility_class=None))
+    assert built.value["effect"] == {"type": "write_order", "status": "planned"}
+    with pytest.raises(ValueError, match="irreversibility class is required"):
+        build(produce.Effect(type="write_order", status="planned", irreversibility_class=""))
+    with pytest.raises(TypeError, match="irreversibility_class"):
+        produce.Effect(type="write_order", status="planned")

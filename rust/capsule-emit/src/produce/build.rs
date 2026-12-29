@@ -312,10 +312,9 @@ fn effect_value(effect: &Effect) -> Value {
     let mut result = Map::new();
     result.insert("type".into(), json!(effect.effect_type));
     result.insert("status".into(), json!(effect.status));
-    result.insert(
-        "irreversibility_class".into(),
-        json!(effect.irreversibility_class),
-    );
+    if let Some(class) = &effect.irreversibility_class {
+        result.insert("irreversibility_class".into(), json!(class));
+    }
     insert_text(
         &mut result,
         "effect_attestation",
@@ -372,7 +371,7 @@ fn validate_input(input: &Input, binding: Option<&Binding>) -> Result<(), Produc
         return invalid(
             "an \"errored\" verdict needs an effect. For an action that threw and may have been sent, write \
              effect: Some(Effect { effect_type: <your action's type>.into(), status: \"dispatched\".into(), \
-             irreversibility_class: <your action's class>.into(), \
+             irreversibility_class: Some(<your action's class>.into()), \
              effect_attestation: \"runtime_claimed\".into(), ..Default::default() })",
         );
     }
@@ -544,7 +543,7 @@ fn validate_effect(effect: &Effect) -> Result<(), ProduceError> {
     {
         return invalid(format!("unsupported effect status {status:?}"));
     }
-    if effect.irreversibility_class.is_empty() {
+    if effect.irreversibility_class.as_deref() == Some("") {
         return invalid("effect irreversibility class is required");
     }
     for (name, digest) in [
