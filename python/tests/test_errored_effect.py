@@ -2,6 +2,9 @@
 """An ``errored`` record says what the action did: no producer fills it in."""
 from __future__ import annotations
 
+from collections import UserDict
+from types import MappingProxyType
+
 import pytest
 from agent_action_capsule.contracts import Disposition, EffectRecord, InvariantError
 
@@ -28,7 +31,7 @@ def _build_capsule(**kwargs):
 def test_seal_refuses_errored_without_an_effect(tmp_path, monkeypatch):
     monkeypatch.setenv("CAPSULE_WITNESS", "off")
     ledger = str(tmp_path / "ledger")
-    for effect in (None, {}, {"type": "pay"}):
+    for effect in (None, {}, {"type": "pay"}, MappingProxyType({}), UserDict({"type": "pay"})):
         with pytest.raises(InvariantError, match='effect={"status": "dispatched"}'):
             capsule_evidence.seal({"n": 1}, ledger=ledger, verdict="errored", effect=effect)
     sealed = capsule_evidence.seal({"n": 1}, ledger=ledger, verdict="errored", effect=_EFFECT).capsule

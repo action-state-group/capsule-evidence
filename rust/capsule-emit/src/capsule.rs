@@ -372,10 +372,29 @@ pub fn seal_body(input: &CapsuleInput) -> Result<Map<String, Value>, SealError> 
     Ok(body)
 }
 
+/// An errored action may have done something, so its record states an effect;
+/// nothing is filled in.
+fn require_errored_effect(body: &Map<String, Value>) -> Result<(), SealError> {
+    let errored = body
+        .get("disposition")
+        .and_then(|d| d.get("verdict_class"))
+        .and_then(Value::as_str)
+        == Some("errored");
+    if errored && !body.contains_key("effect") {
+        return Err(SealError::EffectInvariant(
+            "an \"errored\" verdict needs an effect. For an action that threw and may have been sent, add the \
+             member \"effect\": {\"type\": <your action's type>, \"status\": \"dispatched\", \
+             \"irreversibility_class\": <your action's class>, \"effect_attestation\": \"runtime_claimed\"}",
+        ));
+    }
+    Ok(())
+}
+
 /// Compute `capsule_id` over a finished body and lay the sealed capsule out
 /// as [`seal`] does: version fields, then the id, then the body. A capsule
 /// that fails Class 1 verification is refused ([`SealError::Class1`]).
 pub fn finish_seal(body: Map<String, Value>) -> Result<Value, SealError> {
+    require_errored_effect(&body)?;
     let capsule_id = compute_capsule_id(&Value::Object(body.clone()))?;
     let mut sealed = Map::new();
     sealed.insert("spec_version".into(), json!(SPEC_VERSION));
@@ -660,6 +679,16 @@ pub fn seal_local_record_with_options<S: crate::cose::ProducerSigner + ?Sized>(
         body.insert(name, value);
     }
 
+    require_errored_effect(&body)?;
+    // An errored action's effect is stated, so the record does not also say
+    // that no effect applies.
+    if options.verdict_class == Some("errored") {
+        let mode = derive_effect_mode(
+            body["effect"]["status"].as_str().unwrap_or_default(),
+            body["effect"]["response_digest"].as_str(),
+        );
+        body["assurance"]["effect_mode"] = json!(mode);
+    }
     let capsule_id = compute_capsule_id(&Value::Object(body.clone()))?;
     let mut sealed = Map::new();
     sealed.insert("capsule_id".into(), json!(capsule_id));
