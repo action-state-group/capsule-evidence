@@ -123,6 +123,8 @@ func TestFixedBytesReaders(t *testing.T) {
 		"kid-short":      func(h, _, _ map[any]any) { h[labelKid] = []byte{1} },
 		"kid-text":       func(h, _, _ map[any]any) { h[labelKid] = "kid" },
 		"kid-absent":     func(h, _, _ map[any]any) { delete(h, labelKid) },
+		"kid-null":       func(h, _, _ map[any]any) { h[labelKid] = nil },
+		"cwt-null":       func(h, _, _ map[any]any) { h[labelCWT] = nil },
 		"cwt-absent":     func(h, _, _ map[any]any) { delete(h, labelCWT) },
 		"cwt-not-a-map":  func(h, _, _ map[any]any) { h[labelCWT] = "claims" },
 		"cwt-extra":      func(h, _, _ map[any]any) { h[labelCWT] = map[any]any{cwtIat: 1, cwtSub: "x"} },

@@ -81,4 +81,26 @@ func TestFixedBytesComposed(t *testing.T) {
 	}
 }
 
+// The wanted values are what capsulectl/v0.1.33 returned.
+func TestFixedBytesReportReaders(t *testing.T) {
+	uninterpreted := func(kind string) map[string]any {
+		return map[string]any{"kind": kind, "status": "uninterpreted"}
+	}
+	// A deal half read only inside a member gets no verify command.
+	parts, err := bundlecore.NotRead(map[string]any{"extensions": []any{
+		uninterpreted("x-deal-v1"),
+		map[string]any{"kind": "composed/v1", "composed": map[string]any{"members": []any{
+			map[string]any{"bundle": map[string]any{"extensions": []any{uninterpreted("x-deal-report/v0")}}},
+		}}},
+	}}, "composed.json")
+	require.NoError(t, err)
+	got, err := json.Marshal(parts)
+	require.NoError(t, err)
+	assert.Equal(t, `[{"kind":"x-deal-v1","command":"capsulectl deal verify --bundle composed.json"},{"kind":"x-deal-report/v0"}]`, string(got))
+
+	assert.Equal(t, []string{"some/v1 fail first,second"}, bundlecore.UnmetClaims(map[string]any{
+		"reader_claims": []map[string]any{{"read_by": "some/v1", "status": "fail", "findings": []string{"first", "second"}}},
+	}))
+}
+
 const fixedComposedDir = "testdata/fixed/composed-expected"

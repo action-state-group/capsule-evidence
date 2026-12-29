@@ -88,11 +88,13 @@
   "receipt/cwt-extra": "CWT_Claims carry more than iat",
   "receipt/cwt-no-iat": "CWT_Claims carry more than iat",
   "receipt/cwt-not-a-map": "CWT_Claims carry more than iat",
+  "receipt/cwt-null": "CWT_Claims carry more than iat",
   "receipt/extra-label": "a protected label outside alg, kid, CWT_Claims and vds",
   "receipt/iat-negative": "iat is not a time",
   "receipt/iat-past-int64": "iat is not a time",
   "receipt/iat-text": "iat is not a time",
   "receipt/kid-absent": "",
+  "receipt/kid-null": "kid is not a key identifier",
   "receipt/kid-short": "kid is not a key identifier",
   "receipt/kid-text": "kid is not a key identifier",
   "receipt/unchanged": ""
