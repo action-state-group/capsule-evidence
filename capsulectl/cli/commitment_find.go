@@ -196,7 +196,7 @@ func hasTag(ev nostrEvent, name, value string) bool {
 
 // collectEvents asks every relay and keeps the events whose id and signature
 // verify, naming each that does not. It fails only when no relay answered.
-func collectEvents(relays []string, filter map[string]any) ([]nostrEvent, []carrierFailure, bool, error) {
+func collectEvents(relays []string, filter any) ([]nostrEvent, []carrierFailure, bool, error) {
 	var out []nostrEvent
 	var fails []carrierFailure
 	var errs []string

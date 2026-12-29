@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -103,62 +104,53 @@ func checkCommitmentOctets(octets []byte) *commitmentDoc {
 	sig, _ := doc["sig"].(map[string]any)
 	value, _ := sig["value"].(string)
 	signature, serr := base64.RawURLEncoding.DecodeString(value)
-	body := copyObject(doc)
+	body := maps.Clone(doc)
 	delete(body, "sig")
 	signed, jerr := canonical.JCS(body)
 	if sig["alg"] != "Ed25519" || sig["canon"] != "jcs" || serr != nil || jerr != nil ||
 		len(signature) != ed25519.SignatureSize || !ed25519strict.Verify(public, signed, signature) {
 		return refuse(reasonCommitmentSignature, "sig does not verify under the key in spki")
 	}
-	if why := stapleShapeFailure(doc); why != "" {
+	if why := stapleShapeFailure(jsonVal{doc}); why != "" {
 		return refuse(reasonCommitmentForm, why)
 	}
-	if why := stapleDigestFailure(doc); why != "" {
+	if why := stapleDigestFailure(jsonVal{doc}); why != "" {
 		return refuse(reasonStapleDigest, why)
 	}
 	return d
-}
-
-// copyObject is a shallow copy of an object, so the sig can be dropped from it.
-func copyObject(m map[string]any) map[string]any {
-	out := make(map[string]any, len(m))
-	for k, v := range m {
-		out[k] = v
-	}
-	return out
 }
 
 // stapleShapeFailure is whether the members ECC §3 reads have their types:
 // a checkpoint and each card an object whose bytes, sha256, stream and
 // derivation are text. A commitment that does not is refused here, so one
 // malformed carrier entry cannot abort a run that holds other nodes.
-func stapleShapeFailure(doc map[string]any) string {
-	text := func(o map[string]any, names ...string) bool {
+func stapleShapeFailure(doc jsonVal) string {
+	text := func(o jsonVal, names ...string) bool {
 		for _, n := range names {
-			if v, present := o[n]; present {
-				if _, ok := v.(string); !ok {
+			if v, present := o.get(n); present {
+				if _, ok := v.str(); !ok {
 					return false
 				}
 			}
 		}
 		return true
 	}
-	if o, ok := doc["checkpoint"].(map[string]any); !ok || !text(o, "bytes", "sha256") {
+	if cp := doc.at("checkpoint"); !cp.isObj() || !text(cp, "bytes", "sha256") {
 		return "checkpoint is not an object with text bytes and sha256"
 	}
-	var cards []any
-	if v, present := doc["history_cards"]; present {
-		list, ok := v.([]any)
+	var cards []jsonVal
+	if v, present := doc.get("history_cards"); present {
+		list, ok := v.list()
 		if !ok {
 			return "history_cards is not a list"
 		}
 		cards = list
 	}
-	if v, present := doc["history_card"]; present {
+	if v, present := doc.get("history_card"); present {
 		cards = append(cards, v)
 	}
 	for i, c := range cards {
-		if o, ok := c.(map[string]any); !ok || !text(o, "bytes", "sha256", "stream", "derivation") {
+		if !c.isObj() || !text(c, "bytes", "sha256", "stream", "derivation") {
 			return fmt.Sprintf("history card %d is not an object with text members", i)
 		}
 	}
@@ -169,10 +161,10 @@ func stapleShapeFailure(doc map[string]any) string {
 // `commitment find` and `verify --history` alike, which both name a failure
 // staple_digest: its bytes and sha256 are text, the bytes are not empty, and
 // sha256 is that of the decoded bytes.
-func checkpointDigestFailure(doc map[string]any) string {
-	o, _ := doc["checkpoint"].(map[string]any)
-	b, hasBytes := o["bytes"].(string)
-	want, hasSum := o["sha256"].(string)
+func checkpointDigestFailure(doc any) string {
+	cp := jsonVal{doc}.at("checkpoint")
+	b, hasBytes := cp.at("bytes").str()
+	want, hasSum := cp.at("sha256").str()
 	if !hasBytes || !hasSum {
 		return "the checkpoint has no text bytes and sha256"
 	}
@@ -188,25 +180,19 @@ func checkpointDigestFailure(doc map[string]any) string {
 
 // stapleDigestFailure is V3: the checkpoint's and every card's sha256 is that
 // of its decoded bytes.
-func stapleDigestFailure(doc map[string]any) string {
-	if why := checkpointDigestFailure(doc); why != "" {
+func stapleDigestFailure(doc jsonVal) string {
+	if why := checkpointDigestFailure(doc.v); why != "" {
 		return why
 	}
-	check := func(name string, v any) string {
-		o, _ := v.(map[string]any)
-		b, _ := o["bytes"].(string)
-		want, _ := o["sha256"].(string)
-		raw, err := base64.StdEncoding.DecodeString(b)
-		if err != nil || want != BytesDigest(raw) {
+	check := func(name string, card jsonVal) string {
+		raw, err := base64.StdEncoding.DecodeString(card.strAt("bytes"))
+		if err != nil || card.strAt("sha256") != BytesDigest(raw) {
 			return name + "'s sha256 is not the SHA-256 of its bytes"
 		}
 		return ""
 	}
-	var cards []any
-	if list, ok := doc["history_cards"].([]any); ok {
-		cards = list
-	}
-	if one, ok := doc["history_card"]; ok {
+	cards, _ := doc.at("history_cards").list()
+	if one, ok := doc.get("history_card"); ok {
 		cards = append(cards, one)
 	}
 	for i, card := range cards {

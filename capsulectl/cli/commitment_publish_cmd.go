@@ -93,7 +93,11 @@ func commitmentPublishCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			in.CheckpointKey = hex.EncodeToString(ck.Public().(ed25519.PublicKey))
+			cpPub, ok := ck.Public().(ed25519.PublicKey)
+			if !ok {
+				return InputError("the checkpoint signing key is not an Ed25519 key")
+			}
+			in.CheckpointKey = hex.EncodeToString(cpPub)
 		}
 		switch {
 		case staplePath != "":
@@ -117,9 +121,11 @@ func commitmentPublishCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if in.ARDEntry, err = decodeObject(raw); err != nil {
+			var check map[string]any
+			if err := decodeObject(raw, &check); err != nil {
 				return InputError("--ard-entry is a JSON object: the seller's own listing entry")
 			}
+			in.ARDEntry = raw
 			if in.CommitmentURI == "" {
 				return InputError("--ard-entry needs --commitment-uri: the entry points to where the commitment is served")
 			}
@@ -132,11 +138,9 @@ func commitmentPublishCommand() *cobra.Command {
 		}
 		rep := publishReport{NodeID: plan.NodeID, KeyID: plan.KeyID, Stream: plan.Stream, Digest: plan.Digest, Draft: len(to) == 0, Submitted: map[string]any{}}
 		files := map[string][]byte{plan.NodeID + ".json": plan.Commitment, filepath.Join("policies", plan.NodeID+".json"): plan.Policy}
-		for name, doc := range map[string]any{"ard-entry.json": plan.ARDEntry, "a2a-extension.json": plan.A2AEntry} {
-			if m, _ := doc.(map[string]any); m != nil {
-				if files[name], err = dumped(m); err != nil {
-					return err
-				}
+		for name, doc := range map[string]json.RawMessage{"ard-entry.json": plan.ARDEntry, "a2a-extension.json": plan.A2AEntry} {
+			if len(doc) > 0 {
+				files[name] = doc
 			}
 		}
 		if plan.Announce != nil {

@@ -329,7 +329,7 @@ func dialRelay(named string) (*websocket.Conn, context.CancelFunc, error) {
 
 // queryRelay asks one relay for the events a filter matches (NIP-01 REQ) and
 // returns what it sent before EOSE, the end of stored events, or the time out.
-func queryRelay(relay string, filter map[string]any) ([]nostrEvent, error) {
+func queryRelay(relay string, filter any) ([]nostrEvent, error) {
 	conn, cancel, err := dialRelay(relay)
 	if err != nil {
 		return nil, err

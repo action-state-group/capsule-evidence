@@ -94,8 +94,8 @@ func TestCommitmentPinPublishBytesAndSignatures(t *testing.T) {
 	// Invoke buildPublishPlan through a profile fixture + CLI and directly via
 	// the deterministic inputs so every byte of every file is pinned without
 	// mutating global clocks.
-	ardListing, err := decodeObject(listingRaw)
-	require.NoError(t, err)
+	var ardCheck map[string]any
+	require.NoError(t, decodeObject(listingRaw, &ardCheck))
 
 	plan, err := buildPublishPlan(publishInput{
 		Staple:           stapleJSON,
@@ -111,7 +111,7 @@ func TestCommitmentPinPublishBytesAndSignatures(t *testing.T) {
 		Relays:           []string{"wss://relay.example"},
 		Now:              now,
 		CommitmentURI:    "https://seller.example/c.json",
-		ARDEntry:         ardListing,
+		ARDEntry:         listingRaw,
 		WantA2A:          true,
 		WantAnnounce:     true,
 	})
@@ -1271,11 +1271,11 @@ func BenchmarkCommitmentPublish(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		ardListing, err := decodeObject(listingRaw)
-		if err != nil {
+		var ardCheck map[string]any
+		if err := decodeObject(listingRaw, &ardCheck); err != nil {
 			b.Fatal(err)
 		}
-		_, err = buildPublishPlan(publishInput{
+		_, err := buildPublishPlan(publishInput{
 			Staple:           stapleJSON,
 			Seed:             seed,
 			Community:        "acme-loop",
@@ -1289,7 +1289,7 @@ func BenchmarkCommitmentPublish(b *testing.B) {
 			Relays:           []string{"wss://relay.example"},
 			Now:              now,
 			CommitmentURI:    "https://seller.example/c.json",
-			ARDEntry:         ardListing,
+			ARDEntry:         listingRaw,
 			WantA2A:          true,
 			WantAnnounce:     true,
 		})
