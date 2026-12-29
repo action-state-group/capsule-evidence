@@ -54,9 +54,9 @@ contains. Your vendors, amounts, operator, prompts, and outputs **never leave
 your machine.**
 
 Once the record store stamps its log on a schedule, each stamp adds one entry
-for each record book or journal that changed since the last one, and no filler
-entries, so the witness can tell about how many of your deals changed in each
-interval.
+of its own, plus one for each record book or journal that changed since the last
+stamp, and no filler entries, so the witness can tell about how many of your
+deals changed in each interval.
 
 | On the public log | Stays with you (in the ledger you hold) |
 |---|---|
