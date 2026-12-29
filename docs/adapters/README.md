@@ -67,6 +67,33 @@ Emitter(
 )
 ```
 
+Say which tools can be undone, and each tool's records state it as the effect's
+`irreversibility_class`:
+
+```python
+Emitter(
+    operator="acme-co", developer="my-agent@v1",
+    irreversibility_classes={
+        "update_draft": "two_way",
+        "send_payment": "one_way_consequential",
+    },
+)
+```
+
+The classes are `two_way`, `one_way_recoverable`, `one_way_consequential` and
+`one_way_terminal`. The names are the records' effect types. That is the tool's name in
+most adapters, or the `effect_type` you give the tool; LiteLLM's is `llm_call`, NeMo
+Guardrails' are `guardrail_input` and the like, and Inspect AI uses one,
+`inspect_tool_call`, for all tools. A tool you leave out is not guessed: its records do
+not state a class.
+
+A class that an effect already states is kept, such as one in the ADK adapter's
+`effects`. Some adapters write no effect for a finished call: `LangChainCapsuleEmitter`,
+CrewAI's `wrap`, MCP's `capture`, and the ADK adapter for a tool missing from `effects`.
+For a tool you name here they write one, with status `dispatched`. The agentgateway
+adapter takes the same argument in `serve(...)`. The OpenTelemetry exporter does not take
+it, because its records never have an effect.
+
 Sealing writes a signed local ledger. Once you name a witness with
 `CAPSULE_WITNESS_URL` (a public one is `witness.agentactioncapsule.org`,
 `POST /checkpoints`), checkpoints of that ledger are built and registered with

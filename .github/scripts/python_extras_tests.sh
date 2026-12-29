@@ -64,7 +64,8 @@ case "$entry" in
   nemo-guardrails)
     install=(".[dev,nemo-guardrails]")
     modules=(nemoguardrails)
-    tests=(tests/test_nemo_guardrails.py)
+    tests=(tests/test_nemo_guardrails.py
+      "tests/test_adapter_effect_classes.py::test_nemo_log_adapter_takes_it_from_the_config")
     ;;
   crewai)
     install=(".[dev,crewai]")
@@ -75,7 +76,8 @@ case "$entry" in
     # No public extra carries langgraph; it is a test-only dependency here.
     install=(".[dev,langchain]" langgraph)
     modules=(langchain_core langgraph.graph langgraph.prebuilt)
-    tests=(tests/test_langchain_listener.py)
+    tests=(tests/test_langchain_listener.py
+      "tests/test_adapter_effect_classes.py::test_langchain_handler")
     ;;
   mcp | mcp-1)
     # The Goose companion server and the FastMCP tests. The extra resolves the

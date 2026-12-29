@@ -1,0 +1,3 @@
+### Added (Python adapters): say once which tools can be undone
+
+- Every adapter built on `CapsuleEmitterBase`, and the agentgateway server, take `irreversibility_classes`, a class per effect type, such as `{"update_draft": "two_way", "send_payment": "one_way_consequential"}`. Each record of that type states it as the effect's `irreversibility_class`. Where an adapter writes no effect for a finished call (`LangChainCapsuleEmitter`, CrewAI's `wrap`, MCP's `capture`, ADK without `effects`), a named tool gets one with status `dispatched`. A tool that is not named is recorded as before. See `docs/adapters/README.md`.

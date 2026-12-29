@@ -65,7 +65,9 @@ class CrewAICapsuleEmitter(CapsuleEmitterBase):
                 except (Exception, asyncio.CancelledError) as exc:
                     _raised(args, kwargs, inp, exc)
                     raise
-                self.emit_capsule(action, tool_input=inp, tool_output=output)
+                self.emit_capsule(
+                    action, tool_input=inp, tool_output=output, effect=self._effect_of_named_tool(action)
+                )
                 return output
 
             return _async_wrapper
@@ -78,7 +80,9 @@ class CrewAICapsuleEmitter(CapsuleEmitterBase):
             except Exception as exc:
                 _raised(args, kwargs, inp, exc)
                 raise
-            self.emit_capsule(action, tool_input=inp, tool_output=output)
+            self.emit_capsule(
+                action, tool_input=inp, tool_output=output, effect=self._effect_of_named_tool(action)
+            )
             return output
 
         return _wrapper

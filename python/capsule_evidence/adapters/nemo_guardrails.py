@@ -756,6 +756,7 @@ def get_capsule_log_adapter_class() -> Any:
                     "witness",
                     "model",
                     "max_results",
+                    "irreversibility_classes",
                     "record_allow",
                     "rail_types",
                     "include_turn_envelope",

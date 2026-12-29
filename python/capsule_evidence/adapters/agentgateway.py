@@ -166,6 +166,7 @@ import os
 import re
 import threading
 import time
+from collections.abc import Mapping
 from concurrent import futures
 from typing import Any
 
@@ -176,6 +177,7 @@ from capsule_evidence.numbers import canonicalize_for_digest
 from capsule_evidence.otel.block import OTEL_BLOCK_KEY, build_otel_block
 
 from . import ext_mcp_pb2
+from ._base import check_irreversibility_classes, with_irreversibility_class
 from .agentgateway_audit import (
     ABSENT,
     build_authority_block,
@@ -445,7 +447,10 @@ class CapsuleEmitServicer:
         audit_keys: dict[str, object] | None = None,
         pending_ttl: float = _PENDING_TTL,
         witness: bool | None = None,
+        irreversibility_classes: Mapping[str, str] | None = None,
     ) -> None:
+        # Whether each tool can be undone, by tool name; see CapsuleEmitterBase.
+        self._irreversibility_classes = check_irreversibility_classes(irreversibility_classes)
         self._witness = witness
         self._operator = operator
         self._developer = developer
@@ -463,7 +468,7 @@ class CapsuleEmitServicer:
 
     # -- sealing -----------------------------------------------------------
 
-    def _seal(self, **emit_kw: Any) -> str | None:
+    def _seal(self, *, action: str, effect: dict[str, Any] | None = None, **emit_kw: Any) -> str | None:
         """``_emit_capsule`` that logs instead of raising — never fail the gateway.
 
         Calls the internal ``_emit_capsule`` primitive directly, like every
@@ -474,6 +479,8 @@ class CapsuleEmitServicer:
         """
         try:
             result = _emit_capsule(
+                action=action,
+                effect=with_irreversibility_class(effect, action, self._irreversibility_classes),
                 operator=self._operator,
                 developer=self._developer,
                 anchor=self._anchor,
@@ -485,7 +492,7 @@ class CapsuleEmitServicer:
             )
             return result.capsule_id
         except Exception as exc:
-            _log.error("seal failed for %s: %s", emit_kw.get("action"), exc)
+            _log.error("seal failed for %s: %s", action, exc)
             return None
 
     # -- hooks -------------------------------------------------------------
@@ -696,6 +703,7 @@ def serve(
     audit_keys: dict[str, object] | None = None,
     pending_ttl: float = _PENDING_TTL,
     witness: bool | None = None,
+    irreversibility_classes: Mapping[str, str] | None = None,
 ) -> grpc.Server:
     """Start the ExtMcp gRPC server and return it (non-blocking, already started)."""
     servicer = CapsuleEmitServicer(
@@ -706,6 +714,7 @@ def serve(
         audit_keys=audit_keys,
         pending_ttl=pending_ttl,
         witness=witness,
+        irreversibility_classes=irreversibility_classes,
     )
     server, bound = _make_server(servicer, port, workers)
     server.start()

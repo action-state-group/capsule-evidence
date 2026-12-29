@@ -26,6 +26,7 @@ import functools
 import inspect
 import os
 from collections import deque
+from collections.abc import Mapping
 from typing import Any
 
 from agent_action_capsule.contracts import ProvenanceMode
@@ -161,6 +162,30 @@ APPLICATION_REFUSAL_NOTE = (
 )
 
 
+def check_irreversibility_classes(classes: Mapping[str, str] | None) -> dict[str, str]:
+    """A copy of an adapter's ``irreversibility_classes``. Raises on a class that
+    is not a non-empty string: at sealing time an adapter only warns."""
+    checked = dict(classes or {})
+    for name, value in checked.items():
+        if not isinstance(value, str) or not value:
+            raise ValueError(f"irreversibility_classes[{name!r}] must be a non-empty string, got {value!r}")
+    return checked
+
+
+def with_irreversibility_class(
+    effect: dict[str, Any] | None, action: str, classes: Mapping[str, str]
+) -> dict[str, Any] | None:
+    """*effect* with the class that *classes* gives its type, unless it states one.
+
+    An effect with no type has the action's name, as in the record. No class for
+    the type: *effect* is returned as it is, and the record states none.
+    """
+    if effect is None or effect.get("irreversibility_class") is not None:
+        return effect
+    stated = classes.get(effect.get("type", action))
+    return effect if stated is None else {**effect, "irreversibility_class": stated}
+
+
 class CapsuleEmitterBase:
     """Shared config carrier for capsule-evidence framework adapters.
 
@@ -190,6 +215,12 @@ class CapsuleEmitterBase:
             so the in-memory history does not grow without bound. ``0`` retains nothing.
             ``last`` is tracked independently and is always the most recent emit
             regardless of this cap.
+        irreversibility_classes: Whether each action can be undone, by effect type
+            (for a tool, normally its name), e.g. ``{"update_draft": "two_way", "pay":
+            "one_way_consequential"}``. Written to the effect of every record of
+            that type that does not already state one. An adapter whose records of a
+            finished call have no effect writes one, ``dispatched``, for a tool named
+            here. A type left out is not guessed: its records do not state it.
     """
 
     def __init__(
@@ -204,7 +235,9 @@ class CapsuleEmitterBase:
         witness: bool | None = None,
         model: dict[str, str] | None = None,
         max_results: int | None = None,
+        irreversibility_classes: Mapping[str, str] | None = None,
     ) -> None:
+        self._irreversibility_classes = check_irreversibility_classes(irreversibility_classes)
         self._operator = operator
         self._developer = developer
         self._ledger = ledger
@@ -236,6 +269,12 @@ class CapsuleEmitterBase:
 
     #: The name under which :meth:`emit_refused` seals the framework's call id.
     CALL_ID_KEY = "tool_call_id"
+
+    def _effect_of_named_tool(self, action: str) -> dict[str, Any] | None:
+        """For an adapter whose record of a finished call has no effect: a tool named
+        in ``irreversibility_classes`` gets one, ``dispatched``, to carry its class;
+        any other tool is recorded without, as before."""
+        return {"type": action, "status": "dispatched"} if action in self._irreversibility_classes else None
 
     def emit_refused(
         self, action: str, tool_input: Any = None, *, reason: str | None = None, call_id: str | None = None
@@ -369,7 +408,7 @@ class CapsuleEmitterBase:
             agent_input=canonicalize_for_digest(plain_json(tool_input), field="agent_input"),
             agent_output=canonicalize_for_digest(plain_json(tool_output), field="agent_output"),
             verdict=verdict,
-            effect=effect,
+            effect=with_irreversibility_class(effect, action, self._irreversibility_classes),
             confirms=prior_capsule_id,
             relation=relation,
             anchor=self._anchor,

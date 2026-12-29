@@ -178,7 +178,7 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
         effects: Optional ``{tool_name: effect_dict}`` map. When a sealed tool call's
             name is present, that effect rides the capsule — the declarative way to mark
             consequential tools without giving up the auto-wiring. Absent name -> no
-            effect (read-only default).
+            effect (read-only default), unless ``irreversibility_classes`` names it.
         max_pending: Cap on in-flight calls awaiting a response and on the deduped-id
             history; oldest is evicted (with a warning) past this. Also feeds the base
             ``max_results`` default so a long-lived tap does not retain results forever.
@@ -255,9 +255,10 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
         self._long_running_final = long_running_final
 
     def _effect_for(self, name: str) -> dict[str, Any] | None:
-        """The declared effect for a tool name (a fresh copy), or None."""
+        """The declared effect for a tool name (a fresh copy), else the one for a tool
+        named in ``irreversibility_classes``, else None."""
         eff = self._effects.get(name)
-        return dict(eff) if eff else None
+        return dict(eff) if eff else self._effect_of_named_tool(name)
 
     def _keep_submitted(self, args: Any, tool_context: Any) -> None:
         """Keep a copy of *args*, which the tool is about to get, for this call's record."""
