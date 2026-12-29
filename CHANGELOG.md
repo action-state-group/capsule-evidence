@@ -65,10 +65,6 @@ It says the same things in fewer words. ([#1259](https://github.com/action-state
 
 - At a terminal, `profile create --interactive` no longer adds "Next: capsulectl store init" after the lines it printed to paste.
 
-### Changed (capsulectl): plugin handshakes are decoded after one warm-up decode
-
-- Each plugin scan decodes an empty plugin declaration once before it starts the goroutines that ask the installed plugins, for the race-detector report of [#1534](https://github.com/action-state-group/capsule-evidence/issues/1534). No behaviour changes.
-
 ### Changed (go): `httpsig` bare items use `BareValue`; `Member.Param` and `SerializeBare` changed (#1535)
 
 In `github.com/action-state-group/capsule-evidence/go/httpsig`, `Member.Param`, `SerializeBare`, `Param.Val`, and `Item.Val` now use the typed `BareValue` struct (`BareKind`, `IntValue`/`StringValue`/`TokenValue`/`BytesValue`/`BoolValue`, and `Kind`/`As*` accessors) instead of `any`. This is a breaking API change: callers of `Member.Param`, `SerializeBare`, `Param.Val`, or `Item.Val` must change to construct and read `BareValue`. `Sign`, `Verify`, `ContentDigest`, and `TargetURI` are unchanged.
