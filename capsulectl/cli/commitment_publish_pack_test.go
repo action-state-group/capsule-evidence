@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -29,8 +30,8 @@ func publishedPolicy(t *testing.T, f publishFixture, extra ...string) ([]byte, m
 	require.NoError(t, err)
 	octets, err := os.ReadFile(filepath.Join(f.dir, "out", rep.NodeID+".json"))
 	require.NoError(t, err)
-	commitment, err := decodeObject(octets)
-	require.NoError(t, err)
+	var commitment map[string]any
+	require.NoError(t, decodeObject(octets, &commitment))
 	return policy, commitment
 }
 
@@ -40,13 +41,13 @@ func publishedPolicy(t *testing.T, f publishFixture, extra ...string) ([]byte, m
 func verifyPolicyDocument(t *testing.T, f publishFixture, policy []byte, commitment map[string]any) map[string]any {
 	t.Helper()
 	assert.Equal(t, sha(policy), commitment["lcap"].(map[string]any)["policy_digest"])
-	doc, err := decodeObject(policy)
-	require.NoError(t, err)
+	var doc map[string]any
+	require.NoError(t, decodeObject(policy, &doc))
 	assert.Equal(t, "disclosure-policy/0", doc["profile"])
 	assert.Equal(t, f.public, doc["key_id"])
 	sig, err := base64.RawURLEncoding.DecodeString(doc["sig"].(map[string]any)["value"].(string))
 	require.NoError(t, err)
-	body := copyObject(doc)
+	body := maps.Clone(doc)
 	delete(body, "sig")
 	signed, err := canonical.JCS(body)
 	require.NoError(t, err)

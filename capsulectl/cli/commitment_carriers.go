@@ -65,17 +65,72 @@ type carrierFailure struct {
 	Reason  string `json:"reason"`
 }
 
-// walkObjects calls fn on every JSON object under v, v included.
-func walkObjects(v any, fn func(map[string]any)) {
-	switch v := v.(type) {
-	case map[string]any:
-		fn(v)
-		for _, child := range v {
-			walkObjects(child, fn)
+// jsonVal reads a decoded JSON value without re-parsing.
+type jsonVal struct{ v any }
+
+func (j jsonVal) isObj() bool {
+	m, ok := j.v.(map[string]any)
+	return ok && m != nil
+}
+
+func (j jsonVal) get(k string) (jsonVal, bool) {
+	m, ok := j.v.(map[string]any)
+	if !ok {
+		return jsonVal{}, false
+	}
+	v, present := m[k]
+	return jsonVal{v}, present
+}
+
+func (j jsonVal) at(k string) jsonVal {
+	v, _ := j.get(k)
+	return v
+}
+
+func (j jsonVal) str() (string, bool) {
+	s, ok := j.v.(string)
+	return s, ok
+}
+
+func (j jsonVal) strAt(k string) string {
+	s, _ := j.at(k).str()
+	return s
+}
+
+func (j jsonVal) list() ([]jsonVal, bool) {
+	raw, ok := j.v.([]any)
+	if !ok {
+		return nil, false
+	}
+	out := make([]jsonVal, len(raw))
+	for i, e := range raw {
+		out[i] = jsonVal{e}
+	}
+	return out, true
+}
+
+func (j jsonVal) badKey(allowed ...string) (string, bool) {
+	m, _ := j.v.(map[string]any)
+	for name := range m {
+		if !slices.Contains(allowed, name) {
+			return name, true
 		}
-	case []any:
-		for _, child := range v {
-			walkObjects(child, fn)
+	}
+	return "", false
+}
+
+// walkObjects calls fn on every JSON object under j, j included.
+func (j jsonVal) walkObjects(fn func(jsonVal)) {
+	if m, ok := j.v.(map[string]any); ok {
+		fn(j)
+		for _, child := range m {
+			jsonVal{child}.walkObjects(fn)
+		}
+		return
+	}
+	if a, ok := j.v.([]any); ok {
+		for _, child := range a {
+			jsonVal{child}.walkObjects(fn)
 		}
 	}
 }
@@ -91,16 +146,11 @@ func directoryPointers(doc []byte) ([]commitmentPointer, []carrierFailure) {
 	}
 	var pointers []commitmentPointer
 	var failures []carrierFailure
-	walkObjects(root, func(o map[string]any) {
+	jsonVal{root}.walkObjects(func(o jsonVal) {
 		for _, key := range []string{"trustManifest", "trust_manifest"} {
-			manifest, _ := o[key].(map[string]any)
-			entries, _ := manifest["attestations"].([]any)
-			for _, e := range entries {
-				entry, ok := e.(map[string]any)
-				if !ok {
-					continue
-				}
-				if t, _ := entry["type"].(string); !slices.Contains(commitmentProfiles, t) {
+			entries, _ := o.at(key).at("attestations").list()
+			for _, entry := range entries {
+				if !entry.isObj() || !slices.Contains(commitmentProfiles, entry.strAt("type")) {
 					continue
 				}
 				p, reason := directoryEntry(entry)
@@ -118,19 +168,17 @@ func directoryPointers(doc []byte) ([]commitmentPointer, []carrierFailure) {
 // directoryEntry is the form of §5.1's entry: type, uri, mediaType and digest,
 // and optionally a text description. A size is a count, so it, or any other
 // member, fails the form.
-func directoryEntry(entry map[string]any) (commitmentPointer, string) {
-	for name := range entry {
-		if !slices.Contains([]string{"type", "uri", "mediaType", "digest", "description"}, name) {
-			return commitmentPointer{}, "the entry has the member " + name + " (a size is a count, and no other member is read)"
-		}
+func directoryEntry(entry jsonVal) (commitmentPointer, string) {
+	if name, bad := entry.badKey("type", "uri", "mediaType", "digest", "description"); bad {
+		return commitmentPointer{}, "the entry has the member " + name + " (a size is a count, and no other member is read)"
 	}
-	uri, _ := entry["uri"].(string)
-	digest, _ := entry["digest"].(string)
-	if mt, _ := entry["mediaType"].(string); mt != "application/json" {
+	uri := entry.strAt("uri")
+	digest := entry.strAt("digest")
+	if entry.strAt("mediaType") != "application/json" {
 		return commitmentPointer{}, "mediaType is not application/json"
 	}
-	if d, present := entry["description"]; present {
-		if _, ok := d.(string); !ok {
+	if d, present := entry.get("description"); present {
+		if _, ok := d.str(); !ok {
 			return commitmentPointer{}, "description is not text"
 		}
 	}
@@ -165,17 +213,17 @@ func a2aPointers(doc []byte) ([]commitmentPointer, []carrierFailure) {
 	var pointers []commitmentPointer
 	var failures []carrierFailure
 	for _, ext := range card.Capabilities.Extensions {
-		uri, _ := ext["uri"].(string)
-		params, _ := ext["params"].(map[string]any)
-		switch uri {
+		e := jsonVal{ext}
+		params := e.at("params")
+		switch e.strAt("uri") {
 		case a2aEvidenceRequestExtension:
 			for _, member := range []string{"commitment", "commitment_uri", "commitment_digest", "checkpoint", "history_card", "history_cards", "issued_at"} {
-				if _, present := params[member]; present {
+				if _, present := params.get(member); present {
 					failures = append(failures, carrierFailure{"a2a", checkDiscoveryObject, "the evidence-request entry carries the commitment member " + member + " (IP §11.4.3)"})
 				}
 			}
 		case a2aCommitmentExtension:
-			p, reason := a2aEntry(ext, params)
+			p, reason := a2aEntry(e, params)
 			if reason != "" {
 				failures = append(failures, carrierFailure{"a2a", checkA2AEntry, reason})
 				continue
@@ -193,22 +241,20 @@ func a2aPointers(doc []byte) ([]commitmentPointer, []carrierFailure) {
 	return pointers, failures
 }
 
-func a2aEntry(ext, params map[string]any) (commitmentPointer, string) {
-	if required, present := ext["required"]; present && required != false {
+func a2aEntry(ext, params jsonVal) (commitmentPointer, string) {
+	if required, present := ext.get("required"); present && required.v != false {
 		return commitmentPointer{}, "required is set (a client that ignores the entry still works)"
 	}
-	if d, present := ext["description"]; present {
-		if _, ok := d.(string); !ok {
+	if d, present := ext.get("description"); present {
+		if _, ok := d.str(); !ok {
 			return commitmentPointer{}, "description is not text"
 		}
 	}
-	for name := range params {
-		if name != "commitment_uri" && name != "commitment_digest" {
-			return commitmentPointer{}, "params has the member " + name + " (exactly commitment_uri and commitment_digest)"
-		}
+	if name, bad := params.badKey("commitment_uri", "commitment_digest"); bad {
+		return commitmentPointer{}, "params has the member " + name + " (exactly commitment_uri and commitment_digest)"
 	}
-	uri, _ := params["commitment_uri"].(string)
-	digest, _ := params["commitment_digest"].(string)
+	uri := params.strAt("commitment_uri")
+	digest := params.strAt("commitment_digest")
 	if !strings.HasPrefix(uri, "https://") {
 		return commitmentPointer{}, "commitment_uri is not an https: URI"
 	}

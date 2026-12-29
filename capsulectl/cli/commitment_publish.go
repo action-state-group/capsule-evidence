@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -76,7 +77,7 @@ type publishInput struct {
 	Now                        time.Time
 	// CommitmentURI is where the seller serves the commitment octets (https:).
 	CommitmentURI string
-	ARDEntry      map[string]any
+	ARDEntry      json.RawMessage
 	WantA2A       bool
 	WantAnnounce  bool
 	// AnnounceURIOnly leaves the octets out of the Nostr event (ECC §5.3,
@@ -95,8 +96,8 @@ type publishPlan struct {
 	KeyID      string
 	Digest     string
 	Stream     string
-	ARDEntry   map[string]any
-	A2AEntry   map[string]any
+	ARDEntry   json.RawMessage
+	A2AEntry   json.RawMessage
 	Announce   *nostrEvent
 }
 
@@ -235,34 +236,41 @@ func countLike(v string) bool {
 
 // decodeObject reads a JSON object keeping every number exactly, so a file
 // the seller owns is rewritten without changing a value that is not ours.
-func decodeObject(raw []byte) (map[string]any, error) {
+func decodeObject(raw []byte, dst any) error {
+	if trimmed := bytes.TrimSpace(raw); len(trimmed) == 0 || trimmed[0] != '{' {
+		return errors.New("not a JSON object")
+	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
-	var doc map[string]any
-	if err := dec.Decode(&doc); err != nil || doc == nil {
-		return nil, errors.New("not a JSON object")
+	if err := dec.Decode(dst); err != nil {
+		return errors.New("not a JSON object")
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return nil, errors.New("more than one JSON value, or text after the object")
+		return errors.New("more than one JSON value, or text after the object")
 	}
-	return doc, nil
+	return nil
 }
 
-// signedWith adds sig to doc: Ed25519 over the JCS form of doc without it.
-func signedWith(doc map[string]any, key ed25519.PrivateKey) (map[string]any, error) {
-	body := copyObject(doc)
+// signedWith signs doc with Ed25519 over its JCS form without sig and returns
+// the served octets with sig added.
+func signedWith(doc any, key ed25519.PrivateKey) ([]byte, error) {
+	m, ok := doc.(map[string]any)
+	if !ok || m == nil {
+		return nil, errors.New("not a JSON object")
+	}
+	body := maps.Clone(m)
 	delete(body, "sig")
 	signed, err := canonical.JCS(body)
 	if err != nil {
 		return nil, err
 	}
 	body["sig"] = map[string]any{"alg": "Ed25519", "canon": "jcs", "value": base64.RawURLEncoding.EncodeToString(ed25519.Sign(key, signed))}
-	return body, nil
+	return dumped(body)
 }
 
 // dumped is the octets a document is served as: indented JSON with sorted
 // members and a closing newline. A digest is taken over these exact bytes.
-func dumped(doc map[string]any) ([]byte, error) {
+func dumped(doc any) ([]byte, error) {
 	var out bytes.Buffer
 	enc := json.NewEncoder(&out)
 	enc.SetEscapeHTML(false)
@@ -278,7 +286,7 @@ func dumped(doc map[string]any) ([]byte, error) {
 // counterparty the deal half when shareDealHalf says so. capsule-evidence owns
 // the mapping from these two switches (the profile's §7 table) and the refusals
 // a signer applies.
-func disclosureMember(stapled, shareDealHalf string) (map[string]any, error) {
+func disclosureMember(stapled, shareDealHalf string) (json.RawMessage, error) {
 	switches := map[string]any{"stranger_safe": []string{stapled}}
 	if shareDealHalf != "" {
 		switches["share_deal_half"] = shareDealHalf
@@ -298,18 +306,17 @@ func disclosureMember(stapled, shareDealHalf string) (map[string]any, error) {
 	if err := pack.Adoptable(nil); err != nil {
 		return nil, err
 	}
-	member, err := json.Marshal(pack)
-	if err != nil {
-		return nil, err
-	}
-	return decodeObject(member)
+	return json.Marshal(pack)
 }
 
 // buildPublishPlan signs the commitment and its policy, then builds the
 // carrier entries; nothing is written or sent. The signed octets are checked
 // by the reader's own V2 and V3 before they are returned.
 func buildPublishPlan(in publishInput) (publishPlan, error) {
-	public := in.Seed.Public().(ed25519.PublicKey)
+	public, ok := in.Seed.Public().(ed25519.PublicKey)
+	if !ok {
+		return publishPlan{}, InputError("the signing key is not an Ed25519 key")
+	}
 	keyID := hex.EncodeToString(public)
 	card, cardDerivation, err := in.card()
 	if err != nil {
@@ -352,15 +359,15 @@ func buildPublishPlan(in publishInput) (publishPlan, error) {
 	if err != nil {
 		return publishPlan{}, err
 	}
-	policy, err := disclosureMember(cardDerivation, in.ShareDealHalf)
+	policyRaw, err := disclosureMember(cardDerivation, in.ShareDealHalf)
 	if err != nil {
 		return publishPlan{}, err
 	}
-	signedPolicy, err := signedWith(map[string]any{"profile": policyProfile, "key_id": keyID, "policy": policy}, in.Seed)
-	if err != nil {
+	var policy map[string]any
+	if err := decodeObject(policyRaw, &policy); err != nil {
 		return publishPlan{}, err
 	}
-	policyOctets, err := dumped(signedPolicy)
+	policyOctets, err := signedWith(map[string]any{"profile": policyProfile, "key_id": keyID, "policy": policy}, in.Seed)
 	if err != nil {
 		return publishPlan{}, err
 	}
@@ -397,11 +404,7 @@ func buildPublishPlan(in publishInput) (publishPlan, error) {
 			"bytes":          base64.StdEncoding.EncodeToString(card),
 		}},
 	}
-	signed, err := signedWith(doc, in.Seed)
-	if err != nil {
-		return publishPlan{}, err
-	}
-	octets, err := dumped(signed)
+	octets, err := signedWith(doc, in.Seed)
 	if err != nil {
 		return publishPlan{}, err
 	}
@@ -411,14 +414,16 @@ func buildPublishPlan(in publishInput) (publishPlan, error) {
 		return publishPlan{}, fmt.Errorf("the commitment built does not pass the reader's %s: %s", checked.Refused, checked.Detail)
 	}
 	plan := publishPlan{Commitment: octets, Policy: policyOctets, NodeID: in.NodeID, KeyID: keyID, Digest: BytesDigest(octets), Stream: stream}
-	if in.ARDEntry != nil {
+	if len(in.ARDEntry) > 0 {
 		if plan.ARDEntry, err = ardEntryWith(in.ARDEntry, in.CommitmentURI, plan.Digest); err != nil {
 			return publishPlan{}, err
 		}
 	}
 	if in.WantA2A {
-		plan.A2AEntry = map[string]any{"uri": a2aCommitmentExtension, "description": a2aDescription, "required": false,
-			"params": map[string]any{"commitment_uri": in.CommitmentURI, "commitment_digest": "sha256:" + plan.Digest}}
+		if plan.A2AEntry, err = dumped(map[string]any{"uri": a2aCommitmentExtension, "description": a2aDescription, "required": false,
+			"params": map[string]any{"commitment_uri": in.CommitmentURI, "commitment_digest": "sha256:" + plan.Digest}}); err != nil {
+			return publishPlan{}, err
+		}
 	}
 	if in.WantAnnounce {
 		tags := [][]string{{"d", in.NodeID}, {"t", "evidence-commitment"}, {"x", plan.Digest}}
@@ -449,16 +454,24 @@ func strs(v []string) []any {
 // ardEntryWith is the seller's own listing entry with the commitment pointer
 // added (ECC §5.1) and its identity aligned with its publisher (ARD §4.5.1).
 // The seller's entry is otherwise left as it is: a listing is the seller's.
-func ardEntryWith(listing map[string]any, uri, digest string) (map[string]any, error) {
+func ardEntryWith(listingRaw json.RawMessage, uri, digest string) (json.RawMessage, error) {
+	var listing map[string]any
+	if err := decodeObject(listingRaw, &listing); err != nil {
+		return nil, err
+	}
 	ident, _ := listing["identifier"].(string)
 	parts := strings.Split(ident, ":")
 	if len(parts) < 4 || parts[0] != "urn" || parts[1] != "air" || !publisherForm.MatchString(parts[2]) {
 		return nil, InputError("--ard-entry's identifier is urn:air:<publisher>:...: its publisher is a fully qualified domain name (ARD §4.5.1)")
 	}
 	publisher := parts[2]
-	entry := copyObject(listing)
+	entry := maps.Clone(listing)
 	manifest, _ := entry["trustManifest"].(map[string]any)
-	manifest = copyObject(manifest)
+	if manifest == nil {
+		manifest = map[string]any{}
+	} else {
+		manifest = maps.Clone(manifest)
+	}
 	if id, present := manifest["identity"]; present && id != publisher {
 		return nil, InputError(fmt.Sprintf("--ard-entry's trustManifest.identity is %v but its publisher is %s: they must name the same domain (ARD §4.5.1)", id, publisher))
 	}
@@ -478,16 +491,15 @@ func ardEntryWith(listing map[string]any, uri, digest string) (map[string]any, e
 		tags = append(tags, "evidence-request")
 	}
 	entry["tags"] = tags
-	return entry, nil
+	return dumped(entry)
 }
 
 // hasPointer is whether one of the pointers is the entry's attestation.
-func hasPointer(pointers []commitmentPointer, entry map[string]any) bool {
-	manifest, _ := entry["trustManifest"].(map[string]any)
-	for _, a := range asList(manifest["attestations"]) {
-		o, _ := a.(map[string]any)
+func hasPointer(pointers []commitmentPointer, entry jsonVal) bool {
+	attestations, _ := entry.at("trustManifest").at("attestations").list()
+	for _, a := range attestations {
 		for _, p := range pointers {
-			if o["uri"] == p.URI && o["digest"] == "sha256:"+p.Digest {
+			if a.strAt("uri") == p.URI && a.strAt("digest") == "sha256:"+p.Digest {
 				return true
 			}
 		}
@@ -503,10 +515,14 @@ func asList(v any) []any {
 // mergeARDFile writes the entry into the seller's own ard.json, replacing the
 // entry with the same identifier or adding it. ARD §5.1 holds the entries
 // under "entries"; a file that holds them under "resources" keeps that name.
-func mergeARDFile(path string, entry map[string]any) error {
+func mergeARDFile(path string, entryRaw json.RawMessage) error {
+	var entry map[string]any
+	if err := decodeObject(entryRaw, &entry); err != nil {
+		return err
+	}
 	doc := map[string]any{}
 	if raw, err := os.ReadFile(path); err == nil {
-		if doc, err = decodeObject(raw); err != nil {
+		if err = decodeObject(raw, &doc); err != nil {
 			return InputError(path + " is not a JSON object")
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -540,7 +556,7 @@ func mergeARDFile(path string, entry map[string]any) error {
 	if err != nil {
 		return err
 	}
-	if pointers, failures := directoryPointers(alone); len(failures) > 0 || !hasPointer(pointers, entry) {
+	if pointers, failures := directoryPointers(alone); len(failures) > 0 || !hasPointer(pointers, jsonVal{entry}) {
 		return InputError(fmt.Sprintf("the entry would not read back as a commitment entry (%v): nothing is written", failures))
 	}
 	return writeFileAtomic(path, ".capsulectl-*", out, 0o644)
@@ -549,17 +565,25 @@ func mergeARDFile(path string, entry map[string]any) error {
 // mergeA2ACard writes the commitment extension entry into the card file's
 // capabilities.extensions, replacing the commitment entry that is there. The
 // evidence-request entry is never touched (ECC §5.2).
-func mergeA2ACard(path string, entry map[string]any) error {
+func mergeA2ACard(path string, entryRaw json.RawMessage) error {
+	var entry map[string]any
+	if err := decodeObject(entryRaw, &entry); err != nil {
+		return err
+	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return InputError("--a2a-card: " + err.Error())
 	}
-	card, err := decodeObject(raw)
-	if err != nil {
+	var card map[string]any
+	if err := decodeObject(raw, &card); err != nil {
 		return InputError(path + " is not a JSON object")
 	}
 	caps, _ := card["capabilities"].(map[string]any)
-	caps = copyObject(caps)
+	if caps == nil {
+		caps = map[string]any{}
+	} else {
+		caps = maps.Clone(caps)
+	}
 	var extensions []any
 	for _, e := range asList(caps["extensions"]) {
 		if o, ok := e.(map[string]any); ok && o["uri"] == a2aCommitmentExtension {
