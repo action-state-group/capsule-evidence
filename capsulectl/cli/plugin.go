@@ -750,6 +750,9 @@ func discoverSelected(sel pluginSelection) ([]pluginInfo, []refusedPlugin) {
 		}
 		var launchers []*launcher
 		var asked sync.WaitGroup
+		// One decode before the goroutines start, so one goroutine fills
+		// encoding/json's cache for pluginInfo (capsule-evidence#1534).
+		_ = json.Unmarshal([]byte("{}"), new(pluginInfo))
 		for _, entry := range entries {
 			base := entry.Name()
 			if !strings.HasPrefix(base, pluginLauncherPrefix) {
