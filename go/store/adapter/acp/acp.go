@@ -33,7 +33,6 @@ import (
 	"strings"
 
 	"github.com/action-state-group/capsule-evidence/go/store/adapter"
-	"github.com/action-state-group/capsule-evidence/go/store/adapter/internal/ijson"
 )
 
 // Property names, in report order.
@@ -323,13 +322,8 @@ func locate(raw []byte) (input, error) {
 	if trimmed[0] != '{' {
 		return parseHTTP(raw)
 	}
-	v, err := ijson.Parse(raw)
-	if err != nil {
-		// Reported by object_form; the digest is still over raw.
-		return input{octets: raw, carrier: "JSON body"}, nil
-	}
-	if root, ok := ijson.AsObj(v); ok && root.Has("jsonrpc") {
-		if root.Has("error") {
+	if env, err := decodeIJSONObject[rpcEnvelopeWire](raw); err == nil && env.JSONRPC {
+		if env.Error {
 			return input{}, errors.New("a JSON-RPC error response carries no ACP object")
 		}
 		result, err := memberOctets(raw, "result")
@@ -417,28 +411,27 @@ func parseHTTP(raw []byte) (input, error) {
 // matches, and the kind with a validation error when one matches by its
 // members but does not validate.
 func identify(octets []byte) (kind, error) {
-	v, err := ijson.Parse(octets)
+	o, err := decodeIJSONObject[acpProbeWire](octets)
+	if errors.Is(err, errNotObject) {
+		return kindUnknown, errNotObject
+	}
 	if err != nil {
 		return kindUnknown, fmt.Errorf("not one JSON value: %w", err)
 	}
-	o, ok := ijson.AsObj(v)
-	if !ok {
-		return kindUnknown, errors.New("not a JSON object")
-	}
 	var k kind
 	switch {
-	case o.Has("type") && o.Has("data"):
+	case bool(o.Type && o.Data):
 		k = kindOrderEvent
-	case o.Has("checkout_session_id") || o.Has("permalink_url"):
+	case bool(o.CheckoutSessionID || o.PermalinkURL):
 		return kindUnknown, errors.New("an ACP Order on its own: ACP 2026-04-17 delivers an order only inside a completed CheckoutSessionWithOrder or as an order event's data (acp-v0 §2.2 (a)); supply those octets")
-	case o.Has("order"):
+	case bool(o.Order):
 		k = kindCheckoutSessionWithOrder
-	case o.Has("status") || o.Has("line_items") || o.Has("totals") || o.Has("currency"):
+	case bool(o.Status || o.LineItems || o.Totals || o.Currency):
 		k = kindCheckoutSession
-	case o.Has("created") || o.Has("metadata"):
+	case bool(o.Created || o.Metadata):
 		k = kindDelegatePayment
 	default:
 		return kindUnknown, errors.New("a JSON object that is none of CheckoutSession, CheckoutSessionWithOrder, DelegatePaymentResponse or an order event body")
 	}
-	return k, validate(k, v)
+	return k, validate(k, octets)
 }

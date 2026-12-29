@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"github.com/action-state-group/capsule-evidence/go/store/adapter"
-	"github.com/action-state-group/capsule-evidence/go/store/adapter/internal/ijson"
 )
 
 // Wrapped entry types for ACP objects in a settlement-records leg. These are
@@ -33,13 +32,12 @@ var wrappedKinds = map[string][]kind{
 
 // legRoot reports whether raw is a settlement-records leg: one JSON object
 // with a settlement member.
-func legRoot(raw []byte) (ijson.Obj, bool) {
-	v, err := ijson.Parse(raw)
-	if err != nil {
+func legRoot(raw []byte) (*legRootWire, bool) {
+	root, err := decodeIJSONObject[legRootWire](raw)
+	if err != nil || !root.Settlement.present {
 		return nil, false
 	}
-	root, ok := ijson.AsObj(v)
-	return root, ok && root.Has("settlement")
+	return root, true
 }
 
 // unwrapLeg finds the leg's single wrapped ACP entry and checks its content
@@ -47,19 +45,15 @@ func legRoot(raw []byte) (ijson.Obj, bool) {
 // (nil when there are none to read), the object kinds the entry type admits,
 // and the octets_digest result. The relying party's pin is not read: the
 // wrapping record carries the digest.
-func unwrapLeg(root ijson.Obj) (input, []kind, adapter.Status, string) {
+func unwrapLeg(root *legRootWire) (input, []kind, adapter.Status, string) {
 	in := input{carrier: "settlement-records leg wrapped content"}
-	settlement, _ := root.Object("settlement")
-	wrapped, ok := settlement["wrapped"].([]any)
-	if !ok {
+	if !root.Settlement.wrapped.valid {
 		return in, nil, adapter.Fail, "settlement.wrapped is missing or not an array"
 	}
-	var entries []ijson.Obj
-	for _, e := range wrapped {
-		if eo, ok := ijson.AsObj(e); ok {
-			if t, _ := eo.Str("type"); wrappedKinds[t] != nil {
-				entries = append(entries, eo)
-			}
+	var entries []wrappedEntry
+	for _, e := range root.Settlement.wrapped.entries {
+		if t, ok := e.Type.str(); ok && wrappedKinds[t] != nil {
+			entries = append(entries, e)
 		}
 	}
 	names := slices.Sorted(maps.Keys(wrappedKinds))
@@ -71,20 +65,20 @@ func unwrapLeg(root ijson.Obj) (input, []kind, adapter.Status, string) {
 		return in, nil, adapter.Fail, fmt.Sprintf("%d wrapped ACP entries; which one is meant is ambiguous", len(entries))
 	}
 	e := entries[0]
-	in.entryType, _ = e.Str("type")
+	in.entryType, _ = e.Type.str()
 	want := wrappedKinds[in.entryType]
 	prefix := in.entryType + ": "
-	if alg, _ := e.Str("digest_alg"); alg != "SHA-256" {
+	if alg, _ := e.DigestAlg.str(); alg != "SHA-256" {
 		return in, nil, adapter.NotChecked, prefix + fmt.Sprintf("digest_alg %q is not SHA-256", alg)
 	}
-	digest, _ := e.Str("digest")
+	digest, _ := e.Digest.str()
 	if !digestRE.MatchString(digest) {
 		return in, nil, adapter.Fail, prefix + fmt.Sprintf("digest %q is not 64 lowercase hex digits", digest)
 	}
-	if !e.Has("content") {
+	if !e.Content.present {
 		return in, nil, adapter.NotPresent, prefix + "the entry carries the digest only: possession of a digest, no octets to read"
 	}
-	content, ok := e.Str("content")
+	content, ok := e.Content.str()
 	if !ok {
 		return in, nil, adapter.Fail, prefix + "content is not a string"
 	}
