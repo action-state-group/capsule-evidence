@@ -21,7 +21,7 @@ if __name__ == "__main__" and sys.argv[1:2] == ["answer"]:
         sys.exit(f"{reason} Not answered: do not run your test in its place.")
     sys.exit(0)
 
-from action_mail import IN, OUT, WAIT, ask, check, offer, only, reply  # noqa: E402
+from action_mail import IN, OUT, WAIT, WAITING, ask, check, hold, offer, only, reply  # noqa: E402
 from one_action import GOOD, HOME, PICK, observe, read, require  # noqa: E402
 
 PEER = HOME / "peer"
@@ -49,6 +49,14 @@ def answer_request(account):
 def for_owner(account):
     """Return a recorder, or None when the caller must return before dispatch."""
     if answer_request(account):
+        return None
+    try:
+        waiting = os.listdir(WAITING)
+    except FileNotFoundError:
+        waiting = []
+    if waiting:
+        # Another set-up's exchange, or requests that have not arrived yet.
+        print("Not run: an exchange is waiting.", file=sys.stderr)
         return None
     return record_for(account)
 
@@ -110,6 +118,7 @@ def local_start():
     offer()
     transfer(HOME, PEER, "offer.json producer.pub.pem")
     peer("ask")
+    hold()
     transfer(PEER, HOME, "requests.json")
     from action_setup import snapshot
 
@@ -141,6 +150,7 @@ def finish_check():
     check()
     (IN / "requests.json").rename(HOME / "handled.json")
     WAIT.unlink(missing_ok=True)
+    (WAITING / HOME.name).unlink(missing_ok=True)
     print("Answer route closed.")
 
 
@@ -155,6 +165,8 @@ def main():
     if len(sys.argv) != 2 or sys.argv[1] not in commands:
         sys.exit("Choose start, answer, finish, offer, ask or check")
     commands[sys.argv[1]]()
+    if sys.argv[1] in ("offer", "ask"):
+        hold()  # a partner's requests are copied in by hand
 
 
 if __name__ == "__main__":

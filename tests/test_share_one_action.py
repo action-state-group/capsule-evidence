@@ -232,7 +232,7 @@ def paste_the_edit(lab):
     text = lab.run("-m", "action_setup")
     assert path.read_text() == COMMAND_APP  # setup changes no file
     assert "The edit is not in" in lab.run("../guide/ready.py", status=1)
-    before = printed(text, "import os\n", "\n\nAfter success").replace("(account)", "(user)")
+    before = printed(text, "import os, pathlib\n", "\n\nAfter success").replace("(account)", "(user)")
     after = printed(text, 'if os.getenv("ONE_ACTION_HOME"):\n    note(', "\n\nKeep the")
     after = after.replace('note(agent_id, "operation", ref)', 'note(AGENT, "create", order_id)')
     edited = COMMAND_APP.replace(
@@ -287,6 +287,112 @@ def test_record_check_edit_and_exchange(lab):
     assert "Signed refusal" in out and "byte-identical" in out
     assert (lab.app / "orders.jsonl").read_bytes() == log
     assert not list(lab.app.rglob("*.pem")) and not list(lab.app.rglob("ledger*"))
+
+
+CHAT_APP = """import secrets
+
+SESSIONS = {}
+
+
+def cancel(token, order_id):
+    account = SESSIONS[token]
+    with open("orders.jsonl", "a") as out:
+        out.write(order_id + "\\n")
+    return "cancelled " + order_id
+
+
+def main():
+    # The sign-in lives only in this process: no other one can answer for it.
+    token = secrets.token_hex(16)
+    SESSIONS[token] = "ana"
+    for order_id in iter(input, "quit"):
+        print(cancel(token, order_id), flush=True)
+
+
+main()
+"""
+
+
+def chat(lab, typed, env=None):
+    done = subprocess.run(
+        ["python", "app.py"],
+        cwd=lab.app,
+        env=env or lab.env,
+        input=typed + "\nquit\n",
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert done.returncode == 0, done.stderr
+    return done.stdout + done.stderr
+
+
+def test_a_chat_that_signs_in_itself_answers_without_acting(lab):
+    (lab.app / "app.py").write_text(CHAT_APP)
+    lab.setup()
+    text = lab.run("-m", "action_setup")
+    before = printed(text, "import os, pathlib\n", "\n\nAfter success")
+    after = printed(text, 'if os.getenv("ONE_ACTION_HOME"):\n    note(', "\n\nKeep the")
+    after = after.replace('note(agent_id, "operation", ref)', 'note("shop-agent", "cancel", order_id)')
+    action = '    with open("orders.jsonl"'
+    done = '    return "cancelled "'
+    edited = CHAT_APP.replace(action, indented(before) + "\n" + action)
+    (lab.app / "app.py").write_text(edited.replace(done, indented(after) + "\n" + done))
+    assert "cancelled o-1" in chat(lab, "o-1")
+    assert "VALID" in lab.run("-m", "one_action", "prepare")
+
+    log = (lab.app / "orders.jsonl").read_bytes()
+    bare = {name: value for name, value in lab.env.items() if name != "ONE_ACTION_HOME"}
+    assert "ANSWER ONLY" in lab.run("-m", "exchange", "start")
+
+    # Set-up missing: a chat started from another shell refuses to act.
+    out = chat(lab, "o-1", env=bare)
+    assert "Not run: an exchange is waiting." in out and "cancelled" not in out
+    assert (lab.app / "orders.jsonl").read_bytes() == log
+
+    # Another set-up, made in a new shell, refuses too.
+    env = dict(lab.env)
+    del env["ONE_ACTION_HOME"]
+    other = subprocess.run(
+        ["sh", "-c", '. ../guide/start.sh >/dev/null && printf %s "$ONE_ACTION_HOME"'],
+        cwd=lab.app,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
+    ).stdout
+    out = chat(lab, "o-1", env={**lab.env, "ONE_ACTION_HOME": other})
+    assert "Not run: an exchange is waiting." in out and "cancelled" not in out
+    assert (lab.app / "orders.jsonl").read_bytes() == log
+
+    # Set-up present: it answers, and acts no more than that.
+    out = chat(lab, "o-1")
+    assert "Answer only. No action taken." in out and "Answer only. Stopped before dispatch." in out
+    assert "matches recording account: yes" in out and "cancelled" not in out
+    assert (lab.app / "orders.jsonl").read_bytes() == log
+    out = lab.run("-m", "exchange", "finish")
+    assert "Received 1 from shop-agent" in out and "Received 1 from Inspector" in out
+
+    # Once finished, nothing is refused.
+    assert "cancelled o-2" in chat(lab, "o-2", env=bare)
+
+
+def test_two_builders_hold_the_action_from_the_offer_to_the_check(lab):
+    (lab.app / "login.py").write_text(LOGIN)
+    (lab.app / "app.py").write_text(COMMAND_APP)
+    lab.setup()
+    waiting = Path(lab.env["HOME"]) / ".one-action-waiting"
+    # An offer with no record yet fails and holds nothing.
+    lab.run("-m", "exchange", "offer", status=1)
+    assert not waiting.exists()
+    paste_the_edit(lab)
+    lab.run("app.py")
+    lab.run("-m", "exchange", "offer")
+    assert [p.read_text() for p in waiting.iterdir()] == [str(lab.home)]
+    before = orders(lab)
+    assert "Not run: an exchange is waiting." in lab.run("app.py")
+    assert orders(lab) == before
 
 
 def test_the_answer_route_takes_the_token_line_the_page_gives(lab):

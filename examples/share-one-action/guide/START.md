@@ -74,7 +74,7 @@ Anything other than READY means not ready: do not run your test. This includes a
 
 Sign in to your app and try two safe actions. Check the replies. Check that the agent ID, the reference and any trace ID printed with **Recorded** match your own log. Then send no more test actions until you have run the commands below, and in a chat type `quit`: they take the latest record.
 
-Your logs are unchanged. The record is an addition: once you have shared it or had it witnessed, it cannot be rewritten without that showing.
+Your app keeps its own sign-in and agent IDs. The record sits beside your logs and traces and replaces nothing of yours. Once you have shared it or had it witnessed, it cannot be rewritten without that showing.
 
 ```sh
 python -m one_action prepare && python -m one_action check
@@ -104,9 +104,13 @@ For `edited.json` it says **Failed**, which is INVALID.
 
 In this kit both agents run on your computer and the answer travels as a file. In real use the other party runs its own agent on its own computer. [Two builders](PAIR.md)
 
-**If your test pays, books or sends something, do not run it again. Use the separate way below.**
+**If your test pays, books or sends something, do not run it again. Use the separate way below, or the chat way if your sign-in lives only inside your running chat.**
 
 **Only for a test that changes nothing** · Run `python -m exchange start`. When it says ANSWER ONLY, repeat the harmless test, then skip to **Finish**. In a chat, type `quit` afterwards.
+
+**A chat that signs you in itself** · Both `return` lines you pasted first sit above your action: check that they do. While the exchange waits, a chat started from the setup shell answers without acting, and one started elsewhere under your own account says `Not run: an exchange is waiting.`
+
+Run `python -m exchange start`. When it says ANSWER ONLY, start your chat again from that shell, sign in and repeat the tool request. The terminal must print `Answer only. Stopped before dispatch.` Type `quit`, then skip to **Finish**.
 
 **Separate way**
 

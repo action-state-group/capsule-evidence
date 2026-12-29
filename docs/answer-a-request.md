@@ -3,6 +3,11 @@
 Your app seals what it does. Someone on the other side of an action can ask for
 that one record and check it, without seeing the rest of your ledger.
 
+No other side to ask yet? Do not build one: the
+[share one action](../examples/share-one-action/guide/START.md) kit runs it as a
+separate process, for a record the kit makes. Once the page's first record is
+made, one command starts it: `python -m exchange start`.
+
 It serves a ledger in a directory; a database ledger is refused for now.
 
 Install it in your app (`pip install capsule-evidence`). Give the other side the
