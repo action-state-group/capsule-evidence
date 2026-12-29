@@ -300,4 +300,16 @@ def test_a_server_ledger_answers_with_the_key_it_is_given(tmp_path, monkeypatch,
     assert served.responder == public
     refused = ask("0" * 64)
     assert isinstance(refused, er.Refusal) and refused.key_id == public
+    # A record held and not allowed is refused as one not held is.
+    denied = er.parse_reply(answer(_request(record), ledger=url, allow=lambda d: False, answering_key_path=key))
+    assert (denied.reason, denied.detail, denied.key_id) == (refused.reason, refused.detail, refused.key_id)
     assert sorted(p.name for p in tmp_path.iterdir() if p.is_dir()) == []
+
+
+@pytest.mark.parametrize("url", ["postgres://u:hunter2@127.0.0.1:1/db#orders", "mysql://u:hunter2@127.0.0.1:1/db#orders"])
+def test_an_unreachable_database_is_not_echoed(tmp_path, monkeypatch, caplog, url):
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(Exception) as raised:
+        answer(_request("0" * 64), ledger=url, allow=bool, answering_key_path=tmp_path / "answering.pem")
+    assert "hunter2" not in f"{raised.value} {caplog.text}"
+    assert list(tmp_path.iterdir()) == []
