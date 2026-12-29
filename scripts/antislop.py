@@ -2,14 +2,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """Run anti-slop-go over every Go module here and hold its findings to a floor that only falls.
 
-    scripts/antislop.py check [--base REF]   fail on a new finding, a count above the baseline, or one below it
+    scripts/antislop.py check [--base REF]   fail on a new finding or a count above the baseline
     scripts/antislop.py baseline             rewrite scripts/antislop-baseline.json from today's findings
 
 The linter is golangci-lint with the anti-slop-go plugin, both pinned in .custom-gcl.yml; its settings and the
 written exceptions are in .golangci-antislop.yml. The first run builds the binary (a few minutes); ANTISLOP_BIN
 names one already built. The baseline holds a count per package and rule. --base also lints REF and names every
 finding the change added (see added()), so a finding added while another is fixed still fails; it also refuses a
-baseline whose total for a rule grew. An inline exception is //nolint:antislop // <reason>.
+baseline whose total for a rule grew. A count below the baseline is only a notice, so that changes merged one after
+another do not fail each other; the next `baseline` run takes it in. An inline exception is //nolint:antislop // <reason>.
 """
 import argparse
 import collections
@@ -61,17 +62,22 @@ def lint(root: pathlib.Path, tool: str) -> list[dict]:
     for module in modules(root):
         with tempfile.TemporaryDirectory() as tmp:
             config = root / CONFIG
-            borrowed = not config.exists()  # a base from before this check: lint it with today's settings
-            if borrowed:
-                config.write_text((ROOT / CONFIG).read_text())
+            # Both sides of --base are linted with this checkout's settings: a base still counting what the head
+            # excludes could pay for a finding the change moved into shipped code.
+            before = config.read_text() if config.exists() else None
+            settings = (ROOT / CONFIG).read_text()
+            if before != settings:
+                config.write_text(settings)
             out = pathlib.Path(tmp) / "report.json"
             try:
                 run([tool, "run", "-c", str(config), "--path-mode=abs", "--issues-exit-code=0", "--allow-parallel-runners",
                      f"--output.json.path={out}", "--output.text.path=/dev/null", "./..."], module,
                     env={**os.environ, **PLATFORM, "GOTOOLCHAIN": "auto", "GOWORK": "off"}, stdout=subprocess.DEVNULL)
             finally:
-                if borrowed:
+                if before is None:
                     config.unlink()
+                elif before != settings:
+                    config.write_text(before)
             for issue in json.loads(out.read_text()).get("Issues") or []:
                 path = os.path.relpath(os.path.realpath(issue["Pos"]["Filename"]), os.path.realpath(root))
                 rule, _, message = issue["Text"].partition(": ")
@@ -90,17 +96,18 @@ def counts(findings: list[dict]) -> dict[str, dict[str, int]]:
     return table
 
 
-def against_baseline(now: dict, floor: dict) -> list[str]:
-    problems = []
+def against_baseline(now: dict, floor: dict) -> tuple[list[str], list[str]]:
+    """(problems, notices): a count that rose is a problem, one that fell is a notice."""
+    problems, notices = [], []
     for package in sorted(set(now) | set(floor)):
         for rule in sorted(set(now.get(package, {})) | set(floor.get(package, {}))):
             have, allowed = now.get(package, {}).get(rule, 0), floor.get(package, {}).get(rule, 0)
             if have > allowed:
                 problems.append(f"{package}: {rule} rose from {allowed} to {have}")
             elif have < allowed:
-                problems.append(f"{package}: {rule} fell from {allowed} to {have}: lower the baseline "
-                                f"(scripts/antislop.py baseline)")
-    return problems
+                notices.append(f"{package}: {rule} fell from {allowed} to {have}: the next "
+                               f"`scripts/antislop.py baseline` run takes it in")
+    return problems, notices
 
 
 def diff(root: pathlib.Path, base: str) -> dict[str, dict]:
@@ -198,6 +205,10 @@ def unexplained(root: pathlib.Path) -> list[str]:
     for path in filter(None, listed):
         for n, line in enumerate((root / path).read_text(errors="replace").splitlines(), 1):
             # golangci-lint reads a directive that names no linter as naming all, and names in any case.
+            # Test files are exempt from most rules by path, and a line directive moves a finding's path. None is
+            # allowed in any file, whatever file it names, so no spelling of a path has to be read.
+            if re.search(r"^//line |/\*line ", line):
+                problems.append(f"{path}:{n}: no line directive (it moves where a finding is reported)")
             m = re.search(r"//\s*nolint(?![\w-])(?::([^/]*))?(.*)$", line, re.I)
             if not m:
                 continue
@@ -220,7 +231,8 @@ def main(argv: list[str]) -> int:
         print(f"{BASELINE}: {len(head)} findings")
         return 0
     floor = json.loads((ROOT / BASELINE).read_text())
-    problems = against_baseline(counts(head), floor) + unexplained(ROOT)
+    problems, notices = against_baseline(counts(head), floor)
+    problems += unexplained(ROOT)
     if args.base:
         before = subprocess.run(["git", "show", f"{args.base}:{BASELINE}"], cwd=ROOT, capture_output=True, text=True)
         if before.returncode == 0:
@@ -232,6 +244,8 @@ def main(argv: list[str]) -> int:
             run(["git", "checkout", "--quiet", "--detach", sha], tree)
             new = added(head, lint(tree, tool), diff(ROOT, args.base))
         problems += [f"new finding: {f['path']}:{f['line']}: {f['rule']}: {f['message']}" for f in new]
+    for notice in notices:
+        print(f"notice: {notice}")
     for problem in problems:
         print(problem)
     print(f"antislop: {len(head)} findings, {len(problems)} problems")
