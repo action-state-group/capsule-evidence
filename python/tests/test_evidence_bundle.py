@@ -246,7 +246,7 @@ def test_one_record_is_proven_alone_without_a_range(tmp_path):
     member = bundle["completeness_certificate"]["memberships"][target["capsule_id"]]
     assert member["log_coordinates"]["seq"] == 3, "the padding leaf counts as a leaf"
     proof = InclusionProof(**{k: tuple(v) if isinstance(v, list) else v for k, v in member["inclusion_proof"].items()})
-    assert verify_inclusion(bytes.fromhex(cp["root"]), cp["mmr_size"], 2, bytes.fromhex(target["capsule_id"]), proof)
+    assert verify_inclusion(bytes.fromhex(cp["root"]), cp["mmr_size"], 2, bytes.fromhex(target["capsule_id"]), proof, leaf_format="cll-02")
 
 
 def test_a_range_over_padding_is_refused_and_one_after_it_is_valid(tmp_path):

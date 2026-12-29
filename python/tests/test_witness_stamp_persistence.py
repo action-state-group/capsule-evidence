@@ -363,7 +363,8 @@ def test_stamp_entry_is_a_leaf_covered_by_the_next_checkpoint(tmp_path, stub_ts,
     stamp_digest = bytes.fromhex(first_stamp["capsule_id"])
     proof = mmr.inclusion_proof(3, size=second_cp.mmr_size)
     assert mmr_core.verify_inclusion(
-        bytes.fromhex(second_cp.root), second_cp.mmr_size, 2, stamp_digest, proof
+        bytes.fromhex(second_cp.root), second_cp.mmr_size, 2, stamp_digest, proof,
+        leaf_format="cll-02",
     ), "the first checkpoint's stamp entry does not verify as included under the second checkpoint's root"
 
 
@@ -420,7 +421,7 @@ def test_tampering_with_persisted_stamp_witnesses_breaks_inclusion_under_the_cov
     # Positive control: the real, untampered leaf verifies -- the root
     # genuinely covers the stamp as persisted.
     real_digest = bytes.fromhex(first_stamp["capsule_id"])
-    assert mmr_core.verify_inclusion(root, second_cp.mmr_size, leaf_index, real_digest, proof)
+    assert mmr_core.verify_inclusion(root, second_cp.mmr_size, leaf_index, real_digest, proof, leaf_format="cll-02")
 
     # Mutant A: flip a byte inside the persisted witness's receipt.
     flipped = json.loads(json.dumps(first_stamp["checkpoint"]))  # deep copy
@@ -432,7 +433,8 @@ def test_tampering_with_persisted_stamp_witnesses_breaks_inclusion_under_the_cov
         "when a byte of its persisted witnesses was flipped"
     )
     assert not mmr_core.verify_inclusion(
-        root, second_cp.mmr_size, leaf_index, bytes.fromhex(flipped_digest_hex), proof
+        root, second_cp.mmr_size, leaf_index, bytes.fromhex(flipped_digest_hex), proof,
+        leaf_format="cll-02",
     ), f"tampered witnesses at seq={leaf_seq} (leaf_index={leaf_index}) still verified -- leaf coverage gap"
 
     # Mutant B: delete the witnesses array entirely.
@@ -444,7 +446,8 @@ def test_tampering_with_persisted_stamp_witnesses_breaks_inclusion_under_the_cov
         "when its persisted witnesses were deleted"
     )
     assert not mmr_core.verify_inclusion(
-        root, second_cp.mmr_size, leaf_index, bytes.fromhex(deleted_digest_hex), proof
+        root, second_cp.mmr_size, leaf_index, bytes.fromhex(deleted_digest_hex), proof,
+        leaf_format="cll-02",
     ), f"deleted witnesses at seq={leaf_seq} (leaf_index={leaf_index}) still verified -- leaf coverage gap"
 
 

@@ -404,7 +404,7 @@ def test_new_stamp_lines_are_covered_by_the_next_checkpoint(fixture_path):
     assert seq == 10
     mmr.sync()
     proof = mmr.inclusion_proof(seq)
-    assert mmr_core.verify_inclusion(mmr.root(), mmr.size(), seq - 1, bytes.fromhex(stamp["capsule_id"]), proof)
+    assert mmr_core.verify_inclusion(mmr.root(), mmr.size(), seq - 1, bytes.fromhex(stamp["capsule_id"]), proof, leaf_format="cll-02")
 
 
 # -- every CLI command over a ledger written through the backend ------------------
