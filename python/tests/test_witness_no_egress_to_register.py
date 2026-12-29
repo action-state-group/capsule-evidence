@@ -115,6 +115,10 @@ def test_witness_outage_retry_path_never_requests_register(tmp_path, monkeypatch
     for i in range(2):
         seal(None, action=f"first-{i}", operator="acme", anchor=False, ledger=ledger)
     assert _wait_for(lambda: len(requested_urls) >= 1), "no checkpoint was ever dispatched"
+    # A due checkpoint waits for the next call while a worker holds the ledger's
+    # dispatch slot, and no call follows the two below (#1557).
+    slot = witness._dispatch_lock_for(witness._resolve_key(str(ledger)))
+    assert _wait_for(lambda: not slot.locked()), "the first worker never finished"
 
     # A second cadence crossing triggers the retry-backlog drain (of the
     # first, still-unconfirmed checkpoint) BEFORE handling the new one.
