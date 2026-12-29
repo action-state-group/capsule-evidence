@@ -260,6 +260,9 @@ func validateInput(input Input) error {
 			return err
 		}
 	}
+	if input.Effect == nil && input.Disposition != nil && input.Disposition.VerdictClass == VerdictErrored {
+		return fmt.Errorf("an %q verdict needs an effect: set Effect to what the errored action did", VerdictErrored)
+	}
 	if err := validateAttestation(input.Model, input.Compute); err != nil {
 		return err
 	}

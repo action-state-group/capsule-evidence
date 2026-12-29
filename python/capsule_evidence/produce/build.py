@@ -204,6 +204,8 @@ def _validate_input(input: Input, binding: dict[str, Any] | None) -> None:
         _validate_disposition(input.disposition)
     if input.effect is not None:
         _validate_effect(input.effect)
+    elif input.disposition is not None and input.disposition.verdict_class == "errored":
+        raise ValueError("an 'errored' verdict needs an effect: set effect to what the errored action did")
     _validate_attestation(input.model, input.compute)
     if binding is not None and input.compute is not None and (
         input.compute.agent_input_digest or input.compute.agent_output_digest

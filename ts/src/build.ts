@@ -106,6 +106,14 @@ function validate(input: Input): void {
       throw new TypeError(
         'compute attestation commitment must be "salted-pair/1" beside its digest',
       );
+  if (
+    input.effect === undefined &&
+    input.disposition?.verdictClass === "errored"
+  ) {
+    throw new TypeError(
+      'an "errored" verdict needs an effect: set effect to what the errored action did',
+    );
+  }
   if (input.effect !== undefined) {
     requireText("effect type", input.effect.type);
     requireText(

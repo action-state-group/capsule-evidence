@@ -362,6 +362,14 @@ fn validate_input(input: &Input, binding: Option<&Binding>) -> Result<(), Produc
     }
     if let Some(effect) = &input.effect {
         validate_effect(effect)?;
+    } else if input
+        .disposition
+        .as_ref()
+        .is_some_and(|d| d.verdict_class == "errored")
+    {
+        return invalid(
+            "an \"errored\" verdict needs an effect: set effect to what the errored action did",
+        );
     }
     validate_attestation(input.model.as_ref(), input.compute.as_ref())?;
     let authored = input.compute.as_ref().is_some_and(|compute| {

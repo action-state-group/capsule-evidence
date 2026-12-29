@@ -67,6 +67,13 @@ def refuse_failing(capsule: dict[str, Any]) -> None:
             raise InvariantError(f"{finding.code}: {finding.detail}")
 
 
+def _require_errored_effect(effect: EffectRecord | None, disposition: Disposition | None) -> None:
+    """An errored action may have done something: the caller says what, and
+    nothing is filled in."""
+    if effect is None and disposition is not None and disposition.verdict_class == "errored":
+        raise InvariantError("an 'errored' verdict needs an effect: pass effect= saying what the errored action did")
+
+
 def build_capsule(
     action_id: str | None = None,
     action_type: str = "fyi",
@@ -189,6 +196,8 @@ def build_capsule(
     # Verification refuses an attestation on an effect that has not run.
     if effect is not None and effect.status == "planned" and effect.effect_attestation is not None:
         raise InvariantError("effect.status 'planned' takes no effect_attestation: nothing has been done to attest")
+
+    _require_errored_effect(effect, disposition)
 
     # ModelAttestation: with model identity when both are given; compute-only
     # when only compute_attestation is present (commits I/O digests without model).
