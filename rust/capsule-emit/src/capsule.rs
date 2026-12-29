@@ -266,6 +266,11 @@ pub fn seal(input: &CapsuleInput) -> Result<Value, SealError> {
 /// never by editing a sealed capsule. The body is a draft, with no
 /// `capsule_id`: [`finish_seal`] verifies it once it is sealed.
 pub fn seal_body(input: &CapsuleInput) -> Result<Map<String, Value>, SealError> {
+    if input.disposition_verdict_class == "errored"
+        && matches!(input.effect_status.as_str(), "" | "planned" | "confirmed")
+    {
+        return Err(SealError::EffectInvariant(ERRORED_NEEDS_EFFECT));
+    }
     check_effect(input)?;
     if !is_hex64(&input.store_nonce) {
         return Err(SealError::StoreNonce);
@@ -375,6 +380,10 @@ pub fn seal_body(input: &CapsuleInput) -> Result<Map<String, Value>, SealError> 
 /// An errored action may have done something, so its record states an effect
 /// that derives `dispatched_unconfirmed`;
 /// nothing is filled in.
+const ERRORED_NEEDS_EFFECT: &str = "an \"errored\" verdict needs an effect. For an action that threw and may have been sent, add the \
+             member \"effect\": {\"type\": <your action's type>, \"status\": \"dispatched\", \
+             \"irreversibility_class\": <your action's class>, \"effect_attestation\": \"runtime_claimed\"}";
+
 fn require_errored_effect(body: &Map<String, Value>) -> Result<(), SealError> {
     let errored = body
         .get("disposition")
@@ -391,11 +400,7 @@ fn require_errored_effect(body: &Map<String, Value>) -> Result<(), SealError> {
         && (status.is_none_or(|s| s.is_empty() || s == "planned" || s == "confirmed")
             || mode.is_some_and(|m| m != "dispatched_unconfirmed"))
     {
-        return Err(SealError::EffectInvariant(
-            "an \"errored\" verdict needs an effect. For an action that threw and may have been sent, add the \
-             member \"effect\": {\"type\": <your action's type>, \"status\": \"dispatched\", \
-             \"irreversibility_class\": <your action's class>, \"effect_attestation\": \"runtime_claimed\"}",
-        ));
+        return Err(SealError::EffectInvariant(ERRORED_NEEDS_EFFECT));
     }
     Ok(())
 }

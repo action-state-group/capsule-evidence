@@ -198,10 +198,9 @@ def build_capsule(
         )
 
     # Verification refuses an attestation on an effect that has not run.
+    _require_errored_effect(effect, disposition)
     if effect is not None and effect.status == "planned" and effect.effect_attestation is not None:
         raise InvariantError("effect.status 'planned' takes no effect_attestation: nothing has been done to attest")
-
-    _require_errored_effect(effect, disposition)
 
     # ModelAttestation: with model identity when both are given; compute-only
     # when only compute_attestation is present (commits I/O digests without model).
