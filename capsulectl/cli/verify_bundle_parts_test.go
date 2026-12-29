@@ -28,6 +28,7 @@ if [ "$1" = "cli-plugin-metadata" ]; then
   exit 0
 fi
 echo "$*" > '` + seen + `/args'
+echo "$CAPSULECTL_VERIFY_FORWARDED" > '` + seen + `/forwarded'
 for a in "$@"; do case $a in --bundle=*) cp "${a#--bundle=}" '` + seen + `/bundle'; echo "read ${a#--bundle=}" >&2;; esac; done
 cat <<'JSON'
 ` + report + `
@@ -70,6 +71,9 @@ func TestVerifyBundleHandsADealFileToThePlugin(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, string(want), string(given))
 	assert.Contains(t, errOut, "read "+path, "the copy's path is named as the caller's")
+	forwarded, err := os.ReadFile(filepath.Join(seen, "forwarded"))
+	require.NoError(t, err)
+	assert.Equal(t, "1\n", string(forwarded), "the plugin is told it was handed the file")
 }
 
 // A part no one checked is never a pass: an old plugin, which does not say what
@@ -271,4 +275,31 @@ func TestVerifyBundleNamesNoCheckedContentsAsUnread(t *testing.T) {
 	code, out, errOut := runCapsulectl(t, "verify", "--bundle", producedBundle(t, nil))
 	require.Equal(t, 0, code, out+errOut)
 	assert.NotContains(t, decodeResult(t, out), "not_read")
+}
+
+// A digest only a superseded or escaped member would show does not count: the
+// records matched are the ones the check read.
+func TestVerifyBundleMatchesContentsAgainstTheRecordsItRead(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	sum := sha256.Sum256([]byte(`{}`))
+	digest := hex.EncodeToString(sum[:])
+	raw, err := os.ReadFile(producedBundle(t, func(v map[string]interface{}) {
+		v["extensions"] = map[string]interface{}{"x/payloads": map[string]interface{}{digest: "e30"}}
+	}))
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), "doubled.json")
+	require.NoError(t, os.WriteFile(path, append([]byte(`{"records":["`+digest+`"],`), raw[1:]...), 0o600))
+	code, out, errOut := runCapsulectl(t, "verify", "--bundle", path)
+	require.NotZero(t, code, out+errOut)
+}
+
+// A bundle with real carried contents reads as checked: neither not_read nor
+// the line names them.
+func TestVerifyBundleReadsARealBundlesContentsAsChecked(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	code, out, errOut := runCapsulectl(t, "verify", "--bundle", filepath.Join("testdata", "bundle-leaf-formats", "new-log.json"))
+	require.Equal(t, 0, code, out+errOut)
+	result := decodeResult(t, out)
+	assert.NotContains(t, result, "not_read")
+	assert.NotContains(t, result["say"], "Not checked")
 }
