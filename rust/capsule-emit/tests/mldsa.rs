@@ -6,9 +6,11 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+mod common;
+
 use agent_action_capsule::cosekey;
 use capsule_evidence::capsule::{
-    attach_producer_envelope, payload_bytes, seal, seal_local_record, CapsuleInput, ChainLink,
+    attach_producer_envelope, payload_bytes, seal_local_record, CapsuleInput, ChainLink,
     EnvelopeError, LocalRecordHeader, SealError,
 };
 use capsule_evidence::cose::{
@@ -860,18 +862,24 @@ fn the_go_interop_fixture_verifies() {
     let signer =
         MlDsaSigningKey::from_seed(cosekey::ALG_MLDSA65, &vector_seed("rust/interop")).unwrap();
     if std::env::var_os("CAPSULE_EMIT_WRITE_MLDSA_FIXTURE").is_some() {
-        let mut capsule = seal(&interop_input()).unwrap();
-        attach_producer_envelope(&mut capsule, &signer).unwrap();
-        let fixture = json!({
-            "description": "A capsule sealed and signed by the Rust crate with ML-DSA-65 (capsule-evidence#1061); its key is the seed SHA-256(\"aac-pq-vectors/rust/interop\"). Regenerate with CAPSULE_EMIT_WRITE_MLDSA_FIXTURE=1 cargo test -p capsule-evidence --test mldsa.",
-            "public_key_hex": hex::encode(signer.public_key()),
-            "record": capsule,
-        });
-        std::fs::write(
-            &path,
-            serde_json::to_string_pretty(&fixture).unwrap() + "\n",
-        )
-        .unwrap();
+        let mut capsule = common::seal_as_stored(&interop_input());
+        // An ML-DSA signature is new at every signing, and Go compares bundles
+        // of this record byte for byte: the same record keeps its signature.
+        let stored = std::fs::read(&path).ok();
+        let stored: Option<Value> = stored.and_then(|raw| serde_json::from_slice(&raw).ok());
+        if stored.is_none_or(|f| f["record"]["capsule_id"] != capsule["capsule_id"]) {
+            attach_producer_envelope(&mut capsule, &signer).unwrap();
+            let fixture = json!({
+                "description": "A capsule sealed and signed by the Rust crate with ML-DSA-65 (capsule-evidence#1061); its key is the seed SHA-256(\"aac-pq-vectors/rust/interop\"). Regenerate with CAPSULE_EMIT_WRITE_MLDSA_FIXTURE=1 cargo test -p capsule-evidence --test mldsa.",
+                "public_key_hex": hex::encode(signer.public_key()),
+                "record": capsule,
+            });
+            std::fs::write(
+                &path,
+                serde_json::to_string_pretty(&fixture).unwrap() + "\n",
+            )
+            .unwrap();
+        }
     }
     let fixture: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     assert_eq!(
@@ -908,6 +916,7 @@ fn interop_input() -> CapsuleInput {
         compute_attestation_extensions: Map::new(),
         effect_status: "confirmed".to_string(),
         effect_type: "inference_completion".to_string(),
+        effect_irreversibility_class: "two_way".into(),
         effect_request_digest: Some(format!("{:064x}", 1)),
         effect_response_digest: Some(format!("{:064x}", 2)),
         effect_attestation: "gate_executed".to_string(),
@@ -1305,7 +1314,7 @@ fn verify_offline_with_key_checks_each_algorithm() {
 /// `producer_public_key`, which both languages refuse, then the same record
 /// without it, which both admit.
 fn unsigned_producer_key_lines() -> Vec<capsule_evidence_artifact::Record> {
-    let capsule = seal(&interop_input()).unwrap();
+    let capsule = common::seal_as_stored(&interop_input());
     let record = |key: bool| capsule_evidence_artifact::Record {
         capsule_id: capsule["capsule_id"].as_str().unwrap().to_string(),
         class: capsule_evidence_artifact::RecordClass::UNSIGNED_CAPSULE,

@@ -7,7 +7,9 @@
 //! substrate, before the move back onto `cll`. Its inputs, including the `compute_attestation`
 //! extension members that producer committed, are
 //! `tests/fixtures/evidencebook_parity_inputs.json`, so the same ids also
-//! prove the generic seal reproduces that producer's bytes. The test seals the same capsules with a
+//! prove the generic seal reproduces that producer's members, but for the
+//! effect's `irreversibility_class`, which that producer did not write and
+//! the test takes out. The test seals the same capsules with a
 //! fixed key and fixed store nonces, appends them to a ledger, cuts two
 //! checkpoints, and asserts that every value the fixture pinned is produced
 //! again byte for byte: each `capsule_id`, each checkpoint's `mmr_size`,
@@ -41,10 +43,10 @@
 //! known to be the reference:
 //! `EVIDENCEBOOK_PARITY_REGENERATE=1 cargo test --test evidencebook_parity`.
 
+mod common;
+
 use capsule_evidence::anchor::AnchorClient;
-use capsule_evidence::capsule::{
-    attach_producer_envelope, payload_bytes, seal, CapsuleInput, ChainLink,
-};
+use capsule_evidence::capsule::{attach_producer_envelope, payload_bytes, CapsuleInput, ChainLink};
 use capsule_evidence::checkpoint::{
     inclusion_proof_json, CheckpointCadenceConfig, CheckpointRecord, CheckpointState, PaddingSink,
 };
@@ -116,6 +118,7 @@ fn capsule_input(n: usize, parent: Option<&str>) -> CapsuleInput {
         compute_attestation_extensions: extensions,
         effect_status: "confirmed".to_string(),
         effect_type: "inference_completion".to_string(),
+        effect_irreversibility_class: "two_way".into(),
         effect_request_digest: Some(format!("{n:064x}")),
         effect_response_digest: Some(format!("{:064x}", n + 1)),
         effect_attestation: "gate_executed".to_string(),
@@ -135,7 +138,7 @@ fn capsule_input(n: usize, parent: Option<&str>) -> CapsuleInput {
 fn append(dir: &Path, key: &SigningKey, from: usize, to: usize, parent: &mut Option<String>) {
     let (mut ledger, _) = Ledger::open(dir).expect("open ledger");
     for n in from..to {
-        let capsule = seal(&capsule_input(n, parent.as_deref())).expect("seal");
+        let capsule = common::seal_as_stored(&capsule_input(n, parent.as_deref()));
         let capsule_id = capsule["capsule_id"].as_str().unwrap().to_string();
         let statement = build_signed_statement(
             &SignedStatementInput {
