@@ -77,6 +77,12 @@ fn errored_local_record_needs_the_effect_member() {
     };
     let refused = seal(Map::new()).unwrap_err().to_string();
     assert!(refused.contains("needs an effect"), "{refused}");
+    // An effect that states no status says nothing about what happened.
+    let unstated = json!({"type": "pay", "effect_attestation": "runtime_claimed"});
+    let refused = seal(Map::from_iter([("effect".to_string(), unstated)]))
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("needs an effect"), "{refused}");
     let effect = json!({"type": "pay", "status": "dispatched", "irreversibility_class": "reversible",
                         "effect_attestation": "runtime_claimed"});
     let record = seal(Map::from_iter([("effect".to_string(), effect)])).unwrap();

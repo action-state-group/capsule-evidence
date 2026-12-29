@@ -380,7 +380,11 @@ fn require_errored_effect(body: &Map<String, Value>) -> Result<(), SealError> {
         .and_then(|d| d.get("verdict_class"))
         .and_then(Value::as_str)
         == Some("errored");
-    if errored && !body.contains_key("effect") {
+    let status = body
+        .get("effect")
+        .and_then(|e| e.get("status"))
+        .and_then(Value::as_str);
+    if errored && status.is_none_or(str::is_empty) {
         return Err(SealError::EffectInvariant(
             "an \"errored\" verdict needs an effect. For an action that threw and may have been sent, add the \
              member \"effect\": {\"type\": <your action's type>, \"status\": \"dispatched\", \
