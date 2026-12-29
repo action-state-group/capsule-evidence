@@ -188,6 +188,7 @@ def build_hold_reserve_capsule(
 
 def build_hold_release_capsule(
     *, action: Action, reserve_capsule_id: str, reserved_amount_minor: int, reason: str | None = None,
+    released_by: str | None = None,
 ) -> dict:
     """Voluntary cancellation of a still-active hold. Terminal: the
     reserve's exposure fully unwinds (``amount_minor`` is the negative of
@@ -200,6 +201,8 @@ def build_hold_release_capsule(
         "amount_minor": -reserved_amount_minor,
         "released_amount_minor": reserved_amount_minor,
     }
+    if released_by is not None:
+        asg_payload["released_by"] = released_by
     if reason is not None:
         asg_payload["reason"] = reason
     return _build(hold_action=hold_action, chain=chain, asg_payload=asg_payload)
@@ -233,6 +236,7 @@ def build_hold_reconcile_capsule(
     reserved_amount_minor: int,
     executed_amount_minor: int,
     tolerance_minor: int,
+    after_expiry: bool = False,
 ) -> dict:
     """Planned vs. executed: reserve at planned amount, convert at executed
     amount, the delta sealed as this record — chained to the reserve
@@ -259,7 +263,8 @@ def build_hold_reconcile_capsule(
     hold_action = _hold_action(action, "hold.reconcile")
     chain = Chain(parent_capsule_id=reserve_capsule_id, relation=SUPERSEDES)
     asg_payload: dict[str, Any] = {
-        "amount_minor": delta_minor,
+        # After an expiry the reserve no longer counts, so the whole amount does.
+        "amount_minor": executed_amount_minor if after_expiry else delta_minor,
         "reserved_amount_minor": reserved_amount_minor,
         "executed_amount_minor": executed_amount_minor,
         "delta_minor": delta_minor,
@@ -267,6 +272,8 @@ def build_hold_reconcile_capsule(
     }
     if execution_capsule_id is not None:
         asg_payload["execution_capsule_id"] = execution_capsule_id
+    if after_expiry:
+        asg_payload["arrived_after_expiry"] = True
     return _build(hold_action=hold_action, chain=chain, asg_payload=asg_payload)
 
 

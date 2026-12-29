@@ -32,6 +32,7 @@ from capsule_evidence.checkpoint import CheckpointRecord
 from capsule_evidence.cli import main
 from capsule_evidence.disclose import disclose
 from capsule_evidence.holds import HoldEngine, HoldStatus
+from capsule_evidence.holds.action import Action
 from capsule_evidence.ledger_store import LedgerLayoutError
 from capsule_evidence.record_proof import record_proof, verify_record_proof
 from capsule_evidence.signing import LocalKeypairSigner
@@ -338,8 +339,12 @@ def test_the_loader_refuses_a_corrupt_stored_record_and_goes_on(pair):
 
 
 def test_holds_read_and_write_a_sql_ledger(pair):
-    _, sql, first, *_ = pair
+    _, sql, *_ = pair
     engine = HoldEngine(ledger_path=sql)
+    first = engine.evaluate_and_reserve(Action(
+        verb="pay", operator="acme", developer="agent@v1", action_class="money.transfer",
+        amount_minor=1, currency="EUR",
+    )).capsule["capsule_id"]
     assert engine.hold_status(first)[0] is HoldStatus.ACTIVE
     assert engine.release(first).outcome == "allow"
     assert engine.hold_status(first)[0] is HoldStatus.RELEASED

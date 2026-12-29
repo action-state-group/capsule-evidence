@@ -10,6 +10,7 @@ __all__ = [
     "HOLD_NOT_FOUND",
     "HOLD_ALREADY_TERMINAL",
     "HOLD_STATUS_AMBIGUOUS",
+    "NEGATIVE_HOLD_AMOUNT",
     "RECONCILE_AFTER_EXPIRY",
     "OVER_TOLERANCE",
     "CAP_EXCEEDED",
@@ -26,6 +27,7 @@ NON_INTEGER_HOLD_AMOUNT = "non_integer_hold_amount"
 HOLD_NOT_FOUND = "hold_not_found"
 HOLD_ALREADY_TERMINAL = "hold_already_terminal"
 HOLD_STATUS_AMBIGUOUS = "hold_status_ambiguous"
+NEGATIVE_HOLD_AMOUNT = "negative_hold_amount"
 RECONCILE_AFTER_EXPIRY = "reconcile_after_expiry_denied"
 OVER_TOLERANCE = "reconcile_over_tolerance"
 

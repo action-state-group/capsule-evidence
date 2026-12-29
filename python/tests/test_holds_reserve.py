@@ -4,15 +4,28 @@ seal time, and evaluate-and-reserve is a single critical section per scope
 so concurrent callers can never jointly over-reserve it."""
 from __future__ import annotations
 
+import contextlib
+import os
+import secrets
+import signal
+import subprocess
+import sys
 import threading
 import time
 
 import pytest
 
+from capsule_evidence import seal
+from capsule_evidence.approval import seal_approval
 from capsule_evidence.holds import Action, HoldEngine, HoldStatus
+from capsule_evidence.holds import engine as holds_engine_module
+from capsule_evidence.holds import scope as holds_scope
 from capsule_evidence.holds.aggregate import active_exposure_minor
-from capsule_evidence.holds.scope import ScopeLocks
-from capsule_evidence.ledger import read_ledger
+from capsule_evidence.holds.scope import ScopeLocks, ledger_lock
+from capsule_evidence.ledger import append_to_ledger, read_ledger
+from capsule_evidence.signing import LocalKeypairSigner
+from capsule_evidence.sql_ledger import SqlLedger
+from capsule_evidence.sql_ledger_write import at_next_position
 from capsule_evidence.verification import verify_capsule as verify
 
 DEVELOPER = "procurement-agent@v1"
@@ -212,8 +225,6 @@ def test_concurrent_reserve_mutant_no_shared_scope_lock_over_reserves(tmp_path):
     write lands, so the mutant reliably over-reserves on every run -- not a
     flaky one-off.
     """
-    import capsule_evidence.holds.engine as holds_engine_module
-
     real_aggregate = holds_engine_module.active_exposure_minor
 
     def _delayed_aggregate(*args, **kwargs):
@@ -221,6 +232,8 @@ def test_concurrent_reserve_mutant_no_shared_scope_lock_over_reserves(tmp_path):
         time.sleep(0.01)
         return result
 
+    real_lock = holds_engine_module.ledger_lock
+    holds_engine_module.ledger_lock = lambda ledger: contextlib.nullcontext()
     holds_engine_module.active_exposure_minor = _delayed_aggregate
     try:
         n, k, unit = 10, 4, 100
@@ -253,6 +266,207 @@ def test_concurrent_reserve_mutant_no_shared_scope_lock_over_reserves(tmp_path):
         )
     finally:
         holds_engine_module.active_exposure_minor = real_aggregate
+        holds_engine_module.ledger_lock = real_lock
+
+
+# -- writers that share no thread lock ----------------------------------------
+
+
+def _ledger_at(backend, tmp_path, monkeypatch):
+    if backend == "directory":
+        return str(tmp_path / "ledger")
+    variable, scheme = backend
+    if not os.environ.get(variable):
+        pytest.skip(f"set {variable}")
+    LocalKeypairSigner(tmp_path / "signing.pem")
+    monkeypatch.setenv("CAPSULE_SIGNING_KEY_PATH", str(tmp_path / "signing.pem"))
+    url = f"{scheme}@{os.environ[variable]}/capsule_storage_test#h{secrets.token_hex(16)}"
+    SqlLedger.open(*url.split("#")).close()
+    return url
+
+
+_BACKENDS = [
+    "directory",
+    ("CAPSULE_STORAGE_TEST_MYSQL", "mysql://root"),
+    ("CAPSULE_STORAGE_TEST_POSTGRES", "postgres://postgres"),
+]
+
+_WRITER = """
+import sys
+from capsule_evidence.holds import Action, HoldEngine
+
+engine = HoldEngine(ledger_path=sys.argv[1], cap_minor={"money.transfer": 100})
+print("ready", flush=True)
+sys.stdin.readline()
+print(engine.evaluate_and_reserve(Action(
+    verb="transfer_funds", operator="o", developer="d", action_class="money.transfer",
+    amount_minor=100, currency="USD", target=sys.argv[2])).outcome)
+"""
+
+
+@pytest.mark.parametrize("processes", [2, 4])
+@pytest.mark.parametrize("backend", _BACKENDS, ids=["directory", "mysql", "postgres"])
+def test_processes_on_one_ledger_admit_exactly_the_cap(backend, processes, tmp_path, monkeypatch):
+    monkeypatch.setenv("CAPSULE_WITNESS", "off")
+    ledger = _ledger_at(backend, tmp_path, monkeypatch)
+    # The ledger and its key exist before the race.
+    HoldEngine(ledger_path=ledger).evaluate_and_reserve(_action(developer="other", amount_minor=1))
+    for _ in range(5 if backend == "directory" else 2):
+        developer_records = read_ledger(ledger)
+        for hold in developer_records:
+            if hold["developer"] == "d" and hold["action_id"].startswith("hold.reserve/"):
+                HoldEngine(ledger_path=ledger).release(hold["capsule_id"])
+        writers = [
+            subprocess.Popen([sys.executable, "-c", _WRITER, ledger, f"t{i}"],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+            for i in range(processes)
+        ]
+        assert [w.stdout.readline().strip() for w in writers] == ["ready"] * processes
+        for w in writers:
+            w.stdin.write("go\n")
+            w.stdin.flush()
+        outcomes = sorted(w.communicate(timeout=120)[0].strip() for w in writers)
+        assert outcomes == ["allow"] + ["deny"] * (processes - 1)
+
+
+@pytest.mark.parametrize("backend", _BACKENDS, ids=["directory", "mysql", "postgres"])
+def test_engines_sharing_no_locks_and_a_killed_holder(backend, tmp_path, monkeypatch):
+    monkeypatch.setenv("CAPSULE_WITNESS", "off")
+    ledger = _ledger_at(backend, tmp_path, monkeypatch)
+    holder = subprocess.Popen(
+        [sys.executable, "-c", "import sys, time\nfrom capsule_evidence.holds.scope import ledger_lock\n"
+         "with ledger_lock(sys.argv[1]):\n    print('held', flush=True)\n    time.sleep(120)", ledger],
+        stdout=subprocess.PIPE, text=True,
+    )
+    assert holder.stdout.readline().strip() == "held"
+    engines = [HoldEngine(ledger_path=ledger, cap_minor={"money.transfer": 100}) for _ in range(2)]
+    outcomes: list[str] = []
+    threads = [
+        threading.Thread(target=lambda e=e, i=i: outcomes.append(
+            e.evaluate_and_reserve(_action(amount_minor=100, action_id=f"transfer_funds/{i}")).outcome))
+        for i, e in enumerate(engines)
+    ]
+    for t in threads:
+        t.start()
+    time.sleep(0.3)
+    assert outcomes == []  # both wait for the holder
+    holder.kill()
+    holder.wait()
+    for t in threads:
+        t.join(60)
+    assert sorted(outcomes) == ["allow", "deny"]
+
+
+def test_the_lock_is_inside_a_ledger_directory_and_not_reentrant(tmp_path):
+    ledger = tmp_path / "ledger"
+    with ledger_lock(ledger):
+        assert (ledger / "holds.lock").is_file()
+        with pytest.raises(OSError, match="already holds"), ledger_lock(ledger):
+            pass
+    assert HoldEngine(ledger_path=ledger).evaluate_and_reserve(_action(amount_minor=1)).outcome == "allow"
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="needs fork")
+def test_a_forked_child_does_not_keep_the_lock(tmp_path):
+    ledger = str(tmp_path / "ledger")
+    script = (
+        "import os, sys, time\nfrom capsule_evidence.holds.scope import ledger_lock\n"
+        "with ledger_lock(sys.argv[1]):\n    child = os.fork()\n"
+        "    if not child:\n        os.close(1)\n        os.close(2)\n        time.sleep(30)\n        os._exit(0)\n"
+        "    print(child, flush=True)\n    os._exit(0)\n"
+    )
+    child = int(subprocess.run([sys.executable, "-c", script, ledger], capture_output=True, text=True).stdout)
+    try:
+        start = time.monotonic()
+        with ledger_lock(ledger):
+            assert time.monotonic() - start < 10
+    finally:
+        os.kill(child, signal.SIGKILL)
+
+
+@pytest.mark.parametrize("backend", _BACKENDS, ids=["directory", "mysql", "postgres"])
+def test_writers_without_any_lock_still_admit_one(backend, tmp_path, monkeypatch):
+    """A lock the server dropped is as good as none: the record lands only right
+    after what was read, so the writer that was overtaken reads again."""
+    monkeypatch.setenv("CAPSULE_WITNESS", "off")
+    ledger = _ledger_at(backend, tmp_path, monkeypatch)
+    HoldEngine(ledger_path=ledger).evaluate_and_reserve(_action(developer="other", amount_minor=1))
+    monkeypatch.setattr(holds_engine_module, "ledger_lock", lambda ledger: contextlib.nullcontext())
+    real = holds_engine_module.active_exposure_minor
+    together = threading.Barrier(2)
+    first = threading.local()
+
+    def both_read_first(*args, **kwargs):
+        total = real(*args, **kwargs)
+        if not getattr(first, "done", False):
+            first.done = True
+            together.wait(timeout=30)
+        return total
+
+    monkeypatch.setattr(holds_engine_module, "active_exposure_minor", both_read_first)
+    outcomes: list[str] = []
+    threads = [
+        threading.Thread(target=lambda i=i: outcomes.append(
+            HoldEngine(ledger_path=ledger, cap_minor={"money.transfer": 100}).evaluate_and_reserve(
+                _action(amount_minor=100, action_id=f"transfer_funds/{i}")).outcome))
+        for i in range(2)
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(120)
+    assert sorted(outcomes) == ["allow", "deny"]
+
+
+def test_an_approval_overtaken_by_a_release_reads_again(tmp_path, monkeypatch):
+    monkeypatch.setenv("CAPSULE_WITNESS", "off")
+    ledger = str(tmp_path / "ledger")
+    engine = HoldEngine(ledger_path=ledger, cap_minor={"money.transfer": 100})
+    reserve = engine.evaluate_and_reserve(_action(amount_minor=100)).capsule["capsule_id"]
+    real = HoldEngine.hold_status
+    released: list[bool] = []
+
+    def release_after_the_first_reading(self, capsule_id):
+        seen = real(self, capsule_id)
+        if not released:
+            released.append(True)
+            HoldEngine(ledger_path=ledger).release(capsule_id)
+        return seen
+
+    monkeypatch.setattr(HoldEngine, "hold_status", release_after_the_first_reading)
+    monkeypatch.setattr(holds_scope, "ledger_lock", lambda ledger: contextlib.nullcontext())
+    monkeypatch.setattr(holds_engine_module, "ledger_lock", lambda ledger: contextlib.nullcontext())
+    result = seal_approval(
+        blocked_capsule_id=reserve, approver_id="a@acme.example", decision="approve",
+        action_digest="a" * 64, ledger=ledger, anchor=False, operator=OPERATOR, developer=DEVELOPER, resume_ok=True,
+    )
+    assert result.capsule["disposition"]["decision"] == "deny"
+    assert result.capsule.get("effect") is None
+
+
+def test_a_record_written_before_the_deciding_one_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setenv("CAPSULE_WITNESS", "off")
+    ledger = str(tmp_path / "ledger")
+    seal({"n": 0}, ledger=ledger)
+    other = read_ledger(ledger)[0]
+    with pytest.raises(OSError, match="nothing else is written"):
+        at_next_position(ledger, lambda: append_to_ledger(dict(other), ledger), lambda line: False)
+    assert len(read_ledger(ledger)) == 1
+
+
+def test_a_signer_that_comes_back_into_the_engine_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setenv("CAPSULE_WITNESS", "off")
+    engine = HoldEngine(ledger_path=str(tmp_path / "ledger"))
+    real = engine._append_signed
+
+    def reentering(capsule):
+        engine._append(dict(capsule))
+        real(capsule)
+
+    monkeypatch.setattr(engine, "_append_signed", reentering)
+    with pytest.raises(OSError, match="signer that appends"):
+        engine.evaluate_and_reserve(_action())
+    assert read_ledger(tmp_path / "ledger") == []
 
 
 # -- replay reproduces the cited aggregate byte-exactly -----------------------

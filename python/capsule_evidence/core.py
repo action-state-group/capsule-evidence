@@ -1337,11 +1337,14 @@ def _append_capsule(
     ``./ledger.jsonl``, the default is checked again under the file's lock
     (``ledger_layout.DefaultMoved`` if it moved)."""
     from . import ledger_layout as _layout
+
+    # The key that signed is kept where every reader of this ledger looks.
+    from .holds.scope import require_held
     from .legacy_ledger import shared
     from .signing import share_public_keys
     from .sql_ledger_read import is_sql_ledger
 
-    # The key that signed is kept where every reader of this ledger looks.
+    require_held(ledger)  # a child forked inside a hold's critical section writes nothing
     keys = tuple(keys)
     share_public_keys(os.fspath(ledger), None, keys)
     if is_sql_ledger(ledger):

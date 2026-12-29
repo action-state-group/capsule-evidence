@@ -33,17 +33,18 @@ Two public helpers:
     pending.  Nothing is ever marked resolved unless an explicit resolving
     chain entry is found.
 
-No engine imports.  This is pure format + ledger pattern — ``seal_approval``'s
-``resume_ok``/``resume_reason`` params are a plain data seam a caller feeds
-from its own engine (e.g. ``capsule_evidence.holds.HoldEngine.hold_status()``),
-not an import of one. This is what lets a resume-time approval re-check the
-cumulative state a hold may be gating: an approval for a blocked action is
-authentication (a human said yes), not by itself proof that dispatching now
-is still within budget — the caller is responsible for asking.
+``seal_approval``'s ``resume_ok``/``resume_reason`` params carry the caller's
+own resume-time recheck: an approval for a blocked action is authentication (a
+human said yes), not by itself proof that dispatching now is still within
+budget. For a hold reserve it also reads the hold's status itself, under the
+ledger's holds lock, and does not approve one that has ended.
 """
 from __future__ import annotations
 
+import contextlib
+import functools
 import os
+from collections.abc import Callable
 from typing import Any
 
 from .canonicalization import compute_capsule_id
@@ -185,6 +186,29 @@ def _binding_holds(
     return True
 
 
+def _under_holds_lock(seal: Callable[..., EmitResult]) -> Callable[..., EmitResult]:
+    """An approval reads a hold's status and seals under the ledger's holds
+    lock, so no release or expiry lands between the two."""
+
+    @functools.wraps(seal)
+    def locked(*args: Any, **kwargs: Any) -> EmitResult:
+        from .holds.scope import ledger_lock
+        from .sql_ledger_write import at_next_position
+
+        ledger = kwargs.get("ledger")
+        with contextlib.nullcontext() if ledger is None else ledger_lock(ledger):
+            if ledger is None:
+                return seal(*args, **kwargs)
+            blocked = kwargs.get("blocked_capsule_id", args[0] if args else None)
+            return at_next_position(
+                ledger, lambda: seal(*args, **kwargs),
+                lambda line: (line.get("chain") or {}).get("parent_capsule_id") == blocked,
+            )
+
+    return locked
+
+
+@_under_holds_lock
 def seal_approval(
     blocked_capsule_id: str,
     approver_id: str,
@@ -276,8 +300,8 @@ def seal_approval(
             "recomputes to that capsule_id; nothing is sealed"
         )
 
+    chains_from_reserve = (blocked_record.get("action_id") or "").startswith("hold.reserve/")
     if resume_ok is None:
-        chains_from_reserve = (blocked_record.get("action_id") or "").startswith("hold.reserve/")
         if chains_from_reserve:
             raise ValueError(
                 f"resume_ok must be explicitly True or False -- blocked capsule "
@@ -286,6 +310,16 @@ def seal_approval(
                 "not a silent approve"
             )
         resume_ok = True  # no hold applies
+    # A hold's status is read here too: one that has ended is not approved,
+    # whatever the caller passed.
+    if chains_from_reserve and decision == "approve" and resume_ok:
+        from .holds.engine import HoldEngine, HoldStatus, expired_reason, past_expiry
+
+        status, _ = HoldEngine(ledger_path=ledger).hold_status(blocked_capsule_id)
+        if status in (HoldStatus.ACTIVE, HoldStatus.EXPIRED) and past_expiry(blocked_record):
+            resume_ok, resume_reason = False, expired_reason(blocked_record)
+        elif status != HoldStatus.ACTIVE:
+            resume_ok, resume_reason = False, f"hold status: {status.value}"
 
     if decision == "approve" and not resume_ok:
         decision = "deny"

@@ -1,26 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 """``HoldEngine``: atomic evaluate-and-reserve.
 
-Local (in-process, one ledger file) single-writer semantics only — a
-distributed sequencer across processes/nodes is a deployment-specific
-concern, not this module's. See ``holds/scope.py`` for why a per-scope lock
-is what actually closes the double-spend race a naive "read aggregate, then
-decide, then append" sequence leaves open.
+Single-writer semantics over one ledger, across the engines and processes that
+use it. See ``holds/scope.py`` for the locks that close the double-spend race a
+naive "read aggregate, then decide, then append" sequence leaves open.
 """
 from __future__ import annotations
 
 import os
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Any
 
 from .. import signing
 from ..ledger import append_to_ledger, read_ledger
 from ..ledger_layout import check_new_flat_record, resolve_ledger
+from ..sql_ledger_write import at_next_position
 from ..verification import verify_capsule
 from .action import Action
-from .aggregate import active_exposure_minor
+from .aggregate import _instant, active_exposure_minor
 from .capsules import (
     ALLOW,
     CONFIRMS,
@@ -38,11 +39,12 @@ from .errors import (
     HOLD_ALREADY_TERMINAL,
     HOLD_NOT_FOUND,
     HOLD_STATUS_AMBIGUOUS,
+    NEGATIVE_HOLD_AMOUNT,
     OVER_TOLERANCE,
-    RECONCILE_AFTER_EXPIRY,
     SEQUENCER_UNAVAILABLE,
+    HoldError,
 )
-from .scope import ScopeLocks
+from .scope import ScopeLocks, ledger_lock, require_held
 
 __all__ = ["HoldStatus", "HoldDecision", "HoldEngine"]
 
@@ -71,6 +73,66 @@ _TERMINAL_VERBS: dict[str, HoldStatus] = {
     "hold.expire": HoldStatus.EXPIRED,
     "hold.reconcile": HoldStatus.RECONCILED,
 }
+
+
+def past_expiry(reserve_record: dict, now: datetime | None = None) -> bool:
+    """Whether the hold's ``expires_at`` has come. A hold without one has no
+    time limit; one that cannot be read as an RFC 3339 time counts as passed."""
+    deadline = (reserve_record.get("asg_payload") or {}).get("expires_at")
+    if deadline is None:
+        return False
+    at = _instant(deadline)
+    return at is None or (now or datetime.now(timezone.utc)) >= at
+
+
+def _ends(records: list[dict], reserve_capsule_id: str) -> set[str]:
+    """The kinds of end recorded for a hold."""
+    return {
+        _verb(r)
+        for r in records
+        if (r.get("chain") or {}).get("parent_capsule_id") == reserve_capsule_id
+        and (r.get("chain") or {}).get("relation") == SUPERSEDES
+        and _verb(r) in _TERMINAL_VERBS
+    }
+
+
+def _is_hold(record: dict) -> bool:
+    """A reserve that was accepted: a refused one holds nothing to close."""
+    return (record.get("action_id") or "").startswith("hold.reserve/") and (
+        record.get("disposition") or {}
+    ).get("decision") == "accept"
+
+
+def _lapsed_holds(records: list[dict], subject: str, action_class: str | None) -> str:
+    """The holds past their time that still count, for a refusal to name: each
+    takes its room until it is reconciled or released."""
+    named = []
+    for record in records:
+        payload = record.get("asg_payload") or {}
+        if (
+            record.get("developer") == subject
+            and _is_hold(record)
+            and (payload.get("hold_scope") or {}).get("action_class") == action_class
+            and payload.get("expires_at") is not None
+            and past_expiry(record)
+            and not _ends(records, record["capsule_id"])
+        ):
+            named.append(
+                f"{record['capsule_id']} ({payload.get('reserved_amount_minor')} "
+                f"{payload.get('currency') or ''} minor units, expired at {payload['expires_at']})"
+            )
+    if not named:
+        return ""
+    return (
+        "; past their time and still counted until reconciled or released: " + ", ".join(named)
+        + "; release one with HoldEngine.release(<capsule_id>, released_by=<who>)"
+    )
+
+
+def expired_reason(reserve_record: dict) -> str:
+    """What a payment on a hold past its ``expires_at`` is told."""
+    deadline = (reserve_record.get("asg_payload") or {}).get("expires_at")
+    return f"the hold expired at {deadline}; make a new one"
 
 
 @dataclass(frozen=True)
@@ -115,9 +177,22 @@ class HoldEngine:
         self._tolerance_minor = tolerance_minor or {}
         self._engine_available = engine_available
         self._scope_locks = scope_locks or ScopeLocks()
+        self._deciding = threading.local()
 
     def _append(self, capsule: dict) -> None:
+        # A signer that comes back into this engine would take over the outer
+        # call's decided record, on whatever path it comes.
+        if getattr(self._deciding, "appending", False):
+            raise OSError("a signer that appends through the engine it signs for is refused")
+        self._deciding.appending = True
+        try:
+            self._append_signed(capsule)
+        finally:
+            self._deciding.appending = False
+
+    def _append_signed(self, capsule: dict) -> None:
         """Signs the hold capsule, as every producer capsule is, and appends it."""
+        self._deciding.capsule_id = capsule["capsule_id"]  # the record the reading decided
         if self._resolution.layout == "flat":
             # Checked first: the warning names how this ledger was chosen, and a
             # refused write makes no key.
@@ -128,7 +203,9 @@ class HoldEngine:
         capsule["signature"], capsule["key_id"], keys = signing.sign_producer_envelope_with_key(
             signer, capsule["capsule_id"]
         )
-        append_to_ledger(capsule, self._ledger_path, keys=keys)
+        require_held(self._ledger_path)
+        # Waits its turn: another process may be appending a record of its own.
+        append_to_ledger(capsule, self._ledger_path, keys=keys, wait=True, timeout=60)
 
     # -- atomic evaluate-and-reserve --------------------------------------
 
@@ -136,7 +213,7 @@ class HoldEngine:
         """Fail-closed preflight: "a gate that cannot reach the scope's
         serialization point must deny, never evaluate against an
         unserialized read." The reservation decision itself runs under this
-        scope's lock (``scope.py``): the read (current aggregate), the
+        scope's lock and the ledger's (``scope.py``): the read (current aggregate), the
         decide (cap check), and the append (reservation) are one atomic
         critical section, so N concurrent calls for the same scope can
         never jointly over-reserve it."""
@@ -147,8 +224,17 @@ class HoldEngine:
             )
 
         scope = (action.action_class or "", action.developer)
-        with self._scope_locks.get(scope):
-            return self._evaluate_and_reserve_locked(action)
+        return self._serialized(scope, lambda: self._evaluate_and_reserve_locked(action))
+
+    def _serialized(self, scope: tuple[str, str], work: Callable[[], HoldDecision]) -> HoldDecision:
+        """The critical section: the ledger's lock (which refuses a reentrant
+        call before any thread lock is waited for), the scope's, and an append
+        that lands only on what was read."""
+        with ledger_lock(self._ledger_path), self._scope_locks.get(scope):
+            self._deciding.capsule_id = None
+            return at_next_position(
+                self._ledger_path, work, lambda line: line.get("capsule_id") == self._deciding.capsule_id,
+            )
 
     def _exposure_records(self, subject: str) -> list[dict]:
         """The records :func:`active_exposure_minor` reads for ``subject``. For
@@ -188,6 +274,7 @@ class HoldEngine:
 
         if cap is not None and current + requested > cap:
             reason = f"aggregate {current} + requested {requested} exceeds cap {cap} for {action.action_class!r}"
+            reason += _lapsed_holds(records, action.developer, action.action_class)
             return self._deny(action, reason_code=CAP_EXCEEDED, reason=reason, aggregate_before_minor=current)
 
         capsule = build_hold_reserve_capsule(
@@ -249,8 +336,10 @@ class HoldEngine:
 
     # -- release / expire --------------------------------------------------
 
-    def release(self, reserve_capsule_id: str, *, reason: str | None = None) -> HoldDecision:
-        return self._close(reserve_capsule_id, verb="release", reason=reason)
+    def release(
+        self, reserve_capsule_id: str, *, reason: str | None = None, released_by: str | None = None,
+    ) -> HoldDecision:
+        return self._close(reserve_capsule_id, verb="release", reason=reason, released_by=released_by or "unstated")
 
     def expire(self, reserve_capsule_id: str, *, reason: str | None = None) -> HoldDecision:
         """TERMINAL for this hold — after this call succeeds, nothing may
@@ -260,11 +349,13 @@ class HoldEngine:
         resume-time ``hold_status`` recheck before dispatch (``approval.py``)."""
         return self._close(reserve_capsule_id, verb="expire", reason=reason)
 
-    def _close(self, reserve_capsule_id: str, *, verb: str, reason: str | None) -> HoldDecision:
+    def _close(
+        self, reserve_capsule_id: str, *, verb: str, reason: str | None, released_by: str | None = None,
+    ) -> HoldDecision:
         records = read_ledger(self._ledger_path)
         by_id = {r["capsule_id"]: r for r in records if r.get("capsule_id")}
         reserve_record = by_id.get(reserve_capsule_id)
-        if reserve_record is None:
+        if reserve_record is None or not _is_hold(reserve_record):
             return HoldDecision(
                 outcome=DENY, capsule=None, reason_code=HOLD_NOT_FOUND,
                 reason=f"{HOLD_NOT_FOUND}: hold {reserve_capsule_id[:16]}… not found", hold_status=None,
@@ -274,7 +365,7 @@ class HoldEngine:
         subject = reserve_record.get("developer", "")
         action_class = (payload.get("hold_scope") or {}).get("action_class")
         scope = (action_class or "", subject)
-        with self._scope_locks.get(scope):
+        def work() -> HoldDecision:
             status, terminal_record = self.hold_status(reserve_capsule_id)
             if status != HoldStatus.ACTIVE:
                 return self._deny_terminal(reserve_record, status, terminal_record, verb=verb)
@@ -285,10 +376,13 @@ class HoldEngine:
             capsule = builder(
                 action=attempt_action, reserve_capsule_id=reserve_capsule_id,
                 reserved_amount_minor=reserved_amount, reason=reason,
+                **({"released_by": released_by} if verb == "release" else {}),
             )
             self._append(capsule)
             new_status = HoldStatus.RELEASED if verb == "release" else HoldStatus.EXPIRED
             return HoldDecision(outcome=ALLOW, capsule=capsule, reason=f"hold {verb}d", hold_status=new_status)
+
+        return self._serialized(scope, work)
 
     def _deny_terminal(
         self, reserve_record: dict, status: HoldStatus, terminal_record: dict | None, *, verb: str,
@@ -299,13 +393,6 @@ class HoldEngine:
             reason_text = (
                 f"hold {reserve_capsule_id[:16]}… status could not be determined "
                 "(missing or unverifiable record); failing closed as terminal for this consequential class"
-            )
-        elif status == HoldStatus.EXPIRED and verb == "reconcile":
-            reason_code = RECONCILE_AFTER_EXPIRY
-            reason_text = (
-                f"hold {reserve_capsule_id[:16]}… already expired; a late approval is authentication, "
-                "not authorization -- resume requires a fresh evaluate_and_reserve, not resumption/"
-                "reconciliation of the expired hold"
             )
         else:
             reason_code = HOLD_ALREADY_TERMINAL
@@ -344,10 +431,13 @@ class HoldEngine:
         silently select a different tolerance row than the one the lock
         itself was keyed on)."""
         check_integer_amount(executed_amount_minor, "executed_amount_minor")
+        if executed_amount_minor < 0:
+            # It would take away from the count and give room nothing paid for.
+            raise HoldError(NEGATIVE_HOLD_AMOUNT, f"executed_amount_minor is {executed_amount_minor}")
         records = read_ledger(self._ledger_path)
         by_id = {r["capsule_id"]: r for r in records if r.get("capsule_id")}
         reserve_record = by_id.get(reserve_capsule_id)
-        if reserve_record is None:
+        if reserve_record is None or not _is_hold(reserve_record):
             return HoldDecision(
                 outcome=DENY, capsule=None, reason_code=HOLD_NOT_FOUND,
                 reason=f"{HOLD_NOT_FOUND}: hold {reserve_capsule_id[:16]}… not found", hold_status=None,
@@ -357,12 +447,28 @@ class HoldEngine:
         subject = reserve_record.get("developer", "")
         action_class = (payload.get("hold_scope") or {}).get("action_class")
         scope = (action_class or "", subject)
-        with self._scope_locks.get(scope):
+        def work() -> HoldDecision:
             status, terminal_record = self.hold_status(reserve_capsule_id)
+            reserved_amount = payload.get("reserved_amount_minor", 0)
+            # A result for a hold already recorded as expired says what was
+            # paid: it is taken, once, and counted whatever the tolerance.
+            late = status == HoldStatus.EXPIRED and "reconcile" not in "".join(
+                str(v) for v in _ends(read_ledger(self._ledger_path), reserve_capsule_id)
+            )
+            if late:
+                capsule = build_hold_reconcile_capsule(
+                    action=_attempt_action(reserve_record, verb="reconcile", action_class=action_class),
+                    reserve_capsule_id=reserve_capsule_id, execution_capsule_id=execution_capsule_id,
+                    reserved_amount_minor=reserved_amount, executed_amount_minor=executed_amount_minor,
+                    tolerance_minor=self._tolerance_minor.get(action_class, 0), after_expiry=True,
+                )
+                self._append(capsule)
+                return HoldDecision(
+                    outcome=ALLOW, capsule=capsule, reason="reconciled after the expiry", hold_status=status,
+                )
             if status != HoldStatus.ACTIVE:
                 return self._deny_terminal(reserve_record, status, terminal_record, verb="reconcile")
 
-            reserved_amount = payload.get("reserved_amount_minor", 0)
             delta = executed_amount_minor - reserved_amount
             tolerance = self._tolerance_minor.get(action_class, 0)
             attempt_action = _attempt_action(reserve_record, verb="reconcile", action_class=action_class)
@@ -392,6 +498,8 @@ class HoldEngine:
                 reason="over-tolerance conversion; routed as a limit event, aggregate not silently adjusted",
                 reason_code=OVER_TOLERANCE, hold_status=HoldStatus.ACTIVE,
             )
+
+        return self._serialized(scope, work)
 
 
 def _attempt_action(reserve_capsule: dict, *, verb: str, action_class: str | None = None) -> Action:

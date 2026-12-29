@@ -56,7 +56,7 @@ def _reserve_action_class_by_id(records: Iterable[dict]) -> dict[str, str | None
     return by_id
 
 
-_RFC3339 = re.compile(r"(\d{4}-\d\d-\d\d[Tt]\d\d:\d\d:\d\d)(?:\.(\d+))?([Zz]|[+-]\d\d:\d\d)")
+_RFC3339 = re.compile(r"(\d{4}-\d\d-\d\d[Tt]\d\d:\d\d:\d\d)(?:\.(\d+))?([Zz]|[+-](?:[01]\d|2[0-3]):[0-5]\d)")
 
 
 def _instant(value: object) -> datetime | None:
