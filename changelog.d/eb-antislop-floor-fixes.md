@@ -1,0 +1,1 @@
+- The anti-slop floor: a count below the baseline is a notice and no longer fails a run, a `//line` directive is refused, and both sides of `--base` are linted with the head's settings.
