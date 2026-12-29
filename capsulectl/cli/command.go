@@ -439,6 +439,8 @@ func ExitCode(err error) int {
 		return 9
 	case errors.Is(err, errCheckoutUncertain):
 		return 10
+	case errors.As(err, &checkedInPart{}):
+		return checkedInPartExit
 	case errors.Is(err, ErrPartial), errors.Is(err, errInstalledNotDurable):
 		return 3
 	case errors.Is(err, ErrPending):

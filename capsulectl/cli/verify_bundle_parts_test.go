@@ -1,0 +1,237 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package cli
+
+import (
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// answeringDeal installs a capsulectl-deal that answers every verify with report
+// and exit, and keeps the arguments and the file it was given.
+func answeringDeal(t *testing.T, report string, exit int) (seen string) {
+	t.Helper()
+	root := pluginRoot(t)
+	seen = t.TempDir()
+	body := `#!/bin/sh
+if [ "$1" = "cli-plugin-metadata" ]; then
+  echo '{"name":"deal","vendor":"Example","version":"1.0.0","plugin_api":"cli-plugin/v1","subcommands":["report"]}'
+  exit 0
+fi
+echo "$*" > '` + seen + `/args'
+for a in "$@"; do case $a in --bundle=*) cp "${a#--bundle=}" '` + seen + `/bundle'; echo "read ${a#--bundle=}" >&2;; esac; done
+cat <<'JSON'
+` + report + `
+JSON
+exit ` + string(rune('0'+exit)) + `
+`
+	writeLauncher(t, root, "capsulectl-deal", body, 0o755)
+	return seen
+}
+
+func dealFile(t *testing.T, extensions ...string) string {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	return producedBundle(t, func(v map[string]interface{}) {
+		members := map[string]interface{}{}
+		for _, kind := range extensions {
+			members[kind] = map[string]interface{}{}
+		}
+		v["extensions"] = members
+	})
+}
+
+const dealPassed = `{"verdict":"VALID","spec_version":"capsule-cli-result/v1","voice":"report","say":"Not checked: x-deal-report/v0","not_read":[{"kind":"x-deal-report/v0"}],"extensions":[{"kind":"x-deal-report/v0","status":"uninterpreted"},{"kind":"x-deal-v1","status":"pass","read_by":"capsulectl-deal","checked_parts":["x-deal-report/v0"]}]}`
+
+// A file whose every part the plugin reports checked reads as a clean pass,
+// and the plugin judged the bytes the core read.
+func TestVerifyBundleHandsADealFileToThePlugin(t *testing.T) {
+	path := dealFile(t, "x-deal-v1", "x-deal-report/v0")
+	seen := answeringDeal(t, dealPassed, 0)
+	code, out, errOut := runCapsulectl(t, "verify", "--bundle", path)
+	require.Equal(t, 0, code, out+errOut)
+	result := decodeResult(t, out)
+	assert.Equal(t, "VALID", result["verdict"])
+	assert.NotContains(t, result, "not_read")
+	assert.Equal(t, "Checked: unchanged since it was locked.", result["say"])
+
+	given, err := os.ReadFile(filepath.Join(seen, "bundle"))
+	require.NoError(t, err)
+	want, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, string(want), string(given))
+	assert.Contains(t, errOut, "read "+path, "the copy's path is named as the caller's")
+}
+
+// A part no one checked is never a pass: an old plugin, which does not say what
+// it checked, and a part the plugin leaves out, in this file or a nested one.
+func TestVerifyBundleChecksInPartWhatNoOneChecked(t *testing.T) {
+	for name, report := range map[string]struct {
+		report string
+		kinds  []string
+	}{
+		"an old plugin": {`{"verdict":"VALID","extensions":[{"kind":"x-deal-v1","status":"pass","read_by":"capsulectl-deal"},{"kind":"x-deal-report/v0","status":"uninterpreted"}]}`,
+			[]string{"x-deal-report/v0", "x-deal-v1"}},
+		"no entry at all": {`{"verdict":"VALID"}`,
+			[]string{"x-deal-report/v0", "x-deal-v1"}},
+		"a part left out": {`{"verdict":"VALID","extensions":[{"kind":"x-deal-v1","status":"pass","read_by":"capsulectl-deal","checked_parts":[]},{"kind":"x-deal-report/v0","status":"uninterpreted"}]}`,
+			[]string{"x-deal-report/v0"}},
+		"an entry that did not pass": {`{"verdict":"VALID","extensions":[{"kind":"x-deal-v1","status":"fail","read_by":"capsulectl-deal","checked_parts":["x-deal-report/v0"]}]}`,
+			[]string{"x-deal-report/v0", "x-deal-v1"}},
+		"another reader's entry": {`{"verdict":"VALID","extensions":[{"kind":"x-deal-v1","status":"pass","read_by":"other","checked_parts":["x-deal-report/v0"]}]}`,
+			[]string{"x-deal-report/v0", "x-deal-v1"}},
+		"a nested part": {`{"verdict":"VALID","extensions":[{"kind":"composed/v1","status":"pass","composed":{"members":[{"bundle":{"extensions":[{"kind":"x-other/1","status":"uninterpreted"}]}}]}},{"kind":"x-deal-sale/v0","status":"pass","read_by":"capsulectl-deal","checked_parts":[],"unchecked_parts":["x-deal-seller/v0"]}]}`,
+			[]string{"x-deal-report/v0", "x-deal-v1", "x-deal-seller/v0", "x-other/1"}},
+	} {
+		path := dealFile(t, "x-deal-v1", "x-deal-report/v0")
+		answeringDeal(t, report.report, 0)
+		code, out, errOut := runCapsulectl(t, "verify", "--bundle", path)
+		require.Equal(t, 11, code, name+out+errOut)
+		result := decodeResult(t, out)
+		assert.Equal(t, "INCOMPLETE", result["verdict"], name)
+		var named []string
+		for _, part := range result["not_read"].([]any) {
+			named = append(named, part.(map[string]any)["kind"].(string))
+		}
+		assert.Equal(t, report.kinds, named, name)
+		assert.Contains(t, result["say"], "Checked in part: ", name)
+		assert.Contains(t, errOut, "checked in part: ", name)
+	}
+}
+
+// The plugin's failure is the command's, byte for byte but for the path.
+func TestVerifyBundlePassesThePluginsFailureOn(t *testing.T) {
+	path := dealFile(t, "x-deal-v1")
+	answeringDeal(t, `{"verdict":"INVALID","voice":"report","say":"changed"}`, 1)
+	code, out, errOut := runCapsulectl(t, "verify", "--bundle", path)
+	require.Equal(t, 1, code, out+errOut)
+	assert.Equal(t, `{"verdict":"INVALID","voice":"report","say":"changed"}`+"\n", out)
+}
+
+// Without the plugin, or for a kind no plugin reads, the core says what it
+// checked and how to check the rest; nothing the file says runs a program.
+func TestVerifyBundleChecksInPartWithoutThePlugin(t *testing.T) {
+	path := dealFile(t, "x-deal-v1")
+	pluginRoot(t)
+	code, out, errOut := runCapsulectl(t, "verify", "--bundle", path)
+	require.Equal(t, 11, code, out+errOut)
+	assert.Equal(t, "INCOMPLETE", decodeResult(t, out)["verdict"])
+	assert.Contains(t, errOut, "capsulectl plugin install ./capsulectl-deal")
+
+	path = dealFile(t, "x-deal-v1", "x-vendor/1")
+	seen := answeringDeal(t, dealPassed, 0)
+	code, out, errOut = runCapsulectl(t, "verify", "--bundle", path)
+	require.Equal(t, 11, code, out+errOut)
+	assert.NoFileExists(t, filepath.Join(seen, "args"))
+}
+
+// A plugin's verb reads the file itself and never runs a plugin.
+func TestVerifyBundleFileWithRunsNoPlugin(t *testing.T) {
+	path := dealFile(t, "x-deal-v1")
+	seen := answeringDeal(t, dealPassed, 0)
+	cmd := NewCommand()
+	cmd.SetOut(io.Discard)
+	require.NoError(t, VerifyBundleFileWith(cmd, path, nil))
+	assert.NoFileExists(t, filepath.Join(seen, "args"))
+}
+
+// A plugin that answers nothing readable is an error, never a pass.
+func TestVerifyBundleRefusesAPluginThatReportsNothing(t *testing.T) {
+	path := dealFile(t, "x-deal-v1")
+	answeringDeal(t, `not JSON`, 0)
+	code, out, errOut := runCapsulectl(t, "verify", "--bundle", path)
+	assert.NotZero(t, code, out+errOut)
+	var result map[string]any
+	if json.Unmarshal([]byte(out), &result) == nil {
+		assert.NotEqual(t, "VALID", result["verdict"])
+	}
+}
+
+// A file the core itself fails stays failed: no plugin is asked.
+func TestVerifyBundleHandsNoFailedFileOn(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	path := producedBundle(t, func(v map[string]interface{}) {
+		v["extensions"] = map[string]interface{}{"x-deal-v1": map[string]interface{}{}}
+		v["records"].([]interface{})[0].(map[string]interface{})["operator"] = "someone else"
+	})
+	seen := answeringDeal(t, dealPassed, 0)
+	code, out, errOut := runCapsulectl(t, "verify", "--bundle", path)
+	require.Equal(t, 1, code, out+errOut)
+	assert.Equal(t, "INVALID", decodeResult(t, out)["verdict"])
+	assert.NoFileExists(t, filepath.Join(seen, "args"))
+}
+
+// An old plugin's answer says to update it, and ordinary contents that match
+// their record keep a passing file passing while replaced ones do not.
+func TestVerifyBundleSaysWhatToDoNext(t *testing.T) {
+	path := dealFile(t, "x-deal-v1")
+	answeringDeal(t, `{"verdict":"VALID","extensions":[{"kind":"x-deal-v1","status":"pass","read_by":"capsulectl-deal"}]}`, 0)
+	code, out, errOut := runCapsulectl(t, "verify", "--bundle", path)
+	require.Equal(t, 11, code, out+errOut)
+	assert.Equal(t, "Checked in part: x-deal-v1 not checked. Update the capsulectl-deal plugin to the one from actionstate 0.53.0 or newer", decodeResult(t, out)["say"])
+}
+
+func TestContentsMatchTheirRecord(t *testing.T) {
+	data := []byte(`{}`)
+	sum := sha256.Sum256(data)
+	digest, encoded := hex.EncodeToString(sum[:]), base64.RawURLEncoding.EncodeToString(data)
+	bundle := func(named, content string) map[string]any {
+		return map[string]any{"records": []any{map[string]any{"d": named}}, "extensions": map[string]any{"x/payloads": map[string]any{digest: content}}}
+	}
+	for name, one := range map[string]struct {
+		value map[string]any
+		want  bool
+	}{
+		"as recorded": {bundle(digest, encoded), true},
+		"replaced":    {bundle(digest, "e30A"), false},
+		"not named":   {bundle("another", encoded), false},
+		"in a member": {map[string]any{"extensions": map[string]any{"composed/v1": map[string]any{"members": []any{map[string]any{"bundle": bundle(digest, "e30A")}}}}}, false},
+	} {
+		assert.Equal(t, one.want, coreChecked(mustMarshal(t, one.value))["x/payloads"], name)
+	}
+}
+
+func mustMarshal(t *testing.T, v any) []byte {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	require.NoError(t, err)
+	return raw
+}
+
+// A composed member is compared with the same member: a report that accounts
+// for one and leaves the other out does not pass.
+func TestCoverageComparesMemberWithMember(t *testing.T) {
+	member := `{"bundle":{"extensions":[{"kind":"x/1","status":"uninterpreted"}]}}`
+	read := `{"bundle":{"extensions":[{"kind":"x/1","status":"pass","read_by":"r","checked_parts":[]}]}}`
+	report := func(members string) partReport {
+		var r partReport
+		require.NoError(t, json.Unmarshal([]byte(`{"extensions":[{"kind":"composed/v1","status":"pass","composed":{"members":[`+members+`]}}]}`), &r))
+		return r
+	}
+	found := report(member + "," + member)
+	assert.Empty(t, coverage{by: "r"}.unchecked(found, report(read+","+read)))
+	assert.Equal(t, []string{"x/1"}, coverage{by: "r"}.unchecked(found, report(read)))
+	assert.Equal(t, []string{"x/1"}, coverage{by: "r"}.unchecked(found, report(read+`,{"bundle":{}}`)))
+}
+
+// Member names are read exactly, as the verifier reads them: a second member
+// that differs only in case changes nothing.
+func TestContentsReadMembersByTheirExactNames(t *testing.T) {
+	sum := sha256.Sum256([]byte(`{}`))
+	digest := hex.EncodeToString(sum[:])
+	raw := `{"records":[],"Records":[{"d":"` + digest + `"}],"extensions":{"x/payloads":{"` + digest + `":"e30"}},"Extensions":{}}`
+	assert.False(t, coreChecked([]byte(raw))["x/payloads"])
+	bad := `{"records":[],"extensions":{"x/payloads":{"` + digest + `":"e30"}}}`
+	composed := `{"extensions":{"composed/v1":{"members":[{"bundle":` + bad + `,"Bundle":{}}],"Members":[]}}}`
+	good, seen := coreChecked([]byte(composed))["x/payloads"]
+	assert.True(t, seen && !good, "the member the verifier reads is the one matched")
+}

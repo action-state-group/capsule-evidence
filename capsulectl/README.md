@@ -103,6 +103,11 @@ checkpoint signs. It does not check whose keys signed them: to rely on another
 party's answer, check it with `request --response` under keys you got from them
 by a channel you trust.
 
+It answers for the whole file. When the core does not read part of a file, it
+hands the file to the installed plugin that checks it. A part
+no one checked is never a pass: the line says "Checked in part", the verdict is
+`INCOMPLETE` and the exit code is 11.
+
 `capsulectl verify --profile me` checks your own store: every record, log
 position and original.
 

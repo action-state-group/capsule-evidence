@@ -75,6 +75,7 @@
     "say.verify.history_answers_no_request": "This card checks out, but it wasn't sent in answer to a request from you, so it isn't accepted as one. To get an answer, send the agent a request.",
     "say.verify.history_checks_not_run": "Nothing failed, but some checks couldn't run: {checks}. Give the keys you hold for this agent to run them.",
     "say.verify.history_not_accepted": "This history wasn't accepted. The findings list the checks that didn't pass.",
+    "say.verify.in_part": "Checked in part: {kinds} not checked.",
     "say.verify.ledger": "Checked: every check capsulectl ran on this ledger passed. Only signed capsules count as verified evidence.",
     "say.verify.no_checkpoint": "Checked: the records match this log's store. This log has no checkpoint, so nothing is locked yet.",
     "say.verify.no_history": "This file shows no history as of {since}.",

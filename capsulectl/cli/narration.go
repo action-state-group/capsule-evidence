@@ -728,6 +728,11 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 	// does not read, so its line says which records were checked and which
 	// command checks the rest (capsule-evidence#1395).
 	deal := hasUninterpreted(result, dealExtension)
+	// A plugin that reported every part checked leaves none to name, and a
+	// file checked in part names its parts in its own line.
+	if c != nil && c.Annotations[partsChecked] != "" || errors.As(err, &checkedInPart{}) {
+		kinds, deal = nil, false
+	}
 	// A failed --receipt leaves an accepted History accepted, with no finding,
 	// so the line says it (#1324).
 	witnessed, _ := result["anchor_witnessed"].(map[string]any)
@@ -749,6 +754,10 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 		}
 		if deal { // may replace the line, so it comes before what is added to it
 			say = dealSay(w, result, kinds, key, vals, say, dealCommand(c, result))
+		}
+		var partly checkedInPart
+		if errors.As(err, &partly) && partly.next != "" && say != "" {
+			say += " " + partly.next
 		}
 		if earlierForm && say != "" {
 			// A pinned pack may be older than this line, so the built-in words stand in.
@@ -842,6 +851,7 @@ func verifyKey(result map[string]any, err error) (string, V) {
 	vals := V{}
 	var notRun bundlecore.ErrChecksNotRun
 	var noHistory bundlecore.ErrNoHistory
+	var partly checkedInPart
 	switch {
 	case err == nil:
 		// A profile's store with no checkpoint: nothing was locked.
@@ -869,6 +879,9 @@ func verifyKey(result map[string]any, err error) (string, V) {
 		key = "say.verify.history_answers_no_request"
 	case errors.As(err, &errUnlistedKey{}):
 		key = "say.verify.unlisted_key"
+	case errors.As(err, &partly):
+		key = "say.verify.in_part"
+		vals["kinds"] = strings.Join(partly.kinds, ", ")
 	case errors.Is(err, ErrPartial):
 		key = "say.verify.unable"
 	case errors.Is(err, ErrHistoryNotAccepted):

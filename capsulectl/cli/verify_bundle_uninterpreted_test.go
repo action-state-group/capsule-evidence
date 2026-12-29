@@ -30,9 +30,8 @@ func TestVerifyBundleListsAnExtensionItDoesNotReadAndSaysSo(t *testing.T) {
 			"x-vendor-other/1": map[string]interface{}{},
 		}
 	})
-	out, err := invoke(t, "", "verify", "--bundle", path)
-	require.NoError(t, err, out)
-	result := decodeResult(t, out)
+	result, _, err := verifyAsPlugin(t, path)
+	require.NoError(t, err)
 	assert.Equal(t, "VALID", result["verdict"])
 	kinds := map[string]string{}
 	for _, raw := range result["extensions"].([]interface{}) {
@@ -71,7 +70,7 @@ func TestVerifyBundleReadsNoWitnessClaimFromACadenceChain(t *testing.T) {
 		}
 	})
 	result, err := verifyBundleOutput(t, path)
-	require.NoError(t, err)
+	require.ErrorIs(t, err, ErrPartial)
 	witnesses := result["witnesses"].(map[string]interface{})
 	assert.NotEqual(t, "pass", witnesses["status"])
 	assert.Empty(t, witnesses["receipts"])
@@ -139,9 +138,8 @@ func TestVerifyBundleSaysWhatItDidNotCheckInADealFile(t *testing.T) {
 	}
 	for _, held := range []string{"as recorded", "altered"} {
 		path := producedBundle(t, deal(held))
-		out, err := invoke(t, "", "verify", "--bundle", path)
-		require.NoError(t, err, out)
-		result := decodeResult(t, out)
+		result, _, err := verifyAsPlugin(t, path)
+		require.NoError(t, err)
 		assert.Equal(t, "VALID", result["verdict"])
 		assert.Equal(t, unread(shellPath(path))+" Checked: the 1 record this file lists is unchanged since locked.", result["say"])
 	}
@@ -204,9 +202,8 @@ func TestDealLineSaysTheCarriedContentsWereNotChecked(t *testing.T) {
 			"x-deal-v1":             map[string]interface{}{},
 		}
 	})
-	out, err := invoke(t, "", "verify", "--bundle", path)
-	require.NoError(t, err, out)
-	result := decodeResult(t, out)
+	result, _, err := verifyAsPlugin(t, path)
+	require.NoError(t, err)
 	assert.Equal(t, "VALID", result["verdict"])
 	assert.Equal(t, "Not checked: the contents this file carries. If one of them was replaced, this tool does not notice. (2 parts this tool does not read: evidencebook/payloads, x-deal-v1.) For a deal file, run capsulectl deal verify --bundle "+shellPath(path)+", which checks the deal's records (needs capsulectl from actionstate 0.47.0 or newer). Checked: the 1 record this file lists is unchanged since locked.", result["say"])
 }
@@ -250,13 +247,28 @@ func TestDealVerifyNamesThePathAsAShellReadsIt(t *testing.T) {
 	}
 }
 
+// verifyAsPlugin verifies path as a plugin's own verb does, over the core's
+// assessor: the line names what that did not read, and no plugin is run.
+func verifyAsPlugin(t *testing.T, path string) (map[string]interface{}, string, error) {
+	t.Helper()
+	verb := NarrateByOutcome(&cobra.Command{Use: "verify", SilenceUsage: true, SilenceErrors: true, RunE: func(c *cobra.Command, _ []string) error {
+		return VerifyBundleFileWith(c, path, nil)
+	}}, VerifyNarration)
+	verb.Flags().String("bundle", path, "")
+	verb.SetArgs([]string{})
+	var printed bytes.Buffer
+	verb.SetOut(&printed)
+	err := verb.Execute()
+	return decodeResult(t, printed.String()), printed.String(), err
+}
+
 // shellPath is path as the command writes it.
 func shellPath(path string) string {
 	return strings.TrimPrefix(dealVerify(path), "capsulectl deal verify --bundle ")
 }
 
 // A file name a shell would split reads the same in the line and in not_read,
-// through the CLI and through a plugin that passes the path itself.
+// for a plugin that passes the path itself.
 func TestDealCommandQuotesTheFileNameEverywhere(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	raw, err := os.ReadFile(producedBundle(t, func(v map[string]interface{}) {
@@ -273,14 +285,8 @@ func TestDealCommandQuotesTheFileNameEverywhere(t *testing.T) {
 		assert.True(t, strings.HasSuffix(command, quoted), command)
 		assert.Contains(t, verifyNarration(&cobra.Command{}, result, nil).Say, "run "+command+", which checks")
 	}
-	out, err := invoke(t, "", "verify", "--bundle", path)
-	require.NoError(t, err, out)
-	check(out)
-	assert.Contains(t, decodeResult(t, out)["say"], quoted)
-
-	var printed bytes.Buffer
-	plugin := &cobra.Command{}
-	plugin.SetOut(&printed)
-	require.NoError(t, VerifyBundleFileWith(plugin, path, nil))
-	check(printed.String())
+	result, printed, err := verifyAsPlugin(t, path)
+	require.NoError(t, err)
+	check(printed)
+	assert.Contains(t, result["say"], quoted)
 }

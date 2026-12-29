@@ -45,7 +45,7 @@ var ErrBundleInvalid = bundlecore.ErrBundleInvalid
 // no profile unless one is named for its ML-DSA keys. Exit 0 when every claim passes, 3 (ErrPartial) when nothing failed
 // but something is not shown, 1 (ErrBundleInvalid) when a claim failed.
 func verifyBundleFile(c *cobra.Command, path string) error {
-	return VerifyBundleFileWith(c, path, nil)
+	return checkBundleFile(c, path, nil, true)
 }
 
 // VerifyBundleFileWith is verifyBundleFile with an optional factory of readers
@@ -54,6 +54,13 @@ func verifyBundleFile(c *cobra.Command, path string) error {
 // The core's verb passes nil. The ML-DSA keys are c's --trusted-cose-key
 // values and the trusted_cose_keys of the profile c selects, added together.
 func VerifyBundleFileWith(c *cobra.Command, path string, newReader ExtensionReaderFactory) error {
+	return checkBundleFile(c, path, newReader, false)
+}
+
+// checkBundleFile is VerifyBundleFileWith. wholeFile is the core's own verb,
+// which answers for the parts it does not read; a plugin's verb never does, so
+// no plugin is run from inside one.
+func checkBundleFile(c *cobra.Command, path string, newReader ExtensionReaderFactory, wholeFile bool) error {
 	var directory *witness.Directory
 	if directoryPath, _ := c.Flags().GetString("witness-directory"); directoryPath != "" {
 		rows, err := LoadWitnessDirectory(directoryPath)
@@ -90,8 +97,37 @@ func VerifyBundleFileWith(c *cobra.Command, path string, newReader ExtensionRead
 	if env.ReaderError != nil {
 		return env.ReaderError
 	}
+	// A failed check stands as the core's: nothing is handed on.
+	var partly *checkedInPart
+	if wholeFile && verdict != "INVALID" {
+		core := coreChecked(raw)
+		found, err := typedReport(report)
+		if err != nil {
+			return err
+		}
+		kinds := coverage{core: core}.unchecked(found, found)
+		var next string
+		if plugin := pluginOfAll(kinds); plugin != "" {
+			plugins, refused := discoverPluginFor(plugin)
+			if i := slices.IndexFunc(plugins, func(info pluginInfo) bool { return info.Name == plugin }); i >= 0 {
+				return forwardVerify(c, plugins[i], path, raw, core, found)
+			}
+			next = "To check them, install the capsulectl-" + plugin + " plugin: capsulectl plugin install ./capsulectl-" + plugin
+			if err := refusedPluginError(plugin, refused); err != nil {
+				next = SafeError(err)
+			}
+		}
+		// Only a pass is changed: a failed or incomplete check reads as before.
+		if len(kinds) > 0 && verdict == "VALID" && !env.NoHistory {
+			report["verdict"], partly = "INCOMPLETE", &checkedInPart{kinds: kinds, next: next}
+			report["not_read"] = partsNotRead(kinds, path)
+		}
+	}
 	if err := Output(c, report); err != nil {
 		return err
+	}
+	if partly != nil {
+		return partly.answer()
 	}
 	if env.NoHistory {
 		history, _ := report["history"].(map[string]any)
