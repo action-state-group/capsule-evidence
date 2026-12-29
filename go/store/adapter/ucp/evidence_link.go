@@ -23,6 +23,7 @@ import (
 	"github.com/veraison/go-cose"
 
 	"github.com/action-state-group/capsule-evidence/go/store/adapter"
+	"github.com/action-state-group/capsule-evidence/go/store/adapter/internal/ijson"
 )
 
 // The evidence_link extension of agent-action-capsule's design note
@@ -203,13 +204,19 @@ type elCheck struct {
 	// profile is the retained business profile when it is bound to origin.
 	profile *elProfile
 	// recorded inputs, parsed lazily.
-	capsules map[string]wireRawObj[capsuleWire]
-	terms    map[string]jsontext.Value
+	capsules   map[string]wireRawObj[capsuleWire]
+	capsuleIDs map[string]cachedCapsuleID
+	terms      map[string]jsontext.Value
 	// checkout is the held completed checkout of an order, if any.
 	held    *ucpObject
 	mandate *string
 	// mixed is set when an order's records do not all carry one set of names.
 	mixed bool
+}
+
+type cachedCapsuleID struct {
+	id  string
+	err error
 }
 
 func (e *elCheck) add(prop string, st adapter.Status, method, detail string, extra map[string]string) {
@@ -245,17 +252,31 @@ func (e *elCheck) loadProfile() {
 		e.add(PropELProfile, adapter.Fail, methodELProfile, fmt.Sprintf("the profile was retained from %s; the transaction is %s's: it is not used", pin, e.origin), nil)
 		return
 	}
-	if _, err := ijsonDecoder(text); err != nil {
-		e.add(PropELProfile, adapter.Fail, methodELProfile, "the profile is not I-JSON: "+err.Error(), nil)
-		return
-	}
-	ks, err := parseKeySet(text)
-	if err != nil {
-		e.add(PropELProfile, adapter.Fail, methodELProfile, "the profile's keys[] are unreadable: "+err.Error(), nil)
-		return
-	}
-	root, err := parseIJSONObject[elProfileDoc](text)
-	if err != nil {
+	var ks keySet
+	var root *elProfileDoc
+	if jsontext.Value(text).Kind() == '{' {
+		var err error
+		root, err = parseIJSONObject[elProfileDoc](text)
+		if err != nil {
+			e.add(PropELProfile, adapter.Fail, methodELProfile, "the profile is not I-JSON: "+err.Error(), nil)
+			return
+		}
+		ks, err = keySetFromSlice(root.Keys)
+		if err != nil {
+			e.add(PropELProfile, adapter.Fail, methodELProfile, "the profile's keys[] are unreadable: "+err.Error(), nil)
+			return
+		}
+	} else {
+		if _, err := ijson.Parse(text); err != nil {
+			e.add(PropELProfile, adapter.Fail, methodELProfile, "the profile is not I-JSON: "+err.Error(), nil)
+			return
+		}
+		var err error
+		ks, err = parseKeySet(text)
+		if err != nil {
+			e.add(PropELProfile, adapter.Fail, methodELProfile, "the profile's keys[] are unreadable: "+err.Error(), nil)
+			return
+		}
 		root = &elProfileDoc{}
 	}
 	var cfg *elProfileConfigWire
@@ -478,6 +499,18 @@ func (e *elCheck) loadCapsules() {
 	}
 }
 
+func (e *elCheck) capsuleIDFor(uri string, raw jsontext.Value) (string, error) {
+	if e.capsuleIDs == nil {
+		e.capsuleIDs = map[string]cachedCapsuleID{}
+	}
+	if c, ok := e.capsuleIDs[uri]; ok {
+		return c.id, c.err
+	}
+	id, err := computeCapsuleIDRaw(raw)
+	e.capsuleIDs[uri] = cachedCapsuleID{id: id, err: err}
+	return id, err
+}
+
 // peek returns a supplied capsule that recomputes to r, without reporting
 // rows: the rules a record's names choose are known before its rows are.
 func (e *elCheck) peek(r ref) *capsuleWire {
@@ -486,7 +519,7 @@ func (e *elCheck) peek(r ref) *capsuleWire {
 	if !ok || entry.val == nil {
 		return nil
 	}
-	if id, err := computeCapsuleIDRaw(entry.raw); err != nil || id != r.digest || !entry.val.CapsuleID.is(id) {
+	if id, err := e.capsuleIDFor(r.uri, entry.raw); err != nil || id != r.digest || !entry.val.CapsuleID.is(id) {
 		return nil
 	}
 	return entry.val
@@ -496,11 +529,11 @@ func (e *elCheck) peek(r ref) *capsuleWire {
 // capsule cites its terms capsule by digest alone.
 func (e *elCheck) peekByDigest(digest string) *capsuleWire {
 	e.loadCapsules()
-	for _, entry := range e.capsules {
+	for uri, entry := range e.capsules {
 		if entry.val == nil || !entry.val.CapsuleID.is(digest) {
 			continue
 		}
-		if id, err := computeCapsuleIDRaw(entry.raw); err == nil && id == digest {
+		if id, err := e.capsuleIDFor(uri, entry.raw); err == nil && id == digest {
 			return entry.val
 		}
 	}
@@ -529,7 +562,7 @@ func (e *elCheck) resolve(role string, r ref) *capsule {
 	}
 	e.add(PropELResolved, adapter.Pass, methodELResolved, r.uri, x)
 
-	id, err := computeCapsuleIDRaw(entry.raw)
+	id, err := e.capsuleIDFor(r.uri, entry.raw)
 	switch {
 	case err != nil:
 		e.add(PropELCapsuleID, adapter.Fail, methodELCapsuleID, "unresolved link: the capsule's id cannot be recomputed: "+err.Error(), x)

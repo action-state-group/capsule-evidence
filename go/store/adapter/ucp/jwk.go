@@ -9,10 +9,13 @@ import (
 	"crypto/elliptic"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"math/big"
+
+	"github.com/action-state-group/capsule-evidence/go/store/adapter/internal/ijson"
 )
 
 // b64url decodes unpadded base64url strictly: only its alphabet, and the
@@ -59,29 +62,32 @@ type keySet []jwk
 
 // parseKeySet reads a JWK Set ({"keys": [...]}) or a bare keys[] array.
 func parseKeySet(text []byte) (keySet, error) {
-	dec, err := ijsonDecoder(text)
-	if err != nil {
-		return nil, err
-	}
 	var raw wireSlice[wireObj[jwk]]
-	switch dec.PeekKind() {
+	switch jsontext.Value(text).Kind() {
 	case '{':
 		var set jwkSetWire
-		if err := jsonv2.UnmarshalDecode(dec, &set); err != nil {
-			return nil, err
+		if err := jsonv2.Unmarshal(text, &set); err != nil {
+			return nil, ijsonError(text, err)
 		}
 		raw = set.Keys
 	case '[':
-		if err := jsonv2.UnmarshalDecode(dec, &raw); err != nil {
-			return nil, err
+		if err := jsonv2.Unmarshal(text, &raw); err != nil {
+			return nil, ijsonError(text, err)
 		}
 	default:
+		if _, err := ijson.Parse(text); err != nil {
+			return nil, err
+		}
 		return nil, errors.New(`neither a JWK Set nor a keys[] array`)
 	}
+	return keySetFromSlice(raw)
+}
+
+func keySetFromSlice(raw wireSlice[wireObj[jwk]]) (keySet, error) {
 	if !raw.valid {
 		return nil, errors.New(`neither a JWK Set nor a keys[] array`)
 	}
-	var ks keySet
+	ks := make(keySet, 0, len(raw.items))
 	for i, e := range raw.items {
 		if e.val == nil {
 			return nil, fmt.Errorf("keys[%d] is not an object", i)

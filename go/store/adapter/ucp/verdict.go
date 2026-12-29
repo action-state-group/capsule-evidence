@@ -100,7 +100,7 @@ func Judge(raw []byte, policy adapter.TrustPolicy) Judgement {
 		case len(profile) > 0:
 			policy.KeySets[KeySetName] = profile
 		}
-		j.Properties = Adapter{}.Check(raw, policy)
+		j.Properties = checkCheckoutObject(co, policy)
 		if co.Status.val != statusReady {
 			open = append(open, fmt.Sprintf("the checkout's status is %q: only one that is %q can be valid, since this checks before payment", co.Status.val, statusReady))
 		}

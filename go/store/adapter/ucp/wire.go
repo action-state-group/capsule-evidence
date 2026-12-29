@@ -215,7 +215,8 @@ type profileKeysWire struct {
 }
 
 type elProfileDoc struct {
-	UCP wireObj[elProfileUCPWire] `json:"ucp"`
+	Keys wireSlice[wireObj[jwk]]   `json:"keys"`
+	UCP  wireObj[elProfileUCPWire] `json:"ucp"`
 }
 
 type elProfileUCPWire struct {
@@ -331,30 +332,30 @@ type capsuleRefWire struct {
 
 // --- I-JSON decoding and raw-JSON boundary helpers ------------------------
 
-// ijsonDecoder validates raw through ijson.Parse (UTF-8, lone surrogates,
-// duplicate member names, trailing data) and returns a jsontext.Decoder over
-// those validated bytes.
-func ijsonDecoder(raw []byte) (*jsontext.Decoder, error) {
-	if _, err := ijson.Parse(raw); err != nil {
-		return nil, err
+// ijsonError preserves ijson.Parse's exact error text when jsonv2.Unmarshal
+// rejects invalid UTF-8, lone surrogates, duplicate member names, or syntax /
+// trailing data. On valid I-JSON inputs jsonv2.Unmarshal enforces all of those
+// rules in a single pass without building a throwaway map[string]any tree.
+func ijsonError(raw []byte, err error) error {
+	if _, ierr := ijson.Parse(raw); ierr != nil {
+		return ierr
 	}
-	return jsontext.NewDecoder(bytes.NewReader(raw)), nil
+	return err
 }
 
 // parseIJSONObject validates raw as I-JSON and decodes its top-level JSON
 // object into T using exact, case-sensitive member matching. It returns
 // errNotObject when raw is valid I-JSON whose top-level value is not an object.
 func parseIJSONObject[T any](raw []byte) (*T, error) {
-	dec, err := ijsonDecoder(raw)
-	if err != nil {
-		return nil, err
-	}
-	if dec.PeekKind() != '{' {
+	if jsontext.Value(raw).Kind() != '{' {
+		if _, err := ijson.Parse(raw); err != nil {
+			return nil, err
+		}
 		return nil, errNotObject
 	}
 	var v T
-	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
-		return nil, err
+	if err := jsonv2.Unmarshal(raw, &v); err != nil {
+		return nil, ijsonError(raw, err)
 	}
 	return &v, nil
 }
@@ -364,20 +365,19 @@ func parseUCPObject(raw []byte) (*ucpObject, error) {
 	if err != nil {
 		return nil, err
 	}
-	obj.raw = jsontext.Value(raw).Clone()
+	obj.raw = jsontext.Value(raw)
 	return obj, nil
 }
 
 func parseIJSONString(raw []byte) (string, bool) {
-	dec, err := ijsonDecoder(raw)
-	if err != nil || dec.PeekKind() != '"' {
+	if jsontext.Value(raw).Kind() != '"' {
 		return "", false
 	}
-	tok, err := dec.ReadToken()
-	if err != nil {
+	var s string
+	if err := jsonv2.Unmarshal(raw, &s); err != nil {
 		return "", false
 	}
-	return tok.String(), true
+	return s, true
 }
 
 // firstExtraKey returns the first member name present in an embedded unknown
@@ -406,19 +406,6 @@ func jcsRaw(raw []byte) ([]byte, error) {
 		return nil, err
 	}
 	return ijson.JCS(v)
-}
-
-func jcsWithoutKey(raw []byte, omit string) ([]byte, error) {
-	v, err := ijson.Parse(raw)
-	if err != nil {
-		return nil, err
-	}
-	m, ok := v.(map[string]any)
-	if !ok {
-		return nil, errNotObject
-	}
-	delete(m, omit)
-	return ijson.JCS(m)
 }
 
 func computeCapsuleIDRaw(raw []byte) (string, error) {

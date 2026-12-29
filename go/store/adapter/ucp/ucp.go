@@ -82,11 +82,15 @@ func (Adapter) Check(raw []byte, policy adapter.TrustPolicy) []adapter.PropertyR
 	if err == nil && obj.CheckoutID.present() {
 		return append(asReports(CheckOrder, checkOrderBody(obj, policy)), evidenceLinkReports(obj, policy.Pin(PinKeysOrigin), policy, false)...)
 	}
-	out := asReports(CheckCheckout, checkCheckout(obj, err, policy))
-	if err == nil {
-		out = append(out, evidenceLinkReports(obj, policy.Pin(PinKeysOrigin), policy, false)...)
+	if err != nil {
+		return asReports(CheckCheckout, checkCheckout(nil, err, policy))
 	}
-	return out
+	return checkCheckoutObject(obj, policy)
+}
+
+func checkCheckoutObject(obj *ucpObject, policy adapter.TrustPolicy) []adapter.PropertyResult {
+	out := asReports(CheckCheckout, checkCheckout(obj, nil, policy))
+	return append(out, evidenceLinkReports(obj, policy.Pin(PinKeysOrigin), policy, false)...)
 }
 
 // bodyEvidenceLink reads the extension's member from a message body, which is

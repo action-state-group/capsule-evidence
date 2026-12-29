@@ -134,6 +134,10 @@ func validate(order bool, raw []byte) (ok bool, reason string, err error) {
 	if perr != nil {
 		return false, "not I-JSON: " + perr.Error(), nil
 	}
+	return validateValue(order, v)
+}
+
+func validateValue(order bool, v any) (ok bool, reason string, err error) {
 	schemaOnce.Do(loadSchemas)
 	if schemaErr != nil {
 		return false, "", schemaErr

@@ -200,4 +200,23 @@ func TestWireEdgePins(t *testing.T) {
 			})
 		}
 	})
+
+	t.Run("single-pass jsonv2 decode preserves exact ijson error text", func(t *testing.T) {
+		for _, tc := range []struct {
+			name   string
+			raw    []byte
+			detail string
+		}{
+			{"nested duplicate in unknown member", []byte(`{"id":"chk_1","extra":{"a":1,"a":2}}`), `not I-JSON: duplicate member "a"`},
+			{"lone surrogate in unknown member", []byte(`{"id":"chk_1","extra":"\ud800"}`), "not I-JSON: lone high surrogate escape at offset 23"},
+			{"trailing data after object", []byte(`{"id":"chk_1"} {}`), "not I-JSON: trailing data after the JSON value"},
+			{"invalid UTF-8 in unknown member", []byte("{\"id\":\"chk_1\",\"extra\":\"\xff\"}"), "not I-JSON: not valid UTF-8"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				row := pinFindRow(t, ad.Check(tc.raw, adapter.TrustPolicy{}), ucp.PropCheckoutSchema, "")
+				assert.Equal(t, adapter.Fail, row.Status)
+				assert.Equal(t, tc.detail, row.Detail)
+			})
+		}
+	})
 }

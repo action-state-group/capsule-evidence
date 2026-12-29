@@ -13,6 +13,7 @@ import (
 	"regexp"
 
 	"github.com/action-state-group/capsule-evidence/go/store/adapter"
+	"github.com/action-state-group/capsule-evidence/go/store/adapter/internal/ijson"
 )
 
 // The §3(e) properties of the AP2-signed checkout, in declaration order.
@@ -77,8 +78,11 @@ func checkCheckout(co *ucpObject, parseErr error, policy adapter.TrustPolicy) []
 	}
 	methodSchema := checkoutSchemaMethod(co, policy)
 
+	// Parse co.raw once for both schema validation and JCS(checkout - ap2).
+	parsedCheckout, _ := ijson.Parse(co.raw)
+
 	// ucp.checkout.schema
-	if ok, why, err := validate(false, co.raw); err != nil {
+	if ok, why, err := validateValue(false, parsedCheckout); err != nil {
 		r.add(PropCheckoutSchema, adapter.NotChecked, methodSchema, "schemas unavailable: "+err.Error())
 	} else if ok {
 		r.add(PropCheckoutSchema, adapter.Pass, methodSchema, "")
@@ -139,7 +143,14 @@ func checkCheckout(co *ucpObject, parseErr error, policy adapter.TrustPolicy) []
 	case keyRow.Status != adapter.Pass:
 		r.add(PropMASignature, adapter.NotChecked, sigMethod, "no usable key for kid "+quote(kid))
 	default:
-		canon, err := jcsWithoutKey(co.raw, "ap2")
+		var canon []byte
+		var err error
+		if m, ok := parsedCheckout.(map[string]any); ok {
+			delete(m, "ap2")
+			canon, err = ijson.JCS(m)
+		} else {
+			err = errNotObject
+		}
 		switch {
 		case err != nil:
 			r.add(PropMASignature, adapter.NotChecked, sigMethod, "RFC 8785: "+err.Error())
