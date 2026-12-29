@@ -478,7 +478,9 @@ class CadenceConfig:
     with every cadence checkpoint; ``witnesses`` is the witness directory
     receipts are verified under (a ``witnesses.json`` mapping; ``None``
     trusts no witness). ``pad_bucket`` pads the cadence log to a multiple of
-    that many entries per tick (at most 1024; 0 is 1). ``ended`` is the
+    that many entries per tick (at most 1024; 0 is 1). It pads only the ticks
+    of a shelf that is not yet a log of book facts (:meth:`Cadence.migrate`):
+    a stamp is never padded, so on such a log it does nothing. ``ended`` is the
     profile's predicate: whether a log has ended. It must not call the shelf.
     ``status`` gives each book's profile and fact values once the shelf is a
     log of book facts (:meth:`Cadence.migrate`): called with the book id and
