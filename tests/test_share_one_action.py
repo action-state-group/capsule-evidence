@@ -807,3 +807,38 @@ def test_an_armed_answer_route_dispatches_nothing(lab, servers):
         servers.pay()
     assert refused.value.code == 409
     assert (payments(lab), records(lab)) == (1, 1 + 1)  # the app's and the inspector's
+
+
+NAMES_AN_OPERATOR = """
+from one_action import record_for
+
+record_for("acct-1")("shop-agent", "pay", "ref-1", operator="Acme Ltd")
+"""
+
+STUBBED_CHECK = """
+import sys
+
+import one_action
+
+record = {} if sys.argv[1] == "missing" else {"operator": sys.argv[1]}
+one_action.check = lambda path: {"verdict": "VALID"}
+one_action.read = lambda path: {"records": [record]}
+one_action.main(["check"])
+"""
+
+
+def test_the_server_recorder_takes_the_operator(lab):
+    lab.setup()
+    (lab.app / "pay.py").write_text(NAMES_AN_OPERATOR)
+    assert "Recorded pay for shop-agent" in lab.run("pay.py")
+    assert "VALID" in lab.run("-m", "one_action", "prepare")
+    out = lab.run("-m", "one_action", "check")
+    assert "VALID" in out and "not given" not in out
+
+
+def test_check_says_not_given_for_an_empty_operator_only(lab):
+    lab.setup()
+    (lab.app / "stub.py").write_text(STUBBED_CHECK)
+    assert "operator: not given" in lab.run("stub.py", "")
+    for named in ("Acme Ltd", "missing"):
+        assert "not given" not in lab.run("stub.py", named)

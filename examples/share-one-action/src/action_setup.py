@@ -94,9 +94,9 @@ After success before returning:
 if os.getenv("ONE_ACTION_HOME"):
     note(agent_id, "operation", ref)
 
-To name the organisation accountable for the app, write the line as note(agent_id, "operation", ref, operator=name), where name comes from your app's own configuration. The name goes into the record, and so to whoever receives it. Without it the record names no operator.
+Keep the original return. Continue to step 2 for the READY check.
 
-Keep the original return. Continue to step 2 for the READY check."""
+To name the organisation accountable for the app, write the line as note(agent_id, "operation", ref, operator=name), where name comes from your app's own configuration. The name goes into the record, and so to whoever receives it. Without it the record names no operator."""
 
 
 def main():

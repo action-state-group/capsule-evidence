@@ -435,7 +435,7 @@ def answer_armed():
 
 
 def record_for(account):
-    def note(agent_id, action, reference):
+    def note(agent_id, action, reference, *, operator=""):
         try:
             with write_lock():
                 folder = HOME / "later" if GOOD.exists() else HOME
@@ -452,6 +452,7 @@ def record_for(account):
                     {"reference": reference},
                     None,
                     owner=account,
+                    operator=operator,
                     traced=traced,
                     folder=folder,
                 )
