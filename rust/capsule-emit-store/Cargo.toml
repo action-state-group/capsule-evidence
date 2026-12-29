@@ -35,10 +35,10 @@ ciborium = "0.2"
 # checks of the Checkpointed Local Log material. Its types are those of one
 # checkpointed-local-log line, and a store type of another line does not satisfy
 # its bounds, so every crate in the workspace requires the same versions.
-evidence-request = { version = "0.15.0", default-features = false, features = ["cll"] }
+evidence-request = { version = "0.16.0", default-features = false, features = ["cll"] }
 # AAC's witness receipt verifier (`witness`, feature `strict`): the served
 # summary counts a checkpoint witnessed only on a receipt it verifies.
-agent-action-capsule = { version = "0.26.0", default-features = false, features = ["strict"] }
+agent-action-capsule = { version = "0.27.0", default-features = false, features = ["strict"] }
 # The `shelf` feature's dependencies (module `shelf`): the shelf's SQLite file
 # (the same rusqlite line checkpointed-local-log's and the artifact store's
 # `sqlite` features use), the artifact store that keeps every book's
