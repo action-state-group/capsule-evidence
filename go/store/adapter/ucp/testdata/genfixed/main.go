@@ -4,7 +4,7 @@
 // outputs of package ucp. Run explicitly in a checkout of the pinned release
 // tag (go/v0.19.0), never from `go test`:
 //
-//	git worktree add --detach /tmp/ucp-v0190 go/v0.19.0
+//	mkdir -p /tmp/ucp-v0190 && git archive go/v0.19.0 | tar -x -C /tmp/ucp-v0190
 //	cd /tmp/ucp-v0190/go && go run ./store/adapter/ucp/testdata/genfixed -out <repo>/go/store/adapter/ucp/testdata/fixed
 //
 // Note: Go's crypto/mldsa.PrivateKey.Sign uses hedged signing (the io.Reader

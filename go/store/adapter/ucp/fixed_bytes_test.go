@@ -20,7 +20,7 @@ import (
 // Inputs and expected outputs under testdata/fixed/ are generated separately
 // in a checkout of the pinned release tag (go/v0.19.0) by:
 //
-//	git worktree add --detach /tmp/ucp-v0190 go/v0.19.0
+//	mkdir -p /tmp/ucp-v0190 && git archive go/v0.19.0 | tar -x -C /tmp/ucp-v0190
 //	cd /tmp/ucp-v0190/go && go run ./store/adapter/ucp/testdata/genfixed -out <repo>/go/store/adapter/ucp/testdata/fixed
 //
 // These tests only read those files and never rewrite them.
