@@ -146,7 +146,7 @@ func (h *httpRequest) pathQuery() (path, query string, hasQuery bool, err error)
 // component with parameters, or a derived component other than these, is
 // not supported.
 func (h *httpRequest) componentValue(c httpsig.Item) (string, error) {
-	name, _ := c.Val.(string)
+	name, _ := c.Val.AsString()
 	if len(c.Params) > 0 {
 		return "", fmt.Errorf("component %q has parameters, which this verifier does not support", name)
 	}
@@ -334,7 +334,7 @@ func ucpAgentOrigin(h *httpRequest) (string, error) {
 		if m.Key != "profile" || m.IsList {
 			continue
 		}
-		s, ok := m.Item.Val.(string)
+		s, ok := m.Item.Val.AsString()
 		if !ok {
 			return "", errors.New("UCP-Agent profile is not a string")
 		}
@@ -369,7 +369,7 @@ func digestRow(h *httpRequest) adapter.PropertyResult {
 		if m.Key != "sha-256" || m.IsList {
 			continue
 		}
-		got, ok := m.Item.Val.([]byte)
+		got, ok := m.Item.Val.AsBytes()
 		if !ok {
 			break
 		}
@@ -441,7 +441,7 @@ func checkLabel(h *httpRequest, label string, in httpsig.Member, sigs map[string
 
 	// ucp.webhook.key
 	kidV, _ := in.Param("keyid")
-	kid, _ := kidV.(string)
+	kid, _ := kidV.AsString()
 	var pub crypto.PublicKey
 	var keyRow adapter.PropertyResult
 	switch {
@@ -459,13 +459,13 @@ func checkLabel(h *httpRequest, label string, in httpsig.Member, sigs map[string
 
 	// ucp.webhook.signature
 	tagV, _ := in.Param("tag")
-	tag, _ := tagV.(string)
+	tag, _ := tagV.AsString()
 	algName, hash := httpSigAlg(pub)
 	sm := methodWebhookSignature(algName)
 	sigMember, haveSig := sigs[label]
 	var sigBytes []byte
 	if haveSig && !sigMember.IsList {
-		sigBytes, _ = sigMember.Item.Val.([]byte)
+		sigBytes, _ = sigMember.Item.Val.AsBytes()
 	}
 	switch {
 	case tag != "" && tag != "web-bot-auth":
@@ -483,9 +483,11 @@ func checkLabel(h *httpRequest, label string, in httpsig.Member, sigs map[string
 	case algName == "":
 		add(PropWebhookSignature, adapter.NotChecked, sm, at+"the key's curve is not one this verifier implements for RFC 9421")
 	default:
-		if a, ok := in.Param("alg"); ok && a != algName {
-			add(PropWebhookSignature, adapter.Fail, sm, fmt.Sprintf("%salg parameter %v does not match the key (%s)", at, a, algName))
-			break
+		if a, ok := in.Param("alg"); ok {
+			if s, isStr := a.AsString(); !isStr || s != algName {
+				add(PropWebhookSignature, adapter.Fail, sm, fmt.Sprintf("%salg parameter %v does not match the key (%s)", at, a, algName))
+				break
+			}
 		}
 		if tag == "web-bot-auth" {
 			jk, _, _ := mustKeySet(policy).lookup(kid)
@@ -511,7 +513,7 @@ func checkLabel(h *httpRequest, label string, in httpsig.Member, sigs map[string
 func collectComponents(h *httpRequest, in httpsig.Member) (names, missing []string, values map[string]string, dup bool, unsupported error) {
 	values = map[string]string{}
 	for _, c := range in.Inner {
-		name, ok := c.Val.(string)
+		name, ok := c.Val.AsString()
 		if !ok {
 			unsupported = errors.New("a component identifier is not a string")
 			continue
@@ -565,8 +567,8 @@ func mustKeySet(policy adapter.TrustPolicy) keySet {
 func signatureBase(in httpsig.Member, values map[string]string) (string, error) {
 	var b strings.Builder
 	for _, c := range in.Inner {
-		name := c.Val.(string)
-		id, err := httpsig.SerializeBare(name)
+		name, _ := c.Val.AsString()
+		id, err := httpsig.SerializeBare(httpsig.StringValue(name))
 		if err != nil {
 			return "", err
 		}

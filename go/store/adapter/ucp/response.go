@@ -100,7 +100,7 @@ func responseLabel(h *httpRequest, label string, in httpsig.Member, sigs map[str
 	sm, ok := sigs[label]
 	var sig []byte
 	if ok && !sm.IsList {
-		sig, _ = sm.Item.Val.([]byte)
+		sig, _ = sm.Item.Val.AsBytes()
 	}
 	if sig == nil {
 		return res(adapter.NotPresent, "", "no Signature byte sequence for this label")
@@ -114,8 +114,10 @@ func responseLabel(h *httpRequest, label string, in httpsig.Member, sigs map[str
 			return res(adapter.Fail, "", "signature_invalid: "+c+" is not covered")
 		}
 	}
-	if tagV, _ := in.Param("tag"); tagV != nil && tagV != "web-bot-auth" {
-		return res(adapter.NotChecked, "", "the tag is not one UCP defines or accepts")
+	if tagV, ok := in.Param("tag"); ok {
+		if s, isStr := tagV.AsString(); !isStr || s != "web-bot-auth" {
+			return res(adapter.NotChecked, "", "the tag is not one UCP defines or accepts")
+		}
 	}
 	if unsupported != nil {
 		return res(adapter.NotChecked, "", unsupported.Error())
@@ -124,7 +126,7 @@ func responseLabel(h *httpRequest, label string, in httpsig.Member, sigs map[str
 		return res(adapter.Fail, "", "a component is covered twice (RFC 9421 §2.5)")
 	}
 	kidV, _ := in.Param("keyid")
-	kid, _ := kidV.(string)
+	kid, _ := kidV.AsString()
 	if kid == "" {
 		return res(adapter.Fail, "", "Signature-Input has no keyid")
 	}
@@ -143,8 +145,10 @@ func responseLabel(h *httpRequest, label string, in httpsig.Member, sigs map[str
 	if d := digestRow(h); d.Status != adapter.Pass {
 		return res(adapter.Fail, alg, d.Detail)
 	}
-	if a, ok := in.Param("alg"); ok && a != alg {
-		return res(adapter.Fail, alg, "the alg parameter does not match the key")
+	if a, ok := in.Param("alg"); ok {
+		if s, isStr := a.AsString(); !isStr || s != alg {
+			return res(adapter.Fail, alg, "the alg parameter does not match the key")
+		}
 	}
 	base, err := signatureBase(in, values)
 	if err != nil {
