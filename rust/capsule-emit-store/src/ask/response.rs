@@ -154,7 +154,18 @@ pub fn record_response(
         });
     }
     let digest = sha256_hex(reply);
-    let parsed = match parse_reply(reply, binding) {
+    let mut unread = false;
+    let read = match parse_reply(reply, binding) {
+        Err(e) => match without_unread_detail(reply, binding) {
+            Some(refusal) => {
+                unread = true;
+                Ok(refusal)
+            }
+            None => Err(e),
+        },
+        parsed => parsed,
+    };
+    let parsed = match read {
         Ok(parsed) => parsed,
         Err(e) => {
             let why = AskError::Invalid(format!("reply: {e}"));
@@ -171,7 +182,7 @@ pub fn record_response(
     };
     let carried = carried_receipts(reply, binding, anchor)?;
     let sent = sent_request(book, request_record_id)?;
-    let statement = match verify_reply(&sent, &parsed, keys, &carried) {
+    let mut statement = match verify_reply(&sent, &parsed, keys, &carried) {
         Ok(statement) => statement,
         Err(why) => {
             return Err(if claims_an_answer(reply, binding) {
@@ -181,6 +192,9 @@ pub fn record_response(
             })
         }
     };
+    if unread {
+        statement.insert("unread".into(), json!(["detail"]));
+    }
     let entry = Entry {
         record_type: record_types::RESPONSE.into(),
         epistemic_type: EpistemicType::ObservedEvent,
@@ -192,6 +206,23 @@ pub fn record_response(
     };
     let seal = book.seal_outcome(request_record_id, &entry, Some(reply))?;
     sealed_outcome(seal, &sent.digest)
+}
+
+/// A refusal whose `detail` is not a text string, read as the refusal without
+/// it; `detail` is outside the signed members (profile §6.3).
+fn without_unread_detail(reply: &[u8], binding: Binding) -> Option<Reply> {
+    let Value::Object(mut members) = decoded_reply(reply, binding)? else {
+        return None;
+    };
+    if members.contains_key("artifact_digest") || members.get("detail")?.is_string() {
+        return None;
+    }
+    members.remove("detail");
+    let octets = serde_json::to_vec(&members).ok()?;
+    match parse_reply(&octets, Binding::Json) {
+        Ok(refusal @ Reply::Refusal(_)) => Some(refusal),
+        _ => None,
+    }
 }
 
 /// The `profile` member of a recorded request, `None` when it has none.
