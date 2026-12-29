@@ -61,3 +61,20 @@ func TestAnInlineHeaderBesideASaltedInputIsVerified(t *testing.T) {
 	}
 	t.Fatalf("the inline header of %s is not verified", record.RecordID)
 }
+
+func TestADisclosureUnderAMarkedInputIsNotAHeader(t *testing.T) {
+	for data, want := range map[string]bool{
+		`{}`: false,
+		`{"model_attestation":{"compute_attestation":{"agent_input_digest":"ab"}}}`:                              false,
+		`{"model_attestation":{"compute_attestation":{"agent_input_commitment":"salted-pair/1"}}}`:               true,
+		`{"model_attestation":{"compute_attestation":{"agent_input_commitment":"a mark from a later release"}}}`: true,
+	} {
+		decoded, err := decodeJSON([]byte(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := marksAgentInput(jsonNode{value: decoded}); got != want {
+			t.Errorf("%s: %v", data, got)
+		}
+	}
+}

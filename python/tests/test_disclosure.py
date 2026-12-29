@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
+from agent_action_capsule.canonical import json_digest
 
 import capsule_evidence
 from capsule_evidence import DisclosureError, build_disclosure_envelope
@@ -107,3 +108,17 @@ def test_a_value_that_cannot_be_canonicalized_is_named(value):
         build_disclosure_envelope(capsule, agent_input={"q": value})
     assert json.dumps({"q": 1})  # the committed value itself still discloses
     assert build_disclosure_envelope(capsule, agent_input={"q": 1})["disclosures"] == {"agent_input": {"q": 1}}
+
+
+@pytest.mark.parametrize(
+    "mark,match", [("salted-pair/2", "disclosure_unchecked"), ("salted-pair/1", "not the salted pair")]
+)
+def test_a_marked_field_is_refused_by_its_mark(mark, match):
+    value = {"n": 1}
+    capsule = {
+        "model_attestation": {
+            "compute_attestation": {"agent_input_digest": json_digest(value), "agent_input_commitment": mark}
+        }
+    }
+    with pytest.raises(DisclosureError, match=match):
+        build_disclosure_envelope(capsule, agent_input=value)

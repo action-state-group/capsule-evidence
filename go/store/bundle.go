@@ -38,6 +38,13 @@ const (
 // HeaderMember is the AAC disclosure member that carries a record header.
 const HeaderMember = "agent_input"
 
+// marksAgentInput reports whether a bundle record marks how its
+// agent_input_digest was taken: what is disclosed under it is then not read as
+// its header.
+func marksAgentInput(record jsonNode) bool {
+	return record.get("model_attestation").get("compute_attestation").has("agent_input_commitment")
+}
+
 // Bundle extension keys this package writes. Extensions are integrity-covered
 // by the bundle digest and uninterpreted by the neutral bundle verifier.
 const (
@@ -1114,7 +1121,7 @@ func verifyBundle(data []byte, publicKeys [][]byte) (VerifiedBundle, error) {
 			if err == nil && peer.CapsuleOK {
 				peer.Header, peer.HeaderVerified = &parsed, true
 			}
-		} else if header := tree.get("disclosures").get(id).get(HeaderMember); header.present() && matched[id] && !record.get("model_attestation").get("compute_attestation").has("agent_input_commitment") {
+		} else if header := tree.get("disclosures").get(id).get(HeaderMember); header.present() && matched[id] && !marksAgentInput(record) {
 			raw, err := header.canonical()
 			if err != nil {
 				return out, fmt.Errorf("%w: disclosed header: %v", ErrInvalid, err)

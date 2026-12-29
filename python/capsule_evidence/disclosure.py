@@ -91,6 +91,13 @@ def build_disclosure_envelope(
         except (FloatInDigestError, TypeError, ValueError) as err:
             raise DisclosureError(f"{member} value cannot be canonicalized: {err}") from exc
         stored = (capsule.get("model_attestation") or {}).get("compute_attestation", {}).get(digest_field)
+        if code == "disclosure_unchecked":
+            raise DisclosureError(
+                f"{member} is sealed in a form this reader does not know, so it was not compared "
+                "(disclosure_unchecked)"
+            ) from exc
+        if computed == stored:
+            raise DisclosureError(f"{member} is not the salted pair its record commits to") from exc
         raise DisclosureError(
             f"{member} does not match the committed digest "
             f"(computed {computed}, capsule has {stored}) — "
