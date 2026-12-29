@@ -169,6 +169,17 @@ class DaprAgentsCapsuleEmitter(CapsuleEmitterBase):
         self._app_id = app_id
         self._workflow_instance_id = workflow_instance_id
 
+    def _emit_refusal(
+        self, action: str, tool_input: Any, reason: str | None, *, verdict: str = "blocked",
+        extra_compute: dict[str, Any], **emit: Any,
+    ) -> EmitResult:
+        """A refusal with its call id where this adapter's records keep it, in the extension."""
+        rest = dict(extra_compute)
+        call_id = rest.pop(self.CALL_ID_KEY, None)
+        if call_id is not None:
+            rest.update(self._dapr_ext(action, tool_call_id=call_id))
+        return super()._emit_refusal(action, tool_input, reason, verdict=verdict, extra_compute=rest, **emit)
+
     def _dapr_ext(
         self,
         tool_name: str,

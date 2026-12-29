@@ -54,7 +54,22 @@ _STATUS: dict[str, str] = {
 
 #: Where the adapters seal the framework's id of a call, under a name of that framework
 #: alone. Not ``tool_call_id``, which a refusal has from an adapter with no name of its own.
-_CALL_ID_KEYS = ("openai_tool_call_id", "adk_function_call_id")
+_CALL_ID_KEYS = ("openai_tool_call_id", "adk_function_call_id", "inspect_tool_call_id")
+
+
+def _framework_call_id(ca: dict) -> tuple[str, str] | None:
+    """The call's id with the framework it belongs to: Dapr Agents keeps it in its extension."""
+    ext = ca.get("dapr_agents")
+    found = [(key, ca.get(key)) for key in _CALL_ID_KEYS]
+    found.append(("dapr_agents", ext.get("tool_call_id") if isinstance(ext, dict) else None))
+    return next(((key, value) for key, value in found if isinstance(value, str) and value), None)
+
+
+def _tool(ca: dict) -> object:
+    """The tool as the record names it beside its action: Inspect's action is the same for
+    every tool, and Dapr Agents' action is cut at a ``/`` in the row's."""
+    ext = ca.get("dapr_agents")
+    return _id_text(ca.get("inspect_tool_name") or (ext.get("tool_name") if isinstance(ext, dict) else "") or "")
 
 
 def _category(effect_type: str, chain_relation: str | None, disp_decision: str) -> str:
@@ -172,8 +187,8 @@ def _row(cap: dict, verify_ok: bool | None = None) -> dict:
         "call_id": _id_text(ca.get("openai_tool_call_id") or ""),
         "app_refusal": ca.get("refusal_stated_by") == "application",
         # With its key: another framework's id is another call.
-        "framework_call_id": next(
-            ((key, ca[key]) for key in _CALL_ID_KEYS if isinstance(ca.get(key), str) and ca[key]), None),
+        "framework_call_id": _framework_call_id(ca),
+        "tool": _tool(ca) or action,
         "openai_view": (
             (ca.get("openai_span_id"), ca.get("openai_surface")) if ca.get("runtime") == "openai-agents" else None
         ),
@@ -378,6 +393,14 @@ def _same_tool(one: dict, other: dict) -> bool:
     )
 
 
+def _same_call_tool(one: dict, other: dict) -> bool:
+    """:func:`_same_tool`, except for Dapr Agents and Inspect: there the tool is the one the
+    record names, matched whole, where ``pay`` and ``admin.pay`` are two tools."""
+    if one["framework_call_id"][0] in ("dapr_agents", "inspect_tool_call_id"):
+        return all(one[key] == other[key] for key in ("operator", "developer", "tool"))
+    return _same_tool(one, other)
+
+
 def _ran_after(rows: list[dict], at: int) -> dict | None:
     """The last later record that shows the call running which the application says it refused."""
     refusal = rows[at]
@@ -385,7 +408,7 @@ def _ran_after(rows: list[dict], at: int) -> dict | None:
         row for row in reversed(rows[at + 1:])
         if refusal["framework_call_id"] and row["framework_call_id"] == refusal["framework_call_id"]
         and row["verify_ok"] is not False and not row["unseen"] and not row["is_refusal"]
-        and row["effect_status"] != _STATUS["planned"] and _same_tool(row, refusal)
+        and row["effect_status"] != _STATUS["planned"] and _same_call_tool(row, refusal)
     ), None)
 
 

@@ -525,6 +525,9 @@ it (see
 | `sqlite` | One SQLite file, which may also hold a CLL SQLite log in its own tables | Yes |
 | legacy ledger | The flat ledger `seal()` writes, with [capability limits](#capability-limits); exempt from interop ([legacy-ledger.md](legacy-ledger.md)) | No |
 
+The MySQL store does not support MariaDB: it locks rows with `FOR SHARE`, which
+MariaDB does not parse.
+
 Data written by any language opens in the others:
 
 - **`jsonl`**: each line is the JSON text of the record, terminated by `\n`, keys
