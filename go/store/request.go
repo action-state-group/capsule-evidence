@@ -1061,6 +1061,10 @@ func (b *Book) ReplyOctets(ctx context.Context, responseRecordID string) ([]byte
 // refusal without it. detail is outside the signed members (profile §6.3), so
 // the signature is still checked over everything it covers.
 func withoutUnreadDetail(reply Message) (Reply, bool) {
+	// Strictly first, as the other two stores do: in CBOR, deterministic encoding.
+	if cleanFields(reply) == nil {
+		return Reply{}, false
+	}
 	value, err := evidencerequest.Decode(reply)
 	members, ok := value.(map[string]any)
 	if err != nil || !ok || members["artifact_digest"] != nil {
