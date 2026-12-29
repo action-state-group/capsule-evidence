@@ -82,7 +82,8 @@ func refuse(reason, file, format string, args ...interface{}) error {
 // (the launcher could not be resolved, the schema could not be read) is
 // "unreadable".
 func asRefusal(err error) *PresentationRefusal {
-	if r, ok := err.(*PresentationRefusal); ok {
+	var r *PresentationRefusal
+	if errors.As(err, &r) {
 		return r
 	}
 	return &PresentationRefusal{Reason: "unreadable", Detail: err.Error()}
@@ -111,11 +112,80 @@ type PluginPresentationFile struct {
 type PresentationModule struct {
 	ID         string
 	TrustClass string
-	Manifest   map[string]interface{}
-	Script     *PresentationFile
-	Styles     []PresentationFile
-	Wording    *PresentationFile
-	Plugin     string
+	Manifest   map[string]interface{} //nolint:antislop // exported field kept, page builders read it; typed form Document
+	// Document is the manifest, typed.
+	Document PresentationManifest
+	Script   *PresentationFile
+	Styles   []PresentationFile
+	Wording  *PresentationFile
+	Plugin   string
+}
+
+// PresentationManifest is an aac.presentation-manifest/v0. Its schema, which
+// a manifest passes before it is read, allows no member that is not here.
+type PresentationManifest struct {
+	SpecVersion     string                   `json:"spec_version"`
+	ID              string                   `json:"id"`
+	PresentationAPI string                   `json:"presentation_api"`
+	RuntimeMin      string                   `json:"runtime_min"`
+	TrustClass      string                   `json:"trust_class"`
+	Requires        PresentationRequires     `json:"requires"`
+	Forbids         *PresentationForbids     `json:"forbids,omitempty"`
+	Audiences       []string                 `json:"audiences"`
+	Formats         []string                 `json:"formats"`
+	Fallback        bool                     `json:"fallback"`
+	Priority        json.Number              `json:"priority,omitempty"`
+	Executable      *PresentationExecutable  `json:"executable,omitempty"`
+	Declarative     *PresentationDeclarative `json:"declarative,omitempty"`
+}
+
+// PresentationRequires is the bundles a module shows.
+type PresentationRequires struct {
+	BundleKind string   `json:"bundle_kind"`
+	Profiles   []string `json:"profiles,omitempty"`
+	Extensions *struct {
+		Required []string `json:"required"`
+	} `json:"extensions,omitempty"`
+}
+
+// PresentationForbids is the bundles a module does not show.
+type PresentationForbids struct {
+	Profiles   []string `json:"profiles,omitempty"`
+	Extensions []string `json:"extensions,omitempty"`
+}
+
+// PresentationExecutable is a trusted-executable module's carrier and pins.
+type PresentationExecutable struct {
+	Carrier       string   `json:"carrier"`
+	ScriptSHA256  string   `json:"script_sha256,omitempty"`
+	StyleSHA256   []string `json:"style_sha256,omitempty"`
+	WordingSHA256 string   `json:"wording_sha256,omitempty"`
+}
+
+// PresentationDeclarative is a declarative module's body.
+type PresentationDeclarative struct {
+	Renderer      string              `json:"renderer"`
+	WordingSHA256 string              `json:"wording_sha256"`
+	Fields        []PresentationField `json:"fields"`
+}
+
+// PresentationField is one field a declarative module shows.
+type PresentationField struct {
+	Level          string               `json:"level"`
+	Member         string               `json:"member,omitempty"`
+	Source         string               `json:"source"`
+	Kind           string               `json:"kind"`
+	LabelKey       string               `json:"label_key"`
+	ValueKeyPrefix string               `json:"value_key_prefix,omitempty"`
+	Columns        []PresentationColumn `json:"columns,omitempty"`
+}
+
+// PresentationColumn is one column of a rows field.
+type PresentationColumn struct {
+	Source         string `json:"source"`
+	Kind           string `json:"kind"`
+	LabelKey       string `json:"label_key"`
+	ValueKeyPrefix string `json:"value_key_prefix,omitempty"`
 }
 
 // PresentationFile is one file of a module, as read and hashed.
@@ -154,7 +224,8 @@ func loadPresentations(info pluginInfo) ([]PresentationModule, error) {
 	for i, p := range info.Presentations {
 		m, err := loadPresentation(dir, p)
 		if err != nil {
-			if r, ok := err.(*PresentationRefusal); ok {
+			var r *PresentationRefusal
+			if errors.As(err, &r) {
 				r.Detail = fmt.Sprintf("presentation %d: %s", i, r.Detail)
 			}
 			return nil, err
@@ -198,25 +269,25 @@ func loadPresentation(dir string, p PluginPresentation) (PresentationModule, err
 	if err = json.Unmarshal(p.Manifest, &m.Manifest); err != nil {
 		return m, err
 	}
-	m.ID, _ = m.Manifest["id"].(string)
-	m.TrustClass, _ = m.Manifest["trust_class"].(string)
+	if err = json.Unmarshal(p.Manifest, &m.Document); err != nil {
+		return m, err
+	}
+	m.ID, m.TrustClass = m.Document.ID, m.Document.TrustClass
 	var script string
 	var styles []string
 	var wording string
 	switch m.TrustClass {
 	case "trusted-executable":
-		exec, _ := m.Manifest["executable"].(map[string]interface{})
-		if exec["carrier"] != "module-slot" {
+		exec := m.Document.Executable
+		if exec == nil || exec.Carrier != "module-slot" {
 			return m, refuse("unsupported_carrier", "", "%s: a plugin's module is carried in the module slot; core-runtime modules ship inside the runtime", m.ID)
 		}
-		script, _ = exec["script_sha256"].(string)
-		for _, s := range AsList(exec["style_sha256"]) {
-			styles = append(styles, s.(string))
-		}
-		wording, _ = exec["wording_sha256"].(string)
+		script, wording = exec.ScriptSHA256, exec.WordingSHA256
+		styles = append(styles, exec.StyleSHA256...)
 	case "declarative":
-		decl, _ := m.Manifest["declarative"].(map[string]interface{})
-		wording, _ = decl["wording_sha256"].(string)
+		if m.Document.Declarative != nil {
+			wording = m.Document.Declarative.WordingSHA256
+		}
 	}
 	byRole := map[string][]PluginPresentationFile{}
 	for _, f := range p.Files {
@@ -233,7 +304,8 @@ func loadPresentation(dir string, p PluginPresentation) (PresentationModule, err
 		}
 		bytes, err := readPresentationFile(dir, f.Path)
 		if err != nil {
-			if r, ok := err.(*PresentationRefusal); ok {
+			var r *PresentationRefusal
+			if errors.As(err, &r) {
 				r.Detail = m.ID + ": " + r.Detail
 			}
 			return PresentationFile{}, err

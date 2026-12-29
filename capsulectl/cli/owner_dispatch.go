@@ -166,7 +166,7 @@ type BundleExtension struct {
 	// it will be written to, which the page names in its checker line. A
 	// process that registers one builds pages itself; any other forwards
 	// --html to the presentation plugin (routeToPresentation).
-	Page func(bundle map[string]interface{}, htmlPath string) ([]byte, error)
+	Page func(bundle map[string]interface{}, htmlPath string) ([]byte, error) //nolint:antislop // exported signature kept, page builders register it; its typed form comes with the bundle types
 	// Withholds says Run honors disclose's --withhold-payload.
 	Withholds bool
 }
@@ -228,7 +228,7 @@ func applyGrafts(root *cobra.Command) []string {
 }
 
 // pageBuilder is the page builder this process registered, or nil.
-func pageBuilder() func(map[string]interface{}, string) ([]byte, error) {
+func pageBuilder() func(map[string]interface{}, string) ([]byte, error) { //nolint:antislop // returns BundleExtension.Page's type
 	for _, ext := range bundleExtensions {
 		if ext.Page != nil {
 			return ext.Page

@@ -366,6 +366,54 @@ func TestFixedBytesPresentations(t *testing.T) {
 	}
 }
 
+// A record's members are read by their exact names, absent and null alike
+// counting as no session and no original trajectory.
+func TestATIFReadsPayloadMembersByExactName(t *testing.T) {
+	const none = `[[null,null],null,null,null,null,null]`
+	for name, body := range map[string]string{"no payload": ``, "not an object": `[1]`, "wrong case": `{"Action_ID":"a","Trajectory_ID":"t","TOOL":"x"}`} {
+		assert.Equal(t, none, atifCall([]byte(body)), name)
+	}
+	assert.Equal(t, `[["t",null],"a",null,1,null,null]`, atifCall([]byte(`{"trajectory_id":"t","action_id":"a","tool":1,"original_trajectory_id":null}`)))
+	assert.Equal(t, `[["o",null],null,null,null,null,null]`, atifCall([]byte(`{"trajectory_id":"t","original_trajectory_id":"o"}`)))
+	quoted := func(v string) string { b, _ := json.Marshal(v); return string(b) }
+	for body, session := range map[string]string{
+		`{"session_id":"s"}`:        `["s",null]`,
+		`{"session_id":null}`:       `null`,
+		`{"Session_ID":"s"}`:        `null`,
+		`{"session_id_digest":"d"}`: `[null,"d"]`,
+	} {
+		assert.Equal(t, `[`+quoted(atifCall([]byte(body)))+`,`+session+`,null,null]`, atifFacts([]byte(body)), body)
+	}
+}
+
+// The typed forms say what the kept untyped ones say.
+func TestTypedFormsMatchTheKeptOnes(t *testing.T) {
+	for _, err := range []error{ErrRefused, ErrPending, ErrPartial, &PluginExit{Code: 8}, InputErrorActions("no profile", "profile list", "help")} {
+		typed, e := json.Marshal(FailureOf(err))
+		require.NoError(t, e)
+		kept, e := json.Marshal(FailureResult(err))
+		require.NoError(t, e)
+		assert.JSONEq(t, string(kept), string(typed))
+	}
+
+	root := pluginRoot(t)
+	trustPresentationsIn(t, root)
+	whole := moduleSlotFixture()
+	whole.manifest["forbids"] = map[string]any{"profiles": []any{"result_version:capsule-cli-result/v1"}}
+	declarative := declarativeFixture(map[string]any{"level": "L0", "source": "/a", "kind": "count", "label_key": "heading.l0"})
+	for name, fixture := range map[string]presentationFixture{"view": whole, "shown": declarative} {
+		presentationPlugin(t, root, name, fixture)
+		got := discovered(t, name)
+		require.Nil(t, got.refusal, name)
+		require.Len(t, got.presentations, 1)
+		typed, err := json.Marshal(got.presentations[0].Document)
+		require.NoError(t, err)
+		kept, err := json.Marshal(got.presentations[0].Manifest)
+		require.NoError(t, err)
+		assert.JSONEq(t, string(kept), string(typed), name)
+	}
+}
+
 // Printed by capsulectl/v0.1.33 (fixed_bytes_plain_test.go).
 var plainPinned = map[string]string{
 	"atif claude-code-compaction-cancel.atif.jsonl":   `c7f19d53536143b1ed3aef1ae0352b1df36468252ac468efd312a7018da3f6d9`,

@@ -107,6 +107,51 @@ func classifyFailure(err error) failureShape {
 	return failureShape{class: "operation_failed", retryable: errors.Is(err, errStartUpTimeout)}
 }
 
+// Failure is the capsule-cli-result/v1 failure object, typed: the members
+// FailureResult returns as a map.
+type Failure struct {
+	AvailableActions []FailureAction `json:"available_actions"`
+	Error            string          `json:"error,omitempty"`
+	ErrorClass       string          `json:"error_class,omitempty"`
+	Reason           string          `json:"reason"`
+	Requirement      string          `json:"requirement"`
+	Retryable        bool            `json:"retryable"`
+	SpecVersion      string          `json:"spec_version"`
+	Status           string          `json:"status,omitempty"`
+}
+
+// FailureAction is one local command a failure's hint offers.
+type FailureAction struct {
+	Action string `json:"action"`
+}
+
+// FailureOf is FailureResult's object for err, typed; see FailureResult for
+// what each member holds.
+func FailureOf(err error) Failure {
+	shape := classifyFailure(err)
+	cause := errorCause(err)
+	var said reasonedError
+	errors.As(err, &said)
+	actions := []FailureAction{}
+	for _, a := range hintActions(err) {
+		actions = append(actions, FailureAction{Action: a})
+	}
+	f := Failure{
+		AvailableActions: actions,
+		// A plugin's own exit has no core line (SafeError is empty).
+		Error:       SafeError(err),
+		Reason:      cmp.Or(said.reason, causeLine(BuiltinWording(), cause), BuiltinWording().Line("say.error.other", nil)),
+		Requirement: cause,
+		Retryable:   shape.retryable,
+		SpecVersion: "capsule-cli-result/v1",
+		Status:      shape.status,
+	}
+	if shape.status == "" {
+		f.ErrorClass = shape.class
+	}
+	return f
+}
+
 // addFailureFields adds the R1 fields to out. requirement and reason come
 // from stable codes and the built-in wording pack, never from the error text
 // (SafeError can carry a caller's file path or a hint), so no hostile bytes
@@ -115,27 +160,24 @@ func classifyFailure(err error) failureShape {
 // so a caller's input that quotes a command offers nothing; a failure with no
 // such hint has an empty list. It never sets `error` and
 // never overwrites a field the producer already set.
-func addFailureFields(out map[string]any, err error, policy map[string]any) {
-	shape := classifyFailure(err)
-	cause := errorCause(err)
-	var said reasonedError
-	errors.As(err, &said)
+func addFailureFields(out map[string]any, err error, policy map[string]any) { //nolint:antislop // fills the result object of FailureResult's kept signature; typed form Failure
+	failure := FailureOf(err)
 	set := func(k string, v any) {
 		if _, exists := out[k]; !exists {
 			out[k] = v
 		}
 	}
-	if shape.status != "" {
-		set("status", shape.status)
+	if failure.Status != "" {
+		set("status", failure.Status)
 	} else {
-		set("error_class", shape.class)
+		set("error_class", failure.ErrorClass)
 	}
-	set("requirement", cause)
-	set("reason", cmp.Or(said.reason, causeLine(BuiltinWording(), cause), BuiltinWording().Line("say.error.other", nil)))
-	set("retryable", shape.retryable)
+	set("requirement", failure.Requirement)
+	set("reason", failure.Reason)
+	set("retryable", failure.Retryable)
 	actions := []any{}
-	for _, a := range hintActions(err) {
-		actions = append(actions, map[string]any{"action": a})
+	for _, a := range failure.AvailableActions {
+		actions = append(actions, map[string]any{"action": a.Action})
 	}
 	set("available_actions", actions)
 	if policy != nil {
@@ -179,7 +221,7 @@ func addFailureFields(out map[string]any, err error, policy map[string]any) {
 // error and filters available_actions in the returned map. It does not swap in
 // another error, which can change the class and retryable (a bare ErrPending
 // for one whose action already ran reads as retryable).
-func FailureResult(err error) map[string]any {
+func FailureResult(err error) map[string]any { //nolint:antislop // exported signature kept, Go callers filter this map; typed form FailureOf
 	out := map[string]any{"spec_version": "capsule-cli-result/v1"}
 	// A plugin's own exit has no core line (SafeError is empty): no error key.
 	if msg := SafeError(err); msg != "" {
@@ -192,7 +234,7 @@ func FailureResult(err error) map[string]any {
 // localPolicy is the `policy` field: present only when the selected profile
 // pins a rules checker or check plugin, named by its executable's base name.
 // The record layer never decides may_proceed, so none is set here.
-func localPolicy(name string) map[string]any {
+func localPolicy(name string) map[string]any { //nolint:antislop // a member of FailureResult's object, set on its map (narration.go)
 	name = cmp.Or(name, inheritedProfile())
 	if name == "" {
 		return nil
@@ -272,7 +314,7 @@ func (h *heldStdout) flush() error {
 // is exactly one capsule-cli-result/v1 object; any other output (a raw
 // artifact such as `bundle --html` without --out, several lines) is written
 // unchanged. It reports whether the held output was a result object.
-func (h *heldStdout) mergeFailure(err error, policy map[string]any) error {
+func (h *heldStdout) mergeFailure(err error, policy map[string]any) error { //nolint:antislop // passes localPolicy's member of FailureResult's object
 	text := strings.TrimRight(h.buf.String(), "\n")
 	var result map[string]any
 	if json.Unmarshal([]byte(text), &result) == nil && strings.HasSuffix(text, "}") && result["spec_version"] == "capsule-cli-result/v1" && !strings.Contains(text, "\n") {

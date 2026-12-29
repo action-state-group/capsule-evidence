@@ -288,7 +288,7 @@ func (r *hookRecorder) record(ctx context.Context, ev hookEvent) (err error) {
 		if len(r.missed) == 0 {
 			return nil
 		}
-		_, err = r.seal(ctx, "missed", map[string]any{"kind": hookMissedKind, "host": r.host}, nil, nil, "")
+		_, err = r.seal(ctx, "missed", &hookPayload{Kind: hookMissedKind, Host: r.host}, nil, nil, "")
 		return err
 	}
 
@@ -372,11 +372,11 @@ func (r *hookRecorder) after(ctx context.Context, ev hookEvent, key string, call
 	if err := r.state.saveCall(key, call); err != nil {
 		return err
 	}
-	pairing := map[string]any{}
+	pairing := &hookPairing{}
 	parent := ""
 	switch {
 	case len(matches) == 0:
-		pairing["status"] = "unmatched"
+		pairing.Status = "unmatched"
 	case !resolved:
 		// A guessed pairing is a false record.
 		candidates := []string{}
@@ -385,16 +385,16 @@ func (r *hookRecorder) after(ctx context.Context, ev hookEvent, key string, call
 				candidates = append(candidates, o.PlannedID)
 			}
 		}
-		pairing["status"], pairing["open_calls"], pairing["candidates"] = "unresolved", len(matches), candidates
+		pairing.Status, pairing.OpenCalls, pairing.Candidates = "unresolved", len(matches), &candidates
 	case matches[0].SelfSealing != "":
 		sealed, err := r.sealedItself(ctx, ev, matches[0])
 		if err != nil || sealed {
 			return err
 		}
-		pairing["status"], pairing["self_sealed"] = "unmatched", "not_found"
+		pairing.Status, pairing.SelfSealed = "unmatched", "not_found"
 	default:
 		parent = matches[0].PlannedID
-		pairing["status"] = "paired"
+		pairing.Status = "paired"
 	}
 
 	outcome := map[string]any{"kind": hookOutcomeKind, "host_reported": "succeeded"}
@@ -413,7 +413,7 @@ func (r *hookRecorder) after(ctx context.Context, ev hookEvent, key string, call
 		return err
 	}
 	payload := r.callPayload(ev, "after")
-	payload["pairing"] = pairing
+	payload.Pairing = pairing
 	_, err = r.seal(ctx, key[:16], payload, r.effect(ev, status), doc, parent)
 	return err
 }
@@ -423,21 +423,55 @@ func (r *hookRecorder) planned(ctx context.Context, ev hookEvent) (string, error
 	return r.seal(ctx, hookCallKey(r.host, ev)[:16], r.callPayload(ev, "before"), r.effect(ev, emit.EffectPlanned), nil, "")
 }
 
+// hookPayload is the payload of a hook record: a tool call without its
+// content, or the count of missed events. The fields are in the order of their
+// member names, the order the record has always had.
+type hookPayload struct {
+	CallID          string       `json:"call_id,omitempty"`
+	CallIDDigest    string       `json:"call_id_digest,omitempty"`
+	Host            string       `json:"host"`
+	InputDigest     string       `json:"input_digest,omitempty"`
+	Kind            string       `json:"kind"`
+	MissedEvents    int          `json:"missed_events,omitempty"`
+	Pairing         *hookPairing `json:"pairing,omitempty"`
+	Phase           string       `json:"phase,omitempty"`
+	SessionID       string       `json:"session_id,omitempty"`
+	SessionIDDigest string       `json:"session_id_digest,omitempty"`
+	Tool            string       `json:"tool,omitempty"`
+	ToolDigest      string       `json:"tool_digest,omitempty"`
+}
+
+// hookPairing says which planned record an outcome belongs to. Candidates is
+// written, even when empty, only for an unresolved pairing.
+type hookPairing struct {
+	Candidates *[]string `json:"candidates,omitempty"`
+	OpenCalls  int       `json:"open_calls,omitempty"`
+	SelfSealed string    `json:"self_sealed,omitempty"`
+	Status     string    `json:"status"`
+}
+
 // callPayload describes the call without its content.
-func (r *hookRecorder) callPayload(ev hookEvent, phase string) map[string]any {
-	m := map[string]any{"kind": hookCallKind, "host": r.host, "phase": phase}
-	for name, v := range map[string]string{"tool": ev.Tool, "session_id": ev.Session, "call_id": ev.CallID} {
+func (r *hookRecorder) callPayload(ev hookEvent, phase string) *hookPayload {
+	m := &hookPayload{Kind: hookCallKind, Host: r.host, Phase: phase}
+	for _, f := range []struct {
+		name, value   string
+		plain, digest *string
+	}{
+		{"tool", ev.Tool, &m.Tool, &m.ToolDigest},
+		{"session_id", ev.Session, &m.SessionID, &m.SessionIDDigest},
+		{"call_id", ev.CallID, &m.CallID, &m.CallIDDigest},
+	} {
 		switch {
-		case v == "":
-		case GuardMetadata(map[string]string{name: v}) == nil:
-			m[name] = v
+		case f.value == "":
+		case GuardMetadata(map[string]string{f.name: f.value}) == nil:
+			*f.plain = f.value
 		default: // not shaped like an identifier, so it may be content
-			text, _ := json.Marshal(v)
-			m[name+"_digest"] = hookDigest(text)
+			text, _ := json.Marshal(f.value)
+			*f.digest = hookDigest(text)
 		}
 	}
 	if ev.Input != nil {
-		m["input_digest"] = hookDigest(ev.Input)
+		m.InputDigest = hookDigest(ev.Input)
 	}
 	return m
 }
@@ -460,12 +494,12 @@ func (r *hookRecorder) effect(ev hookEvent, status emit.EffectStatus) *emit.Effe
 // events when there is one, and then clears the markers it counted. A run
 // that dies between the two leaves them to be counted again: the count can
 // be too high, never silently too low.
-func (r *hookRecorder) seal(ctx context.Context, id string, payload map[string]any, effect *emit.Effect, outcome []byte, parent string) (string, error) {
+func (r *hookRecorder) seal(ctx context.Context, id string, payload *hookPayload, effect *emit.Effect, outcome []byte, parent string) (string, error) {
 	if err := r.open(ctx); err != nil {
 		return "", err
 	}
 	if len(r.missed) > 0 {
-		payload["missed_events"] = len(r.missed)
+		payload.MissedEvents = len(r.missed)
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
@@ -687,7 +721,7 @@ func (r *hookRecorder) sealedItself(ctx context.Context, ev hookEvent, open hook
 }
 
 func walkStrings(v any, fn func(string)) {
-	switch t := v.(type) {
+	switch t := v.(type) { //nolint:antislop // any JSON value a host sends must be walked
 	case string:
 		fn(t)
 	case []any:
