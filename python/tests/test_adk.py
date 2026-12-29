@@ -854,7 +854,7 @@ def test_an_approved_tool_may_return_the_words_of_a_refusal(tmp_path):
 def test_a_refusal_by_emit_refused_and_by_emit_blocked(tmp_path):
     e = _emitter(tmp_path)
     blocked = e.emit_blocked(_FakeTool("pay"), {"x": 1}, reason="no").capsule
-    assert "effect" not in blocked  # as before; #1485 is about it
+    assert blocked["effect"] == {"type": "pay", "status": "planned"}
     refused = e.emit_refused("pay", {"x": 1}, reason="no", call_id="f1").capsule
     assert (refused["disposition"]["verdict_class"], refused["effect"]["status"]) == ("blocked", "planned")
     marks = refused["model_attestation"]["compute_attestation"]
@@ -889,3 +889,15 @@ def test_a_confirmed_long_running_call_stays_one_chain(tmp_path):
     caps = [r.capsule for r in e.results]
     assert len(caps) == 3
     assert [c["chain"]["parent_capsule_id"] for c in caps[1:]] == [c["capsule_id"] for c in caps[:2]]
+
+
+@pytest.mark.parametrize("how, verdict", [("emit_blocked", "blocked"), ("emit_denied", "denied")])
+@pytest.mark.parametrize("declared", [None, "payment"])
+def test_a_refused_call_says_that_nothing_went_out(tmp_path, how, verdict, declared):
+    """A refused call is planned, as the other listeners write it (#1485)."""
+    effects = {"pay": {"type": declared, "effect_attestation": "runtime_claimed"}} if declared else None
+    e = _emitter(tmp_path, effects=effects) if effects else _emitter(tmp_path)
+    capsule = getattr(e, how)(_FakeTool("pay"), {"x": 1}, _FakeToolContext(), reason="no").capsule
+    assert capsule["disposition"]["verdict_class"] == verdict
+    assert capsule["effect"] == {"type": declared or "pay", "status": "planned"}
+    assert verify(capsule).ok

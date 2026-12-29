@@ -12,8 +12,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
 from capsule_evidence.core import _emit_capsule
 from capsule_evidence.signing import verify_store_signed
@@ -113,7 +111,5 @@ def test_escalation_with_a_fresh_action_id_is_not_bound(tmp_path):
     assert escalated.capsule["action_id"] != blocked.capsule["action_id"]
     results = verify_store_signed([blocked.capsule, escalated.capsule])
     details = " ".join(f.detail for r in results for f in r.findings)
-    if "deferral binding" not in details and all(r.ok for r in results):
-        pytest.skip("the installed agent-action-capsule predates the deferral binding rule")
     assert not results[1].ok
     assert "deferral binding" in details

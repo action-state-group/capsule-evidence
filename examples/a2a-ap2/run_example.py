@@ -46,7 +46,7 @@ from capsule_evidence.ledger import read_ledger_entries  # noqa: E402
 # ---------------------------------------------------------------------------
 # Config
 # ---------------------------------------------------------------------------
-OPERATOR = "action-state-group"
+OPERATOR = "acme-co"
 DEVELOPER = "ap2-payment-agent@v1"
 LEDGER_PATH = Path(tempfile.mkdtemp()) / "a2a-ap2-ledger"
 SPEND_LIMIT = Decimal("1000.00")   # per-mandate ceiling enforced by this agent

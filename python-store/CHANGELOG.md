@@ -1,4 +1,4 @@
-# Changelog: capsule-emit-store (Python)
+# Changelog: capsule-evidence-store (Python)
 
 Entries before the move into capsule-emit (#537) are the distribution's history as `capsule-evidencebook`.
 
