@@ -58,9 +58,7 @@
   "noanyreturn": 2
  },
  "go/store/internal/shelfscript": {
-  "noanyreturn": 14,
-  "nountypedmap": 3,
-  "safetyassert": 6
+  "nountypedmap": 1
  },
  "go/store/interop/bench": {
   "nountypedmap": 2
