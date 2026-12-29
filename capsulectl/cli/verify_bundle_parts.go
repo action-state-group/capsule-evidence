@@ -55,31 +55,38 @@ var deliveringRelease = map[string]string{dealPlugin: "actionstate 0.53.0"}
 
 // coreChecked are the kinds of the bundle raw that the core reads itself: the
 // keys it verifies with or that only name a key, and the carried contents when
-// each one matches its digest and a record names it.
-func coreChecked(raw []byte) map[string]bool {
+// each one matches its digest and is named by what report, the bundle's verify
+// report, holds as signed.
+func coreChecked(raw []byte, report partReport) map[string]bool {
 	core := map[string]bool{aacbundle.RecordKeysKind: true, aacbundle.ParentLogWitnessKind: true}
 	var bundle carryingBundle
 	if json.Unmarshal(raw, &bundle) == nil {
-		bundle.match(core)
+		bundle.match(core, report)
 	}
 	return core
 }
 
-// carryingBundle is what of a bundle holds contents: its records, its own
-// extensions and the member bundles of a composition. Members are read by their
+// carryingBundle is what of a bundle holds contents: its records, disclosures,
+// own extensions and the member bundles of a composition. Members are read by their
 // exact names, as the verifier reads them.
 type carryingBundle struct {
-	records    json.RawMessage
-	extensions map[string]json.RawMessage
+	records     json.RawMessage
+	disclosures map[string]map[string]json.RawMessage
+	extensions  map[string]json.RawMessage
 }
 
-// UnmarshalJSON reads the two members; a value that is no object holds nothing.
+// UnmarshalJSON reads the three members; a value that is no object holds nothing.
 func (b *carryingBundle) UnmarshalJSON(raw []byte) error {
 	var members map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &members); err != nil {
 		return err
 	}
 	b.records = members["records"]
+	if disclosures, ok := members["disclosures"]; ok {
+		if err := json.Unmarshal(disclosures, &b.disclosures); err != nil {
+			return err
+		}
+	}
 	if extensions, ok := members["extensions"]; ok {
 		return json.Unmarshal(extensions, &b.extensions)
 	}
@@ -103,26 +110,44 @@ func memberBundles(block json.RawMessage) []carryingBundle {
 	return bundles
 }
 
+// signed is what of b names content under a signature: its records, and the
+// disclosures the report matched against them, as a record header is.
+func (b carryingBundle) signed(report partReport) []byte {
+	signed := slices.Clone([]byte(b.records))
+	for _, d := range report.Disclosures {
+		if d.Status == "disclosure_match" {
+			signed = append(signed, b.disclosures[d.CapsuleID][d.Member]...)
+		}
+	}
+	return signed
+}
+
 // match sets, for a key declaration and each kind of carried contents in b and
 // in its members, whether every one holds: a declaration in the form that is
-// read, and every content hashing to its key and named by a record of its own
-// bundle, which is signed, so a replaced one does not match.
-func (b carryingBundle) match(matched map[string]bool) {
+// read, and every content hashing to its key and named under a signature in its
+// own bundle, so a replaced one does not match.
+func (b carryingBundle) match(matched map[string]bool, report partReport) {
+	signed := b.signed(report)
 	for kind, block := range b.extensions {
 		var good bool
 		switch {
 		case kind == ProducerKeyExtensionKind:
 			good = declaresKey(block)
 		case carriesContents(kind):
-			good = blockMatches(block, b.records)
+			good = blockMatches(block, signed)
 		default:
 			continue
 		}
 		was, seen := matched[kind]
 		matched[kind] = good && (was || !seen)
 	}
-	for _, member := range memberBundles(b.extensions[aacbundle.ComposedKind]) {
-		member.match(matched)
+	reports := report.members(aacbundle.ComposedKind)
+	for i, member := range memberBundles(b.extensions[aacbundle.ComposedKind]) {
+		var own partReport
+		if i < len(reports) {
+			own = reports[i]
+		}
+		member.match(matched, own)
 	}
 }
 
@@ -137,7 +162,7 @@ func declaresKey(block json.RawMessage) bool {
 	return ok
 }
 
-func blockMatches(block, records json.RawMessage) bool {
+func blockMatches(block json.RawMessage, signed []byte) bool {
 	var contents map[string]string
 	if json.Unmarshal(block, &contents) != nil || contents == nil {
 		return false
@@ -145,7 +170,7 @@ func blockMatches(block, records json.RawMessage) bool {
 	for digest, text := range contents {
 		data, err := base64.RawURLEncoding.DecodeString(text)
 		sum := sha256.Sum256(data)
-		if err != nil || hex.EncodeToString(sum[:]) != digest || !bytes.Contains(records, []byte(digest)) {
+		if err != nil || hex.EncodeToString(sum[:]) != digest || !bytes.Contains(signed, []byte(digest)) {
 			return false
 		}
 	}
@@ -323,7 +348,15 @@ func renamePath(out, snapshot, path string) string {
 
 // partReport is what of a verify report says which parts were checked.
 type partReport struct {
-	Extensions []partEntry `json:"extensions"`
+	Extensions  []partEntry       `json:"extensions"`
+	Disclosures []disclosedMember `json:"disclosures"`
+}
+
+// disclosedMember is what the report says of one disclosed member.
+type disclosedMember struct {
+	CapsuleID string `json:"capsule_id"`
+	Member    string `json:"member"`
+	Status    string `json:"status"`
 }
 
 type partEntry struct {

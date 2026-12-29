@@ -108,11 +108,11 @@ func checkBundleFile(c *cobra.Command, path string, newReader ExtensionReaderFac
 		if err != nil {
 			return err
 		}
-		core := coreChecked(decoded)
 		found, err := typedReport(report)
 		if err != nil {
 			return err
 		}
+		core := coreChecked(decoded, found)
 		kinds := coverage{core: core}.unchecked(found, found)
 		var next string
 		if plugin := pluginOfAll(kinds); plugin != "" && os.Getenv(forwardedEnv) == "" {

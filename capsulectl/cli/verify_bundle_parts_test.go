@@ -200,7 +200,7 @@ func TestContentsMatchTheirRecord(t *testing.T) {
 		"not named":   {bundle("another", encoded), false},
 		"in a member": {map[string]any{"extensions": map[string]any{"composed/v1": map[string]any{"members": []any{map[string]any{"bundle": bundle(digest, "e30A")}}}}}, false},
 	} {
-		assert.Equal(t, one.want, coreChecked(mustMarshal(t, one.value))["x/payloads"], name)
+		assert.Equal(t, one.want, coreChecked(mustMarshal(t, one.value), partReport{})["x/payloads"], name)
 	}
 }
 
@@ -233,10 +233,10 @@ func TestContentsReadMembersByTheirExactNames(t *testing.T) {
 	sum := sha256.Sum256([]byte(`{}`))
 	digest := hex.EncodeToString(sum[:])
 	raw := `{"records":[],"Records":[{"d":"` + digest + `"}],"extensions":{"x/payloads":{"` + digest + `":"e30"}},"Extensions":{}}`
-	assert.False(t, coreChecked([]byte(raw))["x/payloads"])
+	assert.False(t, coreChecked([]byte(raw), partReport{})["x/payloads"])
 	bad := `{"records":[],"extensions":{"x/payloads":{"` + digest + `":"e30"}}}`
 	composed := `{"extensions":{"composed/v1":{"members":[{"bundle":` + bad + `,"Bundle":{}}],"Members":[]}}}`
-	good, seen := coreChecked([]byte(composed))["x/payloads"]
+	good, seen := coreChecked([]byte(composed), partReport{})["x/payloads"]
 	assert.True(t, seen && !good, "the member the verifier reads is the one matched")
 }
 
@@ -271,7 +271,7 @@ func TestVerifyBundleNamesNoCheckedContentsAsUnread(t *testing.T) {
 	sum := sha256.Sum256([]byte(`{}`))
 	digest := hex.EncodeToString(sum[:])
 	value := map[string]any{"records": []any{map[string]any{"d": digest}}, "extensions": map[string]any{"x/payloads": map[string]any{digest: "e30"}}}
-	assert.True(t, coreChecked(mustMarshal(t, value))["x/payloads"])
+	assert.True(t, coreChecked(mustMarshal(t, value), partReport{})["x/payloads"])
 	code, out, errOut := runCapsulectl(t, "verify", "--bundle", producedBundle(t, nil))
 	require.Equal(t, 0, code, out+errOut)
 	assert.NotContains(t, decodeResult(t, out), "not_read")
@@ -302,4 +302,25 @@ func TestVerifyBundleReadsARealBundlesContentsAsChecked(t *testing.T) {
 	result := decodeResult(t, out)
 	assert.NotContains(t, result, "not_read")
 	assert.NotContains(t, result["say"], "Not checked")
+}
+
+// A digest a disclosed record header names counts once the report has matched
+// that disclosure against its record, and not before: go/store's bundles name
+// their contents only there.
+func TestContentsNamedByAMatchedDisclosure(t *testing.T) {
+	sum := sha256.Sum256([]byte(`{}`))
+	digest := hex.EncodeToString(sum[:])
+	raw := mustMarshal(t, map[string]any{"records": []any{}, "disclosures": map[string]any{"c": map[string]any{"agent_input": map[string]any{"d": digest}}},
+		"extensions": map[string]any{"x/payloads": map[string]any{digest: "e30"}}})
+	for status, want := range map[string]bool{"disclosure_match": true, "withheld": false, "disclosure_mismatch": false} {
+		report := partReport{Disclosures: []disclosedMember{{CapsuleID: "c", Member: "agent_input", Status: status}}}
+		assert.Equal(t, want, coreChecked(raw, report)["x/payloads"], status)
+	}
+}
+
+// A good bundle written by go/store reads as checked.
+func TestVerifyBundleReadsAStoreBundlesContentsAsChecked(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	code, out, errOut := runCapsulectl(t, "verify", "--bundle", filepath.Join("..", "..", "go", "store", "testdata", "earlier-form", "v0.15.0", "bundle.json"))
+	require.Equal(t, 0, code, out+errOut)
 }
