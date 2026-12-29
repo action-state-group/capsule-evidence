@@ -133,9 +133,11 @@ pub struct CapsuleInput {
     /// refuses any other status.
     pub effect_status: String,
     pub effect_type: String,
-    /// Whether the action can be undone, e.g. `two_way`: only the caller knows, so
-    /// [`seal`] refuses an empty one instead of choosing.
-    pub effect_irreversibility_class: String,
+    /// Whether the action can be undone, e.g. `two_way`. Only the caller knows, so
+    /// [`seal`] refuses an empty one instead of choosing. `None` says that the
+    /// caller does not know: the record then has no such member, which a
+    /// reader takes as "not stated".
+    pub effect_irreversibility_class: Option<String>,
     /// `None` omits the member. Present only as a 64-hex JSON-DIGEST of the
     /// request body; never a sentinel string.
     pub effect_request_digest: Option<String>,
@@ -217,11 +219,14 @@ const EFFECT_STATUS: &str =
     "the effect status must be planned, dispatched, confirmed, failed or reverted";
 const EFFECT_CLASS: &str =
     "the effect needs its irreversibility_class: two_way, one_way_recoverable, \
-             one_way_consequential or one_way_terminal";
+             one_way_consequential or one_way_terminal, or null if you do not know it";
 
-/// A status outside the five, or no irreversibility class, is refused:
-/// nothing is filled in.
-fn check_effect_members(status: &str, irreversibility_class: &str) -> Result<(), SealError> {
+/// A status outside the five, or an empty irreversibility class, is refused:
+/// nothing is filled in. `None` is a caller's "not known".
+fn check_effect_members(
+    status: &str,
+    irreversibility_class: Option<&str>,
+) -> Result<(), SealError> {
     if ![
         EFFECT_PLANNED,
         EFFECT_DISPATCHED,
@@ -233,19 +238,34 @@ fn check_effect_members(status: &str, irreversibility_class: &str) -> Result<(),
     {
         return Err(SealError::EffectInvariant(EFFECT_STATUS));
     }
-    if irreversibility_class.is_empty() {
+    if irreversibility_class.is_some_and(str::is_empty) {
         return Err(SealError::EffectInvariant(EFFECT_CLASS));
     }
     Ok(())
 }
 
 /// [`check_effect_members`] for a body whose caller wrote the `effect` member.
-fn check_body_effect(body: &Map<String, Value>) -> Result<(), SealError> {
-    let Some(effect) = body.get("effect") else {
+/// A null `irreversibility_class` is the caller's "not known" and is taken out
+/// of the body; one left out is refused.
+fn check_body_effect(body: &mut Map<String, Value>) -> Result<(), SealError> {
+    let Some(effect) = body.get_mut("effect") else {
         return Ok(());
     };
-    let member = |name| effect.get(name).and_then(Value::as_str).unwrap_or_default();
-    check_effect_members(member("status"), member("irreversibility_class"))
+    let class = effect.get("irreversibility_class");
+    let not_stated = class.is_some_and(Value::is_null);
+    check_effect_members(
+        effect
+            .get("status")
+            .and_then(Value::as_str)
+            .unwrap_or_default(),
+        (!not_stated).then(|| class.and_then(Value::as_str).unwrap_or_default()),
+    )?;
+    if not_stated {
+        if let Some(effect) = effect.as_object_mut() {
+            effect.shift_remove("irreversibility_class");
+        }
+    }
+    Ok(())
 }
 
 /// AAC-05 §5.2's confirmed-effect invariant, status/digest table and the
@@ -258,7 +278,10 @@ fn check_effect(input: &CapsuleInput) -> Result<(), SealError> {
             "request_digest/response_digest must be a 64-hex JSON-DIGEST when present",
         ));
     }
-    check_effect_members(&input.effect_status, &input.effect_irreversibility_class)?;
+    check_effect_members(
+        &input.effect_status,
+        input.effect_irreversibility_class.as_deref(),
+    )?;
     match input.effect_status.as_str() {
         "confirmed" if resp.is_none() => Err(SealError::EffectInvariant(
             "confirmed requires a response_digest over the observed output",
@@ -453,10 +476,12 @@ fn require_errored_effect(body: &Map<String, Value>) -> Result<(), SealError> {
 /// Compute `capsule_id` over a finished body and lay the sealed capsule out
 /// as [`seal`] does: version fields, then the id, then the body. A capsule
 /// that fails Class 1 verification is refused ([`SealError::Class1`]), and so
-/// is an `effect` with no `irreversibility_class` or an unknown `status`.
-pub fn finish_seal(body: Map<String, Value>) -> Result<Value, SealError> {
+/// is an `effect` with no `irreversibility_class` or an unknown `status`. A
+/// null `irreversibility_class` (the caller does not know it; [`seal_body`]
+/// writes it for `None`) is left out of the record.
+pub fn finish_seal(mut body: Map<String, Value>) -> Result<Value, SealError> {
     require_errored_effect(&body)?;
-    check_body_effect(&body)?;
+    check_body_effect(&mut body)?;
     let capsule_id = compute_capsule_id(&Value::Object(body.clone()))?;
     let mut sealed = Map::new();
     sealed.insert("spec_version".into(), json!(SPEC_VERSION));
@@ -753,7 +778,7 @@ pub fn seal_local_record_with_options<S: crate::cose::ProducerSigner + ?Sized>(
         body["assurance"]["effect_mode"] = json!(mode);
     }
     require_errored_effect(&body)?;
-    check_body_effect(&body)?;
+    check_body_effect(&mut body)?;
     let capsule_id = compute_capsule_id(&Value::Object(body.clone()))?;
     let mut sealed = Map::new();
     sealed.insert("capsule_id".into(), json!(capsule_id));
@@ -794,7 +819,7 @@ mod tests {
             compute_attestation_extensions: Map::new(),
             effect_status: "confirmed".into(),
             effect_type: "inference_completion".into(),
-            effect_irreversibility_class: "two_way".into(),
+            effect_irreversibility_class: Some("two_way".into()),
             effect_request_digest: Some("c".repeat(64)),
             effect_response_digest: Some("d".repeat(64)),
             effect_attestation: "gate_executed".into(),

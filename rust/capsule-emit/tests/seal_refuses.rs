@@ -254,6 +254,11 @@ fn a_number_jcs_cannot_carry_is_still_a_canonicalization_error() {
     ));
 }
 
+fn dispatched_assurance() -> Value {
+    json!({"attestation_mode": "self_attested", "effect_mode": "dispatched_unconfirmed",
+           "ledger_mode": "standalone"})
+}
+
 fn assert_effect_refused(result: Result<Value, SealError>, text: &str, row: &str) {
     match result {
         Err(SealError::EffectInvariant(why)) => assert!(why.contains(text), "{row}: {why}"),
@@ -264,13 +269,19 @@ fn assert_effect_refused(result: Result<Value, SealError>, text: &str, row: &str
 #[test]
 fn seal_refuses_an_effect_without_a_class_or_with_an_unknown_status() {
     let mut i = input();
-    i.effect_irreversibility_class = String::new();
+    i.effect_irreversibility_class = Some(String::new());
     assert_effect_refused(seal(&i), "irreversibility_class", "empty class");
     let mut i = input();
     i.effect_status = "done".into();
     assert_effect_refused(seal(&i), "effect status", "unknown status");
     let sealed = seal(&input()).unwrap();
     assert_eq!(sealed["effect"]["irreversibility_class"], "two_way");
+    let mut i = input();
+    i.effect_irreversibility_class = None;
+    let not_stated = seal(&i).unwrap();
+    let effect = not_stated["effect"].as_object().unwrap();
+    assert!(!effect.contains_key("irreversibility_class"));
+    assert_ne!(not_stated["capsule_id"], sealed["capsule_id"]);
 }
 
 /// The calls that take the effect as the caller wrote it: a local record's
@@ -291,7 +302,6 @@ fn an_effect_the_caller_wrote_states_its_class_and_a_known_status() {
     let rows = [
         (with(class, None), class),
         (with(class, Some(json!(""))), class),
-        (with(class, Some(Value::Null)), class),
         (with(class, Some(json!(1))), class),
         (with("status", Some(json!("done"))), "effect status"),
         (with("status", None), "effect status"),
@@ -306,6 +316,15 @@ fn an_effect_the_caller_wrote_states_its_class_and_a_known_status() {
         body.insert("effect".into(), changed);
         assert_effect_refused(finish_seal(body), text, &row);
     }
+
+    // Null: the caller does not know the class. The record has no such member.
+    let not_known = with(class, Some(Value::Null));
+    let sealed = local(options(), member(not_known.clone())).unwrap();
+    assert_eq!(sealed["effect"], with(class, None));
+    let mut body = seal_body(&input()).unwrap();
+    body.insert("effect".into(), not_known);
+    body.insert("assurance".into(), dispatched_assurance());
+    assert_eq!(finish_seal(body).unwrap()["effect"], with(class, None));
 
     let without = local(options(), Map::new()).unwrap();
     assert!(without.get("effect").is_none());

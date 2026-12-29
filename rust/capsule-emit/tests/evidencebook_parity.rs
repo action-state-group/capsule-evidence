@@ -118,7 +118,7 @@ fn capsule_input(n: usize, parent: Option<&str>) -> CapsuleInput {
         compute_attestation_extensions: extensions,
         effect_status: "confirmed".to_string(),
         effect_type: "inference_completion".to_string(),
-        effect_irreversibility_class: "two_way".into(),
+        effect_irreversibility_class: Some("two_way".into()),
         effect_request_digest: Some(format!("{n:064x}")),
         effect_response_digest: Some(format!("{:064x}", n + 1)),
         effect_attestation: "gate_executed".to_string(),

@@ -48,7 +48,8 @@ export interface Effect {
     | "confirmed"
     | "failed"
     | "reverted";
-  readonly irreversibilityClass: string;
+  /** Null when the caller does not know it: the record then has no such member. */
+  readonly irreversibilityClass: string | null;
   readonly effectAttestation?: string;
   readonly requestDigest?: string;
   readonly responseDigest?: string;
