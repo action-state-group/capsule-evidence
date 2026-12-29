@@ -93,6 +93,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..core import EmitResult
 from ._base import CapsuleEmitterBase
 
 __all__ = [
@@ -183,6 +184,17 @@ class InspectAIListenerCore(CapsuleEmitterBase):
                 "inspect_call_index": call_index,
             },
         )
+
+    #: A refusal keeps the call's id where this adapter's records of a tool call do.
+    CALL_ID_KEY = "inspect_tool_call_id"
+
+    def _emit_refusal(
+        self, action: str, tool_input: Any, reason: str | None, *, verdict: str = "blocked",
+        extra_compute: dict[str, Any], **emit: Any,
+    ) -> EmitResult:
+        """A refusal names the tool where this adapter's records do: their action is the same for every tool."""
+        named = {**extra_compute, "inspect_tool_name": action} if self.CALL_ID_KEY in extra_compute else extra_compute
+        return super()._emit_refusal(action, tool_input, reason, verdict=verdict, extra_compute=named, **emit)
 
     def seal_tool_call(
         self,

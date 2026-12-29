@@ -54,7 +54,15 @@ _STATUS: dict[str, str] = {
 
 #: Where the adapters seal the framework's id of a call, under a name of that framework
 #: alone. Not ``tool_call_id``, which a refusal has from an adapter with no name of its own.
-_CALL_ID_KEYS = ("openai_tool_call_id", "adk_function_call_id")
+_CALL_ID_KEYS = ("openai_tool_call_id", "adk_function_call_id", "inspect_tool_call_id")
+
+
+def _framework_call_id(ca: dict) -> tuple[str, str] | None:
+    """The call's id with the framework it belongs to: Dapr Agents keeps it in its extension."""
+    ext = ca.get("dapr_agents")
+    found = [(key, ca.get(key)) for key in _CALL_ID_KEYS]
+    found.append(("dapr_agents", ext.get("tool_call_id") if isinstance(ext, dict) else None))
+    return next(((key, value) for key, value in found if isinstance(value, str) and value), None)
 
 
 def _category(effect_type: str, chain_relation: str | None, disp_decision: str) -> str:
@@ -172,8 +180,9 @@ def _row(cap: dict, verify_ok: bool | None = None) -> dict:
         "call_id": _id_text(ca.get("openai_tool_call_id") or ""),
         "app_refusal": ca.get("refusal_stated_by") == "application",
         # With its key: another framework's id is another call.
-        "framework_call_id": next(
-            ((key, ca[key]) for key in _CALL_ID_KEYS if isinstance(ca.get(key), str) and ca[key]), None),
+        "framework_call_id": _framework_call_id(ca),
+        # Inspect's action is the same for every tool; the tool is named beside it.
+        "tool": _id_text(ca.get("inspect_tool_name") or "") or action,
         "openai_view": (
             (ca.get("openai_span_id"), ca.get("openai_surface")) if ca.get("runtime") == "openai-agents" else None
         ),
@@ -371,7 +380,7 @@ def _state(row: dict) -> str:
 
 def _same_tool(one: dict, other: dict) -> bool:
     """The same operator, developer and tool; a span names a tool with its namespace, a hook without it."""
-    names = (f".{one['action']}", f".{other['action']}")
+    names = (f".{one['tool']}", f".{other['tool']}")
     return (
         all(one[key] == other[key] for key in ("operator", "developer"))
         and (names[0].endswith(names[1]) or names[1].endswith(names[0]))
