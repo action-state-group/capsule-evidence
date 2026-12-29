@@ -1,7 +1,7 @@
 # Source from the app root after activating its Python environment.
 unset ONE_ACTION_HOME
 ONE_ACTION_HOME=$(python ../guide/unpack.py \
-  eebb89772d25a305299e8d9a92f11ea6607835c52a6f9530ea7be6774cb9b5b0) &&
+  fb5f898d500c6092f9ef12545195c5af49a526261ed5e12ac86b0de531dca931) &&
 export ONE_ACTION_HOME &&
 export PYTHONPATH="$ONE_ACTION_HOME/kit${PYTHONPATH:+:$PYTHONPATH}" &&
 echo "$ONE_ACTION_HOME"

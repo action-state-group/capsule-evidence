@@ -62,7 +62,7 @@ def for_owner(account):
 
 
 def record_for(account):
-    def note(agent_id, action, reference):
+    def note(agent_id, action, reference, *, operator=""):
         if GOOD.exists():
             return
         trace = False
@@ -76,6 +76,7 @@ def record_for(account):
             {"reference": reference},
             None,
             owner=account,
+            operator=operator,
             traced=trace,
         )
         if cid:

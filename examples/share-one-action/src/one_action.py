@@ -267,6 +267,9 @@ def main(args):
         prepare()
     elif args == ["check"]:
         require(check(GOOD)["verdict"] == "VALID", "Original did not pass")
+        # An empty string only: a record without the member says nothing.
+        if read(GOOD)["records"][0].get("operator") == "":
+            print("operator: not given")
     elif args == ["edit"]:
         copy = read(GOOD)
         copy["records"][0]["developer"] += "-edited"
