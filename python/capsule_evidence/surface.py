@@ -209,6 +209,16 @@ def audit(value: Any) -> _SlotMember:
 _ACTION_UNSET = object()
 
 
+def _state_nothing(kwargs: dict[str, Any]) -> None:
+    """A call that states no decision, approver or verdict records none. A
+    disposition_authority or human_disposed has nowhere else to go, so either
+    one keeps the block and its defaults."""
+    if all(kwargs.get(name) is None for name in ("decision", "approver", "verdict")) and not (
+        kwargs.get("disposition_authority") or kwargs.get("human_disposed")
+    ):
+        kwargs.update(decision=None, approver=None, verdict=None)
+
+
 def seal(*args: Any, action: Any = _ACTION_UNSET, **kwargs: Any) -> Capsule:
     """Mint a capsule you authored. The canonical line: ``capsule = seal(payload)``.
 
@@ -264,13 +274,6 @@ def seal(*args: Any, action: Any = _ACTION_UNSET, **kwargs: Any) -> Capsule:
     not sealed twice. In the slot form the block goes on the composition
     only, never on its members.
     """
-    # A call that states no decision, approver or verdict records none. A
-    # disposition_authority or human_disposed has nowhere else to go, so
-    # either one keeps the block and its defaults.
-    if all(kwargs.get(name) is None for name in ("decision", "approver", "verdict")) and not (
-        kwargs.get("disposition_authority") or kwargs.get("human_disposed")
-    ):
-        kwargs.update(decision=None, approver=None, verdict=None)
     if not args:
         raise TypeError(
             "seal() requires a payload (seal(payload)) or one or more slot "
@@ -290,6 +293,7 @@ def seal(*args: Any, action: Any = _ACTION_UNSET, **kwargs: Any) -> Capsule:
                 "action should be sealed explicitly before being wrapped, e.g. "
                 "did(seal(payload, action=...))."
             )
+        _state_nothing(kwargs)
         return _seal_slots(list(args), **kwargs)
     if len(args) > 1:
         raise TypeError(
@@ -321,6 +325,7 @@ def seal(*args: Any, action: Any = _ACTION_UNSET, **kwargs: Any) -> Capsule:
             )
         return payload
     resolved_action = "seal" if action is _ACTION_UNSET else action
+    _state_nothing(kwargs)
     span = _attach_trace_context(kwargs)
     return _sealed_for_span(span, lambda: _emit_capsule(resolved_action, agent_input=payload, **kwargs))
 
