@@ -1,0 +1,63 @@
+{
+  "check_duplicate": [
+    {
+      "name": "valid-same-hash-present"
+    },
+    {
+      "name": "refuse-conflict-different-hash",
+      "err": "immutable record conflict"
+    },
+    {
+      "name": "refuse-conflict-beats-purged",
+      "err": "immutable record conflict"
+    },
+    {
+      "name": "refuse-purged-same-hash",
+      "err": "originals were purged"
+    }
+  ],
+  "column": [
+    {
+      "name": "select-before-migrate",
+      "select_expr": "'capsule'"
+    },
+    {
+      "name": "insert-capsule-before-migrate"
+    },
+    {
+      "name": "refuse-insert-entry-before-migrate",
+      "err": "capsule_store_capsules has no record_class column: run Migrate"
+    },
+    {
+      "name": "select-after-migrate",
+      "select_expr": "record_class"
+    },
+    {
+      "name": "insert-entry-after-migrate",
+      "column": ",record_class",
+      "placeholder": ",?",
+      "args": [
+        "entry"
+      ]
+    },
+    {
+      "name": "insert-unsigned-after-migrate",
+      "column": ",record_class",
+      "placeholder": ",?",
+      "args": [
+        "unsigned_capsule"
+      ]
+    }
+  ],
+  "transactions": [
+    {
+      "name": "in-tx-commit",
+      "count": 1
+    },
+    {
+      "name": "in-tx-rollback",
+      "count": 1,
+      "err": "abort-tx"
+    }
+  ]
+}

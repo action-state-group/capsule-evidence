@@ -1,0 +1,535 @@
+{
+  "stored_class": [
+    {
+      "input": "capsule",
+      "class": "",
+      "is_zero": true
+    },
+    {
+      "input": "unsigned_capsule",
+      "class": "unsigned_capsule",
+      "is_zero": false
+    },
+    {
+      "input": "entry",
+      "class": "entry",
+      "is_zero": false
+    },
+    {
+      "input": "",
+      "class": "(empty)",
+      "is_zero": false
+    },
+    {
+      "input": "custom",
+      "class": "custom",
+      "is_zero": false
+    }
+  ],
+  "class_unmarshal": [
+    {
+      "name": "capsule",
+      "is_zero": true
+    },
+    {
+      "name": "unsigned-capsule",
+      "class": "unsigned_capsule"
+    },
+    {
+      "name": "entry",
+      "class": "entry"
+    },
+    {
+      "name": "empty-string",
+      "class": "(empty)"
+    },
+    {
+      "name": "unknown-string",
+      "class": "other"
+    },
+    {
+      "name": "null",
+      "err": "json: cannot unmarshal JSON null into Go artifact.Class: record class is not a string"
+    },
+    {
+      "name": "number",
+      "err": "json: cannot unmarshal JSON number into Go string"
+    },
+    {
+      "name": "bool",
+      "err": "json: cannot unmarshal JSON boolean into Go string"
+    },
+    {
+      "name": "object",
+      "err": "json: cannot unmarshal JSON object into Go string"
+    },
+    {
+      "name": "array",
+      "err": "json: cannot unmarshal JSON array into Go string"
+    },
+    {
+      "name": "invalid-json",
+      "err": "jsontext: unexpected EOF after offset 1"
+    }
+  ],
+  "new_config": [
+    {
+      "name": "valid-ed25519",
+      "namespace": "ns-1"
+    },
+    {
+      "name": "valid-any-signer-and-admit",
+      "namespace": "ns.2_a"
+    },
+    {
+      "name": "valid-mldsa-trust-only",
+      "namespace": "ns-3"
+    },
+    {
+      "name": "refuse-bad-namespace-empty",
+      "err": "invalid artifact record: namespace"
+    },
+    {
+      "name": "refuse-bad-namespace-leading-dash",
+      "err": "invalid artifact record: namespace"
+    },
+    {
+      "name": "refuse-no-trusted-keys",
+      "err": "invalid artifact record: no trusted keys"
+    },
+    {
+      "name": "refuse-bad-ed25519-key-size",
+      "err": "invalid artifact record: public key size"
+    },
+    {
+      "name": "refuse-any-signer-with-trusted",
+      "err": "invalid artifact record: AnySigner takes no trusted keys"
+    },
+    {
+      "name": "refuse-any-signer-with-mldsa",
+      "err": "invalid artifact record: AnySigner takes no trusted keys"
+    },
+    {
+      "name": "refuse-bad-mldsa-key-size",
+      "err": "invalid artifact record: ML-DSA public key size"
+    },
+    {
+      "name": "refuse-bad-resolve-key-size",
+      "err": "invalid artifact record: ML-DSA public key size"
+    },
+    {
+      "name": "refuse-nil-option",
+      "err": "invalid artifact record: nil option"
+    },
+    {
+      "name": "refuse-admit-capsule-class",
+      "err": "invalid artifact record: admit lists an unknown record class"
+    },
+    {
+      "name": "refuse-admit-unknown-class",
+      "err": "invalid artifact record: admit lists an unknown record class"
+    },
+    {
+      "name": "refuse-max-bytes-zero",
+      "err": "invalid artifact record: max record bytes must be 1 to 268435456"
+    },
+    {
+      "name": "refuse-max-bytes-over-ceiling",
+      "err": "invalid artifact record: max record bytes must be 1 to 268435456"
+    }
+  ],
+  "config_verify": [
+    {
+      "name": "valid-capsule"
+    },
+    {
+      "name": "valid-unsigned-admitted"
+    },
+    {
+      "name": "valid-entry-admitted"
+    },
+    {
+      "name": "refuse-unadmitted-entry",
+      "err": "operation not supported by this store: the store does not admit entry records"
+    },
+    {
+      "name": "refuse-untrusted-signer",
+      "err": "producer signer is not trusted"
+    }
+  ],
+  "prepare": [
+    {
+      "name": "prepare-valid-capsule-normalized",
+      "record_json": "{\"capsule_id\":\"d813b543c99d2d1c07b43bf068a886bc42a74ca9b2dd1ce71b2f43739bc84c76\",\"capsule\":\"eyJhY3Rpb25faWQiOiJmaXhlZC1hY3QtMSIsImFjdGlvbl90eXBlIjoiZGVjaWRlIiwiYXNzdXJhbmNlIjp7ImF0dGVzdGF0aW9uX21vZGUiOiJzZWxmX2F0dGVzdGVkIiwiZWZmZWN0X21vZGUiOiJjb25maXJtZWQiLCJsZWRnZXJfbW9kZSI6InN0YW5kYWxvbmUifSwiY2Fub25pY2FsaXphdGlvbl9pZCI6ImpjcyIsImNhcHN1bGVfaWQiOiJkODEzYjU0M2M5OWQyZDFjMDdiNDNiZjA2OGE4ODZiYzQyYTc0Y2E5YjJkZDFjZTcxYjJmNDM3MzliYzg0Yzc2IiwiZGV2ZWxvcGVyIjoidGVzdC1kZXZAMSIsImRpc3Bvc2l0aW9uIjp7ImFwcHJvdmVyIjoiaHVtYW4iLCJkZWNpc2lvbiI6ImFjY2VwdCIsImh1bWFuX2Rpc3Bvc2VkIjp0cnVlLCJ2ZXJkaWN0X2NsYXNzIjoiZXhlY3V0ZWQifSwiZWZmZWN0Ijp7ImVmZmVjdF9hdHRlc3RhdGlvbiI6InJ1bnRpbWVfY2xhaW1lZCIsImlycmV2ZXJzaWJpbGl0eV9jbGFzcyI6InR3b193YXkiLCJyZXF1ZXN0X2RpZ2VzdCI6ImM5ODAzZGE0ZjFhMzkyOTlmZjYyMTMwOWI2YWY4YTczYWVhZmJlZjIxNDkxYmJkZTE4NGI3ODQ1MGY1NmUwMTQiLCJyZXNwb25zZV9kaWdlc3QiOiI0MDYyZWRhZjc1MGZiODA3NGU3ZTgzZTBjOTAyOGM5NGUzMjQ2OGE4YjZmMTYxNDc3NDMyOGVmMDQ1MTUwZjkzIiwic3RhdHVzIjoiY29uZmlybWVkIiwidHlwZSI6ImxlZGdlci53cml0ZSJ9LCJmb3JtYXRfdmVyc2lvbiI6IjQiLCJtb2RlbF9hdHRlc3RhdGlvbiI6eyJjb21wdXRlX2F0dGVzdGF0aW9uIjp7ImFnZW50X2lucHV0X2RpZ2VzdCI6ImFlMmZlMzM2MWI2OThjOTMyZDI2MGQ3MmE1YjYzYzJkYzY4MzdmNzc4MzNlN2U4M2IyYThhZGU4ODUwYzUyYjMiLCJhZ2VudF9vdXRwdXRfZGlnZXN0IjoiYzgwMjNhZmQ0NmRiNDMwZTdiNmU5N2MyYTEyNzQ4Njk0MzRjYzE0YjI0NmZiYTE1NjRiNDk2ZGEyZDE2YjFlMSJ9fSwib3BlcmF0b3IiOiJ0ZXN0LW9wZXJhdG9yLmV4YW1wbGUiLCJzcGVjX3ZlcnNpb24iOiJkcmFmdC1taWgtc2NpdHQtYWdlbnQtYWN0aW9uLWNhcHN1bGUtMDUiLCJ0aW1lc3RhbXAiOiIyMDI2LTEwLTAxVDEyOjAwOjAwWiJ9\",\"producer_envelope\":\"0oRYTKMDeCNhcHBsaWNhdGlvbi9hZ2VudC1hY3Rpb24tY2Fwc3VsZS1pZARYIEgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXdASegWCDYE7VDyZ0tHAe0O/BoqIa8QqdMqbLdHOcbL0Nzm8hMdlhAegot+o96Vi7WqGqKgu/DIrNv/swf9fOY40MlQ0qett/DIKGaailyMgt1wNkv3jYqVMe/m9JB7G64IvJ9atXOAQ==\",\"artifacts\":[{\"name\":\"payload\",\"binding\":\"model_attestation.compute_attestation.agent_input_digest\",\"content\":\"eyJhY3Rpb24iOiJjaGVjayIsImFtb3VudCI6MTUwMH0=\",\"state\":\"present\",\"content_sha256\":\"ae2fe3361b698c932d260d72a5b63c2dc6837f77833e7e83b2a8ade8850c52b3\"},{\"name\":\"agent_output\",\"binding\":\"model_attestation.compute_attestation.agent_output_digest\",\"content\":\"eyJkZWNpc2lvbiI6InByb2NlZWQifQ==\",\"state\":\"present\",\"content_sha256\":\"c8023afd46db430e7b6e97c2a1274869434cc14b246fba1564b496da2d16b1e1\"},{\"name\":\"effect_req\",\"binding\":\"effect.request_digest\",\"content\":\"eyJ0YXJnZXQiOiJsZWRnZXIifQ==\",\"state\":\"present\",\"content_sha256\":\"c9803da4f1a39299ff621309b6af8a73aeafbef21491bbde184b78450f56e014\"},{\"name\":\"effect_resp\",\"binding\":\"effect.response_digest\",\"content\":\"eyJvayI6dHJ1ZX0=\",\"state\":\"present\",\"content_sha256\":\"4062edaf750fb8074e7e83e0c9028c94e32468a8b6f1614774328ef045150f93\"},{\"name\":\"note\",\"content\":\"dW5ib3VuZCB0ZXN0IG5vdGU=\",\"state\":\"present\",\"content_sha256\":\"a3429b149b1cd5429123795f6b6d99ac2846709199aa977a1489f8a8cb9ed492\"}]}",
+      "checksum": "77333acd5625f0e4d61443b0e79ad7222d669a84209023b493c4831243e4833e"
+    },
+    {
+      "name": "prepare-valid-entry-opaque-non-utf8",
+      "record_json": "{\"capsule_id\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"class\":\"entry\",\"capsule\":\"/wD+AQ==\",\"producer_envelope\":\"\",\"artifacts\":[]}",
+      "checksum": "be75fda1c0feb946258552b7d1419c9360bad1dcbab46de29c2f3752ebd984c8"
+    },
+    {
+      "name": "prepare-refuse-purged-state",
+      "err": "originals were purged"
+    },
+    {
+      "name": "prepare-refuse-corrupt-sha256",
+      "err": "stored record integrity failure"
+    },
+    {
+      "name": "prepare-refuse-lone-surrogate",
+      "err": "invalid artifact record: capsule: unpaired high surrogate escape at byte 12"
+    },
+    {
+      "name": "prepare-refuse-too-many-artifacts",
+      "err": "invalid artifact record: record limits"
+    },
+    {
+      "name": "prepare-refuse-envelope-too-large",
+      "err": "invalid artifact record: record limits"
+    },
+    {
+      "name": "config-prepare-valid-capsule",
+      "record_json": "{\"capsule_id\":\"d813b543c99d2d1c07b43bf068a886bc42a74ca9b2dd1ce71b2f43739bc84c76\",\"capsule\":\"eyJhY3Rpb25faWQiOiJmaXhlZC1hY3QtMSIsImFjdGlvbl90eXBlIjoiZGVjaWRlIiwiYXNzdXJhbmNlIjp7ImF0dGVzdGF0aW9uX21vZGUiOiJzZWxmX2F0dGVzdGVkIiwiZWZmZWN0X21vZGUiOiJjb25maXJtZWQiLCJsZWRnZXJfbW9kZSI6InN0YW5kYWxvbmUifSwiY2Fub25pY2FsaXphdGlvbl9pZCI6ImpjcyIsImNhcHN1bGVfaWQiOiJkODEzYjU0M2M5OWQyZDFjMDdiNDNiZjA2OGE4ODZiYzQyYTc0Y2E5YjJkZDFjZTcxYjJmNDM3MzliYzg0Yzc2IiwiZGV2ZWxvcGVyIjoidGVzdC1kZXZAMSIsImRpc3Bvc2l0aW9uIjp7ImFwcHJvdmVyIjoiaHVtYW4iLCJkZWNpc2lvbiI6ImFjY2VwdCIsImh1bWFuX2Rpc3Bvc2VkIjp0cnVlLCJ2ZXJkaWN0X2NsYXNzIjoiZXhlY3V0ZWQifSwiZWZmZWN0Ijp7ImVmZmVjdF9hdHRlc3RhdGlvbiI6InJ1bnRpbWVfY2xhaW1lZCIsImlycmV2ZXJzaWJpbGl0eV9jbGFzcyI6InR3b193YXkiLCJyZXF1ZXN0X2RpZ2VzdCI6ImM5ODAzZGE0ZjFhMzkyOTlmZjYyMTMwOWI2YWY4YTczYWVhZmJlZjIxNDkxYmJkZTE4NGI3ODQ1MGY1NmUwMTQiLCJyZXNwb25zZV9kaWdlc3QiOiI0MDYyZWRhZjc1MGZiODA3NGU3ZTgzZTBjOTAyOGM5NGUzMjQ2OGE4YjZmMTYxNDc3NDMyOGVmMDQ1MTUwZjkzIiwic3RhdHVzIjoiY29uZmlybWVkIiwidHlwZSI6ImxlZGdlci53cml0ZSJ9LCJmb3JtYXRfdmVyc2lvbiI6IjQiLCJtb2RlbF9hdHRlc3RhdGlvbiI6eyJjb21wdXRlX2F0dGVzdGF0aW9uIjp7ImFnZW50X2lucHV0X2RpZ2VzdCI6ImFlMmZlMzM2MWI2OThjOTMyZDI2MGQ3MmE1YjYzYzJkYzY4MzdmNzc4MzNlN2U4M2IyYThhZGU4ODUwYzUyYjMiLCJhZ2VudF9vdXRwdXRfZGlnZXN0IjoiYzgwMjNhZmQ0NmRiNDMwZTdiNmU5N2MyYTEyNzQ4Njk0MzRjYzE0YjI0NmZiYTE1NjRiNDk2ZGEyZDE2YjFlMSJ9fSwib3BlcmF0b3IiOiJ0ZXN0LW9wZXJhdG9yLmV4YW1wbGUiLCJzcGVjX3ZlcnNpb24iOiJkcmFmdC1taWgtc2NpdHQtYWdlbnQtYWN0aW9uLWNhcHN1bGUtMDUiLCJ0aW1lc3RhbXAiOiIyMDI2LTEwLTAxVDEyOjAwOjAwWiJ9\",\"producer_envelope\":\"0oRYTKMDeCNhcHBsaWNhdGlvbi9hZ2VudC1hY3Rpb24tY2Fwc3VsZS1pZARYIEgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXdASegWCDYE7VDyZ0tHAe0O/BoqIa8QqdMqbLdHOcbL0Nzm8hMdlhAegot+o96Vi7WqGqKgu/DIrNv/swf9fOY40MlQ0qett/DIKGaailyMgt1wNkv3jYqVMe/m9JB7G64IvJ9atXOAQ==\",\"artifacts\":[{\"name\":\"payload\",\"binding\":\"model_attestation.compute_attestation.agent_input_digest\",\"content\":\"eyJhY3Rpb24iOiJjaGVjayIsImFtb3VudCI6MTUwMH0=\",\"state\":\"present\",\"content_sha256\":\"ae2fe3361b698c932d260d72a5b63c2dc6837f77833e7e83b2a8ade8850c52b3\"},{\"name\":\"agent_output\",\"binding\":\"model_attestation.compute_attestation.agent_output_digest\",\"content\":\"eyJkZWNpc2lvbiI6InByb2NlZWQifQ==\",\"state\":\"present\",\"content_sha256\":\"c8023afd46db430e7b6e97c2a1274869434cc14b246fba1564b496da2d16b1e1\"},{\"name\":\"effect_req\",\"binding\":\"effect.request_digest\",\"content\":\"eyJ0YXJnZXQiOiJsZWRnZXIifQ==\",\"state\":\"present\",\"content_sha256\":\"c9803da4f1a39299ff621309b6af8a73aeafbef21491bbde184b78450f56e014\"},{\"name\":\"effect_resp\",\"binding\":\"effect.response_digest\",\"content\":\"eyJvayI6dHJ1ZX0=\",\"state\":\"present\",\"content_sha256\":\"4062edaf750fb8074e7e83e0c9028c94e32468a8b6f1614774328ef045150f93\"},{\"name\":\"note\",\"content\":\"dW5ib3VuZCB0ZXN0IG5vdGU=\",\"state\":\"present\",\"content_sha256\":\"a3429b149b1cd5429123795f6b6d99ac2846709199aa977a1489f8a8cb9ed492\"}]}",
+      "checksum": "77333acd5625f0e4d61443b0e79ad7222d669a84209023b493c4831243e4833e"
+    },
+    {
+      "name": "config-prepare-valid-unsigned",
+      "record_json": "{\"capsule_id\":\"d813b543c99d2d1c07b43bf068a886bc42a74ca9b2dd1ce71b2f43739bc84c76\",\"class\":\"unsigned_capsule\",\"capsule\":\"eyJhY3Rpb25faWQiOiJmaXhlZC1hY3QtMSIsImFjdGlvbl90eXBlIjoiZGVjaWRlIiwiYXNzdXJhbmNlIjp7ImF0dGVzdGF0aW9uX21vZGUiOiJzZWxmX2F0dGVzdGVkIiwiZWZmZWN0X21vZGUiOiJjb25maXJtZWQiLCJsZWRnZXJfbW9kZSI6InN0YW5kYWxvbmUifSwiY2Fub25pY2FsaXphdGlvbl9pZCI6ImpjcyIsImNhcHN1bGVfaWQiOiJkODEzYjU0M2M5OWQyZDFjMDdiNDNiZjA2OGE4ODZiYzQyYTc0Y2E5YjJkZDFjZTcxYjJmNDM3MzliYzg0Yzc2IiwiZGV2ZWxvcGVyIjoidGVzdC1kZXZAMSIsImRpc3Bvc2l0aW9uIjp7ImFwcHJvdmVyIjoiaHVtYW4iLCJkZWNpc2lvbiI6ImFjY2VwdCIsImh1bWFuX2Rpc3Bvc2VkIjp0cnVlLCJ2ZXJkaWN0X2NsYXNzIjoiZXhlY3V0ZWQifSwiZWZmZWN0Ijp7ImVmZmVjdF9hdHRlc3RhdGlvbiI6InJ1bnRpbWVfY2xhaW1lZCIsImlycmV2ZXJzaWJpbGl0eV9jbGFzcyI6InR3b193YXkiLCJyZXF1ZXN0X2RpZ2VzdCI6ImM5ODAzZGE0ZjFhMzkyOTlmZjYyMTMwOWI2YWY4YTczYWVhZmJlZjIxNDkxYmJkZTE4NGI3ODQ1MGY1NmUwMTQiLCJyZXNwb25zZV9kaWdlc3QiOiI0MDYyZWRhZjc1MGZiODA3NGU3ZTgzZTBjOTAyOGM5NGUzMjQ2OGE4YjZmMTYxNDc3NDMyOGVmMDQ1MTUwZjkzIiwic3RhdHVzIjoiY29uZmlybWVkIiwidHlwZSI6ImxlZGdlci53cml0ZSJ9LCJmb3JtYXRfdmVyc2lvbiI6IjQiLCJtb2RlbF9hdHRlc3RhdGlvbiI6eyJjb21wdXRlX2F0dGVzdGF0aW9uIjp7ImFnZW50X2lucHV0X2RpZ2VzdCI6ImFlMmZlMzM2MWI2OThjOTMyZDI2MGQ3MmE1YjYzYzJkYzY4MzdmNzc4MzNlN2U4M2IyYThhZGU4ODUwYzUyYjMiLCJhZ2VudF9vdXRwdXRfZGlnZXN0IjoiYzgwMjNhZmQ0NmRiNDMwZTdiNmU5N2MyYTEyNzQ4Njk0MzRjYzE0YjI0NmZiYTE1NjRiNDk2ZGEyZDE2YjFlMSJ9fSwib3BlcmF0b3IiOiJ0ZXN0LW9wZXJhdG9yLmV4YW1wbGUiLCJzcGVjX3ZlcnNpb24iOiJkcmFmdC1taWgtc2NpdHQtYWdlbnQtYWN0aW9uLWNhcHN1bGUtMDUiLCJ0aW1lc3RhbXAiOiIyMDI2LTEwLTAxVDEyOjAwOjAwWiJ9\",\"producer_envelope\":\"\",\"artifacts\":[{\"name\":\"payload\",\"binding\":\"model_attestation.compute_attestation.agent_input_digest\",\"content\":\"eyJhY3Rpb24iOiJjaGVjayIsImFtb3VudCI6MTUwMH0=\",\"state\":\"present\",\"content_sha256\":\"ae2fe3361b698c932d260d72a5b63c2dc6837f77833e7e83b2a8ade8850c52b3\"}]}",
+      "checksum": "1e3f2bdcd0b584d8369af85412de1ad14bff594362f3ab377978bf35d88daef6"
+    },
+    {
+      "name": "config-prepare-valid-entry",
+      "record_json": "{\"capsule_id\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"class\":\"entry\",\"capsule\":\"/wD+AQ==\",\"producer_envelope\":\"\",\"artifacts\":[]}",
+      "checksum": "be75fda1c0feb946258552b7d1419c9360bad1dcbab46de29c2f3752ebd984c8"
+    },
+    {
+      "name": "config-prepare-refuse-unadmitted-entry",
+      "err": "operation not supported by this store: the store does not admit entry records"
+    },
+    {
+      "name": "config-prepare-refuse-exceeds-max-bytes",
+      "err": "invalid artifact record: record exceeds 16 bytes"
+    },
+    {
+      "name": "config-prepare-refuse-unknown-class",
+      "err": "invalid artifact record: record class"
+    }
+  ],
+  "checksums": [
+    {
+      "name": "prepared-capsule",
+      "checksum": "77333acd5625f0e4d61443b0e79ad7222d669a84209023b493c4831243e4833e"
+    },
+    {
+      "name": "purged-capsule-same-checksum",
+      "checksum": "77333acd5625f0e4d61443b0e79ad7222d669a84209023b493c4831243e4833e"
+    },
+    {
+      "name": "reordered-artifacts-same-checksum",
+      "checksum": "77333acd5625f0e4d61443b0e79ad7222d669a84209023b493c4831243e4833e"
+    },
+    {
+      "name": "nil-artifacts",
+      "checksum": "89a65315159fc700ba3db4af811a00d2166843cc13f38bdf4522759411221a88"
+    },
+    {
+      "name": "empty-artifacts-same-as-nil",
+      "checksum": "89a65315159fc700ba3db4af811a00d2166843cc13f38bdf4522759411221a88"
+    },
+    {
+      "name": "unsigned-capsule",
+      "checksum": "442444b844bb3de38b9bf8d88c0b95d0de4a96f7501f3694e94ba5e9f784ecee"
+    },
+    {
+      "name": "entry",
+      "checksum": "be75fda1c0feb946258552b7d1419c9360bad1dcbab46de29c2f3752ebd984c8"
+    }
+  ],
+  "verify": [
+    {
+      "name": "valid-ed25519-all-bindings",
+      "artifacts": [
+        {
+          "name": "agent_output",
+          "state": "present",
+          "bound": true,
+          "verified": true
+        },
+        {
+          "name": "effect_req",
+          "state": "present",
+          "bound": true,
+          "verified": true
+        },
+        {
+          "name": "effect_resp",
+          "state": "present",
+          "bound": true,
+          "verified": true
+        },
+        {
+          "name": "note",
+          "state": "present",
+          "bound": false,
+          "verified": false
+        },
+        {
+          "name": "payload",
+          "state": "present",
+          "bound": true,
+          "verified": true
+        }
+      ]
+    },
+    {
+      "name": "valid-ed25519-mixed-retention",
+      "artifacts": [
+        {
+          "name": "agent_output",
+          "state": "purged",
+          "bound": true,
+          "verified": false
+        },
+        {
+          "name": "effect_req",
+          "state": "never_retained",
+          "bound": true,
+          "verified": false
+        },
+        {
+          "name": "note",
+          "state": "present",
+          "bound": false,
+          "verified": false
+        },
+        {
+          "name": "payload",
+          "state": "present",
+          "bound": true,
+          "verified": true
+        }
+      ]
+    },
+    {
+      "name": "valid-ed25519-any-signer",
+      "artifacts": [
+        {
+          "name": "agent_output",
+          "state": "present",
+          "bound": true,
+          "verified": true
+        },
+        {
+          "name": "effect_req",
+          "state": "present",
+          "bound": true,
+          "verified": true
+        },
+        {
+          "name": "effect_resp",
+          "state": "present",
+          "bound": true,
+          "verified": true
+        },
+        {
+          "name": "note",
+          "state": "present",
+          "bound": false,
+          "verified": false
+        },
+        {
+          "name": "payload",
+          "state": "present",
+          "bound": true,
+          "verified": true
+        }
+      ]
+    },
+    {
+      "name": "valid-mldsa65-trusted"
+    },
+    {
+      "name": "valid-mldsa65-any-signer-resolve-keys"
+    },
+    {
+      "name": "valid-mldsa65-resolve-stored-key",
+      "artifacts": [
+        {
+          "name": "producer_public_key",
+          "state": "present",
+          "bound": false,
+          "verified": false
+        }
+      ]
+    },
+    {
+      "name": "valid-padding"
+    },
+    {
+      "name": "valid-unsigned-capsule",
+      "artifacts": [
+        {
+          "name": "payload",
+          "state": "present",
+          "bound": true,
+          "verified": true
+        }
+      ]
+    },
+    {
+      "name": "valid-entry"
+    },
+    {
+      "name": "refuse-untrusted-ed25519",
+      "err": "producer signer is not trusted"
+    },
+    {
+      "name": "refuse-mldsa-unresolvable-purged-key",
+      "err": "no key to check this signature with: invalid artifact record: the stored producer_public_key is purged and no supplied key matches the signature's kid"
+    },
+    {
+      "name": "refuse-mldsa-unresolvable-never-retained-key",
+      "err": "no key to check this signature with: invalid artifact record: the stored producer_public_key is never_retained and no supplied key matches the signature's kid"
+    },
+    {
+      "name": "refuse-mldsa-wrong-stored-key",
+      "err": "invalid artifact record: envelope: producer envelope verification failed: envelope_key_unresolved: no candidate key has the COSE Key Thumbprint in kid"
+    },
+    {
+      "name": "refuse-bad-capsule-id",
+      "err": "invalid artifact record: capsule id"
+    },
+    {
+      "name": "refuse-unsigned-with-envelope",
+      "err": "invalid artifact record: unsigned_capsule records have no producer envelope"
+    },
+    {
+      "name": "refuse-entry-with-artifact",
+      "err": "invalid artifact record: entry records have no artifacts"
+    },
+    {
+      "name": "refuse-bad-artifact-name",
+      "err": "invalid artifact record: artifact name"
+    },
+    {
+      "name": "refuse-duplicate-artifact-name",
+      "err": "invalid artifact record: duplicate artifact dup"
+    },
+    {
+      "name": "refuse-present-missing-content",
+      "err": "invalid artifact record: missing content for a"
+    },
+    {
+      "name": "refuse-present-corrupt-sha256",
+      "err": "stored record integrity failure: note"
+    },
+    {
+      "name": "refuse-digest-mismatch",
+      "err": "original does not match capsule digest: payload (model_attestation.compute_attestation.agent_input_digest)"
+    },
+    {
+      "name": "refuse-unsupported-digest-field",
+      "err": "invalid artifact record: unsupported digest field other.field"
+    },
+    {
+      "name": "refuse-invalid-purge-tombstone-content",
+      "err": "invalid artifact record: invalid purge tombstone"
+    },
+    {
+      "name": "refuse-invalid-purge-tombstone-sha",
+      "err": "invalid artifact record: invalid purge tombstone"
+    },
+    {
+      "name": "refuse-never-retained-with-content",
+      "err": "invalid artifact record: never-retained content"
+    },
+    {
+      "name": "refuse-unknown-retention-state",
+      "err": "invalid artifact record: retention state"
+    },
+    {
+      "name": "refuse-padding-extra-member",
+      "err": "invalid artifact record: padding record carries \"extra\""
+    },
+    {
+      "name": "refuse-padding-bad-epistemic",
+      "err": "invalid artifact record: padding record epistemic_type"
+    },
+    {
+      "name": "refuse-padding-mistyped-nonce-number",
+      "err": "invalid artifact record: padding record store_nonce"
+    },
+    {
+      "name": "refuse-padding-null-nonce",
+      "err": "invalid artifact record: padding record store_nonce"
+    },
+    {
+      "name": "refuse-padding-case-variant-nonce",
+      "err": "invalid artifact record: padding record carries \"Store_Nonce\""
+    },
+    {
+      "name": "refuse-unsigned-with-producer-public-key",
+      "err": "invalid artifact record: unsigned_capsule records have no producer_public_key"
+    }
+  ],
+  "wire_records": [
+    {
+      "name": "valid-wire-record",
+      "checksum": "77333acd5625f0e4d61443b0e79ad7222d669a84209023b493c4831243e4833e"
+    },
+    {
+      "name": "missing-capsule-id",
+      "verify_err": "invalid artifact record: capsule id",
+      "checksum": "cfa47fb26eeac88b631a09f76d0c9bfca140edebcf46a24ea341350f1ece74fe"
+    },
+    {
+      "name": "missing-capsule",
+      "verify_err": "invalid artifact record: capsule verification: decode capsule payload: EOF",
+      "checksum": "e9ee20f5d9c6055a96c2661a8c6f75904e6584edf68e2723fa533017671a82ef"
+    },
+    {
+      "name": "extra-top-member",
+      "checksum": "77333acd5625f0e4d61443b0e79ad7222d669a84209023b493c4831243e4833e"
+    },
+    {
+      "name": "extra-artifact-member",
+      "checksum": "77333acd5625f0e4d61443b0e79ad7222d669a84209023b493c4831243e4833e"
+    },
+    {
+      "name": "mistyped-capsule-id-number",
+      "unmarshal_err": "json: cannot unmarshal JSON number into Go string within \"/capsule_id\""
+    },
+    {
+      "name": "mistyped-state-number",
+      "unmarshal_err": "json: cannot unmarshal JSON number into Go artifact.RetentionState within \"/artifacts/0/state\""
+    },
+    {
+      "name": "mistyped-class-number",
+      "unmarshal_err": "json: cannot unmarshal JSON number into Go string within \"/class\""
+    },
+    {
+      "name": "null-class",
+      "unmarshal_err": "json: cannot unmarshal JSON null into Go artifact.Class within \"/class\": record class is not a string"
+    },
+    {
+      "name": "null-artifacts",
+      "verify_err": "invalid artifact record: capsule verification: unsupported Capsule profile: only AAC format 4 with canonicalization_id \"jcs\" is supported",
+      "checksum": "c7a0e9b86cb1ce09d92d73b4e059dfb23cdd84a7606d7b8f10623085d9bc9eae"
+    },
+    {
+      "name": "case-variant-capsule-id",
+      "verify_err": "invalid artifact record: capsule id",
+      "checksum": "cfa47fb26eeac88b631a09f76d0c9bfca140edebcf46a24ea341350f1ece74fe"
+    },
+    {
+      "name": "case-variant-state",
+      "verify_err": "invalid artifact record: retention state",
+      "checksum": "fb80198dc9bbd1ccd356e08199d407d75d4e4cf2045b3fe08fc182c2fa36ba2f"
+    },
+    {
+      "name": "case-variant-class",
+      "checksum": "77333acd5625f0e4d61443b0e79ad7222d669a84209023b493c4831243e4833e"
+    }
+  ]
+}

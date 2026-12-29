@@ -1,0 +1,63 @@
+{
+  "steps": [
+    {
+      "name": "new-bad-namespace",
+      "err": "invalid artifact record: namespace"
+    },
+    {
+      "name": "init",
+      "namespace": "ns-mem"
+    },
+    {
+      "name": "find-before-init-index",
+      "err": "invalid artifact record: no index paths declared"
+    },
+    {
+      "name": "put-and-get",
+      "record_json": "{\"capsule_id\":\"e07e3181496149f2f03de5af5e2b3781a998f971e16b494be0842cb52ec6d351\",\"capsule\":\"eyJhY3Rpb25faWQiOiJtZW0tMSIsImFjdGlvbl90eXBlIjoiZnlpIiwiYXNzdXJhbmNlIjp7ImF0dGVzdGF0aW9uX21vZGUiOiJzZWxmX2F0dGVzdGVkIiwiZWZmZWN0X21vZGUiOiJub3RfYXBwbGljYWJsZSIsImxlZGdlcl9tb2RlIjoic3RhbmRhbG9uZSJ9LCJjYW5vbmljYWxpemF0aW9uX2lkIjoiamNzIiwiY2Fwc3VsZV9pZCI6ImUwN2UzMTgxNDk2MTQ5ZjJmMDNkZTVhZjVlMmIzNzgxYTk5OGY5NzFlMTZiNDk0YmUwODQyY2I1MmVjNmQzNTEiLCJkZXZlbG9wZXIiOiJ0ZXN0LWRldkAxIiwiZm9ybWF0X3ZlcnNpb24iOiI0IiwibW9kZWxfYXR0ZXN0YXRpb24iOnsiY29tcHV0ZV9hdHRlc3RhdGlvbiI6eyJhZ2VudF9pbnB1dF9kaWdlc3QiOiIyYmZkMTRmNDNkMTdmYzdjZWEyNGUwOTE3YTg4NzliNGIyZjg4MGI4YmFlZWMxYjlkOTBmYmFhZDY1NWU3MWJkIn19LCJvcGVyYXRvciI6InRlc3Qtb3BlcmF0b3IuZXhhbXBsZSIsInNwZWNfdmVyc2lvbiI6ImRyYWZ0LW1paC1zY2l0dC1hZ2VudC1hY3Rpb24tY2Fwc3VsZS0wNSIsInRpbWVzdGFtcCI6IjIwMjYtMTAtMDFUMTI6MDA6MDBaIn0=\",\"producer_envelope\":\"0oRYTKMDeCNhcHBsaWNhdGlvbi9hZ2VudC1hY3Rpb24tY2Fwc3VsZS1pZARYIMBQxWN6RPqGKf/zzMziMAyzYqY9mdlfxUFFJm9DMkRaASegWCDgfjGBSWFJ8vA95a9eKzeBqZj5ceFrSUvghCy1LsbTUVhApuuNYGUmYbce2Isy4ewSuuRwtS5IWyrvEUpS33ayKoYrbPrsFkbdSOD2B6ek3pCHWTq8e/Z56NRwj3mHz1F9Cg==\",\"artifacts\":[{\"name\":\"payload\",\"binding\":\"model_attestation.compute_attestation.agent_input_digest\",\"content\":\"eyJuIjoxfQ==\",\"state\":\"present\",\"content_sha256\":\"2bfd14f43d17fc7cea24e0917a8879b4b2f880b8baeec1b9d90fbaad655e71bd\"},{\"name\":\"agent_output\",\"state\":\"never_retained\"}]}"
+    },
+    {
+      "name": "put-idempotent-retry"
+    },
+    {
+      "name": "put-conflict",
+      "err": "immutable record conflict"
+    },
+    {
+      "name": "purge-and-get",
+      "record_json": "{\"capsule_id\":\"e07e3181496149f2f03de5af5e2b3781a998f971e16b494be0842cb52ec6d351\",\"capsule\":\"eyJhY3Rpb25faWQiOiJtZW0tMSIsImFjdGlvbl90eXBlIjoiZnlpIiwiYXNzdXJhbmNlIjp7ImF0dGVzdGF0aW9uX21vZGUiOiJzZWxmX2F0dGVzdGVkIiwiZWZmZWN0X21vZGUiOiJub3RfYXBwbGljYWJsZSIsImxlZGdlcl9tb2RlIjoic3RhbmRhbG9uZSJ9LCJjYW5vbmljYWxpemF0aW9uX2lkIjoiamNzIiwiY2Fwc3VsZV9pZCI6ImUwN2UzMTgxNDk2MTQ5ZjJmMDNkZTVhZjVlMmIzNzgxYTk5OGY5NzFlMTZiNDk0YmUwODQyY2I1MmVjNmQzNTEiLCJkZXZlbG9wZXIiOiJ0ZXN0LWRldkAxIiwiZm9ybWF0X3ZlcnNpb24iOiI0IiwibW9kZWxfYXR0ZXN0YXRpb24iOnsiY29tcHV0ZV9hdHRlc3RhdGlvbiI6eyJhZ2VudF9pbnB1dF9kaWdlc3QiOiIyYmZkMTRmNDNkMTdmYzdjZWEyNGUwOTE3YTg4NzliNGIyZjg4MGI4YmFlZWMxYjlkOTBmYmFhZDY1NWU3MWJkIn19LCJvcGVyYXRvciI6InRlc3Qtb3BlcmF0b3IuZXhhbXBsZSIsInNwZWNfdmVyc2lvbiI6ImRyYWZ0LW1paC1zY2l0dC1hZ2VudC1hY3Rpb24tY2Fwc3VsZS0wNSIsInRpbWVzdGFtcCI6IjIwMjYtMTAtMDFUMTI6MDA6MDBaIn0=\",\"producer_envelope\":\"0oRYTKMDeCNhcHBsaWNhdGlvbi9hZ2VudC1hY3Rpb24tY2Fwc3VsZS1pZARYIMBQxWN6RPqGKf/zzMziMAyzYqY9mdlfxUFFJm9DMkRaASegWCDgfjGBSWFJ8vA95a9eKzeBqZj5ceFrSUvghCy1LsbTUVhApuuNYGUmYbce2Isy4ewSuuRwtS5IWyrvEUpS33ayKoYrbPrsFkbdSOD2B6ek3pCHWTq8e/Z56NRwj3mHz1F9Cg==\",\"artifacts\":[{\"name\":\"payload\",\"binding\":\"model_attestation.compute_attestation.agent_input_digest\",\"state\":\"purged\",\"content_sha256\":\"2bfd14f43d17fc7cea24e0917a8879b4b2f880b8baeec1b9d90fbaad655e71bd\"},{\"name\":\"agent_output\",\"state\":\"never_retained\"}]}"
+    },
+    {
+      "name": "put-after-purge",
+      "err": "originals were purged"
+    },
+    {
+      "name": "get-not-found",
+      "err": "capsule not found"
+    },
+    {
+      "name": "get-invalid-id",
+      "err": "invalid artifact record"
+    },
+    {
+      "name": "purge-not-found",
+      "err": "capsule not found"
+    },
+    {
+      "name": "init-index-conflict",
+      "err": "immutable record conflict: namespace already indexes [\"action_id\",\"operator\"]"
+    },
+    {
+      "name": "find-page-1",
+      "page_json": "{\"IDs\":[\"e07e3181496149f2f03de5af5e2b3781a998f971e16b494be0842cb52ec6d351\"],\"Next\":\"1\"}"
+    },
+    {
+      "name": "find-page-2",
+      "page_json": "{\"IDs\":[\"d43e71e82f90a77169ae9da08daa02faf61ef0a7412778ed526b50affd80c28e\"],\"Next\":\"\"}"
+    },
+    {
+      "name": "reindex-and-find",
+      "page_json": "{\"IDs\":[\"d43e71e82f90a77169ae9da08daa02faf61ef0a7412778ed526b50affd80c28e\"],\"Next\":\"\"}"
+    }
+  ]
+}
