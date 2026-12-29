@@ -109,8 +109,10 @@ def _chain(ledger: SqlLedger, locator: str) -> list:
     nodes.append_nodes(list(committed.nodes))
     mmr = _Nodes(nodes)
 
+    log_id = ledger.checkpoint_log_id
+
     def ours(checkpoint: Any) -> bool:
-        if (checkpoint.log_id, checkpoint.key_id) != (ledger.checkpoint_log_id, key_id):
+        if (checkpoint.log_id, checkpoint.key_id) != (log_id, key_id):
             return False
         try:
             return root_from_peaks(mmr.peak_hashes_at(checkpoint.mmr_size)).hex() == checkpoint.root

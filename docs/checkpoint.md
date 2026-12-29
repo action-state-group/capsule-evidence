@@ -50,9 +50,9 @@ checkpoint/witness stream automatically:
   statement, POSTed to `/checkpoints`) so the witness can
   verify the checkpoint's own signature before ever counter-signing it. No
   capsule content, no per-record digest, and no filesystem path, ever leave
-  the process this way. For a directory ledger `log_id` is a stable hash of its
-  resolved path, never the path itself (see `witness._public_log_id`); a MySQL or PostgreSQL ledger sends its name instead, so pick a name that may be public
-  (see [ledgers](ledger.md)). For an ML-DSA key the public key goes too, in the
+  the process this way. A new ledger's `log_id` is random; one an earlier release
+  made sends a hash of its folder path, never the path itself, or, on MySQL or
+  PostgreSQL, its name (see [ledgers](ledger.md#the-checkpoint-log_id)). For an ML-DSA key the public key goes too, in the
   `Checkpoint-Key` header.
 - **Async, fire-and-forget** — the checkpoint build (local, no network) and
   its TS registration (the only network call) run on a daemon thread; a

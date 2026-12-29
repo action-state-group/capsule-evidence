@@ -47,6 +47,7 @@ from cll.log import (
     AppendInput,
     CheckpointState,
     CllState,
+    ClosedError,
     ContentionError,
 )
 from cll.log import CorruptError as LogCorruptError
@@ -387,7 +388,7 @@ def _require_logged_tables(connection: Any) -> None:
     row = connection.execute(
         "SELECT name FROM unnest(%s::text[]) AS name JOIN pg_class c ON c.oid=to_regclass(name)"
         " WHERE c.relkind<>'r' OR c.relpersistence<>'p' LIMIT 1",
-        (_postgres_store_tables(),),
+        ([*_postgres_store_tables(), "capsule_ledger_id"],),
     ).fetchone()
     if row is not None:
         raise RefusedError(f"table {row[0]} is not an ordinary logged table")
@@ -426,7 +427,7 @@ def _require_innodb(connection: Any) -> None:
     with connection.cursor() as cursor:
         cursor.execute(
             "SELECT table_name,engine FROM information_schema.tables "
-            "WHERE table_schema=DATABASE() AND table_name LIKE 'capsule\\_store\\_%'"
+            "WHERE table_schema=DATABASE() AND (table_name LIKE 'capsule\\_store\\_%' OR table_name='capsule_ledger_id')"
         )
         for table, engine in cursor.fetchall():
             if engine != "InnoDB":
@@ -563,7 +564,7 @@ class SqlLedger:
         # or the name. A stored id names the one it was made beside.
         self._derived_log_id = derived_log_id
         self._dialect = dialect
-        self._log_id_read = derived_log_id
+        self._log_id_read: str | None = None
         self._log = log
         self._records = records
         self._identity_of = identity
@@ -602,6 +603,8 @@ class SqlLedger:
                 self._log_id_read = self._transaction(
                     lambda transaction: self._stored_log_id(transaction.connection)
                 )
+            if self._log_id_read is None:
+                raise ClosedError("the ledger is closed")
             return self._log_id_read
 
     def _stored_log_id(self, connection: Any) -> str:
@@ -623,21 +626,35 @@ class SqlLedger:
 
     def _assign_log_id(self) -> None:
         """Gives a ledger that holds nothing yet its own random ``log_id``."""
-        if self.count() or self.checkpoint_state().checkpoint is not None:
+        if self.count():
             return
         connection = self._log_connection() if self._one_session else self._records_connection
         try:
-            _run(connection, _ID_TABLE)
+            _run(connection, _ID_TABLE + (" ENGINE=InnoDB" if self._dialect == "mysql" else ""))
         except Exception:
-            # Another opener made it, or this user may not: then it has none.
+            # Another opener may have just made it; with no table there is no ledger to open.
             if not _run(connection, _ID_TABLE_PRESENT[self._dialect]):
-                return
+                raise
 
         def work(transaction: Any) -> None:
+            # Asked again under the log lock: a writer that came first keeps the id it signs under.
+            if _run(transaction.connection, "SELECT 1 FROM cll_entries WHERE log_id=%s LIMIT 1", (self.name,)):
+                return
             insert = _ID_INSERT[self._dialect]
             _run(transaction.connection, insert, (self.name, secrets.token_hex(32), self._derived_log_id))
 
         self._transaction(work)
+
+    def _drop_log_id(self) -> None:
+        """For an import that continues a chain into a ledger made beforehand:
+        it goes on under the id the path or name gives."""
+
+        def work(transaction: Any) -> None:
+            if _run(transaction.connection, _ID_TABLE_PRESENT[self._dialect]):
+                _run(transaction.connection, "DELETE FROM capsule_ledger_id WHERE namespace=%s", (self.name,))
+
+        with self._lock:
+            self._transaction(work)
 
     def _log_connection(self) -> Any:
         # PostgreSQL only: the artifact store reads on the log's one session, as

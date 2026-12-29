@@ -835,7 +835,7 @@ def import_to_sql(
             for raw in keys:
                 record_public_key(staged.path / "imported.pem", public_key_from_raw(raw))
             report.public_keys_copied = len(keys)
-        with SqlLedger.open(locator, name, create=True, new_log_id=False) as ledger:
+        with SqlLedger.open(locator, name, create=True, new_log_id=plan.state is None) as ledger:
             held = ledger.count()
             if (held > len(records) and not _published) or (
                 local and not fresh and held != len(records) and not (_published and held > len(records))
@@ -848,6 +848,8 @@ def import_to_sql(
                 # kept), on a ledger this run made or an empty one a database
                 # administrator provisioned.
                 ledger.declare_index(fields)
+            if plan.state is not None and held == 0:
+                ledger._drop_log_id()
             try:
                 # Each record must land at its own position, checked in the
                 # appending transaction: a rerun of the same source passes, any

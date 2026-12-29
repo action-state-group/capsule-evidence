@@ -39,8 +39,9 @@ every ~100 records or when you call `push()`, `capsule-evidence` sends it a sign
   one extends it;
 - the time;
 - your signing key's id and signature, and an identifier that stays the same for
-  one ledger, so the witness can tell your checkpoints belong together. For a
-  directory ledger it is a hash of its path; a MySQL or PostgreSQL ledger sends its name instead, so pick a name that may be public;
+  one ledger, so the witness can tell your checkpoints belong together. It is
+  random for a new ledger; one an earlier release made sends a hash of its
+  folder path, or, on MySQL or PostgreSQL, its name;
 - for an ML-DSA key (what a new key is unless you choose otherwise), sent to a
   witness's `/checkpoints` route (the default), **the public key itself**, in the
   `Checkpoint-Key` request header. The key id is only its

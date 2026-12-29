@@ -53,7 +53,11 @@ name leaves the machine. It is stored in the ledger's database
 path takes a new one, so a copy or a moved ledger starts its own chain; a
 backup restored to the same path goes on in the same chain.
 
-A ledger an earlier release made, and one `ledger import` made, keeps the
+A database user that only reads and writes entries needs `SELECT` on
+`capsule_ledger_id` too.
+
+A ledger an earlier release made, and one `ledger import` continued a chain
+into, keeps the
 SHA-256 of its resolved folder path, or for a server ledger its name, and so
 its chain. Another ledger can have the same one; a witness then refuses it
 (`log_key_mismatch`). Move that directory to a path of its own, or seal to a
@@ -65,7 +69,7 @@ the last `checkpoint_stamp` line:
 
 ```sh
 capsule-evidence ledger export --jsonl LEDGER -o out.jsonl
-grep -o '"log_id":"[^"]*"' out.jsonl | tail -1
+grep '"kind":"checkpoint_stamp"' out.jsonl | tail -1 | grep -o '"log_id":"[^"]*"'
 ```
 
 The two components must be able to share one transaction. A log without a

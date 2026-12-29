@@ -28,7 +28,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
-from cll.log import ContentionError
+from cll.log import ClosedError, ContentionError
 from cll.log import sqlite as log_sqlite
 
 if not hasattr(log_sqlite.SqliteStore, "transaction"):
@@ -1373,3 +1373,29 @@ def test_a_log_key_mismatch_says_what_to_do(monkeypatch):
     checkpoint = type("Checkpoint", (), {"log_id": "a" * 64})()
     with pytest.raises(CheckpointError, match="log_key_mismatch.*move the ledger to a folder of its own"):
         witness._register_with(b"", "http://witness.invalid", checkpoint)
+
+
+def test_a_writer_that_came_first_keeps_its_log_id(place, monkeypatch):
+    """The empty check and the new id are one transaction under the log lock."""
+    ledger = place.open(new_log_id=False)
+    ledger.append(entry("a"))
+    monkeypatch.setattr(ledger, "count", lambda: 0)  # empty when first asked
+    ledger._assign_log_id()
+    assert ledger.checkpoint_log_id == ledger._derived_log_id
+
+
+def test_log_id_of_a_closed_ledger_is_the_one_read_or_an_error(place):
+    read, unread = place.open(), place.open()
+    log_id = read.checkpoint_log_id
+    read.close()
+    unread.close()
+    assert read.checkpoint_log_id == log_id
+    with pytest.raises(ClosedError):
+        _ = unread.checkpoint_log_id
+
+
+@pytest.mark.parametrize("place", ["sqlite"], indirect=True)
+def test_a_new_ledger_that_cannot_store_an_id_is_refused(place, monkeypatch):
+    monkeypatch.setattr(sql_ledger, "_ID_TABLE", "CREATE NOTHING")
+    with pytest.raises(Exception, match="syntax error"):
+        place.open()
