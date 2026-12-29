@@ -60,7 +60,7 @@ each to its command.
 | show | `bundle` | `--profile NAME --root CAPSULE_ID --out FILE` | Build an Evidence Bundle that carries no originals, for a countersignature or a check by someone else, on a profile whose log capsulectl keeps. Needs a checkpoint that covers the record. On a --log store profile see "Disclose" in references/capsule-cli.md: some record headers still travel, and the store records that it wrote the bundle. | (no capsule — writing a local file from the log; a --log store profile records it) | not consequential — no capsule |
 | show | `disclose` | `--profile NAME --root CAPSULE_ID --out FILE` | Build an Evidence Bundle that carries originals, to hand to someone else. It holds the whole log up to the latest checkpoint, with the originals of the root and what it cites only (see "Disclose" in references/capsule-cli.md): have a person review the written file and say yes to sending it before it leaves the machine. Needs a checkpoint that covers the record. | (a disclosure Capsule appended to the log, sealed by the verb) | primary action (running it *is* the record) |
 
-**Read the JSON.** Set `CAPSULECTL_JSON=1` before the first command: at a
+**Read the JSON.** Set `export CAPSULECTL_JSON=1` before the first command: at a
 terminal `capsulectl` prints plain lines for a person, and this keeps the JSON
 object these instructions read. Captured output is JSON either way.
 
