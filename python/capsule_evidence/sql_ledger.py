@@ -275,6 +275,8 @@ _ID_TABLE = (
     "CREATE TABLE IF NOT EXISTS capsule_ledger_id"
     " (namespace VARCHAR(64) NOT NULL PRIMARY KEY, log_id VARCHAR(64) NOT NULL, made_at VARCHAR(64) NOT NULL)"
 )
+_ID_SELECT = "SELECT log_id, made_at FROM capsule_ledger_id WHERE namespace=%s"
+_MYSQL_DENIED, _MYSQL_NO_TABLE = 1142, 1146
 _ID_TABLE_PRESENT = {
     "sqlite": "SELECT 1 FROM sqlite_master WHERE type='table' AND name='capsule_ledger_id'",
     "mysql": "SELECT 1 FROM information_schema.tables"
@@ -296,6 +298,15 @@ def _run(connection: Any, query: str, arguments: tuple = ()) -> list:
     with connection.cursor() as cursor:
         cursor.execute(query, arguments or None)
         return list(cursor.fetchall()) if cursor.description else []
+
+
+def _mysql_errno(exc: BaseException | None) -> Any:
+    """The server's error number, through the errors that wrap the driver's."""
+    while exc is not None:
+        if exc.args and isinstance(exc.args[0], int):
+            return exc.args[0]
+        exc = exc.__cause__
+    return None
 
 
 def _holds_nothing(rows: Callable[[str, tuple], Any], present: set, name: str) -> bool:
@@ -600,18 +611,39 @@ class SqlLedger:
         with no stored id keeps the folder path's hash, or the name."""
         with self._lock:
             if not self._closed:
-                self._log_id_read = self._transaction(
-                    lambda transaction: self._stored_log_id(transaction.connection)
-                )
+                self._log_id_read = self._read_log_id()
             if self._log_id_read is None:
                 raise ClosedError("the ledger is closed")
             return self._log_id_read
 
+    def _read_log_id(self) -> str:
+        try:
+            return self._transaction(lambda transaction: self._stored_log_id(transaction.connection))
+        except Exception as exc:
+            if self._dialect != "mysql" or _mysql_errno(exc) != _MYSQL_DENIED:
+                raise
+        # MySQL does not say whether a table this user may not read exists. A
+        # ledger that has published under its name has no id there.
+        committed = self.checkpoint_state().checkpoint
+        if committed is not None:
+            if verify_statement(committed.bytes, self.keys).decoded.log_id == self._derived_log_id:
+                return self._derived_log_id
+        raise RefusedError(
+            "this database user may not read capsule_ledger_id, which holds the ledger's log_id: "
+            "grant it SELECT on that table (MySQL allows the grant before the table exists)"
+        )
+
     def _stored_log_id(self, connection: Any) -> str:
-        if not _run(connection, _ID_TABLE_PRESENT[self._dialect]):
+        # MySQL is asked for the row itself: its catalog hides a table from a
+        # user with no grant on it.
+        if self._dialect != "mysql" and not _run(connection, _ID_TABLE_PRESENT[self._dialect]):
             return self._derived_log_id
-        select = "SELECT log_id, made_at FROM capsule_ledger_id WHERE namespace=%s"
-        rows = _run(connection, select, (self.name,))
+        try:
+            rows = _run(connection, _ID_SELECT, (self.name,))
+        except Exception as exc:
+            if self._dialect == "mysql" and _mysql_errno(exc) == _MYSQL_NO_TABLE:
+                return self._derived_log_id
+            raise
         if not rows:
             return self._derived_log_id
         log_id, made_at = rows[0]
@@ -622,7 +654,7 @@ class SqlLedger:
             "UPDATE capsule_ledger_id SET log_id=%s, made_at=%s WHERE namespace=%s AND made_at=%s",
             (secrets.token_hex(32), self._derived_log_id, self.name, made_at),
         )
-        return _run(connection, select, (self.name,))[0][0]
+        return _run(connection, _ID_SELECT, (self.name,))[0][0]
 
     def _assign_log_id(self) -> None:
         """Gives a ledger that holds nothing yet its own random ``log_id``."""
@@ -632,7 +664,7 @@ class SqlLedger:
         try:
             _run(connection, _ID_TABLE + (" ENGINE=InnoDB" if self._dialect == "mysql" else ""))
         except Exception:
-            # Another opener may have just made it; with no table there is no ledger to open.
+            # Another opener, or an administrator, made it; with no table there is no ledger to open.
             if not _run(connection, _ID_TABLE_PRESENT[self._dialect]):
                 raise
 
@@ -640,21 +672,12 @@ class SqlLedger:
             # Asked again under the log lock: a writer that came first keeps the id it signs under.
             if _run(transaction.connection, "SELECT 1 FROM cll_entries WHERE log_id=%s LIMIT 1", (self.name,)):
                 return
+            if _run(transaction.connection, _ID_SELECT, (self.name,)):
+                return
             insert = _ID_INSERT[self._dialect]
             _run(transaction.connection, insert, (self.name, secrets.token_hex(32), self._derived_log_id))
 
         self._transaction(work)
-
-    def _drop_log_id(self) -> None:
-        """For an import that continues a chain into a ledger made beforehand:
-        it goes on under the id the path or name gives."""
-
-        def work(transaction: Any) -> None:
-            if _run(transaction.connection, _ID_TABLE_PRESENT[self._dialect]):
-                _run(transaction.connection, "DELETE FROM capsule_ledger_id WHERE namespace=%s", (self.name,))
-
-        with self._lock:
-            self._transaction(work)
 
     def _log_connection(self) -> Any:
         # PostgreSQL only: the artifact store reads on the log's one session, as
@@ -995,6 +1018,12 @@ class SqlLedger:
                 if not from_start:
                     raise RefusedError("a checkpoint state is seeded only by an append from the start")
                 try:
+                    # The continued chain goes on under the id the path or name gives, not under
+                    # one a ledger made beforehand was given.
+                    connection = transaction.connection
+                    if _run(connection, _ID_TABLE_PRESENT[self._dialect]):
+                        if _run(connection, _ID_SELECT, (self.name,)):
+                            _run(connection, "DELETE FROM capsule_ledger_id WHERE namespace=%s", (self.name,))
                     transaction.commit_cll(0, None, checkpoint)
                 except ContentionError as exc:
                     raise RefusedError("the ledger already has a checkpoint state") from exc

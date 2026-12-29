@@ -1399,3 +1399,44 @@ def test_a_new_ledger_that_cannot_store_an_id_is_refused(place, monkeypatch):
     monkeypatch.setattr(sql_ledger, "_ID_TABLE", "CREATE NOTHING")
     with pytest.raises(Exception, match="syntax error"):
         place.open()
+
+
+@pytest.mark.skipif(not MYSQL, reason="set CAPSULE_STORAGE_TEST_MYSQL for MySQL integration tests")
+def test_a_mysql_user_with_no_grant_on_the_id_table_does_not_sign_under_the_name(tmp_path):
+    import pymysql
+
+    signer = signing.LocalKeypairSigner(tmp_path / "key.pem")
+    new, published = f"t{uuid.uuid4().hex}", f"t{uuid.uuid4().hex}"
+    SqlLedger.open(MYSQL_URL, new).close()
+    with SqlLedger.open(MYSQL_URL, published, new_log_id=False) as ledger:
+        first = _published(ledger, signer, "a")
+    user = f"u{uuid.uuid4().hex[:20]}"
+    host, port = MYSQL.rsplit(":", 1)
+    admin = pymysql.connect(host=host, port=int(port), user="root", database="capsule_storage_test", autocommit=True)
+    with admin, admin.cursor() as cursor:
+        cursor.execute(f"CREATE USER {user}@'%'")
+        cursor.execute("SHOW TABLES")
+        for (table,) in cursor.fetchall():
+            if table != "capsule_ledger_id":
+                cursor.execute(f"GRANT SELECT, INSERT, UPDATE ON `{table}` TO {user}@'%'")
+    url = f"mysql://{user}@{MYSQL}/capsule_storage_test"
+    with SqlLedger.open(url, new, create=False) as ledger:
+        with pytest.raises(sql_ledger.RefusedError, match="capsule_ledger_id"):
+            _ = ledger.checkpoint_log_id
+    with SqlLedger.open(url, published, create=False) as ledger:
+        assert ledger.checkpoint_log_id == first.log_id
+
+
+def test_a_continued_import_drops_an_id_made_beforehand(place):
+    source = place.open(new_log_id=False)
+    _published(source, place.signer, "a")
+    state = source.checkpoint_state()
+    if place.name is None:
+        dest = SqlLedger.open(str(Path(place.locator).with_name("dest")))
+    else:
+        dest = SqlLedger.open(place.locator, f"t{uuid.uuid4().hex}")
+    with dest:
+        assert dest.checkpoint_log_id != dest._derived_log_id
+        with pytest.raises(sql_ledger.RefusedError):
+            dest.append_many([entry("x")], checkpoint=state)  # not from the start: nothing changes
+        assert dest.checkpoint_log_id != dest._derived_log_id

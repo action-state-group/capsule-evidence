@@ -848,8 +848,6 @@ def import_to_sql(
                 # kept), on a ledger this run made or an empty one a database
                 # administrator provisioned.
                 ledger.declare_index(fields)
-            if plan.state is not None and held == 0:
-                ledger._drop_log_id()
             try:
                 # Each record must land at its own position, checked in the
                 # appending transaction: a rerun of the same source passes, any

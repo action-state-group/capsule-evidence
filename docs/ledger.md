@@ -69,7 +69,7 @@ the last `checkpoint_stamp` line:
 
 ```sh
 capsule-evidence ledger export --jsonl LEDGER -o out.jsonl
-grep '"kind":"checkpoint_stamp"' out.jsonl | tail -1 | grep -o '"log_id":"[^"]*"'
+jq -r 'select(.kind == "checkpoint_stamp") | .checkpoint.log_id' out.jsonl | tail -1
 ```
 
 The two components must be able to share one transaction. A log without a
