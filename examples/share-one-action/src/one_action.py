@@ -270,8 +270,8 @@ def main(args):
         # only: a record without the member says nothing.
         try:
             unnamed = read(GOOD)["records"][0].get("operator") == ""
-        except OSError:
-            unnamed = False  # the verifier says what is missing
+        except (OSError, ValueError, LookupError, TypeError, AttributeError):
+            unnamed = False  # the verifier says what is wrong with the file
         if unnamed:
             print("operator: not given", flush=True)
         require(check(GOOD)["verdict"] == "VALID", "Original did not pass")

@@ -843,3 +843,15 @@ def test_check_says_not_given_for_an_empty_operator_only(lab):
     assert "operator: not given" in out and out.rstrip().endswith("\nVALID")
     for named in ("Acme Ltd", "missing"):
         assert "not given" not in lab.run("stub.py", named)
+
+
+def test_check_leaves_a_file_it_cannot_read_to_the_verifier(lab):
+    lab.setup()
+    (lab.app / "stub.py").write_text(STUBBED_CHECK)
+    for broken in ("not json", "{}", '{"records": []}', '{"records": null}', '{"records": [1]}'):
+        script = (lab.app / "stub.py").read_text()
+        (lab.app / "raw.py").write_text(script.replace(
+            'one_action.read = lambda path: {"records": [record]}',
+            f"one_action.read = lambda path: json.loads({broken!r})",
+        ).replace("import sys\n", "import json\nimport sys\n"))
+        assert lab.run("raw.py", "").rstrip().endswith("VALID")
