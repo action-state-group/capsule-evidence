@@ -202,8 +202,6 @@ def _validate_input(input: Input, binding: dict[str, Any] | None) -> None:
         raise ValueError("decide action requires a disposition")
     if input.disposition is not None:
         _validate_disposition(input.disposition)
-    if input.effect is not None:
-        _validate_effect(input.effect)
     if ((input.effect is None or input.effect.status in (EffectStatus.PLANNED, EffectStatus.CONFIRMED))
             and input.disposition is not None and input.disposition.verdict_class == "errored"):
         raise ValueError(
@@ -211,6 +209,8 @@ def _validate_input(input: Input, binding: dict[str, Any] | None) -> None:
             "effect=Effect(type=<your action's type>, status=\"dispatched\", "
             "irreversibility_class=<your action's class>, effect_attestation=\"runtime_claimed\")"
         )
+    if input.effect is not None:
+        _validate_effect(input.effect)
     _validate_attestation(input.model, input.compute)
     if binding is not None and input.compute is not None and (
         input.compute.agent_input_digest or input.compute.agent_output_digest

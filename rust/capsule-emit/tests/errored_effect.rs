@@ -103,6 +103,12 @@ fn errored_local_record_needs_the_effect_member() {
     let refused = finish_seal(body.clone()).unwrap_err().to_string();
     assert!(refused.contains("needs an effect"), "{refused}");
 
+    // The body's own effect_mode says nothing applied, beside a sent effect.
+    let mut claims_none = record.as_object().unwrap().clone();
+    claims_none["assurance"]["effect_mode"] = json!("not_applicable");
+    let refused = finish_seal(claims_none).unwrap_err().to_string();
+    assert!(refused.contains("needs an effect"), "{refused}");
+
     body.insert("effect".into(), planned);
     let refused = finish_seal(body.clone()).unwrap_err().to_string();
     assert!(refused.contains("needs an effect"), "{refused}");

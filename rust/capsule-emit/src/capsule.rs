@@ -385,7 +385,12 @@ fn require_errored_effect(body: &Map<String, Value>) -> Result<(), SealError> {
         .get("effect")
         .and_then(|e| e.get("status"))
         .and_then(Value::as_str);
-    if errored && status.is_none_or(|s| s.is_empty() || s == "planned" || s == "confirmed") {
+    // A caller's own `assurance.effect_mode` says the same thing as the status.
+    let mode = body.get("assurance").and_then(|a| a.get("effect_mode"));
+    if errored
+        && (status.is_none_or(|s| s.is_empty() || s == "planned" || s == "confirmed")
+            || mode.is_some_and(|m| m != "dispatched_unconfirmed"))
+    {
         return Err(SealError::EffectInvariant(
             "an \"errored\" verdict needs an effect. For an action that threw and may have been sent, add the \
              member \"effect\": {\"type\": <your action's type>, \"status\": \"dispatched\", \
@@ -684,16 +689,18 @@ pub fn seal_local_record_with_options<S: crate::cose::ProducerSigner + ?Sized>(
         body.insert(name, value);
     }
 
-    require_errored_effect(&body)?;
     // An errored action's effect is stated, so the record does not also say
     // that no effect applies.
     if options.verdict_class == Some("errored") {
         let mode = derive_effect_mode(
-            body["effect"]["status"].as_str().unwrap_or_default(),
-            body["effect"]["response_digest"].as_str(),
+            body.get("effect")
+                .and_then(|e| e["status"].as_str())
+                .unwrap_or_default(),
+            None,
         );
         body["assurance"]["effect_mode"] = json!(mode);
     }
+    require_errored_effect(&body)?;
     let capsule_id = compute_capsule_id(&Value::Object(body.clone()))?;
     let mut sealed = Map::new();
     sealed.insert("capsule_id".into(), json!(capsule_id));

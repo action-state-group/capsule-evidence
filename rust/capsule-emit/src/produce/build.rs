@@ -360,9 +360,6 @@ fn validate_input(input: &Input, binding: Option<&Binding>) -> Result<(), Produc
     if let Some(disposition) = &input.disposition {
         validate_disposition(disposition)?;
     }
-    if let Some(effect) = &input.effect {
-        validate_effect(effect)?;
-    }
     if input
         .effect
         .as_ref()
@@ -378,6 +375,9 @@ fn validate_input(input: &Input, binding: Option<&Binding>) -> Result<(), Produc
              irreversibility_class: <your action's class>.into(), \
              effect_attestation: \"runtime_claimed\".into(), ..Default::default() })",
         );
+    }
+    if let Some(effect) = &input.effect {
+        validate_effect(effect)?;
     }
     validate_attestation(input.model.as_ref(), input.compute.as_ref())?;
     let authored = input.compute.as_ref().is_some_and(|compute| {
