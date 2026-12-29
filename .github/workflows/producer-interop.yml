@@ -81,6 +81,36 @@ jobs:
       - name: Verify Python vectors with Go
         working-directory: go
         run: scripts/check-format4-interop.sh
+      # The Python-to-Go half: a bundle built by capsule-evidence, read by the Go
+      # verifier at the resolved AAC head. It names no trusted key, so a sound
+      # bundle reads INCOMPLETE; one changed byte of a record reads INVALID.
+      - name: Verify a Python-built bundle with Go
+        env:
+          CAPSULE_WITNESS: stub
+        run: |
+          work="$(mktemp -d)"
+          cd "$work"
+          python - <<'PY'
+          from capsule_evidence import push, seal
+          for step in (1, 2):
+              seal({"step": step}, action="interop.record", operator="ci", developer="ci",
+                   ledger="capsule-ledger", anchor=False)
+          push("capsule-ledger")
+          PY
+          capsule-evidence bundle capsule-ledger --all --out bundle.json
+          python - <<'PY'
+          import json
+          bundle = json.load(open("bundle.json"))
+          bundle["records"][0]["operator"] = "tampered"
+          json.dump(bundle, open("tampered.json", "w"))
+          PY
+          cd "$AAC_REPO/go"
+          go list -m all
+          sound="$(go run ./cmd/cross_language bundle-verify < "$work/bundle.json")"
+          tampered="$(go run ./cmd/cross_language bundle-verify < "$work/tampered.json")"
+          echo "sound=$sound tampered=$tampered"
+          test "$sound" = INCOMPLETE
+          test "$tampered" = INVALID
       - name: Install TypeScript producer
         working-directory: ts
         run: npm ci
