@@ -87,13 +87,22 @@ func (r DisclosedRecord) AppendDigest(ctx context.Context, log cll.Backend) (cll
 // asMap is the record with the values as they are: nothing is re-encoded, so
 // a value the digest refuses stays refused.
 func (r DisclosedRecord) asMap() map[string]interface{} { //nolint:antislop // builds the map DisclosureRecord returns and AppendRecordDigest takes
-	revealed := make(map[string]interface{}, len(r.Revealed))
-	for id, digests := range r.Revealed {
-		members := make(map[string]interface{}, len(digests))
-		for member, digest := range digests {
-			members[member] = digest
+	// A nil map stays null, as the record is written.
+	var revealed any
+	if r.Revealed != nil {
+		ids := make(map[string]interface{}, len(r.Revealed))
+		for id, digests := range r.Revealed {
+			ids[id] = nil
+			if digests == nil {
+				continue
+			}
+			members := make(map[string]interface{}, len(digests))
+			for member, digest := range digests {
+				members[member] = digest
+			}
+			ids[id] = members
 		}
-		revealed[id] = members
+		revealed = ids
 	}
 	record := map[string]interface{}{
 		"type":              r.Type,
