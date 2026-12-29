@@ -48,11 +48,13 @@ describe.skipIf(!enabled)("mysql", () => {
           "--performance-schema=OFF",
           "--innodb-buffer-pool-size=32M",
         ])
+        // A loaded machine takes longer than the default 120 s to start it.
+        .withStartupTimeout(180_000)
         .start();
       server = `mysql://root:capsule-password@${container.getHost()}:${container.getPort()}`;
     } else server = external.replace(/\/$/u, "");
     admin = mysql.createPool(server);
-  }, 180_000);
+  }, 240_000);
   afterEach(({ task }) => {
     if (task.result?.state === "fail") failed = true;
   });
@@ -69,7 +71,7 @@ describe.skipIf(!enabled)("mysql", () => {
         },
         async () => container?.stop(),
       ),
-    60_000,
+    180_000,
   );
 
   // A new, empty database of this run's own.
