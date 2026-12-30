@@ -7,11 +7,11 @@
   "noanyreturn": 2,
   "nomonkeypatch": 18,
   "noreflect": 1,
-  "nountypedmap": 23
+  "nountypedmap": 22
  },
  "capsulectl/internal/bundlecore": {
   "noreflect": 1,
-  "nountypedmap": 42
+  "nountypedmap": 35
  },
  "go": {
   "noadhoctypeswitch": 3,
