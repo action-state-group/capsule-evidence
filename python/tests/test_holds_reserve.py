@@ -161,6 +161,19 @@ def test_pending_hold_blocks_action_that_would_exceed_cap(tmp_path):
     assert second.outcome == "deny"
 
 
+def test_a_refused_reserve_records_its_failed_check_as_blocking(tmp_path):
+    engine = HoldEngine(ledger_path=str(tmp_path / "ledger.jsonl"), cap_minor={"money.transfer": 1_000})
+
+    allowed = engine.evaluate_and_reserve(_action(amount_minor=900, action_id="transfer_funds/1"))
+    refused = engine.evaluate_and_reserve(_action(amount_minor=900, action_id="transfer_funds/2"))
+
+    assert "constraints" not in allowed.capsule
+    assert refused.outcome == "deny"
+    [constraint] = refused.capsule["constraints"]
+    assert (constraint["result"], constraint["blocking"]) == ("fail", True)
+    assert verify(refused.capsule).ok
+
+
 # -- serialization point unavailable -> fail closed ---------------------------
 
 
