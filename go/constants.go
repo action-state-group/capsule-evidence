@@ -98,6 +98,11 @@ const (
 	IrreversibilityOneWayRecoverable   IrreversibilityClass = "one_way_recoverable"
 	IrreversibilityOneWayConsequential IrreversibilityClass = "one_way_consequential"
 	IrreversibilityOneWayTerminal      IrreversibilityClass = "one_way_terminal"
+
+	// IrreversibilityNotStated says that the caller does not know the class.
+	// It is never written: the Capsule is sealed without the member. Its value
+	// is not valid UTF-8, which Build refuses to write, so no class can equal it.
+	IrreversibilityNotStated IrreversibilityClass = "not stated\xff"
 )
 
 // EffectAttestation states who vouches for execution. The registry is extensible.

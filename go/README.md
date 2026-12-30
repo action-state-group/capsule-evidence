@@ -374,6 +374,8 @@ Callers own the JSON shape. The producer does not impose a transport-specific
 wrapper around the values being digested. Assign the results to
 `Effect.RequestDigest` and `Effect.ResponseDigest` on an Effect whose type,
 status, irreversibility class, and attestation are populated by the caller.
+If you do not know the irreversibility class, set it to
+`emit.IrreversibilityNotStated`: the Capsule is then sealed without one.
 
 All business IDs and timestamps are caller supplied. Assurance fields are
 derived from the supplied effect and chain values. A format-4 Capsule declares
