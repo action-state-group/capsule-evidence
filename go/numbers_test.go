@@ -148,14 +148,32 @@ func TestCanonicalizeForDigestNativeIntegerWidths(t *testing.T) {
 
 func TestCanonicalizeForDigestIntegerBoundariesAndRefusals(t *testing.T) {
 	// Exact safe boundaries are accepted with concrete integer types.
-	for name, tc := range map[string]struct {
+	acceptCases := map[string]struct {
 		in   any
 		want any
 	}{
 		"max int64":  {int64(maxSafeInteger), int64(maxSafeInteger)},
 		"min int64":  {int64(-maxSafeInteger), int64(-maxSafeInteger)},
 		"max uint64": {uint64(maxSafeInteger), uint64(maxSafeInteger)},
-	} {
+	}
+	if strconv.IntSize == 64 {
+		maxI := int64(maxSafeInteger)
+		minI := int64(-maxSafeInteger)
+		maxU := uint64(maxSafeInteger)
+		acceptCases["max int"] = struct {
+			in   any
+			want any
+		}{int(maxI), int64(maxSafeInteger)}
+		acceptCases["min int"] = struct {
+			in   any
+			want any
+		}{int(minI), int64(-maxSafeInteger)}
+		acceptCases["max uint"] = struct {
+			in   any
+			want any
+		}{uint(maxU), uint64(maxSafeInteger)}
+	}
+	for name, tc := range acceptCases {
 		t.Run("accept "+name, func(t *testing.T) {
 			got, err := CanonicalizeForDigest(tc.in)
 			require.NoError(t, err)
