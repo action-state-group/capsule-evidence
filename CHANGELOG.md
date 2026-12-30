@@ -6,6 +6,44 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+### Added (Python adapters): say once which tools can be undone
+
+- Every adapter built on `CapsuleEmitterBase`, and the agentgateway server, take `irreversibility_classes`, a class per effect type, such as `{"update_draft": "two_way", "send_payment": "one_way_consequential"}`. Each record of that type states it as the effect's `irreversibility_class`. Where an adapter writes no effect for a finished call (`LangChainCapsuleEmitter`, CrewAI's `wrap`, MCP's `capture`, ADK without `effects`), a named tool gets one with status `dispatched`. A tool that is not named is recorded as before. See `docs/adapters/README.md`.
+
+### Added (Python): say whether an action can be undone
+
+- `gate.gate_and_emit`, `bilateral.seal_request`, `seal_action`, `seal_bilateral` and `seal_ghost`, and the MCP server's `capsule_record` tool take `irreversibility_class`, such as `"two_way"` or `"one_way_consequential"`, and write it to the record's effect. Left out, the record is the same as before.
+
+### Added (rust): book entries carry Capsule members
+
+- **Breaking:** book entries carry further Capsule members, as Go's `Entry.Members` does ([actionstate#857](https://github.com/action-state-group/actionstate/issues/857)). `BookEntry` gains `members`, so a struct literal must name it (or end with `..BookEntry::new(..)`). The Capsule's id and signature cover the members, the header does not; `seal::seal_record_with_members` seals them and `SealedRecord::verify` reads them back. `Shelf::seal_sent` refuses an entry that sets them.
+
+### Changed (capsulectl): `ExtensionReader` returns typed structs instead of `map[string]any` (#1531)
+
+In `capsulectl/bundlecheck` and `capsulectl/cli` (re-exported from `capsulectl/internal/bundlecore`), `ExtensionReader.Witnesses`, `ExtensionReader.Read`, `ExtensionReader.Finish`, and `ExtensionContext.Receipts` now use typed structs (`ExtensionEntry`, `ExtensionField`, `ReaderReceipt`, and `WitnessReceipt`) with typed field constructors (`StringField`, `BoolField`, `IntField`, `StringsField`, `JSONField`, and `NewWitnessReceipt`) instead of `map[string]any` and `[]map[string]any`. This is a breaking API change: callers implementing `ExtensionReader` or reading `ExtensionContext.Receipts` must change. Reader `Fields` in the returned report map hold `encoding/json` (`UseNumber`) decoded values (`string`, `bool`, `json.Number`, `[]any`, `map[string]any`, or `nil`); JSON report output is unchanged for maps and scalar values, while structs passed through `JSONField` print with their members in sorted key order rather than struct declaration order.
+
+### Changed (share-one-action): the recorded line can name the operator
+
+- The recorded line takes an optional `operator=`, the organisation accountable for the app; the setup text says the name goes into the record and to whoever receives it. Nothing is derived when it is left out, and `python -m one_action check` then says `operator: not given` ([#1564](https://github.com/action-state-group/capsule-evidence/issues/1564)).
+
+### Changed: GOVERNANCE.md says the specification is fixed first
+
+A change to how a capsule, a log entry or a checkpoint is built or checked follows the specification; where the code and the specification disagree, the specification is fixed first, in its own repository.
+
+- The anti-slop floor: a count below the baseline is a notice and no longer fails a run, a `//line` directive is refused, and both sides of `--base` are linted with the head's settings.
+
+## go 0.21.0 — 2026-12-29
+
+The Go module at this tag also holds changes entered below: an `errored` record with no effect, or a `planned` or `confirmed` one, is refused by `Build`; a person's rejection is not pending; and `pad_bucket` does not pad a log of book facts.
+
+### Added (Go): say that the irreversibility class is not known
+
+- `emit.IrreversibilityNotStated`: set `Effect.IrreversibilityClass` to it if you do not know whether the action can be undone. The Capsule is then sealed without `irreversibility_class`. An empty class is still refused.
+
+### Fixed (otelcollector): `otelcol-capsule --version` names the build
+
+- `otelcol-capsule --version` prints the module version the binary was built from, or `dev-<commit>` for a build from a checkout, instead of always `dev`.
+
 ## capsule-evidence 0.0.24, capsule-evidence-store 0.0.10, capsule-evidence-artifact 0.0.11 — 2026-12-29
 
 ### Changed
