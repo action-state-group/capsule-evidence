@@ -66,7 +66,7 @@ func newLiveMailboxPinFixture(t *testing.T, deadlineOffset time.Duration) (dir, 
 }
 
 func TestMonkeypatch2PinMailboxAndCommitmentPublish(t *testing.T) {
-	t.Run("mailbox ask, poll pending, inbox, reply, poll answered, and repeat reply refusal", func(t *testing.T) {
+	t.Run("mailbox ask, poll pending, receive, reply, poll answered, and repeat reply refusal", func(t *testing.T) {
 		dir, commitPath, nodeKey, mbKey, mbPub, reqPath, reqOctets, seed, relay := newLiveMailboxPinFixture(t, 10*time.Minute)
 		var deadlineMap map[string]any
 		require.NoError(t, json.Unmarshal(reqOctets, &deadlineMap))
@@ -110,19 +110,19 @@ func TestMonkeypatch2PinMailboxAndCommitmentPublish(t *testing.T) {
 		assert.Equal(t, wantPendingOut, pollOut)
 		assert.NoFileExists(t, answerOutPath)
 
-		// 3. mailbox inbox -> exit 0, empty stderr, exact stdout, request + event files on disk, expired=false.
-		inboxDir := filepath.Join(dir, "inbox")
-		inboxOut, inboxErr, inboxCode := runPinCLI(t, t.Context(),
-			"mailbox", "inbox", "--mailbox-key", mbKey, "--nostr-relay", relay.URL, "--out-dir", inboxDir, "--allow-private-network")
-		assert.Equal(t, 0, inboxCode)
-		assert.Equal(t, "", inboxErr)
-		wantReqFile := filepath.Join(inboxDir, asked.RequestEventID+".request")
-		wantEvFile := filepath.Join(inboxDir, asked.RequestEventID+".event.json")
-		wantInboxOut := fmt.Sprintf(
+		// 3. receive queued requests -> exit 0, empty stderr, exact stdout, request + event files on disk, expired=false.
+		receivedDir := filepath.Join(dir, "received")
+		recvOut, recvErr, recvCode := runPinCLI(t, t.Context(),
+			"mailbox", "inbox", "--mailbox-key", mbKey, "--nostr-relay", relay.URL, "--out-dir", receivedDir, "--allow-private-network")
+		assert.Equal(t, 0, recvCode)
+		assert.Equal(t, "", recvErr)
+		wantReqFile := filepath.Join(receivedDir, asked.RequestEventID+".request")
+		wantEvFile := filepath.Join(receivedDir, asked.RequestEventID+".event.json")
+		wantRecvOut := fmt.Sprintf(
 			`{"mailbox_key":%q,"relays":{%q:"ok"},"requests":[{"event_id":%q,"media_type":"application/json","request_digest":%q,"request_file":%q,"event_file":%q,"relay":%q,"carriage_pubkey":%q,"deadline":%q,"replied":false}],"spec_version":"capsule-cli-result/v1","voice":"silent"}`+"\n",
 			mbPub, relay.URL, asked.RequestEventID, requestDigest(reqOctets), wantReqFile, wantEvFile, relay.URL, asked.CarriagePubkey, wantDeadline,
 		)
-		assert.Equal(t, wantInboxOut, inboxOut)
+		assert.Equal(t, wantRecvOut, recvOut)
 		diskReq, err := os.ReadFile(wantReqFile)
 		require.NoError(t, err)
 		assert.Equal(t, reqOctets, diskReq)
@@ -146,7 +146,7 @@ func TestMonkeypatch2PinMailboxAndCommitmentPublish(t *testing.T) {
 			replied.ReplyEventID, asked.RequestEventID, relay.URL,
 		)
 		assert.Equal(t, wantRepOut, repOut)
-		markerBytes, err := os.ReadFile(filepath.Join(inboxDir, asked.RequestEventID+".replied"))
+		markerBytes, err := os.ReadFile(filepath.Join(receivedDir, asked.RequestEventID+".replied"))
 		require.NoError(t, err)
 		assert.Equal(t, replied.ReplyEventID+"\n", string(markerBytes))
 		relayEvs := relay.Events()
@@ -183,7 +183,7 @@ func TestMonkeypatch2PinMailboxAndCommitmentPublish(t *testing.T) {
 		assert.Equal(t, answer, writtenAns)
 	})
 
-	t.Run("mailbox poll absent and inbox expired when deadline is in the past", func(t *testing.T) {
+	t.Run("mailbox poll absent and received request expired when deadline is in the past", func(t *testing.T) {
 		dir, commitPath, nodeKey, mbKey, mbPub, reqPath, reqOctets, _, relay := newLiveMailboxPinFixture(t, -10*time.Minute)
 		var deadlineMap map[string]any
 		require.NoError(t, json.Unmarshal(reqOctets, &deadlineMap))
@@ -212,16 +212,16 @@ func TestMonkeypatch2PinMailboxAndCommitmentPublish(t *testing.T) {
 		assert.Equal(t, wantPollOut, pollOut)
 		assert.NoFileExists(t, outPath)
 
-		// Inbox marks past-deadline request as expired: true.
-		inboxDir := filepath.Join(dir, "inbox")
-		inboxOut, inboxErr, inboxCode := runPinCLI(t, t.Context(),
-			"mailbox", "inbox", "--mailbox-key", mbKey, "--nostr-relay", relay.URL, "--out-dir", inboxDir, "--allow-private-network")
-		assert.Equal(t, 0, inboxCode)
-		assert.Equal(t, "", inboxErr)
-		var inbox mailboxInboxReport
-		require.NoError(t, json.Unmarshal([]byte(inboxOut), &inbox), inboxOut)
-		require.Len(t, inbox.Requests, 1)
-		assert.True(t, inbox.Requests[0].Expired)
+		// Reading queued requests marks past-deadline request as expired: true.
+		receivedDir := filepath.Join(dir, "received")
+		recvOut, recvErr, recvCode := runPinCLI(t, t.Context(),
+			"mailbox", "inbox", "--mailbox-key", mbKey, "--nostr-relay", relay.URL, "--out-dir", receivedDir, "--allow-private-network")
+		assert.Equal(t, 0, recvCode)
+		assert.Equal(t, "", recvErr)
+		var received mailboxInboxReport
+		require.NoError(t, json.Unmarshal([]byte(recvOut), &received), recvOut)
+		require.Len(t, received.Requests, 1)
+		assert.True(t, received.Requests[0].Expired)
 	})
 
 	t.Run("mailbox ask refuses commitment whose issued_at is in the future", func(t *testing.T) {

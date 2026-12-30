@@ -568,7 +568,8 @@ func TestMailboxPartialRelayPublishReturnsErrPartial(t *testing.T) {
 
 	inbox := f.inbox(t)
 	require.Len(t, inbox.Requests, 1)
-	out, err := f.reply(t, inbox.Requests[0].EventFile, answerFor(t, f.seed, f.requestOct), "--nostr-relay", refusing.URL)
+	item := inbox.Requests[0]
+	out, err := f.reply(t, item.EventFile, answerFor(t, f.seed, f.requestOct), "--nostr-relay", refusing.URL)
 	require.ErrorIs(t, err, ErrPartial)
 	assert.Equal(t, 3, ExitCode(err))
 	var rep mailboxReplyReport
@@ -577,7 +578,7 @@ func TestMailboxPartialRelayPublishReturnsErrPartial(t *testing.T) {
 	assert.Contains(t, rep.Failed, refusing.URL)
 	assert.Len(t, f.relay.Events(), 2)
 	assert.Empty(t, refusing.Events())
-	assert.FileExists(t, filepath.Join(f.dir, "inbox", asked.RequestEventID+".replied"))
+	assert.FileExists(t, filepath.Join(filepath.Dir(item.EventFile), asked.RequestEventID+".replied"))
 }
 
 func TestMailboxReplyUsesInjectedClock(t *testing.T) {
@@ -586,10 +587,11 @@ func TestMailboxReplyUsesInjectedClock(t *testing.T) {
 	require.NoError(t, err)
 	inbox := f.inbox(t)
 	require.Len(t, inbox.Requests, 1)
+	item := inbox.Requests[0]
 
 	replyAt := time.Date(2025, 6, 15, 9, 30, 0, 0, time.UTC)
 	f.setClock(replyAt)
-	out, err := f.reply(t, inbox.Requests[0].EventFile, answerFor(t, f.seed, f.requestOct))
+	out, err := f.reply(t, item.EventFile, answerFor(t, f.seed, f.requestOct))
 	require.NoError(t, err, out)
 	events := f.relay.Events()
 	require.Len(t, events, 2)
