@@ -72,7 +72,9 @@ def test_the_asker_gets_that_record_only_and_checks_it(ledger, tmp_path, capsys)
     public = next(tmp_path.glob("*.pub.pem"))
     main(["verify", "--bundle", str(out), "--public-key-file", str(public)])
     text = capsys.readouterr().out
-    assert "every signature checks" in text and "under a checkpoint signed" in text
+    assert "every signature checks" in text
+    stamped = bundle["checkpoint"]["timestamp"]
+    assert f"under a checkpoint signed {stamped} (can be rounded down to the minute); " in text
     assert "INVALID" not in text
     assert "EARLIER FORM" not in text
     rows = [line.strip() for line in text.splitlines()]
