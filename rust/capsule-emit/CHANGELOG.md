@@ -7,6 +7,11 @@ this crate uses [Semantic Versioning](https://semver.org/) once it reaches 1.0.
 
 ## Unreleased
 
+## 0.0.25 — 2026-12-29
+
+- **Breaking:** `capsule::seal` and `seal_body` write the effect's `irreversibility_class`, the `seal_local_record` calls refuse an effect without one, a status outside the known five is refused, and book entries carry Capsule members (`BookEntry::members`).
+- **Breaking:** a record that declares `digest_alg` is refused; `JcsError` gains `UnsupportedDigestAlg`.
+
 ## 0.0.24 — 2026-12-29
 
 - **Breaking:** takes `agent-action-capsule` 0.26.0 and `checkpointed-local-log` 0.19.0 ([#1420](https://github.com/action-state-group/capsule-evidence/issues/1420)). A program that passes their types to this crate needs the same versions. In verification, a record that declares `digest_alg` has no valid signature, and a backfilled record is refused when `source_asserted_at` is not a date-time (one without a UTC offset is still accepted) or `imported_at` is not an RFC 3339 date-time; a repeated member name is refused as `repeated object member name`. A checkpoint whose log id is empty gets no signed COSE statement.
