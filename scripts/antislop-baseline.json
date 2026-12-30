@@ -35,9 +35,8 @@
  },
  "go/store": {
   "noadhoctypeswitch": 1,
-  "nomonkeypatch": 6,
-  "nountypedmap": 6,
-  "safetyassert": 1
+  "nomonkeypatch": 2,
+  "nountypedmap": 5
  },
  "go/store/adapter/internal/ijson": {
   "noadhoctypeswitch": 1,
