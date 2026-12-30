@@ -40,9 +40,8 @@
  },
  "go/otelcollector/capsuleexporter": {
   "noadhoctypeswitch": 1,
-  "noanyreturn": 3,
-  "nountypedmap": 7,
-  "safetyassert": 3
+  "noanyreturn": 2,
+  "nountypedmap": 6
  },
  "go/otelcollector/cmd/capsule-verify-records": {
   "noadhoctypeswitch": 1
