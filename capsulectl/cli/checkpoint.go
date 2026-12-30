@@ -966,6 +966,7 @@ type selectedWitness struct {
 	// reanchors is set when this delivery re-anchors a refused row
 	// (reanchorRefused), so a row due for it holds later rows.
 	reanchors bool
+	clock     func() time.Time
 }
 
 // PendingWitnessesFor is the method the delivery runner calls; the embedded
@@ -1014,11 +1015,15 @@ func (s selectedWitness) CommitWitness(ctx context.Context, expectedAttempts uin
 	if e != nil && !errors.Is(e, cll.ErrNotFound) {
 		return e
 	}
+	clock := s.clock
+	if clock == nil {
+		clock = time.Now
+	}
 	var m rowMarks
 	if next.Attempts > expectedAttempts {
 		m = s.rec.take(next.Checkpoint)
 		if m.timedOut {
-			m.timedOutAt = ceilSecond(witnessClock())
+			m.timedOutAt = ceilSecond(clock())
 		}
 	} else {
 		m = marksForWrite(next)
@@ -1030,16 +1035,12 @@ func (s selectedWitness) CommitWitness(ctx context.Context, expectedAttempts uin
 	}
 	next.Marks = m.toMarks()
 	if rearmable(next) && answeredStatus(next) == "409" {
-		if at := ceilSecond(witnessClock()); at.After(next.NextAttemptAt) {
+		if at := ceilSecond(clock()); at.After(next.NextAttemptAt) {
 			next.NextAttemptAt = at
 		}
 	}
 	return s.WitnessStateStore.CommitWitness(ctx, expectedAttempts, next)
 }
-
-// witnessClock is the time a delivery's outcome is recorded; a variable so
-// tests can move it.
-var witnessClock = time.Now
 
 // ceilSecond is t rounded up to a whole second, so a store that keeps whole
 // seconds never moves it earlier.
@@ -1545,6 +1546,10 @@ func (b budgetSubmitter) Submit(ctx context.Context, statement []byte) (witness.
 // and after a re-anchor the rows it held are delivered in the same call. A
 // non-zero deadline bounds the witness requests (DeliverWitnessBy).
 func deliverSelected(ctx context.Context, store cll.WitnessStateStore, service string, size uint64, submitter witness.Submitter, verifier witness.Verifier, prove reprover, now time.Time, deadline time.Time) (cll.WitnessState, error) {
+	return deliverSelectedWith(ctx, store, service, size, submitter, verifier, prove, now, deadline, time.Now)
+}
+
+func deliverSelectedWith(ctx context.Context, store cll.WitnessStateStore, service string, size uint64, submitter witness.Submitter, verifier witness.Verifier, prove reprover, now time.Time, deadline time.Time, clock func() time.Time) (cll.WitnessState, error) {
 	// A store that cannot list its rows (a plugin's) re-arms the selection
 	// and the predecessors it chains on (witnessChain).
 	rows, e := witnessRows(ctx, store, service, size)
@@ -1565,7 +1570,7 @@ func deliverSelected(ctx context.Context, store cll.WitnessStateStore, service s
 		defer stop(nil)
 		submitter = budgetSubmitter{inner: submitter, deadline: deadline, stop: stop}
 	}
-	view := selectedWitness{WitnessStateStore: store, id: service, size: size, reanchors: prove != nil}
+	view := selectedWitness{WitnessStateStore: store, id: service, size: size, reanchors: prove != nil, clock: clock}
 	view, recorded := view.recording(submitter)
 	runner, e := witness.NewDeliveryRunner(witness.DefaultDeliveryConfig(), view, map[string]witness.Submitter{service: recorded}, map[string]witness.Verifier{service: verifier})
 	if e != nil {

@@ -101,11 +101,6 @@ type httpExchange struct {
 	err         error
 }
 
-// httpProxyFunc picks the proxy of a request: the environment's, as every Go
-// client does (HTTPS_PROXY, HTTP_PROXY, NO_PROXY). A test replaces it, since
-// the standard library reads the environment once per process.
-var httpProxyFunc = http.ProxyFromEnvironment
-
 // routedTransport sends each request the way its own proxy choice says: with
 // no proxy for the URL it dials directly through the public-address guard,
 // with one it dials the configured proxy, which is not held to that guard (a
@@ -115,12 +110,13 @@ var httpProxyFunc = http.ProxyFromEnvironment
 type routedTransport struct {
 	direct   *http.Transport
 	plain    *net.Dialer
+	proxy    func(*http.Request) (*url.URL, error)
 	mu       sync.Mutex
 	viaProxy map[string]*http.Transport
 }
 
 func (t *routedTransport) RoundTrip(r *http.Request) (*http.Response, error) {
-	u, err := httpProxyFunc(r)
+	u, err := t.proxy(r)
 	if err != nil {
 		return nil, err
 	}
@@ -148,35 +144,34 @@ func (t *routedTransport) CloseIdleConnections() {
 	}
 }
 
-// newHTTPAskClientWith builds the client of the HTTP ask around one dialer
-// guard. Redirects are never followed: a redirect would carry the request to
-// an address the asker never named, and a redirect is not a reply.
-func newHTTPAskClientWith(control func(network, address string, c syscall.RawConn) error) *http.Client {
-	guard := &net.Dialer{Timeout: 10 * time.Second, Control: control}
+// httpAskClientFor is the client of one HTTPAsk or poll call: its guard
+// carries the call's own opt-in and never reads allowPrivateAddresses.
+func httpAskClientFor(allowPrivate bool) *http.Client { return httpAskClientWith(allowPrivate, nil) }
+
+// httpAskClientWith builds the client of an HTTP ask or poll call around a
+// per-call private-network opt-in and proxy selector. Redirects are never
+// followed: a redirect would carry the request to an address the asker never
+// named, and a redirect is not a reply.
+func httpAskClientWith(allowPrivate bool, proxy func(*http.Request) (*url.URL, error)) *http.Client {
+	if proxy == nil {
+		proxy = http.ProxyFromEnvironment
+	}
+	guard := &net.Dialer{Timeout: 10 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
+		if allowPrivate {
+			return nil
+		}
+		return checkPublicAddress(address)
+	}}
 	return &http.Client{
 		Timeout: httpAskTimeout,
 		Transport: &routedTransport{
 			direct:   &http.Transport{DialContext: guard.DialContext},
 			plain:    &net.Dialer{Timeout: 10 * time.Second},
+			proxy:    proxy,
 			viaProxy: map[string]*http.Transport{},
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-}
-
-// httpAskClient is the client of `http poll`, guarded by the process-wide
-// allowPrivateAddresses. A test replaces it.
-var httpAskClient = func() *http.Client { return newHTTPAskClientWith(publicOnly) }
-
-// httpAskClientFor is the client of one HTTPAsk call: its guard carries the
-// call's own opt-in and never reads allowPrivateAddresses.
-func httpAskClientFor(allowPrivate bool) *http.Client {
-	return newHTTPAskClientWith(func(_, address string, _ syscall.RawConn) error {
-		if allowPrivate {
-			return nil
-		}
-		return checkPublicAddress(address)
-	})
 }
 
 // httpDo sends one request and reads at most maxHTTPReplyBytes of the body. A
@@ -491,6 +486,7 @@ type HTTPAskOptions struct {
 	AllowPrivateNetwork bool
 
 	signer *httpSigner // set by the `http ask` verb only
+	ops    *httpOps    // set by tests via httpCommandsWith
 }
 
 // HTTPAskResult is what one HTTPAsk call found.
@@ -553,7 +549,8 @@ func HTTPAsk(ctx context.Context, request []byte, endpoint HTTPEndpoint, opts HT
 	media := evidencerequest.MediaTypeJSON
 	ctx, cancel := context.WithTimeout(ctx, 2*httpAskTimeout)
 	defer cancel()
-	client := httpAskClientFor(opts.AllowPrivateNetwork)
+	ops := opts.ops.resolved()
+	client := ops.client(opts.AllowPrivateNetwork)
 	defer client.CloseIdleConnections()
 	var res HTTPAskResult
 	target := endpoint.RequestURL
@@ -576,7 +573,7 @@ func HTTPAsk(ctx context.Context, request []byte, endpoint HTTPEndpoint, opts HT
 		// A 202 is not a reply and records nothing (draft, "Pending and
 		// Polling"); its Location is the way to the final read.
 		res.Status, res.Why, res.Location = httpPending, "HTTP 202: the answer was deferred", ex.location
-		if at, ok := parseRetryAfter(ex.retryAfter, httpNow()); ok {
+		if at, ok := parseRetryAfter(ex.retryAfter, ops.now()); ok {
 			res.RetryAfter = at.UTC().Format(time.RFC3339Nano)
 		}
 		if ex.location == "" {
@@ -597,13 +594,15 @@ func HTTPAsk(ctx context.Context, request []byte, endpoint HTTPEndpoint, opts HT
 	return res, nil
 }
 
-func httpCommands() *cobra.Command {
+func httpCommands() *cobra.Command { return httpCommandsWith(httpOps{}) }
+
+func httpCommandsWith(ops httpOps) *cobra.Command {
 	group := &cobra.Command{Use: "http", Short: "Carry evidence requests and answers over the HTTP API of Evidence Request -05"}
-	group.AddCommand(httpAskCommand(), httpPollCommand())
+	group.AddCommand(httpAskCommand(ops), httpPollCommand(ops))
 	return group
 }
 
-func httpAskCommand() *cobra.Command {
+func httpAskCommand(ops httpOps) *cobra.Command {
 	var requestPath, origin, direct, output string
 	var allow bool
 	cmd := &cobra.Command{Use: "ask", Short: "POST an evidence request to a responder's HTTP API; only a 200 reply is a reply, anything else leaves the request pending (a proxy's 403 or 407 page is never a refusal)", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
@@ -630,7 +629,7 @@ func httpAskCommand() *cobra.Command {
 		if err := outputIsNew(output); err != nil {
 			return err
 		}
-		res, err := HTTPAsk(c.Context(), octets, HTTPEndpoint{Origin: origin, RequestURL: direct}, HTTPAskOptions{AllowPrivateNetwork: allow, signer: signer})
+		res, err := HTTPAsk(c.Context(), octets, HTTPEndpoint{Origin: origin, RequestURL: direct}, HTTPAskOptions{AllowPrivateNetwork: allow, signer: signer, ops: &ops})
 		if err != nil {
 			return err
 		}
@@ -676,7 +675,7 @@ func httpAskCommand() *cobra.Command {
 	return cmd
 }
 
-func httpPollCommand() *cobra.Command {
+func httpPollCommand(ops httpOps) *cobra.Command {
 	var location, output, requestPath, windowEnd, notBeforeFlag string
 	var allow, wait bool
 	var maxRetries int
@@ -730,40 +729,38 @@ func httpPollCommand() *cobra.Command {
 			return err
 		}
 		if wait {
-			return withPrivateNetwork(c, func() error {
-				rep := &httpAskReport{RequestURL: location, RequestDigest: requestDigest(octets)}
-				if err := pollWait(c.Context(), rep, location, media, output, deadline, notBefore, maxRetries, signer); err != nil {
-					return err
-				}
-				return finishHTTP(c, rep)
-			})
-		}
-		return withPrivateNetwork(c, func() error {
-			ctx, cancel := context.WithTimeout(c.Context(), 2*httpAskTimeout)
-			defer cancel()
 			rep := &httpAskReport{RequestURL: location, RequestDigest: requestDigest(octets)}
-			// Whether this read is the final one is decided before it is sent: a
-			// GET sent while the window is open is not the final read, however
-			// late its answer arrives.
-			final := !deadline.IsZero() && time.Now().After(deadline)
-			ex := httpDo(ctx, httpAskClient(), http.MethodGet, location, "", nil, media, signer)
-			if ex.status == http.StatusNoContent && ex.err == nil {
-				rep.Status, rep.HTTPStatus, rep.Why = httpPending, ex.status, "HTTP 204: still pending"
-				if !final {
-					rep.Notes = append(rep.Notes, "the request's window has not closed (or is not known: the request names no deadline, give --window-end): this is not the final read; read again after the window, before recording an absence")
-				} else {
-					rep.Notes = append(rep.Notes, "the window has closed and the final read found nothing: record `request --absent-until`")
-				}
-				return finishHTTP(c, rep)
-			}
-			if err := fillReply(rep, ex, media, output); err != nil {
+			if err := pollWait(c.Context(), rep, location, media, output, deadline, notBefore, maxRetries, signer, allow, ops); err != nil {
 				return err
 			}
-			if signer == nil && needsSignatureHint(ex.status) {
-				rep.Notes = append(rep.Notes, signatureHint(ex.status))
+			return finishHTTP(c, rep)
+		}
+		ctx, cancel := context.WithTimeout(c.Context(), 2*httpAskTimeout)
+		defer cancel()
+		client := ops.resolved().client(allow)
+		defer client.CloseIdleConnections()
+		rep := &httpAskReport{RequestURL: location, RequestDigest: requestDigest(octets)}
+		// Whether this read is the final one is decided before it is sent: a
+		// GET sent while the window is open is not the final read, however
+		// late its answer arrives.
+		final := !deadline.IsZero() && time.Now().After(deadline)
+		ex := httpDo(ctx, client, http.MethodGet, location, "", nil, media, signer)
+		if ex.status == http.StatusNoContent && ex.err == nil {
+			rep.Status, rep.HTTPStatus, rep.Why = httpPending, ex.status, "HTTP 204: still pending"
+			if !final {
+				rep.Notes = append(rep.Notes, "the request's window has not closed (or is not known: the request names no deadline, give --window-end): this is not the final read; read again after the window, before recording an absence")
+			} else {
+				rep.Notes = append(rep.Notes, "the window has closed and the final read found nothing: record `request --absent-until`")
 			}
 			return finishHTTP(c, rep)
-		})
+		}
+		if err := fillReply(rep, ex, media, output); err != nil {
+			return err
+		}
+		if signer == nil && needsSignatureHint(ex.status) {
+			rep.Notes = append(rep.Notes, signatureHint(ex.status))
+		}
+		return finishHTTP(c, rep)
 	}}
 	f := cmd.Flags()
 	f.StringVar(&location, "location", "", "The status resource URL `http ask` printed for a 202")
@@ -779,27 +776,48 @@ func httpPollCommand() *cobra.Command {
 	return cmd
 }
 
-// Seams of the polling loop: tests replace them so nothing really waits.
-var (
-	httpNow   = time.Now
-	httpSleep = func(ctx context.Context, d time.Duration) error {
-		t := time.NewTimer(d)
-		defer t.Stop()
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-t.C:
-			return nil
+// httpOps holds the clock, sleep, jitter and client seams of `http ask` and
+// `http poll`; a zero value uses the real defaults.
+type httpOps struct {
+	client func(allowPrivate bool) *http.Client
+	now    func() time.Time
+	sleep  func(context.Context, time.Duration) error
+	jitter func(time.Duration) time.Duration
+}
+
+func (o *httpOps) resolved() httpOps {
+	var out httpOps
+	if o != nil {
+		out = *o
+	}
+	if out.client == nil {
+		out.client = httpAskClientFor
+	}
+	if out.now == nil {
+		out.now = time.Now
+	}
+	if out.sleep == nil {
+		out.sleep = func(ctx context.Context, d time.Duration) error {
+			t := time.NewTimer(d)
+			defer t.Stop()
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-t.C:
+				return nil
+			}
 		}
 	}
-	// httpJitter is full jitter: a delay in [0, max].
-	httpJitter = func(max time.Duration) time.Duration {
-		if max <= 0 {
-			return 0
+	if out.jitter == nil {
+		out.jitter = func(max time.Duration) time.Duration {
+			if max <= 0 {
+				return 0
+			}
+			return time.Duration(mrand.Int64N(int64(max) + 1))
 		}
-		return time.Duration(mrand.Int64N(int64(max) + 1))
 	}
-)
+	return out
+}
 
 const (
 	pollBackoffBase = time.Second
@@ -840,9 +858,10 @@ const stillDue = "the final read is still due: read the status resource once aft
 // exponentially with jitter without one, stops after maxRetries reads that
 // found nothing, and takes the final read after the window closes whatever a
 // Retry-After states. Every response is classified as the single read does.
-func pollWait(ctx context.Context, rep *httpAskReport, location, media, output string, window, notBefore time.Time, maxRetries int, signer *httpSigner) error {
+func pollWait(ctx context.Context, rep *httpAskReport, location, media, output string, window, notBefore time.Time, maxRetries int, signer *httpSigner, allow bool, ops httpOps) error {
+	ops = ops.resolved()
 	retries := 0
-	client := httpAskClient() // one client: its connections are reused across reads
+	client := ops.client(allow) // one client: its connections are reused across reads
 	defer client.CloseIdleConnections()
 	for {
 		// The next read: not before notBefore, and a read the window has not
@@ -852,19 +871,19 @@ func pollWait(ctx context.Context, rep *httpAskReport, location, media, output s
 		if !at.Before(window) {
 			at = window.Add(time.Second)
 		}
-		if d := at.Sub(httpNow()); d > 0 {
-			if err := httpSleep(ctx, d); err != nil {
+		if d := at.Sub(ops.now()); d > 0 {
+			if err := ops.sleep(ctx, d); err != nil {
 				rep.Status, rep.Why = httpPending, "stopped before the window closed: "+err.Error()
 				rep.Notes = append(rep.Notes, stillDue)
 				return nil
 			}
 		}
-		final := httpNow().After(window) // decided before sending, as the single read does
+		final := ops.now().After(window) // decided before sending, as the single read does
 		ex := httpDo(ctx, client, http.MethodGet, location, "", nil, media, signer)
 		*rep = httpAskReport{RequestURL: rep.RequestURL, RequestDigest: rep.RequestDigest, Notes: rep.Notes}
 		// A Retry-After that cannot be read is no Retry-After: backoff applies.
 		notBefore = time.Time{}
-		if t, ok := parseRetryAfter(ex.retryAfter, httpNow()); ok {
+		if t, ok := parseRetryAfter(ex.retryAfter, ops.now()); ok {
 			notBefore = t
 			rep.RetryAfter = t.UTC().Format(time.RFC3339Nano)
 		}
@@ -906,14 +925,14 @@ func pollWait(ctx context.Context, rep *httpAskReport, location, media, output s
 		retries++
 		// The cap ends the run only while the window is open: a read sent
 		// just before it closed leaves the final read to take now.
-		if retries >= maxRetries && !httpNow().After(window) {
+		if retries >= maxRetries && !ops.now().After(window) {
 			rep.Notes = append(rep.Notes, fmt.Sprintf("stopped after %d reads that found nothing (--max-retries): %s", retries, stillDue))
 			return nil
 		}
-		if notBefore.IsZero() && !httpNow().After(window) { // no Retry-After: exponential backoff with full jitter
+		if notBefore.IsZero() && !ops.now().After(window) { // no Retry-After: exponential backoff with full jitter
 			shift := min(retries-1, 6)
 			ceil := min(pollBackoffBase<<shift, pollBackoffCeil)
-			notBefore = httpNow().Add(httpJitter(ceil))
+			notBefore = ops.now().Add(ops.jitter(ceil))
 		}
 	}
 }

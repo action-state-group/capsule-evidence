@@ -4,6 +4,7 @@ package cli
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -84,6 +85,18 @@ type httpAskFixture struct {
 	octets  []byte
 	key     ed25519.PrivateKey
 	output  string
+	ops     httpOps
+}
+
+func invokeHTTP(t *testing.T, ops httpOps, args ...string) (string, error) {
+	t.Helper()
+	root, _ := buildTreeFor(false, args, []*cobra.Command{httpCommandsWith(ops)})
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&out)
+	root.SetArgs(args)
+	err := root.ExecuteContext(t.Context())
+	return out.String(), err
 }
 
 func newHTTPAskFixture(t *testing.T) *httpAskFixture {
@@ -104,7 +117,7 @@ func (f *httpAskFixture) run(t *testing.T, verb string, args ...string) (httpAsk
 	if !slices.Contains(all, "--output") {
 		all = append(all, "--output", f.output)
 	}
-	out, err := invoke(t, "", all...)
+	out, err := invokeHTTP(t, f.ops, all...)
 	var rep httpAskReport
 	if len(out) > 0 && out[0] == '{' {
 		require.NoError(t, json.Unmarshal([]byte(out), &rep), out)
@@ -318,9 +331,10 @@ func TestHTTPAskNeedsEitherAnOriginOrARequestURL(t *testing.T) {
 // Without --allow-private-network a direct dial to a loopback responder is
 // refused, and so is plain http.
 func TestHTTPAskKeepsThePublicAddressGuardOnDirectDials(t *testing.T) {
+	t.Parallel()
 	f := newHTTPAskFixture(t)
 	r := newHTTPResponder(t, goodManifest, reply200(answerFor(t, f.key, f.octets)))
-	out, err := invoke(t, "", "http", "ask", "--request", f.request, "--request-url", r.URL+"/evidence/request")
+	out, err := invokeHTTP(t, httpOps{}, "http", "ask", "--request", f.request, "--request-url", r.URL+"/evidence/request")
 	require.ErrorIs(t, err, ErrInput, out)
 	assert.Empty(t, r.posted)
 }
@@ -369,14 +383,14 @@ func fakeProxy(t *testing.T) (addr string, hits func() []string) {
 }
 
 func TestHTTPAskGoesThroughAConfiguredProxyAndItsChallengeIsNotARefusal(t *testing.T) {
+	t.Parallel()
 	for name, scheme := range map[string]string{"http proxy": "http", "https connect": "https"} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			addr, hits := fakeProxy(t)
 			proxyURL, err := url.Parse("http://" + addr)
 			require.NoError(t, err)
-			old := httpProxyFunc
-			httpProxyFunc = http.ProxyURL(proxyURL)
-			t.Cleanup(func() { httpProxyFunc = old })
+			ops := httpOps{client: func(allow bool) *http.Client { return httpAskClientWith(allow, http.ProxyURL(proxyURL)) }}
 			f := newHTTPAskFixture(t)
 			// A name that is not loopback, so the environment's proxy rules apply.
 			target := scheme + "://responder.invalid/evidence/request"
@@ -385,7 +399,7 @@ func TestHTTPAskGoesThroughAConfiguredProxyAndItsChallengeIsNotARefusal(t *testi
 				args = append(args, "--allow-private-network")
 			}
 			// https needs no flag: the proxy address is exempt from the guard.
-			out, err := invoke(t, "", args...)
+			out, err := invokeHTTP(t, ops, args...)
 			require.ErrorIs(t, err, ErrPartial, out)
 			var rep httpAskReport
 			require.NoError(t, json.Unmarshal([]byte(out), &rep))
@@ -469,7 +483,7 @@ func TestHTTPAskNeverOverwritesAFile(t *testing.T) {
 	require.NoError(t, readErr)
 	assert.Equal(t, f.octets, kept)
 
-	out, err := invoke(t, "", "http", "ask", "--request", f.request, "--origin", r.URL, "--allow-private-network")
+	out, err := invokeHTTP(t, httpOps{}, "http", "ask", "--request", f.request, "--origin", r.URL, "--allow-private-network")
 	require.ErrorIs(t, err, ErrInput, out)
 	assert.Empty(t, r.posted, "without --output nothing is sent")
 }
@@ -499,20 +513,18 @@ func TestHTTPPollSaysWhenItIsNotTheFinalRead(t *testing.T) {
 // A proxied manifest read must not exempt a later direct POST from the
 // public-address guard.
 func TestHTTPAskProxyChoiceIsPerRequest(t *testing.T) {
+	t.Parallel()
 	addr, _ := fakeProxy(t)
 	proxyURL, err := url.Parse("http://" + addr)
 	require.NoError(t, err)
-	old := httpProxyFunc
-	t.Cleanup(func() { httpProxyFunc = old })
-	httpProxyFunc = func(r *http.Request) (*url.URL, error) {
+	proxy := func(r *http.Request) (*url.URL, error) {
 		if r.Method == http.MethodGet {
 			return proxyURL, nil
 		}
 		return nil, nil
 	}
-	allowPrivateAddresses = false
 	r := newHTTPResponder(t, goodManifest, reply200(nil))
-	client := httpAskClient()
+	client := httpAskClientWith(false, proxy)
 	// GET goes to the proxy (a 407), the direct POST to the same address is refused.
 	ex := httpDo(t.Context(), client, http.MethodGet, "http://"+addr+"/x", "", nil, "application/json", nil)
 	require.NoError(t, ex.err)
@@ -610,19 +622,21 @@ type pollClock struct {
 
 func fakePollClock(t *testing.T, start time.Time) *pollClock {
 	t.Helper()
-	c := &pollClock{now: start, jitter: func(max time.Duration) time.Duration { return max }}
-	oldNow, oldSleep, oldJitter := httpNow, httpSleep, httpJitter
-	httpNow = func() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.now }
-	httpSleep = func(_ context.Context, d time.Duration) error {
-		c.mu.Lock()
-		defer c.mu.Unlock()
-		c.sleeps = append(c.sleeps, d)
-		c.now = c.now.Add(d)
-		return nil
+	return &pollClock{now: start, jitter: func(max time.Duration) time.Duration { return max }}
+}
+
+func (c *pollClock) ops() httpOps {
+	return httpOps{
+		now: func() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.now },
+		sleep: func(_ context.Context, d time.Duration) error {
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			c.sleeps = append(c.sleeps, d)
+			c.now = c.now.Add(d)
+			return nil
+		},
+		jitter: func(max time.Duration) time.Duration { return c.jitter(max) },
 	}
-	httpJitter = func(max time.Duration) time.Duration { return c.jitter(max) }
-	t.Cleanup(func() { httpNow, httpSleep, httpJitter = oldNow, oldSleep, oldJitter })
-	return c
 }
 
 func (c *pollClock) at() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.now }
@@ -684,13 +698,16 @@ func statusOnly(code int) func(w http.ResponseWriter) {
 var pollWindowStart = time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC)
 
 func TestHTTPAskRecordsTheRetryAfterOfA202InBothForms(t *testing.T) {
+	t.Parallel()
 	for name, header := range map[string]string{
 		"delta-seconds": "90",
 		"http-date":     pollWindowStart.Add(90 * time.Second).Format(http.TimeFormat),
 	} {
 		t.Run(name, func(t *testing.T) {
-			fakePollClock(t, pollWindowStart)
+			t.Parallel()
+			clock := fakePollClock(t, pollWindowStart)
 			f := newHTTPAskFixture(t)
+			f.ops = clock.ops()
 			r := newHTTPResponder(t, goodManifest, func(w http.ResponseWriter, _ []byte) {
 				w.Header().Set("Location", "/evidence/status")
 				w.Header().Set("Retry-After", header)
@@ -704,8 +721,10 @@ func TestHTTPAskRecordsTheRetryAfterOfA202InBothForms(t *testing.T) {
 }
 
 func TestHTTPPollWaitNeverReadsBeforeItsNotBefore(t *testing.T) {
+	t.Parallel()
 	clock := fakePollClock(t, pollWindowStart)
 	f := newHTTPAskFixture(t)
+	f.ops = clock.ops()
 	r := newStatusResponder(t, clock, answer200(answerFor(t, f.key, f.octets)))
 	rep, err := f.run(t, "poll", "--location", r.URL, "--wait", "--not-before", "2026-12-19T00:01:30Z")
 	require.NoError(t, err)
@@ -714,8 +733,10 @@ func TestHTTPPollWaitNeverReadsBeforeItsNotBefore(t *testing.T) {
 }
 
 func TestHTTPPollWaitHonorsRetryAfterOf204AndSavesTheAnswer(t *testing.T) {
+	t.Parallel()
 	clock := fakePollClock(t, pollWindowStart)
 	f := newHTTPAskFixture(t)
+	f.ops = clock.ops()
 	answer := answerFor(t, f.key, f.octets)
 	r := newStatusResponder(t, clock, pending204("30"), pending204(pollWindowStart.Add(30*time.Second+2*time.Minute).Format(http.TimeFormat)), answer200(answer))
 	rep, err := f.run(t, "poll", "--location", r.URL, "--wait")
@@ -728,14 +749,17 @@ func TestHTTPPollWaitHonorsRetryAfterOf204AndSavesTheAnswer(t *testing.T) {
 }
 
 func TestHTTPPollWaitBacksOffWithJitterAndStopsAtTheCap(t *testing.T) {
+	t.Parallel()
 	for name, jitter := range map[string]func(time.Duration) time.Duration{
 		"full jitter at the top": func(max time.Duration) time.Duration { return max },
 		"no jitter":              func(time.Duration) time.Duration { return 0 },
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			clock := fakePollClock(t, pollWindowStart)
 			clock.jitter = jitter
 			f := newHTTPAskFixture(t)
+			f.ops = clock.ops()
 			r := newStatusResponder(t, clock, pending204(""))
 			rep, err := f.run(t, "poll", "--location", r.URL, "--wait", "--max-retries", "5")
 			require.ErrorIs(t, err, ErrPartial)
@@ -758,8 +782,10 @@ func TestHTTPPollWaitBacksOffWithJitterAndStopsAtTheCap(t *testing.T) {
 }
 
 func TestHTTPPollWaitTakesTheFinalReadAfterTheWindowWhateverRetryAfterSays(t *testing.T) {
+	t.Parallel()
 	clock := fakePollClock(t, pollWindowStart)
 	f := newHTTPAskFixture(t)
+	f.ops = clock.ops()
 	answer := answerFor(t, f.key, f.octets)
 	// a Retry-After a week out, past the 2026-12-20 deadline; the answer exists only for the final read
 	r := newStatusResponder(t, clock, pending204("604800"), answer200(answer))
@@ -772,8 +798,10 @@ func TestHTTPPollWaitTakesTheFinalReadAfterTheWindowWhateverRetryAfterSays(t *te
 }
 
 func TestHTTPPollWaitFinalReadFindingNothingIsNotStillDue(t *testing.T) {
+	t.Parallel()
 	clock := fakePollClock(t, pollWindowStart)
 	f := newHTTPAskFixture(t)
+	f.ops = clock.ops()
 	r := newStatusResponder(t, clock, pending204("604800"))
 	rep, err := f.run(t, "poll", "--location", r.URL, "--wait")
 	require.ErrorIs(t, err, ErrPartial)
@@ -784,8 +812,10 @@ func TestHTTPPollWaitFinalReadFindingNothingIsNotStillDue(t *testing.T) {
 }
 
 func TestHTTPPollWaitBacksOffWhenRetryAfterCannotBeRead(t *testing.T) {
+	t.Parallel()
 	clock := fakePollClock(t, pollWindowStart)
 	f := newHTTPAskFixture(t)
+	f.ops = clock.ops()
 	r := newStatusResponder(t, clock, pending204("soon"))
 	_, err := f.run(t, "poll", "--location", r.URL, "--wait", "--max-retries", "4")
 	require.ErrorIs(t, err, ErrPartial)
@@ -795,11 +825,13 @@ func TestHTTPPollWaitBacksOffWhenRetryAfterCannotBeRead(t *testing.T) {
 }
 
 func TestHTTPPollWaitNeedsAWindow(t *testing.T) {
-	fakePollClock(t, pollWindowStart)
+	t.Parallel()
+	clock := fakePollClock(t, pollWindowStart)
 	f := newHTTPAskFixture(t)
+	f.ops = clock.ops()
 	f.octets = requestWith(t, "n1", time.Time{})
 	require.NoError(t, os.WriteFile(f.request, f.octets, 0o600))
-	r := newStatusResponder(t, fakePollClock(t, pollWindowStart), pending204(""))
+	r := newStatusResponder(t, clock, pending204(""))
 	_, err := f.run(t, "poll", "--location", r.URL, "--wait")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "--window-end")
@@ -811,9 +843,12 @@ func TestHTTPPollWaitNeedsAWindow(t *testing.T) {
 }
 
 func TestHTTPPollWaitKeepsTheExistingClassificationOnEveryRead(t *testing.T) {
+	t.Parallel()
 	t.Run("an invalid reply is saved and ends the wait", func(t *testing.T) {
+		t.Parallel()
 		clock := fakePollClock(t, pollWindowStart)
 		f := newHTTPAskFixture(t)
+		f.ops = clock.ops()
 		bad := []byte(`{"artifact_digest":"x","reason":"y"}`)
 		r := newStatusResponder(t, clock, pending204("5"), answer200(bad), answer200(answerFor(t, f.key, f.octets)))
 		rep, err := f.run(t, "poll", "--location", r.URL, "--wait")
@@ -825,8 +860,10 @@ func TestHTTPPollWaitKeepsTheExistingClassificationOnEveryRead(t *testing.T) {
 		assert.Equal(t, bad, written, "the received bytes are kept")
 	})
 	t.Run("a 200 that is not a reply keeps waiting", func(t *testing.T) {
+		t.Parallel()
 		clock := fakePollClock(t, pollWindowStart)
 		f := newHTTPAskFixture(t)
+		f.ops = clock.ops()
 		html := func(w http.ResponseWriter) {
 			w.Header().Set("Content-Type", "text/html")
 			_, _ = io.WriteString(w, "<html>")
@@ -838,8 +875,10 @@ func TestHTTPPollWaitKeepsTheExistingClassificationOnEveryRead(t *testing.T) {
 		assert.Len(t, r.readTimes(), 2)
 	})
 	t.Run("a terminal status before the window ends this run with no further read", func(t *testing.T) {
+		t.Parallel()
 		clock := fakePollClock(t, pollWindowStart)
 		f := newHTTPAskFixture(t)
+		f.ops = clock.ops()
 		r := newStatusResponder(t, clock, pending204("5"), statusOnly(http.StatusUnauthorized), answer200(answerFor(t, f.key, f.octets)))
 		rep, err := f.run(t, "poll", "--location", r.URL, "--wait")
 		require.ErrorIs(t, err, ErrPartial)
@@ -850,8 +889,10 @@ func TestHTTPPollWaitKeepsTheExistingClassificationOnEveryRead(t *testing.T) {
 		assert.Contains(t, notes, "--signing-key-file")
 	})
 	t.Run("a 404 on the post-window read is the final read's outcome, not still due", func(t *testing.T) {
+		t.Parallel()
 		clock := fakePollClock(t, pollWindowStart)
 		f := newHTTPAskFixture(t)
+		f.ops = clock.ops()
 		r := newStatusResponder(t, clock, pending204("604800"), statusOnly(http.StatusNotFound))
 		rep, err := f.run(t, "poll", "--location", r.URL, "--wait")
 		require.ErrorIs(t, err, ErrPartial)
@@ -862,8 +903,10 @@ func TestHTTPPollWaitKeepsTheExistingClassificationOnEveryRead(t *testing.T) {
 }
 
 func TestHTTPPollWaitSignsEveryRead(t *testing.T) {
-	fakePollClock(t, pollWindowStart)
+	t.Parallel()
+	clock := fakePollClock(t, pollWindowStart)
 	f := newHTTPAskFixture(t)
+	f.ops = clock.ops()
 	seedPath, _, keyid := seedFile(t, 7)
 	answer := answerFor(t, f.key, f.octets)
 	var mu sync.Mutex
@@ -890,8 +933,10 @@ func TestHTTPPollWaitSignsEveryRead(t *testing.T) {
 }
 
 func TestHTTPPollWithoutWaitStaysASingleRead(t *testing.T) {
+	t.Parallel()
 	clock := fakePollClock(t, pollWindowStart)
 	f := newHTTPAskFixture(t)
+	f.ops = clock.ops()
 	r := newStatusResponder(t, clock, pending204("5"))
 	_, err := f.run(t, "poll", "--location", r.URL)
 	require.ErrorIs(t, err, ErrPartial)
@@ -900,6 +945,7 @@ func TestHTTPPollWithoutWaitStaysASingleRead(t *testing.T) {
 }
 
 func TestParseRetryAfter(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC)
 	for in, want := range map[string]time.Time{
 		"0": now, "120": now.Add(2 * time.Minute),
@@ -916,9 +962,11 @@ func TestParseRetryAfter(t *testing.T) {
 }
 
 func TestHTTPRetryAfterHandoffKeepsFractionalSeconds(t *testing.T) {
+	t.Parallel()
 	start := pollWindowStart.Add(500 * time.Millisecond)
 	clock := fakePollClock(t, start)
 	f := newHTTPAskFixture(t)
+	f.ops = clock.ops()
 	r := newHTTPResponder(t, goodManifest, func(w http.ResponseWriter, _ []byte) {
 		w.Header().Set("Location", "/evidence/status")
 		w.Header().Set("Retry-After", "1")
@@ -934,9 +982,11 @@ func TestHTTPRetryAfterHandoffKeepsFractionalSeconds(t *testing.T) {
 }
 
 func TestHTTPPollWaitTakesTheFinalReadWhenTheWindowClosesDuringTheLastCappedRead(t *testing.T) {
+	t.Parallel()
 	deadline := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
 	clock := fakePollClock(t, deadline.Add(-time.Second))
 	f := newHTTPAskFixture(t)
+	f.ops = clock.ops()
 	answer := answerFor(t, f.key, f.octets)
 	closeWindow := func(w http.ResponseWriter) { // the window closes while this read is answered
 		clock.mu.Lock()
@@ -952,13 +1002,14 @@ func TestHTTPPollWaitTakesTheFinalReadWhenTheWindowClosesDuringTheLastCappedRead
 }
 
 func TestHTTPPollWaitReportsAFinalReadTheInterruptStoppedAsStillDue(t *testing.T) {
+	t.Parallel()
 	clock := fakePollClock(t, time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)) // the window has closed
 	f := newHTTPAskFixture(t)
 	r := newStatusResponder(t, clock, pending204(""))
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	rep := &httpAskReport{}
-	err := pollWait(ctx, rep, r.URL, evidencerequest.MediaTypeJSON, f.output, time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC), time.Time{}, 8, nil)
+	err := pollWait(ctx, rep, r.URL, evidencerequest.MediaTypeJSON, f.output, time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC), time.Time{}, 8, nil, true, clock.ops())
 	require.NoError(t, err)
 	assert.Equal(t, httpPending, rep.Status)
 	assert.Contains(t, strings.Join(rep.Notes, " "), "still due")
@@ -1017,26 +1068,28 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestHTTPPollWaitFinalReadThatGotAStatusBeforeTheInterruptIsNotStillDue(t *testing.T) {
-	fakePollClock(t, time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)) // the window has closed
+	t.Parallel()
+	clock := fakePollClock(t, time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)) // the window has closed
 	f := newHTTPAskFixture(t)
 	ctx, cancel := context.WithCancel(t.Context())
-	old := httpAskClient
-	httpAskClient = func() *http.Client {
+	ops := clock.ops()
+	ops.client = func(bool) *http.Client {
 		return &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 			// the 404 arrives, then the interrupt cuts the body read
 			return &http.Response{StatusCode: http.StatusNotFound, Header: http.Header{}, Body: cancelOnReadBody{cancel}}, nil
 		})}
 	}
-	t.Cleanup(func() { httpAskClient = old })
 	rep := &httpAskReport{}
-	require.NoError(t, pollWait(ctx, rep, "http://status.invalid/s", evidencerequest.MediaTypeJSON, f.output, time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC), time.Time{}, 8, nil))
+	require.NoError(t, pollWait(ctx, rep, "http://status.invalid/s", evidencerequest.MediaTypeJSON, f.output, time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC), time.Time{}, 8, nil, true, ops))
 	assert.Equal(t, 404, rep.HTTPStatus)
 	assert.NotContains(t, strings.Join(rep.Notes, " "), "still due", "the final read got its answer")
 }
 
 func TestHTTPPollWaitRetriesADroppedConnectionBeforeTheWindowCloses(t *testing.T) {
+	t.Parallel()
 	clock := fakePollClock(t, pollWindowStart)
 	f := newHTTPAskFixture(t)
+	f.ops = clock.ops()
 	answer := answerFor(t, f.key, f.octets)
 	drop := func(w http.ResponseWriter) { // close the connection with no response
 		hj, _, _ := w.(http.Hijacker).Hijack()
@@ -1050,8 +1103,10 @@ func TestHTTPPollWaitRetriesADroppedConnectionBeforeTheWindowCloses(t *testing.T
 }
 
 func TestHTTPPollWaitDroppedConnectionOnTheFinalReadEndsTheRun(t *testing.T) {
+	t.Parallel()
 	clock := fakePollClock(t, time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)) // the window has closed
 	f := newHTTPAskFixture(t)
+	f.ops = clock.ops()
 	drop := func(w http.ResponseWriter) { hj, _, _ := w.(http.Hijacker).Hijack(); _ = hj.Close() }
 	r := newStatusResponder(t, clock, drop)
 	rep, err := f.run(t, "poll", "--location", r.URL, "--wait")
@@ -1061,10 +1116,13 @@ func TestHTTPPollWaitDroppedConnectionOnTheFinalReadEndsTheRun(t *testing.T) {
 }
 
 func TestHTTPUnsignedPollHintsAtSigningOn401And403And404(t *testing.T) {
+	t.Parallel()
 	for _, code := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound} {
 		t.Run(strconv.Itoa(code), func(t *testing.T) {
+			t.Parallel()
 			f := newHTTPAskFixture(t)
 			clock := fakePollClock(t, pollWindowStart)
+			f.ops = clock.ops()
 			r := newStatusResponder(t, clock, statusOnly(code))
 			rep, err := f.run(t, "poll", "--location", r.URL)
 			require.ErrorIs(t, err, ErrPartial)
@@ -1082,7 +1140,8 @@ func TestHTTPUnsignedPollHintsAtSigningOn401And403And404(t *testing.T) {
 // --not-before past the window is cut to just after it, and --max-retries ends
 // the run with the window still open and the final read left to the caller.
 func TestHTTPPollWaitHelpNamesTheWindowAndTheCapLimits(t *testing.T) {
-	poll := httpPollCommand()
+	t.Parallel()
+	poll := httpPollCommand(httpOps{})
 	wait := poll.Flags().Lookup("wait")
 	notBefore := poll.Flags().Lookup("not-before")
 	require.NotNil(t, wait)

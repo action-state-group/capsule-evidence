@@ -199,27 +199,27 @@ func TestTheRetryComesAMinuteAfterTheRefusal(t *testing.T) {
 // run: a run whose earlier rows took minutes before the refusal still waits
 // a minute after it.
 func TestTheRetryGapCountsFromTheRefusal(t *testing.T) {
+	t.Parallel()
 	store, rows := checkpointRows(t, 2)
 	first, second := rows[0].CheckpointSize, rows[1].CheckpointSize
 	start := time.Now().UTC().Add(time.Hour).Truncate(time.Second)
 	clock := start
-	witnessClock = func() time.Time { return clock }
-	t.Cleanup(func() { witnessClock = time.Now })
+	nowFn := func() time.Time { return clock }
 	w := newTipWitness(t)
 	w.refuse[second] = 1
 	slow := &slowWitness{inner: w, before: map[uint64]time.Duration{second: 5 * time.Minute}, clock: &clock}
 
-	got, e := deliverSelected(t.Context(), store, "service-test", second, slow, acceptAll{}, nil, start, time.Time{})
+	got, e := deliverSelectedWith(t.Context(), store, "service-test", second, slow, acceptAll{}, nil, start, time.Time{}, nowFn)
 	require.NoError(t, e)
 	require.True(t, rearmable(got))
 	assert.False(t, got.NextAttemptAt.Before(start.Add(5*time.Minute)), "stored at the refusal, not the run's start")
 
 	// One minute after the run started, but well before a minute after the
 	// refusal: re-armed, not sent.
-	_, e = deliverSelected(t.Context(), store, "service-test", second, slow, acceptAll{}, nil, start.Add(time.Minute), time.Time{})
+	_, e = deliverSelectedWith(t.Context(), store, "service-test", second, slow, acceptAll{}, nil, start.Add(time.Minute), time.Time{}, nowFn)
 	require.NoError(t, e)
 	assert.Equal(t, []uint64{first, second}, w.sent)
-	got, e = deliverSelected(t.Context(), store, "service-test", second, slow, acceptAll{}, nil, start.Add(7*time.Minute), time.Time{})
+	got, e = deliverSelectedWith(t.Context(), store, "service-test", second, slow, acceptAll{}, nil, start.Add(7*time.Minute), time.Time{}, nowFn)
 	require.NoError(t, e)
 	require.NotNil(t, got.Receipt)
 }

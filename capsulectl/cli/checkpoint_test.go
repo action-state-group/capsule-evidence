@@ -136,12 +136,11 @@ func TestRearmTimedOutLog(t *testing.T) {
 // A timed-out attempt is stored with the time it is recorded; a re-arm,
 // which records no attempt, keeps the stored time.
 func TestCommitWitnessRecordsTimedOutAt(t *testing.T) {
+	t.Parallel()
 	_, store, _, _ := witnessReceiptFixture(t)
 	defer func() { require.NoError(t, store.Close()) }()
 	clock := time.Date(2026, 12, 1, 11, 25, 49, 500, time.UTC)
-	witnessClock = func() time.Time { return clock }
-	t.Cleanup(func() { witnessClock = time.Now })
-	view := selectedWitness{WitnessStateStore: store, id: "service-test", size: 1}
+	view := selectedWitness{WitnessStateStore: store, id: "service-test", size: 1, clock: func() time.Time { return clock }}
 	current, e := store.GetWitness(t.Context(), "service-test", 1)
 	require.NoError(t, e)
 	next := current

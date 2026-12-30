@@ -231,18 +231,17 @@ func errString(err error) string {
 // A proxied manifest read must not exempt a later direct POST from the guard:
 // the export's client routes per request like the verb's.
 func TestHTTPAskExportProxyChoiceIsPerRequest(t *testing.T) {
+	t.Parallel()
 	addr, _ := fakeProxy(t)
 	proxyURL, err := url.Parse("http://" + addr)
 	require.NoError(t, err)
-	old := httpProxyFunc
-	t.Cleanup(func() { httpProxyFunc = old })
-	httpProxyFunc = func(r *http.Request) (*url.URL, error) {
+	proxy := func(r *http.Request) (*url.URL, error) {
 		if r.Method == http.MethodGet {
 			return proxyURL, nil
 		}
 		return nil, nil
 	}
-	client := httpAskClientFor(false)
+	client := httpAskClientWith(false, proxy)
 	ex := httpDo(t.Context(), client, http.MethodGet, "http://"+addr+"/x", "", nil, "application/json", nil)
 	require.NoError(t, ex.err)
 	assert.Equal(t, http.StatusProxyAuthRequired, ex.status)

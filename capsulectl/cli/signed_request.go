@@ -33,9 +33,6 @@ const (
 	signedReplyKept = 24 * time.Hour
 )
 
-// signedNow is the clock a signed request is judged by.
-var signedNow = time.Now
-
 // receivedHead is the request line and header fields as received.
 func receivedHead(raw []byte) (*http.Request, error) {
 	// The blank line that ends a head may be missing from a saved file.
