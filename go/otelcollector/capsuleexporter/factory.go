@@ -13,6 +13,7 @@ package capsuleexporter
 
 import (
 	"context"
+	"fmt"
 
 	"go.opentelemetry.io/collector/component"
 	"go.opentelemetry.io/collector/consumer"
@@ -33,7 +34,11 @@ func NewFactory() exporter.Factory {
 }
 
 func createTraces(ctx context.Context, settings exporter.Settings, cfg component.Config) (exporter.Traces, error) {
-	return newTraces(ctx, settings, cfg, newExporter(cfg.(*Config), settings.Logger))
+	c, ok := cfg.(*Config)
+	if !ok {
+		return nil, fmt.Errorf("expected *Config, got %T", cfg)
+	}
+	return newTraces(ctx, settings, cfg, newExporter(c, settings.Logger))
 }
 
 // newTraces wires exp into the Collector: its lifecycle, and its totals as

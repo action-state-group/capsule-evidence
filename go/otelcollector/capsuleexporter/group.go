@@ -31,10 +31,13 @@ func RecordSpan(line []byte) (SpanRef, SpanStatus) {
 	case !decoded || len(BlockProblems(value)) > 0:
 		return SpanRef{}, SpanMalformed
 	}
-	// BlockProblems accepted the block: an object with both ids as strings,
-	// each a digest or clear hex.
-	block := value.(map[string]any)
-	return SpanRef{digestID(block["trace_id"].(string)), digestID(block["span_id"].(string))}, SpanNamed
+	block, ok := value.(map[string]any)
+	traceID, okT := block["trace_id"].(string)
+	spanID, okS := block["span_id"].(string)
+	if !ok || !okT || !okS {
+		return SpanRef{}, SpanMalformed
+	}
+	return SpanRef{digestID(traceID), digestID(spanID)}, SpanNamed
 }
 
 // digestID is the digest of an id: the value itself when it is one already.

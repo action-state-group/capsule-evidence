@@ -47,18 +47,18 @@ func Classify(attributes map[string]any) Classification {
 		}
 		return Effect
 	}
-	if write, decided := commitStep(attributes); decided {
-		if write {
-			return Effect
-		}
+	dbOp, _ := attributes[dbOperationAttribute].(string)
+	msgOp, _ := attributes[messagingOperationAttribute].(string)
+	rpcMethod, _ := attributes[rpcMethodAttribute].(string)
+	if write, decided := commitStep(dbOp, msgOp, rpcMethod); decided && !write {
 		return Observation
 	}
 	return Effect
 }
 
-func commitStep(attributes map[string]any) (write, decided bool) {
-	if op, ok := attributes[dbOperationAttribute].(string); ok && isASCII(op) {
-		normalized := strings.ToUpper(strings.Trim(op, asciiSpace))
+func commitStep(dbOp, msgOp, rpcMethod string) (write, decided bool) {
+	if dbOp != "" && isASCII(dbOp) {
+		normalized := strings.ToUpper(strings.Trim(dbOp, asciiSpace))
 		if writeDBOps[normalized] {
 			return true, true
 		}
@@ -66,8 +66,8 @@ func commitStep(attributes map[string]any) (write, decided bool) {
 			return false, true
 		}
 	}
-	if op, ok := attributes[messagingOperationAttribute].(string); ok && isASCII(op) {
-		normalized := strings.ToLower(strings.Trim(op, asciiSpace))
+	if msgOp != "" && isASCII(msgOp) {
+		normalized := strings.ToLower(strings.Trim(msgOp, asciiSpace))
 		if writeMessagingOps[normalized] {
 			return true, true
 		}
@@ -75,11 +75,11 @@ func commitStep(attributes map[string]any) (write, decided bool) {
 			return false, true
 		}
 	}
-	if method, ok := attributes[rpcMethodAttribute].(string); ok {
-		if hasAnyPrefix(method, mutatingRPCPrefixes) {
+	if rpcMethod != "" {
+		if hasAnyPrefix(rpcMethod, mutatingRPCPrefixes) {
 			return true, true
 		}
-		if hasAnyPrefix(method, queryRPCPrefixes) {
+		if hasAnyPrefix(rpcMethod, queryRPCPrefixes) {
 			return false, true
 		}
 	}
