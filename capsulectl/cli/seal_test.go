@@ -134,3 +134,20 @@ func TestSealAndEmitHelpDescribeDecisionID(t *testing.T) {
 		assert.Contains(t, stdout, "refused", verb)
 	}
 }
+
+// `emit` is deprecated for `seal`: it still writes the record and the same
+// output, says so on standard error, and is out of the help.
+func TestEmitIsDeprecatedForSeal(t *testing.T) {
+	_, help, _ := runCapsulectl(t, "help", "all")
+	assert.NotRegexp(t, `(?m)^\s+emit\s`, help)
+	assert.Regexp(t, `(?m)^\s+seal\s`, help)
+
+	code, stdout, stderr := runCapsulectl(t, "emit")
+	assert.NotZero(t, code)
+	assert.NotContains(t, stdout, "deprecated")
+	assert.Contains(t, stderr, "use `capsulectl seal --request <file> --output <file>`")
+	assert.Contains(t, stderr, "removed in capsulectl v0.2.0")
+
+	_, _, stderr = runCapsulectl(t, "seal")
+	assert.NotContains(t, stderr, "deprecated")
+}

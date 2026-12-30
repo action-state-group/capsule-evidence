@@ -11,7 +11,7 @@ commands, and `capsulectl help all` lists every command, plugins included.
 
 | Verb | Commands |
 |---|---|
-| record | `cll append`, `cll checkpoint create`, `emit`, `hook`, `import atif`, `publish`, `record action`, `record answer`, `seal` |
+| record | `cll append`, `cll checkpoint create`, `hook`, `import atif`, `publish`, `record action`, `record answer`, `seal` |
 | ask | `commitment find`, `countersign request`, `http ask`, `http poll`, `mailbox ask`, `mailbox inbox`, `mailbox poll`, `mailbox reply`, `request`, `respond` |
 | verify | `cll verify`, `countersign verify`, `verify`, `verify ucp-checkout` |
 | show | `bundle`, `cll list`, `disclose`, `get`, `permalink` |
