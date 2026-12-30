@@ -35,9 +35,9 @@ func (s releaseSigner) identity(tag string) string {
 	return "https://github.com/" + s.repository + "/" + s.workflow + "@refs/tags/" + tag
 }
 
-// releaseAttestation checks that bundleJSON attests digest under identity, and
-// returns the commit its certificate names. A test replaces it.
-var releaseAttestation = func(bundleJSON, digest []byte, identity string) (string, error) {
+// verifyReleaseAttestation checks that bundleJSON attests digest under
+// identity, and returns the commit its certificate names.
+func verifyReleaseAttestation(bundleJSON, digest []byte, identity string) (string, error) {
 	trusted, err := sigstoreTrustedRoot()
 	if err != nil {
 		return "", trustedRootFailure(err)

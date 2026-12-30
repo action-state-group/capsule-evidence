@@ -801,8 +801,12 @@ func discoverSelected(sel pluginSelection) ([]pluginInfo, []refusedPlugin) {
 // child of it to close its output, before it is cut off. Tests shorten it.
 var pluginStopDelay = 10 * time.Second
 
-// pluginBeforeExec runs between dispatch's trust check and its exec (tests).
-var pluginBeforeExec = func() {}
+// pluginExecOps holds the pre-exec and interrupt seams of plugin dispatch; nil
+// fields use the real defaults.
+type pluginExecOps struct {
+	beforeExec func()
+	terminal   func() bool
+}
 
 // execPlugin re-verifies the launcher's trusted path at dispatch time (closing
 // the discovery->dispatch window), then execs the resolved path the check
@@ -817,11 +821,17 @@ func execPlugin(c *cobra.Command, info pluginInfo, args []string) error {
 // execPluginAs is execPlugin with the profile the plugin inherits named, for a
 // caller that read the selection with the command's own flags.
 func execPluginAs(c *cobra.Command, info pluginInfo, args []string, profile string, extraEnv ...string) error {
+	return execPluginWith(c, info, args, profile, pluginExecOps{}, extraEnv...)
+}
+
+func execPluginWith(c *cobra.Command, info pluginInfo, args []string, profile string, ops pluginExecOps, extraEnv ...string) error {
 	checked, err := CheckedTrustedPath(info.path)
 	if err != nil {
 		return InputError("refusing to run plugin from an untrusted path")
 	}
-	pluginBeforeExec()
+	if ops.beforeExec != nil {
+		ops.beforeExec()
+	}
 	if warning := driftWarning(info); warning != "" {
 		fmt.Fprintln(c.ErrOrStderr(), warning)
 	}
@@ -866,6 +876,9 @@ func execPluginAs(c *cobra.Command, info pluginInfo, args []string, profile stri
 	stops := make(chan os.Signal, 1)
 	signal.Notify(stops, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(stops)
+	if ops.terminal == nil {
+		ops.terminal = isTerminalInterrupted
+	}
 	cmd.Cancel = func() error {
 		sig := os.Signal(os.Interrupt)
 		select {
@@ -873,7 +886,7 @@ func execPluginAs(c *cobra.Command, info pluginInfo, args []string, profile stri
 		case <-time.After(100 * time.Millisecond):
 			// Cancelled by something other than a signal.
 		}
-		if sig == os.Interrupt && terminalInterrupted() {
+		if sig == os.Interrupt && ops.terminal() {
 			// The plugin has it already. One sent to the launcher alone
 			// looks the same, so a plugin still running halfway through the
 			// delay is told then.
@@ -952,7 +965,9 @@ const pluginAnnotation = "capsulectl-plugin"
 // declared ledger_offline.
 const ledgerOfflineAnnotation = "capsulectl-ledger-offline"
 
-func pluginCommand(info pluginInfo) *cobra.Command {
+func pluginCommand(info pluginInfo) *cobra.Command { return pluginCommandWith(info, pluginExecOps{}) }
+
+func pluginCommandWith(info pluginInfo, ops pluginExecOps) *cobra.Command {
 	annotations := map[string]string{pluginAnnotation: info.Name}
 	if info.LedgerOffline {
 		annotations[ledgerOfflineAnnotation] = "true"
@@ -963,7 +978,7 @@ func pluginCommand(info pluginInfo) *cobra.Command {
 		Short:              fmt.Sprintf("%s (plugin · %s)", FirstNonEmpty(pluginShort(info), "external plugin"), FirstNonEmpty(info.Vendor, "unknown vendor")),
 		DisableFlagParsing: true,
 		RunE: func(c *cobra.Command, args []string) error {
-			return execPlugin(c, info, args)
+			return execPluginWith(c, info, args, profileInArgs(args), ops)
 		},
 	}
 }
@@ -984,7 +999,9 @@ func FirstNonEmpty(values ...string) string {
 // discovered launchers, and `plugin install` and `plugin remove` manage the
 // per-user root (plugin_install.go). There is no enable/disable state: a
 // launcher on a trusted root is the whole of a plugin's installation.
-func pluginGroup() *cobra.Command {
+func pluginGroup() *cobra.Command { return pluginGroupWith(pluginInstallOps{}) }
+
+func pluginGroupWith(ops pluginInstallOps) *cobra.Command {
 	group := &cobra.Command{Use: "plugin", Short: "List, install and remove capsulectl-* plugins"}
 	ls := &cobra.Command{Use: "ls", Short: "List trusted, handshake-valid plugins discovered on the plugin roots", Args: NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
@@ -1015,7 +1032,7 @@ func pluginGroup() *cobra.Command {
 			}
 			return Output(c, out)
 		}}
-	group.AddCommand(ls, pluginInstallCommand(), pluginRemoveCommand())
+	group.AddCommand(ls, pluginInstallCommand(ops), pluginRemoveCommand())
 	return group
 }
 
@@ -1027,6 +1044,10 @@ func pluginGroup() *cobra.Command {
 // its command name from the first whitespace-delimited token and could otherwise
 // alias a core command.
 func addPluginCommands(root *cobra.Command, sel pluginSelection) []pluginInfo {
+	return addPluginCommandsWith(root, sel, pluginExecOps{})
+}
+
+func addPluginCommandsWith(root *cobra.Command, sel pluginSelection, ops pluginExecOps) []pluginInfo {
 	reserved := map[string]bool{"help": true, "completion": true}
 	for _, c := range root.Commands() {
 		reserved[c.Name()] = true
@@ -1043,7 +1064,7 @@ func addPluginCommands(root *cobra.Command, sel pluginSelection) []pluginInfo {
 		if strings.ContainsAny(info.Name, " \t") {
 			continue
 		}
-		cmd := pluginCommand(info)
+		cmd := pluginCommandWith(info, ops)
 		if reserved[cmd.Name()] {
 			continue
 		}

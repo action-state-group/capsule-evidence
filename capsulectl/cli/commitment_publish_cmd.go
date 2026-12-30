@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 )
@@ -40,7 +41,7 @@ func commitmentPublishCommand() *cobra.Command {
 	cmd := &cobra.Command{Use: "publish", Short: "Sign an evidence commitment under the profile's key with its history card (history_card/1 or history_card/2) stapled, and, after the seller's yes, hand it to the carriers the seller names", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		f := c.Flags()
 		in := flags
-		in.Now = nostrNow()
+		in.Now = time.Now().UTC()
 		to, _ := f.GetStringSlice("to")
 		in.Bindings, _ = f.GetStringSlice("binding")
 		in.Subjects, _ = f.GetStringSlice("subject")

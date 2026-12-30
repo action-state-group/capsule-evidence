@@ -329,17 +329,22 @@ func TestDispatchRunsThePathItChecked(t *testing.T) {
 	writeLauncher(t, evilDir, "acme", strings.Replace(argvPlugin, "VARIANT", "evil", 1), 0o755)
 	require.NoError(t, os.Chmod(evilDir, 0o777))
 	swapped := false
-	pluginBeforeExec = func() {
+	args := []string{"acme"}
+	tree, _ := buildTreeFor(false, args, nil)
+	addPluginCommandsWith(tree, selectPlugins(tree, args), pluginExecOps{beforeExec: func() {
 		if swapped {
 			return
 		}
 		swapped = true
 		require.NoError(t, os.Remove(filepath.Join(a, "link")))
 		require.NoError(t, os.Symlink(filepath.Join(evilDir, "acme"), filepath.Join(a, "link")))
-	}
-	t.Cleanup(func() { pluginBeforeExec = func() {} })
-
-	out, err := invoke(t, "", "acme")
+	}})
+	var outBuf bytes.Buffer
+	tree.SetOut(&outBuf)
+	tree.SetErr(&outBuf)
+	tree.SetArgs(args)
+	err := tree.ExecuteContext(t.Context())
+	out := outBuf.String()
 	require.NoError(t, err, out)
 	assert.True(t, swapped)
 	checked, err := filepath.EvalSymlinks(filepath.Join(root, "b", "acme"))

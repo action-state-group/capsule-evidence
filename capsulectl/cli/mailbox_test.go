@@ -3,15 +3,18 @@
 package cli
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -29,13 +32,31 @@ type mailboxFixture struct {
 	request    string
 	requestOct []byte
 	now        time.Time
+	clockMu    sync.Mutex
+	clock      time.Time
 }
 
-func setClock(t *testing.T, at time.Time) {
+func (f *mailboxFixture) setClock(at time.Time) {
+	f.clockMu.Lock()
+	f.clock = at
+	f.clockMu.Unlock()
+}
+
+func (f *mailboxFixture) clockNow() time.Time {
+	f.clockMu.Lock()
+	defer f.clockMu.Unlock()
+	return f.clock
+}
+
+func (f *mailboxFixture) invoke(t *testing.T, args ...string) (string, error) {
 	t.Helper()
-	old := nostrNow
-	nostrNow = func() time.Time { return at }
-	t.Cleanup(func() { nostrNow = old })
+	root, _ := buildTreeFor(false, args, []*cobra.Command{mailboxCommandsWith(f.clockNow)})
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&out)
+	root.SetArgs(args)
+	err := root.ExecuteContext(t.Context())
+	return out.String(), err
 }
 
 // requestWith is a conforming request, as `request --output` writes it, with a
@@ -89,12 +110,12 @@ func answerFor(t *testing.T, key ed25519.PrivateKey, request []byte) []byte {
 
 func newMailboxFixture(t *testing.T) *mailboxFixture {
 	t.Helper()
-	f := &mailboxFixture{dir: t.TempDir(), relay: newMemoryRelay(t), now: time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC)}
-	setClock(t, f.now)
+	start := time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC)
+	f := &mailboxFixture{dir: t.TempDir(), relay: newMemoryRelay(t), now: start, clock: start}
 	_, seed, err := ed25519.GenerateKey(nil)
 	require.NoError(t, err)
 	f.seed, f.nodeKey = seed, hex.EncodeToString(seed.Public().(ed25519.PublicKey))
-	out, err := invoke(t, "", "mailbox", "key", "new", "--output", filepath.Join(f.dir, "mailbox.key"))
+	out, err := f.invoke(t, "mailbox", "key", "new", "--output", filepath.Join(f.dir, "mailbox.key"))
 	require.NoError(t, err, out)
 	f.mailboxKey = filepath.Join(f.dir, "mailbox.key")
 	key, err := readNostrKey(f.mailboxKey)
@@ -116,7 +137,7 @@ type askResult = mailboxAskReport
 
 func (f *mailboxFixture) ask(t *testing.T, extra ...string) (askResult, error) {
 	t.Helper()
-	out, err := invoke(t, "", append([]string{"mailbox", "ask", "--commitment", f.commitment, "--node-key", f.nodeKey, "--request", f.request, "--allow-private-network"}, extra...)...)
+	out, err := f.invoke(t, append([]string{"mailbox", "ask", "--commitment", f.commitment, "--node-key", f.nodeKey, "--request", f.request, "--allow-private-network"}, extra...)...)
 	var rep askResult
 	if len(out) > 0 && out[0] == '{' {
 		require.NoError(t, json.Unmarshal([]byte(out), &rep), out)
@@ -126,7 +147,7 @@ func (f *mailboxFixture) ask(t *testing.T, extra ...string) (askResult, error) {
 
 func (f *mailboxFixture) poll(t *testing.T, eventID string, extra ...string) (mailboxPollReport, error) {
 	t.Helper()
-	out, err := invoke(t, "", append([]string{"mailbox", "poll", "--commitment", f.commitment, "--node-key", f.nodeKey, "--request", f.request,
+	out, err := f.invoke(t, append([]string{"mailbox", "poll", "--commitment", f.commitment, "--node-key", f.nodeKey, "--request", f.request,
 		"--request-event", eventID, "--output", filepath.Join(f.dir, "answer.json"), "--allow-private-network"}, extra...)...)
 	var rep mailboxPollReport
 	require.True(t, len(out) > 0 && out[0] == '{', "%s %v", out, err)
@@ -136,7 +157,7 @@ func (f *mailboxFixture) poll(t *testing.T, eventID string, extra ...string) (ma
 
 func (f *mailboxFixture) inbox(t *testing.T) mailboxInboxReport {
 	t.Helper()
-	out, err := invoke(t, "", "mailbox", "inbox", "--mailbox-key", f.mailboxKey, "--nostr-relay", f.relay.URL, "--out-dir", filepath.Join(f.dir, "inbox"), "--allow-private-network")
+	out, err := f.invoke(t, "mailbox", "inbox", "--mailbox-key", f.mailboxKey, "--nostr-relay", f.relay.URL, "--out-dir", filepath.Join(f.dir, "inbox"), "--allow-private-network")
 	require.NoError(t, err, out)
 	var rep mailboxInboxReport
 	require.NoError(t, json.Unmarshal([]byte(out), &rep))
@@ -147,7 +168,7 @@ func (f *mailboxFixture) reply(t *testing.T, eventFile string, answer []byte, ex
 	t.Helper()
 	path := filepath.Join(f.dir, "reply.json")
 	require.NoError(t, os.WriteFile(path, answer, 0o644))
-	return invoke(t, "", append([]string{"mailbox", "reply", "--mailbox-key", f.mailboxKey, "--event", eventFile, "--reply", path, "--allow-private-network"}, extra...)...)
+	return f.invoke(t, append([]string{"mailbox", "reply", "--mailbox-key", f.mailboxKey, "--event", eventFile, "--reply", path, "--allow-private-network"}, extra...)...)
 }
 
 func TestMailboxRoundTripAsksAndAnswers(t *testing.T) {
@@ -290,7 +311,7 @@ func TestMailboxNoAnswerIsAnAbsenceAndALateAnswerIsKept(t *testing.T) {
 	f := newMailboxFixture(t)
 	asked, err := f.ask(t)
 	require.NoError(t, err)
-	setClock(t, f.now.Add(2*time.Minute))
+	f.setClock(f.now.Add(2 * time.Minute))
 	rep, err := f.poll(t, asked.RequestEventID)
 	require.ErrorIs(t, err, ErrPartial)
 	assert.Equal(t, "absent", rep.Status)
@@ -317,7 +338,7 @@ func TestMailboxAskUsesOnlyACommitmentUnderTheKeyYouHold(t *testing.T) {
 	_, impostor, err := ed25519.GenerateKey(nil)
 	require.NoError(t, err)
 	f.nodeKey = hex.EncodeToString(impostor.Public().(ed25519.PublicKey))
-	out, err := invoke(t, "", "mailbox", "ask", "--commitment", f.commitment, "--node-key", f.nodeKey, "--request", f.request, "--allow-private-network")
+	out, err := f.invoke(t, "mailbox", "ask", "--commitment", f.commitment, "--node-key", f.nodeKey, "--request", f.request, "--allow-private-network")
 	require.ErrorIs(t, err, ErrInput, out)
 	assert.Contains(t, err.Error()+out, "key you hold")
 	assert.Empty(t, f.relay.Events())
@@ -430,7 +451,7 @@ func TestMailboxReachesARelayByTheNameACommitmentGivesIt(t *testing.T) {
 		require.Error(t, err)
 		allowPrivateAddresses = false
 		t.Cleanup(func() { allowPrivateAddresses = true })
-		_, err = invoke(t, "", "mailbox", "ask", "--commitment", f.commitment, "--node-key", f.nodeKey, "--request", f.request, "--relay-map", name+"="+f.relay.URL)
+		_, err = f.invoke(t, "mailbox", "ask", "--commitment", f.commitment, "--node-key", f.nodeKey, "--request", f.request, "--relay-map", name+"="+f.relay.URL)
 		require.ErrorIs(t, err, ErrInput, "ws:// needs --allow-private-network")
 	})
 	t.Run("a malformed map is refused", func(t *testing.T) {
@@ -461,7 +482,7 @@ func TestMailboxPollJudgesArrivalAfterTheQuery(t *testing.T) {
 	_, err = f.reply(t, inbox.Requests[0].EventFile, answerFor(t, f.seed, f.requestOct))
 	require.NoError(t, err)
 	// The poll starts inside the window; the relay delivers after it closes.
-	f.relay.OnReq = func() { setClock(t, f.now.Add(2*time.Minute)) }
+	f.relay.OnReq = func() { f.setClock(f.now.Add(2 * time.Minute)) }
 	rep, err := f.poll(t, asked.RequestEventID)
 	require.ErrorIs(t, err, ErrPartial)
 	assert.Equal(t, "absent", rep.Status)
@@ -520,7 +541,7 @@ func TestMailboxPollKeepsATimelyAnswerWhenALaterRelayRunsPastTheDeadline(t *test
 	require.NoError(t, err)
 	// The first relay delivers the answer inside the window; the second runs
 	// past the deadline before it answers.
-	slow.OnReq = func() { setClock(t, f.now.Add(2*time.Minute)) }
+	slow.OnReq = func() { f.setClock(f.now.Add(2 * time.Minute)) }
 	rep, err := f.poll(t, asked.RequestEventID)
 	require.NoError(t, err)
 	assert.Equal(t, "answered", rep.Status, "the answer arrived in time; the slow relay is not its arrival")

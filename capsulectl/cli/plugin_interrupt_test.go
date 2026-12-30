@@ -31,9 +31,9 @@ func interrupted(t *testing.T, delay time.Duration, body string) (string, error)
 // interruptedBy is interrupted, told whether a terminal sent the interrupt.
 func interruptedBy(t *testing.T, delay time.Duration, fromTerminal bool, body string) (string, error) {
 	t.Helper()
-	was, terminal := pluginStopDelay, terminalInterrupted
-	pluginStopDelay, terminalInterrupted = delay, func() bool { return fromTerminal }
-	t.Cleanup(func() { pluginStopDelay, terminalInterrupted = was, terminal })
+	was := pluginStopDelay
+	pluginStopDelay = delay
+	t.Cleanup(func() { pluginStopDelay = was })
 	ready := filepath.Join(t.TempDir(), "ready")
 	t.Setenv("READY", ready)
 	root := pluginRoot(t)
@@ -55,7 +55,9 @@ func interruptedBy(t *testing.T, delay time.Duration, fromTerminal bool, body st
 	c.SetContext(ctx)
 	c.SetOut(&out)
 	c.SetErr(&bytes.Buffer{})
-	err := execPlugin(c, pluginInfo{Name: "deal", path: path}, []string{"serve"})
+	err := execPluginWith(c, pluginInfo{Name: "deal", path: path}, []string{"serve"}, "", pluginExecOps{
+		terminal: func() bool { return fromTerminal },
+	})
 	return out.String(), err
 }
 
