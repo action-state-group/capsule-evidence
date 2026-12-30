@@ -396,7 +396,7 @@ func loadPublicKey(path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	switch key := parsed.(type) {
+	switch key := parsed.(type) { //nolint:antislop // ParsePKIXPublicKey returns any; only Ed25519 and ML-DSA-65/87 are accepted
 	case ed25519.PublicKey:
 		return key, nil
 	case *mldsa.PublicKey:

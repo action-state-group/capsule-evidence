@@ -9,7 +9,7 @@ import "go.opentelemetry.io/collector/pdata/pcommon"
 // those (arrays may nest). A map, bytes or empty value, or an array holding
 // one, has no plain form and is dropped (ok false), as the Python port drops
 // it, so nothing nested under an allow-listed key can leave the process.
-func AttributeValue(value pcommon.Value) (any, bool) {
+func AttributeValue(value pcommon.Value) (any, bool) { //nolint:antislop // exported signature kept; converts OTLP pcommon.Value to a plain Go scalar or slice
 	switch value.Type() {
 	case pcommon.ValueTypeStr:
 		return value.Str(), true
@@ -37,7 +37,7 @@ func AttributeValue(value pcommon.Value) (any, bool) {
 
 // Attributes converts an OTLP attribute map, dropping values AttributeValue
 // cannot convert.
-func Attributes(attributes pcommon.Map) map[string]any {
+func Attributes(attributes pcommon.Map) map[string]any { //nolint:antislop // exported signature kept; converts an OTLP pcommon.Map of heterogeneous attributes
 	out := make(map[string]any, attributes.Len())
 	attributes.Range(func(key string, value pcommon.Value) bool {
 		if plain, ok := AttributeValue(value); ok {
