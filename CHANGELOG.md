@@ -6,6 +6,10 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+### Changed (share-one-action): the recorded line can name the operator
+
+- The recorded line takes an optional `operator=`, the organisation accountable for the app; the setup text says the name goes into the record and to whoever receives it. Nothing is derived when it is left out, and `python -m one_action check` then says `operator: not given` ([#1564](https://github.com/action-state-group/capsule-evidence/issues/1564)).
+
 ### Changed: GOVERNANCE.md says the specification is fixed first
 
 A change to how a capsule, a log entry or a checkpoint is built or checked follows the specification; where the code and the specification disagree, the specification is fixed first, in its own repository.
@@ -83,6 +87,8 @@ In `capsulectl/bundlecheck` and `capsulectl/cli` (re-exported from `capsulectl/i
 
 ## 0.32.0 — 2026-12-29
 
+**Break:** a `seal()` call that names `action_type="decide"` and gives no `decision`, `approver` or `verdict` now raises `ValueError`. Give one of the three.
+
 For a user of `capsule-evidence` 0.31.0. This version also holds two changes entered under the `capsule-evidence` 0.0.24 heading below: an `errored` record with no effect, or a `planned` or `confirmed` one, is refused; and a person's rejection is not pending.
 
 ### Changed: `seal()` states no decision you did not
@@ -117,10 +123,6 @@ On the everyday rule set 0.4.0, the changed-account check does not compare with 
 - `gate.gate_and_emit`, `bilateral.seal_request`, `seal_action`, `seal_bilateral` and `seal_ghost`, and the MCP server's `capsule_record` tool take `irreversibility_class`, such as `"two_way"` or `"one_way_consequential"`, and write it to the record's effect. Left out, the record is the same as before.
 
 - `capsule-evidence verify --store` says when a ledger with no records has a signing or public key file of its name beside it: "empty or not found, but FILE is beside it: records may have been sealed here before and lost. Restore the ledger from a copy, or ask its owner before sealing a new one here", in the line and in the failure object's `error`, so a lost ledger is not read as a first run (actionstate#4277).
-
-### Changed (share-one-action): the recorded line can name the operator
-
-- The recorded line takes an optional `operator=`, the organisation accountable for the app; the setup text says the name goes into the record and to whoever receives it. Nothing is derived when it is left out, and `python -m one_action check` then says `operator: not given` ([#1564](https://github.com/action-state-group/capsule-evidence/issues/1564)).
 
 ## capsule-evidence 0.0.25, capsule-evidence-store 0.0.11 — 2026-12-29
 
