@@ -50,6 +50,29 @@ func folderAccessPath() (string, error) {
 	return filepath.Join(filepath.Dir(profiles), "folder-access.json"), nil
 }
 
+// parseFolderAnswers reads an answer file. whole is false when anything in it
+// is not understood; answers then holds what still is.
+func parseFolderAnswers(raw []byte) (answers map[string]string, whole bool) {
+	var saved struct {
+		Version string                     `json:"version"`
+		Folders map[string]json.RawMessage `json:"folders"`
+	}
+	answers = map[string]string{}
+	if json.Unmarshal(raw, &saved) != nil || saved.Version != folderAccessVersion {
+		return answers, false
+	}
+	whole = saved.Folders != nil
+	for folder, value := range saved.Folders {
+		var answer string
+		if json.Unmarshal(value, &answer) != nil || answer != folderYes && answer != folderNo {
+			whole = false
+			continue
+		}
+		answers[folder] = answer
+	}
+	return answers, whole
+}
+
 // folderAnswers is the saved answers, none when nothing was saved. A file that
 // is there but cannot be trusted (others can read or write it, or it is not
 // understood) is an error, and then no path closes a folder: a saved no may be
@@ -64,33 +87,33 @@ func folderAnswers() (map[string]string, error) {
 	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
 		return map[string]string{}, nil
 	}
-	var saved folderAccess
-	if err != nil || json.Unmarshal(raw, &saved) != nil || saved.Version != folderAccessVersion {
-		return nil, InputError(terminalSafe("the saved folder answers in " + path + " cannot be used (others can read or write the file, or it is not understood), so no folder is closed. " +
-			"Ask the person and save their answer again, which replaces the file: capsulectl plugin folders --allow DIR (or --deny DIR)"))
-	}
-	answers := map[string]string{}
-	for folder, answer := range saved.Folders {
-		if answer == folderYes || answer == folderNo {
-			answers[folder] = answer
+	if err == nil {
+		if answers, whole := parseFolderAnswers(raw); whole {
+			return answers, nil
 		}
 	}
-	return answers, nil
+	return nil, InputError(terminalSafe("the saved folder answers in " + path + " cannot be used (others can read or write the file, or it is not understood), so no folder is closed. " +
+		"Ask the person and save their answer again, which replaces the file: capsulectl plugin folders --allow DIR (or --deny DIR)"))
 }
 
 // savedNos is the noes of an answer file that cannot be trusted, kept when it
 // is replaced: a no only ever stops a closing, a yes from it could start one.
+// Only a regular file is opened: a pipe in its place would never answer.
 func savedNos() map[string]string {
 	nos := map[string]string{}
 	path, err := folderAccessPath()
 	if err != nil {
 		return nos
 	}
-	var saved folderAccess
-	if raw, err := os.ReadFile(path); err != nil || json.Unmarshal(raw, &saved) != nil || saved.Version != folderAccessVersion {
+	if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() {
 		return nos
 	}
-	for folder, answer := range saved.Folders {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nos
+	}
+	answers, _ := parseFolderAnswers(raw)
+	for folder, answer := range answers {
 		if answer == folderNo {
 			nos[folder] = answer
 		}
@@ -116,7 +139,15 @@ func saveFolderAnswers(answers map[string]string) error {
 	if err := AtomicFile(next, append(raw, '\n'), false); err != nil {
 		return err
 	}
-	return os.Rename(next, path)
+	if err := os.Rename(next, path); err != nil {
+		return err
+	}
+	// Synced, so that a crash cannot bring an earlier yes back over a no.
+	dir, err := os.Open(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	return errors.Join(dir.Sync(), dir.Close())
 }
 
 // resolvedFolder is the path an answer is kept under.

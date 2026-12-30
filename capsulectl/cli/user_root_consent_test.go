@@ -457,3 +457,43 @@ func TestADroppedSetgidBitIsSaid(t *testing.T) {
 	require.NoError(t, err, out)
 	assert.Contains(t, out, closedSuffix+" "+folderSetgidLine)
 }
+
+// Anything in the file that is not understood closes nothing, and every no
+// that can still be read survives the next answer.
+func TestAnAnswerNotUnderstoodKeepsEveryReadableNo(t *testing.T) {
+	home, _, marker := loosened(t)
+	allow(t, home)
+	path, err := folderAccessPath()
+	require.NoError(t, err)
+	for name, folders := range map[string]string{
+		"an unknown answer": `{"/kept":"no","/x":"maybe"}`,
+		"not a string":      `{"/kept":"no","/x":42}`,
+	} {
+		require.NoError(t, os.WriteFile(path, fmt.Appendf(nil, `{"version":%q,"folders":%s}`, folderAccessVersion, folders), 0o600))
+		_, err := tick(t)
+		require.ErrorContains(t, err, "cannot be used", name)
+		assert.Equal(t, "refused", doctorUserRoot().State, name)
+		require.NoError(t, os.Chmod(path, 0o664))
+		allow(t, home)
+		assert.Equal(t, map[string]string{"/kept": folderNo, home: folderYes}, savedAnswers(t), name)
+	}
+	for name, content := range map[string]string{"no folders": "", "null folders": `,"folders":null`} {
+		require.NoError(t, os.WriteFile(path, fmt.Appendf(nil, `{"version":%q%s}`, folderAccessVersion, content), 0o600))
+		_, err := tick(t)
+		require.ErrorContains(t, err, "cannot be used", name)
+	}
+	assert.False(t, ran(marker))
+}
+
+func TestAPipeInPlaceOfTheAnswerFileIsReplaced(t *testing.T) {
+	home, _, _ := loosened(t)
+	path, err := folderAccessPath()
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+	require.NoError(t, unix.Mkfifo(path, 0o600))
+	// readProtected must not open it either.
+	_, err = tick(t)
+	require.ErrorContains(t, err, "cannot be used")
+	allow(t, home)
+	assert.Equal(t, map[string]string{home: folderYes}, savedAnswers(t))
+}
