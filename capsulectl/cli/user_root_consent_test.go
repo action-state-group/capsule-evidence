@@ -528,6 +528,8 @@ func TestWhichAnswerFilesAreBelieved(t *testing.T) {
 		"broken JSON":     {make: put(written[:len(written)-4])},
 		"unknown field":   {make: put(append([]byte(`{"extra":1,`), written[1:]...)), kept: true},
 		"written by hand": {make: put(append(written, ' ')), kept: true},
+		// Canonical but for the second key: the later yes must not be believed.
+		"a no then a yes": {make: put(fmt.Appendf(nil, `{"version":%q,"folders":{"/kept":"no","/kept":"yes"}}`+"\n", folderAccessVersion))},
 		"a link": {make: func() {
 			other := filepath.Join(t.TempDir(), "other")
 			require.NoError(t, os.WriteFile(other, written, 0o600))
