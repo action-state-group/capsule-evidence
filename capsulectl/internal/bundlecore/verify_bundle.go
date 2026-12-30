@@ -253,8 +253,13 @@ func assessBundle(value map[string]interface{}, result aacbundle.VerificationRes
 	signatures, signatureStates := SignaturesClaim(strict)
 	env.noteUnchecked(value, signatureStates)
 	signers := env.NoteKeySources(value, strict)
-	signedCheckpoint, statement := CheckpointClaim(value)
-	witnesses, witnessReceipts, witnessReceiptMaps := witnessClaim(value, statement, directory)
+	signedCheckpoint, parsedCheckpoint, statement := aacbundle.VerifyCheckpoint(value)
+	if statement == nil {
+		parsedCheckpoint = nil
+	}
+	statedCheckpoint, _ := value["checkpoint"].(map[string]interface{})
+	wStatus, wFindings, wResults := witness.VerifyReceipts(statedCheckpoint["witnesses"], parsedCheckpoint, statement, trustedDirectory(directory))
+	witnesses, witnessReceipts, witnessReceiptMaps := witnessClaim(signedCheckpoint, statement, wStatus, wFindings, wResults)
 	categoryCoverage, coverageClaim := CategoryCoverageClaim(strict)
 	servedRefusals := 0
 	claims := []aacbundle.ClaimResult{result.GraphClosure, signedCheckpoint, result.IntervalCoverage, result.PerRecordMembership, signatures}
