@@ -284,7 +284,7 @@ func (e *capsuleExporter) run(sink io.WriteCloser) {
 // FactsFromSpan reads the facts the block and classifier need from one span
 // and its resource's converted attributes. The result holds no reference to
 // the pdata, so it stays valid after ConsumeTraces returns.
-func FactsFromSpan(span ptrace.Span, resource map[string]any) SpanFacts {
+func FactsFromSpan(span ptrace.Span, resource map[string]any) SpanFacts { //nolint:antislop // exported signature kept; carries converted OTLP resource attributes into SpanFacts
 	facts := SpanFacts{
 		Name:        span.Name(),
 		Attributes:  Attributes(span.Attributes()),

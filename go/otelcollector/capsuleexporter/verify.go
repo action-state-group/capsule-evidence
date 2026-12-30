@@ -327,7 +327,7 @@ func semconvProblems(raw any, found map[string]bool) {
 // can write. A number must be an integer within +/-(2^53-1): floats are
 // written as strings.
 func isClearValue(value any) bool {
-	switch v := value.(type) {
+	switch v := value.(type) { //nolint:antislop // walks any decoded JSON value BlockProblems is given
 	case string, bool:
 		return true
 	case json.Number:

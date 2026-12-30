@@ -35,7 +35,7 @@ const (
 // The order matches docs/whats-consequential.md and the Python port
 // (python/capsule_evidence/otel/signal.py); the sets are in table.go, and
 // test-vectors/otel pins both ports.
-func Classify(attributes map[string]any) Classification {
+func Classify(attributes map[string]any) Classification { //nolint:antislop // exported signature kept; reads Signal 1 attributes from an OTLP span map
 	if op, ok := attributes[operationNameAttribute].(string); ok && inferenceOperations[op] {
 		if tool, named := attributes[toolNameAttribute].(string); !named || strings.TrimFunc(tool, isPythonSpace) == "" {
 			return Observation

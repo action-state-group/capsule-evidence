@@ -26,8 +26,8 @@ var (
 // int64, float64 or []any of those.
 type SpanFacts struct {
 	Name         string
-	Attributes   map[string]any
-	Resource     map[string]any
+	Attributes   map[string]any //nolint:antislop // exported struct field kept; holds heterogeneous OTLP span attributes
+	Resource     map[string]any //nolint:antislop // exported struct field kept; holds heterogeneous OTLP resource attributes
 	TraceID      string
 	SpanID       string
 	ParentSpanID string
@@ -64,7 +64,7 @@ func Digest(value string) string {
 // It fails only when the trace or span id is malformed or all zeros (W3C
 // Trace Context: invalid), and then the span is not sealed. A malformed or
 // all-zero parent id is treated as a root span.
-func BuildBlock(facts SpanFacts, options BlockOptions) (map[string]any, error) {
+func BuildBlock(facts SpanFacts, options BlockOptions) (map[string]any, error) { //nolint:antislop // exported signature kept; returns the wire org.agentactioncapsule.otel JSON object
 	traceID, err := validID(facts.TraceID, traceIDPattern)
 	if err != nil {
 		return nil, fmt.Errorf("trace id: %w", err)

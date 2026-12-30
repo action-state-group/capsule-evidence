@@ -565,6 +565,8 @@ func TestOtelPinVerifyAndRecordSpanAndNesting(t *testing.T) {
 		assert.False(t, isClearValue(math.Inf(-1)))
 		assert.False(t, isClearValue(json.Number("9007199254740993")))
 		assert.True(t, isClearValue(json.Number("9007199254740991")))
+		assert.False(t, isClearValue(json.Number("-9007199254740992")))
+		assert.True(t, isClearValue(json.Number("-9007199254740991")))
 
 		// Duplicate key inside block -> jsonv2 refuses -> not present / SpanNoBlock.
 		dupBlock := []byte(`{"model_attestation":{"compute_attestation":{"` + BlockKey + `":{"trace_id":"4bf92f3577b34da6a3ce929d0e0e4736","trace_id":"4bf92f3577b34da6a3ce929d0e0e4736","span_id":"00f067aa0ba902b7"}}}}`)
