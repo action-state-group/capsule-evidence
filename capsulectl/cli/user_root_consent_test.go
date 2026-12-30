@@ -468,6 +468,7 @@ func TestAnAnswerNotUnderstoodKeepsEveryReadableNo(t *testing.T) {
 	for name, folders := range map[string]string{
 		"an unknown answer": `{"/kept":"no","/x":"maybe"}`,
 		"not a string":      `{"/kept":"no","/x":42}`,
+		"a folder twice":    `{"/kept":"no","/x":"no","/x":"nope"}`,
 	} {
 		require.NoError(t, os.WriteFile(path, fmt.Appendf(nil, `{"version":%q,"folders":%s}`, folderAccessVersion, folders), 0o600))
 		_, err := tick(t)
@@ -477,6 +478,9 @@ func TestAnAnswerNotUnderstoodKeepsEveryReadableNo(t *testing.T) {
 		allow(t, home)
 		assert.Equal(t, map[string]string{"/kept": folderNo, home: folderYes}, savedAnswers(t), name)
 	}
+	require.NoError(t, os.WriteFile(path, []byte(`{"folders":{"/kept":"no"}}`), 0o600))
+	allow(t, home)
+	assert.Equal(t, folderNo, savedAnswers(t)["/kept"], "a no without a version is kept")
 	for name, content := range map[string]string{"no folders": "", "null folders": `,"folders":null`} {
 		require.NoError(t, os.WriteFile(path, fmt.Appendf(nil, `{"version":%q%s}`, folderAccessVersion, content), 0o600))
 		_, err := tick(t)

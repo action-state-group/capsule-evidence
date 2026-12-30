@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"errors"
@@ -50,27 +51,32 @@ func folderAccessPath() (string, error) {
 	return filepath.Join(filepath.Dir(profiles), "folder-access.json"), nil
 }
 
-// parseFolderAnswers reads an answer file. whole is false when anything in it
-// is not understood; answers then holds what still is.
+// encodeFolderAnswers is the one form of the answer file: what is saved, and
+// all that is trusted when read.
+func encodeFolderAnswers(answers map[string]string) ([]byte, error) {
+	raw, err := json.Marshal(folderAccess{Version: folderAccessVersion, Folders: answers})
+	return append(raw, '\n'), err
+}
+
+// parseFolderAnswers reads an answer file. whole is false when the file is not
+// exactly what this program writes (another version or value, a folder named
+// twice); answers then holds the folders whose yes or no still reads.
 func parseFolderAnswers(raw []byte) (answers map[string]string, whole bool) {
 	var saved struct {
-		Version string                     `json:"version"`
 		Folders map[string]json.RawMessage `json:"folders"`
 	}
 	answers = map[string]string{}
-	if json.Unmarshal(raw, &saved) != nil || saved.Version != folderAccessVersion {
+	if json.Unmarshal(raw, &saved) != nil {
 		return answers, false
 	}
-	whole = saved.Folders != nil
 	for folder, value := range saved.Folders {
 		var answer string
-		if json.Unmarshal(value, &answer) != nil || answer != folderYes && answer != folderNo {
-			whole = false
-			continue
+		if json.Unmarshal(value, &answer) == nil && (answer == folderYes || answer == folderNo) {
+			answers[folder] = answer
 		}
-		answers[folder] = answer
 	}
-	return answers, whole
+	written, err := encodeFolderAnswers(answers)
+	return answers, err == nil && bytes.Equal(raw, written)
 }
 
 // folderAnswers is the saved answers, none when nothing was saved. A file that
@@ -128,7 +134,7 @@ func saveFolderAnswers(answers map[string]string) error {
 	if err != nil {
 		return err
 	}
-	raw, err := json.Marshal(folderAccess{Version: folderAccessVersion, Folders: answers})
+	raw, err := encodeFolderAnswers(answers)
 	if err != nil {
 		return err
 	}
@@ -136,7 +142,7 @@ func saveFolderAnswers(answers map[string]string) error {
 	if err := os.Remove(next); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	if err := AtomicFile(next, append(raw, '\n'), false); err != nil {
+	if err := AtomicFile(next, raw, false); err != nil {
 		return err
 	}
 	if err := os.Rename(next, path); err != nil {
