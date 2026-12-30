@@ -6,6 +6,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -18,6 +19,7 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -780,4 +782,74 @@ func TestPluginInstallSaysHowToWriteTheActionstateModule(t *testing.T) {
 	r, err := installFrom(t, ops, "actionstate")
 	require.NoError(t, err)
 	assert.Contains(t, r.MissingNote, "capsulectl actionstate presentation install")
+}
+
+const defaultAttestHelperEnv = "CAPSULECTL_TEST_DEFAULT_ATTEST"
+
+// With a zero pluginInstallOps, downloadRelease defaults ops.attest to
+// verifyReleaseAttestation rather than skipping attestation. Runs in a
+// subprocess with a blocked Sigstore TUF cache path so sigstoreTrustedRoot
+// fails deterministically offline without network I/O or poisoning the parent
+// process's sync.OnceValues cache.
+func TestPluginInstallDefaultAttestUsesRealVerifier(t *testing.T) {
+	exe, err := os.Executable()
+	require.NoError(t, err)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, exe, "-test.v", "-test.run=^TestPluginInstallDefaultAttestHelper$")
+	cmd.Env = append(os.Environ(), defaultAttestHelperEnv+"=1")
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(out))
+}
+
+func TestPluginInstallDefaultAttestHelper(t *testing.T) {
+	if os.Getenv(defaultAttestHelperEnv) != "1" {
+		return
+	}
+	home, root := installHome(t)
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	cache, err := os.UserCacheDir()
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(cache, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(cache, "capsule"), []byte("block-tuf-cache"), 0o600))
+
+	f := standardRelease(t)
+	f.tamper["pairing.json.sigstore.json"] = []byte("not a Sigstore bundle")
+	_ = f.serve()
+
+	_, err = installFrom(t, pluginInstallOps{}, "--all")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "the attestation check of pairing.json failed")
+	assert.Contains(t, err.Error(), "the Sigstore trusted root cannot be had")
+	assert.NotContains(t, err.Error(), "names commit")
+	assert.Equal(t, 8, ExitCode(err))
+	assert.NoFileExists(t, filepath.Join(root, "capsulectl-acme"))
+	noLeftovers(t, root)
+}
+
+// If a newly placed file is already gone when rollback removes it, rollback
+// treats fs.ErrNotExist as removed and does not report an unrecovered install.
+func TestPluginInstallRollbackIgnoresAlreadyGoneNewFile(t *testing.T) {
+	_, root := installHome(t)
+	f := standardRelease(t)
+	f.archives = map[string][]byte{}
+	ops := f.serve()
+	removed := false
+	ops.rename = func(r *os.Root, from, to string) error {
+		if to == "capsulectl-deal" {
+			require.NoError(t, r.Remove("capsulectl-acme"))
+			removed = true
+			return syscall.ENOSPC
+		}
+		return r.Rename(from, to)
+	}
+	_, err := installFrom(t, ops, "--all")
+	require.Error(t, err)
+	assert.True(t, removed)
+	assert.False(t, errors.As(err, new(*notTakenOut)), "already-gone new file must not wrap in *notTakenOut: %v", err)
+	said := SafeError(err)
+	assert.NotContains(t, said, "the install stopped halfway")
+	assert.NotContains(t, said, "is new and could not be removed")
+	assert.NoFileExists(t, filepath.Join(root, "capsulectl-acme"))
+	noLeftovers(t, root)
 }

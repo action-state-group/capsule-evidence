@@ -547,3 +547,51 @@ func TestMailboxPollKeepsATimelyAnswerWhenALaterRelayRunsPastTheDeadline(t *test
 	assert.Equal(t, "answered", rep.Status, "the answer arrived in time; the slow relay is not its arrival")
 	assert.False(t, rep.Late)
 }
+
+func TestMailboxPartialRelayPublishReturnsErrPartial(t *testing.T) {
+	f := newMailboxFixture(t)
+	refusing := newMemoryRelay(t)
+	refusing.Reject = true
+	commitment := resignWith(t, f.seed, func(doc map[string]any) {
+		doc["ask"].(map[string]any)["nostr"] = map[string]any{"mailbox_key": f.mailboxPub, "relays": []any{f.relay.URL, refusing.URL}}
+		doc["issued_at"] = f.now.Add(-time.Hour).Format("2006-01-02T15:04:05Z")
+	})
+	require.NoError(t, os.WriteFile(f.commitment, commitment, 0o644))
+
+	asked, err := f.ask(t)
+	require.ErrorIs(t, err, ErrPartial)
+	assert.Equal(t, 3, ExitCode(err))
+	assert.Equal(t, []string{f.relay.URL}, asked.Took)
+	assert.Contains(t, asked.Failed, refusing.URL)
+	assert.Len(t, f.relay.Events(), 1)
+	assert.Empty(t, refusing.Events())
+
+	inbox := f.inbox(t)
+	require.Len(t, inbox.Requests, 1)
+	out, err := f.reply(t, inbox.Requests[0].EventFile, answerFor(t, f.seed, f.requestOct), "--nostr-relay", refusing.URL)
+	require.ErrorIs(t, err, ErrPartial)
+	assert.Equal(t, 3, ExitCode(err))
+	var rep mailboxReplyReport
+	require.NoError(t, json.Unmarshal([]byte(out), &rep), out)
+	assert.Equal(t, []string{f.relay.URL}, rep.Took)
+	assert.Contains(t, rep.Failed, refusing.URL)
+	assert.Len(t, f.relay.Events(), 2)
+	assert.Empty(t, refusing.Events())
+	assert.FileExists(t, filepath.Join(f.dir, "inbox", asked.RequestEventID+".replied"))
+}
+
+func TestMailboxReplyUsesInjectedClock(t *testing.T) {
+	f := newMailboxFixture(t)
+	_, err := f.ask(t)
+	require.NoError(t, err)
+	inbox := f.inbox(t)
+	require.Len(t, inbox.Requests, 1)
+
+	replyAt := time.Date(2025, 6, 15, 9, 30, 0, 0, time.UTC)
+	f.setClock(replyAt)
+	out, err := f.reply(t, inbox.Requests[0].EventFile, answerFor(t, f.seed, f.requestOct))
+	require.NoError(t, err, out)
+	events := f.relay.Events()
+	require.Len(t, events, 2)
+	assert.Equal(t, replyAt.Unix(), events[1].CreatedAt)
+}
