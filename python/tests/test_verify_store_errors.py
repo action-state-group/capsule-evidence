@@ -155,6 +155,7 @@ def test_a_missing_ledger_beside_its_key_says_records_may_be_lost(tmp_path, caps
     assert cli.main(["verify", "--store", str(tmp_path / "ledger")]) == 1
     said, failure = capsys.readouterr().out.strip().splitlines()
     assert f"{name} is beside it: records may have been sealed here before" in said
+    assert said.endswith("Restore the ledger from a copy, or ask its owner before sealing a new one here")
     assert json.loads(failure)["error"] == said
 
 

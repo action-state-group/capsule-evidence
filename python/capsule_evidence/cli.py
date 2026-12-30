@@ -1403,7 +1403,8 @@ def _run_verify(args: argparse.Namespace) -> int:
             if beside is not None:
                 said += (
                     f", but {_one_line(_shown(str(beside)))} is beside it: "
-                    "records may have been sealed here before and lost"
+                    "records may have been sealed here before and lost. "
+                    "Restore the ledger from a copy, or ask its owner before sealing a new one here"
                 )
                 args.outcome.error = said
         print(said)
