@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -286,4 +287,117 @@ func TestARulesCheckProgramChangedWhileOpenIsRefusedAfterTheClosing(t *testing.T
 	_, cleanup, err := checkExecutableCopy(pin)
 	defer cleanup()
 	assert.ErrorIs(t, err, errCheckPluginChanged)
+}
+
+func TestAFolderNamedBothWaysSavesNothing(t *testing.T) {
+	home, _, _ := loosened(t)
+	for _, args := range [][]string{
+		{"--allow", home, "--deny", home},
+		{"--deny", home, "--allow", home},
+	} {
+		_, err := invoke(t, "", append([]string{"plugin", "folders"}, args...)...)
+		require.ErrorContains(t, err, "is named by both --allow and --deny")
+		assert.Empty(t, folderAnswers())
+	}
+}
+
+func TestSavingAnAnswerWaitsForTheOneBeingSaved(t *testing.T) {
+	home, _, _ := loosened(t)
+	local := filepath.Join(home, ".local")
+	release, err := lockFolderAnswers()
+	require.NoError(t, err)
+	seam(t, &profileLockWait, 100*time.Millisecond)
+	_, err = invoke(t, "", "plugin", "folders", "--allow", local)
+	require.ErrorContains(t, err, "another run is saving a folder answer")
+
+	profileLockWait = 30 * time.Second
+	done := make(chan error)
+	go func() {
+		_, err := recordFolderAnswers(home, []string{local}, nil)
+		done <- err
+	}()
+	// Saved by the run that holds the lock, while the other one waits.
+	require.NoError(t, saveFolderAnswers(map[string]string{home: folderNo}))
+	require.NoError(t, release())
+	require.NoError(t, <-done)
+	assert.Equal(t, map[string]string{home: folderNo, local: folderYes}, folderAnswers())
+}
+
+func TestARefusalEscapesControlCharactersInAFolderName(t *testing.T) {
+	why := saidNo("/h/a\nb\x1b[2J")
+	assert.NotContains(t, why, "\n")
+	assert.NotContains(t, why, "\x1b")
+	assert.Contains(t, why, `a\x0ab\x1b[2J`)
+}
+
+func TestALauncherGoneDuringTheClosingIsNotReportedAsRun(t *testing.T) {
+	home, root, marker := loosened(t)
+	allow(t, home)
+	launcher := filepath.Join(root, pluginLauncherPrefix+"deal")
+	seam(t, &healBeforePreflight, func() { require.NoError(t, os.Remove(launcher)) })
+	out, err := tick(t)
+	require.ErrorIs(t, err, ErrInput, out)
+	assert.ErrorContains(t, err, "is not installed")
+	assert.False(t, ran(marker))
+}
+
+// `profile retire --new-log` looks for the log's plugin itself, so it closes
+// the folders as agreed before it changes a profile, or changes none.
+func TestRetireWithANewLogClosesTheFolderOnlyWithAYes(t *testing.T) {
+	for name, tc := range map[string]struct {
+		before func(t *testing.T, home, launcher string)
+		want   string // "" is a retire that succeeds
+	}{
+		"a yes":     {before: func(t *testing.T, home, _ string) { allow(t, home) }},
+		"no answer": {want: "May I remove their write access?"},
+		"a no": {before: func(t *testing.T, home, _ string) { answer(t, "--deny", home) },
+			want: "the person said no"},
+		"a failed closing": {before: func(t *testing.T, home, _ string) {
+			allow(t, home)
+			seam(t, &healChmod, func(int, uint32) error { return errors.New("injected") })
+		}, want: "could not remove other accounts' write access"},
+		"still refused": {before: func(t *testing.T, home, launcher string) {
+			allow(t, home)
+			require.NoError(t, os.Chmod(launcher, 0o777))
+		}, want: "is refused"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home, root := installHome(t)
+			ops := retireOn(t, "2026-12-24")
+			p, _ := jsonlWithARecord(t)
+			p.Log, p.Operator = "keeper", "test-operator"
+			require.NoError(t, SaveProfile(p, true))
+			require.NoError(t, os.MkdirAll(root, 0o755))
+			for dir := root; dir != home; dir = filepath.Dir(dir) {
+				require.NoError(t, os.Chmod(dir, 0o755))
+			}
+			marker := filepath.Join(safeTempDir(t), "ran")
+			launcher := writeLauncher(t, root, "capsulectl-keeper", "#!/bin/sh\nif [ \"$1\" = cli-plugin-metadata ]; then echo '{\"name\":\"keeper\",\"vendor\":\"t\",\"version\":\"1\",\"plugin_api\":\"cli-plugin/v1\",\"subcommands\":[\"store\"]}'; exit 0; fi\necho ran >> "+marker+"\n", 0o755)
+			home, err := filepath.EvalSymlinks(home)
+			require.NoError(t, err)
+			chmodOwnGroup(t, home, 0o775)
+			if tc.before != nil {
+				tc.before(t, home, launcher)
+			}
+
+			out, err := invokeRetire(t, ops, "profile", "retire", p.Name, "--new-log", "another-log")
+
+			now, loadErr := LoadProfile(p.Name)
+			require.NoError(t, loadErr)
+			_, retiredErr := LoadProfile(p.Name + "-retired-20261224")
+			if tc.want == "" {
+				require.NoError(t, err, out)
+				assert.Equal(t, "another-log", now.LogID)
+				require.NoError(t, retiredErr)
+				assert.True(t, ran(marker))
+				assert.Equal(t, uint32(0o755), modeOf(t, home))
+				return
+			}
+			require.ErrorIs(t, err, ErrInput, out)
+			assert.ErrorContains(t, err, tc.want)
+			assert.Equal(t, p.LogID, now.LogID, "the profile is unchanged")
+			assert.Error(t, retiredErr, "no retired profile is written")
+			assert.False(t, ran(marker), "store init is not run")
+		})
+	}
 }

@@ -287,12 +287,15 @@ prints one line per folder changed on stderr, and runs the command:
 A folder with no answer: nothing is changed, and the refusal asks "May I remove
 their write access? Nothing else about them changes.", names every open folder
 and the command that saves the answer, and ends with the usual refusal and fix.
+`capsulectl check`, a plugin's verb, is not there
+while its plugin is refused: see [A plugin's verb](#a-plugins-verb).
 A saved no: the program stays stopped and says so, and `doctor`, `plugin
 install` and the cadence leave the folders as they are too. When a closing
 fails for any folder, nothing is run.
 
 `capsulectl plugin folders` lists the open folders and the saved answers.
-`--allow DIR` and `--deny DIR` (each repeatable) save the person's answer and
+`--allow DIR` and `--deny DIR` (each repeatable) save the person's answer (a
+folder named by both saves nothing) and
 change no folder; the last answer for a folder wins. Save only what the person
 themselves answered. `--allow` takes only a folder that is the home or inside
 it and owned by the user. The answers are kept in
@@ -493,6 +496,10 @@ declaration does not take it. The member is read by its exact name: repeated,
 differently cased, or not an array of strings refuses the handshake. A value
 the core does not know is ignored, and no plugin can claim `record`, `ask`,
 `verify` or `show`. An older `capsulectl` ignores the member.
+
+`capsulectl check` exists only while that plugin is accepted. While it is
+refused over folders the person has agreed to close, run `capsulectl <plugin>
+check ARGS` once: that closes them, and `capsulectl check` works again.
 
 ## Help groups
 

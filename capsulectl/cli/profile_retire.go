@@ -112,7 +112,7 @@ var findNewLogActions = []string{actionProfileList, actionProfileShow, actionSto
 
 // newLogProfile is p with a new log: its id, and a free data directory beside
 // the old one.
-func newLogProfile(p Profile, newLog string) (Profile, error) {
+func newLogProfile(c *cobra.Command, p Profile, newLog string) (Profile, error) {
 	switch {
 	case p.HasOwnedStore():
 		return p, InputErrorActions("the capsulectl-"+p.LogOwner()+" plugin writes profile "+p.Name+"'s store and starts its logs itself: run `capsulectl profile retire "+p.Name+"`, then make "+p.Name+" again with that plugin in a new directory under the same keys (`capsulectl "+p.LogOwner()+" --help`)", actionHelp)
@@ -126,7 +126,11 @@ func newLogProfile(p Profile, newLog string) (Profile, error) {
 	// The plugin that will create the new store is looked for before anything
 	// changes.
 	if owner := p.LogOwner(); p.HasPluginLog() && backendFor(p) == nil {
-		plugins, refused := discoverPluginFor(owner)
+		found, refusals := discoverPluginFor(owner)
+		plugins, refused, err := healForDispatch(c, owner, found, refusals)
+		if err != nil {
+			return p, err
+		}
 		if !slices.ContainsFunc(plugins, func(info pluginInfo) bool { return info.Name == owner }) {
 			return p, missingPluginError(owner, refused)
 		}
@@ -265,7 +269,7 @@ func retireProfile(c *cobra.Command, name, moveTo, newLog string, ops retireOps)
 	}
 	var next Profile
 	if newLog != "" {
-		if next, err = newLogProfile(p, newLog); err != nil {
+		if next, err = newLogProfile(c, p, newLog); err != nil {
 			return nil, nil, err
 		}
 		// The new store is made first: a failure or a crash up to here leaves

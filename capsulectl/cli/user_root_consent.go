@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
 )
@@ -77,9 +78,6 @@ func saveFolderAnswers(answers map[string]string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
 	raw, err := json.Marshal(folderAccess{Version: folderAccessVersion, Folders: answers})
 	if err != nil {
 		return err
@@ -96,6 +94,60 @@ func resolvedFolder(path string) string {
 	return filepath.Clean(path)
 }
 
+// lockFolderAnswers holds the one lock a writer of the answers keeps from
+// reading them until they are saved, so that no answer is lost.
+func lockFolderAnswers() (release func() error, err error) {
+	path, err := folderAccessPath()
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
+	f, err := lockFile(path+".lock", profileLockWait, 50*time.Millisecond)
+	if errors.Is(err, errLockHeld) {
+		return nil, InputError("another run is saving a folder answer: try again when it has finished")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return f.Close, nil
+}
+
+// recordFolderAnswers adds what the person said to the saved answers and
+// returns them all. A folder named both ways saves nothing.
+func recordFolderAnswers(home string, allow, deny []string) (map[string]string, error) {
+	if len(allow)+len(deny) == 0 {
+		return folderAnswers(), nil
+	}
+	said := map[string]string{}
+	for _, folder := range allow {
+		real, err := ownFolderInHome(home, folder)
+		if err != nil {
+			return nil, err
+		}
+		said[real] = folderYes
+	}
+	for _, folder := range deny {
+		if !filepath.IsAbs(folder) {
+			return nil, InputError("name the folder by its full path: " + terminalSafe(folder))
+		}
+		real := resolvedFolder(folder)
+		if said[real] == folderYes {
+			return nil, InputError("nothing saved: " + terminalSafe(folder) + " is named by both --allow and --deny")
+		}
+		said[real] = folderNo
+	}
+	release, err := lockFolderAnswers()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = release() }()
+	answers := folderAnswers()
+	maps.Copy(answers, said)
+	return answers, saveFolderAnswers(answers)
+}
+
 // deniedFolder is the first of problems the person said no to.
 func deniedFolder(problems []unsafePathProblem) (string, bool) {
 	answers := folderAnswers()
@@ -108,8 +160,8 @@ func deniedFolder(problems []unsafePathProblem) (string, bool) {
 }
 
 func saidNo(folder string) string {
-	return "the person said no to removing other accounts' write access to " + terminalSafe(folder) +
-		", so it is left as it is (to record a new answer of theirs: capsulectl plugin folders --allow " + shellQuote(folder) + ")"
+	return terminalSafe("the person said no to removing other accounts' write access to " + folder +
+		", so it is left as it is (to record a new answer of theirs: capsulectl plugin folders --allow " + shellQuote(folder) + ")")
 }
 
 // onlyWritable reports whether every problem is one the heal can close: a
@@ -153,14 +205,14 @@ func healForDispatch(c *cobra.Command, name string, plugins []pluginInfo, refuse
 	if slices.ContainsFunc(problems, func(p unsafePathProblem) bool { return answers[resolvedFolder(p.path)] != folderYes }) {
 		var shown, quoted []string
 		for _, p := range problems {
-			shown = append(shown, terminalSafe(p.path))
+			shown = append(shown, p.path)
 			quoted = append(quoted, shellQuote(p.path))
 		}
 		// The refusal as it was, last: it ends in the fix a person can paste.
 		refusal := refusedPluginError(name, refused)
-		return nil, nil, pluginRefusal{InputError(fmt.Sprintf(folderQuestion, strings.Join(shown, ", ")) +
-			" Ask the person, and save only their own answer: capsulectl plugin folders --allow " + strings.Join(quoted, " --allow ") +
-			" (or --deny for a no), then run the command again. " + refusal.Error())}
+		return nil, nil, pluginRefusal{InputError(terminalSafe(fmt.Sprintf(folderQuestion, strings.Join(shown, ", "))+
+			" Ask the person, and save only their own answer: capsulectl plugin folders --allow "+strings.Join(quoted, " --allow ")+
+			" (or --deny for a no), then run the command again. ") + refusal.Error())}
 	}
 	// Exactly the folders just judged: one that opens now is not closed.
 	h := healProblems(home, problems, consentHealedReason)
@@ -172,9 +224,9 @@ func healForDispatch(c *cobra.Command, name string, plugins []pluginInfo, refuse
 	if h.State == "refused" || len(h.Failed) > 0 {
 		why := cmp.Or(h.why, h.Error)
 		for _, path := range slices.Sorted(maps.Keys(h.Failed)) {
-			why += " " + terminalSafe(path) + ": " + h.Failed[path]
+			why += " " + path + ": " + h.Failed[path]
 		}
-		return stop("capsulectl could not remove other accounts' write access (" + strings.TrimSpace(why) + ").")
+		return stop("capsulectl could not remove other accounts' write access (" + terminalSafe(strings.TrimSpace(why)) + ").")
 	}
 	plugins, refused = discoverPluginFor(name)
 	return plugins, refused, nil
@@ -197,24 +249,9 @@ func pluginFoldersCommand() *cobra.Command {
 			if err != nil || home == "" {
 				return InputError("HOME is not set, so there is no plugin root whose folders could be listed")
 			}
-			answers := folderAnswers()
-			for _, folder := range allow {
-				real, err := ownFolderInHome(home, folder)
-				if err != nil {
-					return err
-				}
-				answers[real] = folderYes
-			}
-			for _, folder := range deny {
-				if !filepath.IsAbs(folder) {
-					return InputError("name the folder by its full path: " + terminalSafe(folder))
-				}
-				answers[resolvedFolder(folder)] = folderNo
-			}
-			if len(allow)+len(deny) > 0 {
-				if err := saveFolderAnswers(answers); err != nil {
-					return err
-				}
+			answers, err := recordFolderAnswers(home, allow, deny)
+			if err != nil {
+				return err
 			}
 			open := []string{}
 			for _, p := range userRootAncestryProblems(home) {

@@ -399,7 +399,8 @@ func refusedPluginPlaceholder(name string, refused []refusedPlugin) *cobra.Comma
 				}
 				return execPluginAs(c, info, args, profile, pluginExecOps{})
 			}
-			return refusedPluginError(name, still)
+			// Never nil: the launcher can be gone after the folders closed.
+			return missingPluginError(name, still)
 		},
 	}
 }
