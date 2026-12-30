@@ -329,7 +329,7 @@ func runConcurrentIndexInit[B any](t *testing.T, h Harness[B], v Vectors) {
 		if err := s.Init(t.Context()); err != nil {
 			t.Fatalf("init store: %v", err)
 		}
-		return s.(artifact.IndexStore)
+		return asIndexStore(t, s)
 	}
 
 	t.Run("same_paths", func(t *testing.T) {
@@ -473,6 +473,16 @@ func runConcurrentIndexInit[B any](t *testing.T, h Harness[B], v Vectors) {
 	})
 }
 
+// asIndexStore narrows s to artifact.IndexStore or fails the test cleanly.
+func asIndexStore(t *testing.T, s artifact.Store) artifact.IndexStore {
+	t.Helper()
+	is, ok := s.(artifact.IndexStore)
+	if !ok {
+		t.Fatalf("store %T does not implement artifact.IndexStore", s)
+	}
+	return is
+}
+
 // indexes reports whether the backend's stores implement artifact.IndexStore.
 func indexes[B any](t *testing.T, h Harness[B]) bool {
 	store, err := h.Open(t, h.NewBacking(t), "probe", namedKeys(t, mustLoad(t), []string{"trusted"}))
@@ -559,7 +569,7 @@ func runCase[B any](t *testing.T, h Harness[B], v Vectors, c Case) {
 		case "purge":
 			checkOutcome(t, label, s.Expect, store.Purge(t.Context(), id))
 		case "init_index", "reindex":
-			is := store.(artifact.IndexStore)
+			is := asIndexStore(t, store)
 			run := is.InitIndex
 			if s.Op == "reindex" {
 				run = is.Reindex
@@ -570,7 +580,7 @@ func runCase[B any](t *testing.T, h Harness[B], v Vectors, c Case) {
 			if s.Continue {
 				q.After = next
 			}
-			page, err := store.(artifact.IndexStore).Find(t.Context(), q)
+			page, err := asIndexStore(t, store).Find(t.Context(), q)
 			checkOutcome(t, label, s.Expect, err)
 			if err == nil {
 				checkFound(t, label, v, s, page)

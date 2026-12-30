@@ -60,11 +60,15 @@ func main() {
 }
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	return runWith(adapters, args, stdin, stdout, stderr)
+}
+
+func runWith(reg map[string]adapter.Adapter, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) < 2 || args[0] != "adapt" {
 		fmt.Fprintln(stderr, usage)
 		return 2
 	}
-	a, ok := adapters[args[1]]
+	a, ok := reg[args[1]]
 	if !ok {
 		fmt.Fprintf(stderr, "unknown adapter %q\n%s\n", args[1], usage)
 		return 2
