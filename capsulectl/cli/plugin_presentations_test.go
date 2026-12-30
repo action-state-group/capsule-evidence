@@ -103,7 +103,7 @@ func writeFixtureFiles(t *testing.T, root string, p presentationFixture) {
 func trustPresentationsIn(t *testing.T, roots ...string) {
 	t.Helper()
 	old := PresentationRoots
-	PresentationRoots = func() []string { return roots } //nolint:antislop // exported variable a program sets; the one place tests replace it
+	PresentationRoots = func() []string { return roots } //nolint:antislop // only tests replace it; this is the one place they do
 	t.Cleanup(func() { PresentationRoots = old })        //nolint:antislop // restores it
 }
 
