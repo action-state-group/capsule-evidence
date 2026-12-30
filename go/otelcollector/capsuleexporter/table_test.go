@@ -43,11 +43,11 @@ func TestEveryTableEntryDecides(t *testing.T) {
 	}
 	// rpc.method is the last rule, so its entries are checked at the rule.
 	for _, prefix := range mutatingRPCPrefixes {
-		write, decided := commitStep(map[string]any{rpcMethodAttribute: prefix + "Thing"})
+		write, decided := commitStep("", "", prefix+"Thing")
 		assert.True(t, decided && write, prefix)
 	}
 	for _, prefix := range queryRPCPrefixes {
-		write, decided := commitStep(map[string]any{rpcMethodAttribute: prefix + "Thing"})
+		write, decided := commitStep("", "", prefix+"Thing")
 		assert.True(t, decided && !write, prefix)
 	}
 }
