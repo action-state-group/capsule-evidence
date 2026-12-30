@@ -23,6 +23,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
+	evidencestore "github.com/action-state-group/capsule-evidence/go/store"
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
@@ -972,6 +973,21 @@ func bundleCommands() []*cobra.Command {
 					return err
 				}
 			}
+			// Who else's contents went out, said once something is written.
+			var opened []string
+			if disclosure || permalink {
+				if opened, err = alsoOpened(value); err != nil {
+					return err
+				}
+			}
+			_, onStore := target.Owned.(*storeLog)
+			openedSaid := len(opened) == 0
+			sayOpened := func() {
+				if !openedSaid {
+					openedSaid = true
+					fmt.Fprintln(c.ErrOrStderr(), openedNotice(opened, onStore))
+				}
+			}
 			if permalink {
 				fragment, err := aacbundle.EncodeFragment(value)
 				if err != nil {
@@ -985,7 +1001,9 @@ func bundleCommands() []*cobra.Command {
 					return errors.New("permalink fragment did not round-trip")
 				}
 				base, _ := c.Flags().GetString("base-url")
-				_, err = fmt.Fprintln(c.OutOrStdout(), strings.TrimRight(cmp.Or(base, DefaultBundleURL), "#")+"#"+fragment)
+				if _, err = fmt.Fprintln(c.OutOrStdout(), strings.TrimRight(cmp.Or(base, DefaultBundleURL), "#")+"#"+fragment); err == nil {
+					sayOpened()
+				}
 				return err
 			}
 			// Said once, as soon as anything is written, also when a later part
@@ -1014,6 +1032,7 @@ func bundleCommands() []*cobra.Command {
 				if placed {
 					sayNotice()
 					sayWrote(c, htmlPath)
+					sayOpened()
 				}
 				if err != nil {
 					return existingOutput("--html", htmlPath, "", recorded, err)
@@ -1035,20 +1054,33 @@ func bundleCommands() []*cobra.Command {
 				if placed {
 					sayNotice()
 					sayWrote(c, out)
+					sayOpened()
 				}
+				fields := map[string]any{}
 				if notice != "" {
-					result = map[string]any{"reader_notice": notice}
+					fields["reader_notice"] = notice
+				}
+				if len(opened) > 0 {
+					fields["also_opened"] = opened
+				}
+				if len(fields) > 0 {
+					result = fields
 				}
 				return errors.Join(existingOutput("--out", out, page, recorded, err), pageErr)
 			}
 			if _, err = c.OutOrStdout().Write(append(encoded, '\n')); err == nil {
 				sayNotice()
+				sayOpened()
 			}
 			return errors.Join(err, pageErr)
 		}}
 		command.Flags().String("root", "", "Root Capsule ID")
 		command.Flags().String("log-id", "", "Read this log instead of the profile's log_id")
-		command.Flags().Int("closure-depth", 2, "Citation closure traversal depth from the root")
+		depthUsage := "Citation closure traversal depth from the root"
+		if disclosure || permalink {
+			depthUsage += ". Also opens the contents of the records this one cites, up to this many steps. 0 opens only this record (a --log store profile needs at least 1)"
+		}
+		command.Flags().Int("closure-depth", 2, depthUsage)
 		command.Flags().String("producer-key", "", producerKeyFlagUsage)
 		if !permalink {
 			command.Flags().String("html", "", "Also write the bundle as one self-contained page that checks itself offline (the bundle and the page runtime with its verifier) to this new file, built by the presentation plugin (capsulectl plugin install)")
@@ -1097,6 +1129,70 @@ func bundleCommands() []*cobra.Command {
 		return ownerRouted(command, routeToPresentation)
 	}
 	return []*cobra.Command{makeCommand("bundle", false, false), makeCommand("disclose", true, false), makeCommand("permalink", true, true)}
+}
+
+// openedView is what alsoOpened reads of a written bundle.
+type openedView struct {
+	Root    string `json:"root"`
+	Records []struct {
+		CapsuleID string `json:"capsule_id"`
+		Header    struct {
+			PayloadCommitments []string `json:"payload_commitments"`
+		} `json:"evidence_record_header"`
+	} `json:"records"`
+	Disclosures map[string]json.RawMessage `json:"disclosures"`
+	Extensions  map[string]json.RawMessage `json:"extensions"`
+}
+
+// alsoOpened names, in order, each record other than the root whose contents
+// the bundle carries: a disclosures entry (on a --log store profile a header
+// alone, which names the counterparty, counts), an attached input original, or
+// a carried payload that a record its caller sealed commits to in its own
+// header.
+func alsoOpened(value map[string]interface{}) ([]string, error) { //nolint:antislop // a bundle keeps every member, read or not
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	var view openedView
+	if err := json.Unmarshal(raw, &view); err != nil {
+		return nil, fmt.Errorf("read the bundle built: %w", err)
+	}
+	opened := make(map[string]bool)
+	for id := range view.Disclosures {
+		opened[id] = true
+	}
+	carried := make(map[string]map[string]string, 2)
+	for _, name := range []string{evidencestore.ExtensionPayloads, InputOriginalsExtension} {
+		if member, ok := view.Extensions[name]; ok {
+			var entries map[string]string
+			if err := json.Unmarshal(member, &entries); err != nil {
+				return nil, fmt.Errorf("read the bundle built: extension %s: %w", name, err)
+			}
+			carried[name] = entries
+		}
+	}
+	for id := range carried[InputOriginalsExtension] {
+		opened[id] = true
+	}
+	for _, record := range view.Records {
+		for _, digest := range record.Header.PayloadCommitments {
+			if _, ok := carried[evidencestore.ExtensionPayloads][digest]; ok {
+				opened[record.CapsuleID] = true
+			}
+		}
+	}
+	delete(opened, view.Root)
+	return slices.Sorted(maps.Keys(opened)), nil
+}
+
+// openedNotice says whose contents went out besides the record asked for.
+func openedNotice(opened []string, onStore bool) string {
+	said := "Also opened the contents of records other than the one you asked for: " + terminalSafe(strings.Join(opened, ", ")) + ". "
+	if onStore {
+		return said + "A --log store profile cannot open only one record that cites others: --closure-depth must be at least 1."
+	}
+	return said + "To open only the one you asked for, run it again with --closure-depth 0 (with a new --out or --html path) and send that instead."
 }
 
 // InputOriginalsExtension is the bundle extension that carries, on opt-in at

@@ -408,6 +408,13 @@ capsulectl disclose --profile NAME --root CAPSULE_ID --out BUNDLE.json
 capsulectl verify --bundle BUNDLE.json
 ```
 
+`disclose` also opens the contents of the records this one cites, up to N steps
+(`--closure-depth`, default 2). 0 opens only this record. It names each other
+record it opened on stderr, and with `--out` in `also_opened` on stdout; show
+the person those names before the file leaves the machine. `permalink` does the
+same. A `--log store` profile needs `--closure-depth` of at least 1, so it cannot
+open only one record that cites others.
+
 `disclose` writes an Evidence Bundle rooted on CAPSULE_ID that holds the whole
 log up to the latest checkpoint, **with the originals of the root and the records
 it cites** (to `--closure-depth`, default 2), and appends a Capsule recording the

@@ -108,11 +108,12 @@ func readOnly[T any](result []byte, v *T) bool {
 }
 
 // wroteBundle names the next step for a bundle written to --out. The result
-// carries at most the notice about older readers, which stderr already says,
-// as it names the file (sayWrote).
+// carries at most the notice about older readers and the records also opened,
+// which stderr already says, as it names the file (sayWrote).
 func wroteBundle(c *cobra.Command, result []byte) string {
 	var r struct {
 		ReaderNotice json.RawMessage `json:"reader_notice"`
+		AlsoOpened   json.RawMessage `json:"also_opened"`
 	}
 	out, _ := c.Flags().GetString("out")
 	// No command can name an unsafe path.
