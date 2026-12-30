@@ -4,9 +4,13 @@ package main
 
 import (
 	"bytes"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/mldsa"
+	"crypto/rand"
 	"crypto/x509"
+	"encoding/asn1"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
@@ -103,6 +107,79 @@ func TestVerifyRecordsPinFullOutputsAndAdversarial(t *testing.T) {
 	_, err = loadPublicKey(badPEM)
 	require.Error(t, err)
 	assert.Equal(t, badPEM+": expected a PEM PUBLIC KEY", err.Error())
+
+	t.Run("loadPublicKey refusals direct and through command", func(t *testing.T) {
+		// Real signed record so a broken key check proceeds to run() instead of
+		// exiting 2 on a missing input file.
+		recLine, _ := sealFixedRecord(t, priv, "act/key-refusal", emit.ProvenanceCollector, nil)
+		recPath := filepath.Join(dir, "key-refusal.jsonl")
+		require.NoError(t, os.WriteFile(recPath, append(recLine, '\n'), 0o600))
+
+		ecdsaPriv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		require.NoError(t, err)
+		ecdsaPath := writePEMPublicKey(t, dir, "ecdsa-p256.pem", &ecdsaPriv.PublicKey)
+
+		mldsa44Priv, err := mldsa.GenerateKey(mldsa.MLDSA44())
+		require.NoError(t, err)
+		mldsa44Path := writePEMPublicKey(t, dir, "mldsa44.pem", mldsa44Priv.Public())
+
+		pubDER, err := x509.MarshalPKIXPublicKey(pub)
+		require.NoError(t, err)
+		privTypePath := filepath.Join(dir, "private-type.pem")
+		require.NoError(t, os.WriteFile(privTypePath, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pubDER}), 0o600))
+
+		corruptDERPath := filepath.Join(dir, "corrupt-der.pem")
+		require.NoError(t, os.WriteFile(corruptDERPath, pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: []byte("not-valid-der")}), 0o600))
+
+		exactCases := []struct {
+			name    string
+			keyPath string
+			wantErr string
+		}{
+			{
+				name:    "ECDSA P-256 public key",
+				keyPath: ecdsaPath,
+				wantErr: ecdsaPath + ": not an Ed25519, ML-DSA-65 or ML-DSA-87 key",
+			},
+			{
+				name:    "ML-DSA-44 public key",
+				keyPath: mldsa44Path,
+				wantErr: mldsa44Path + ": not an Ed25519, ML-DSA-65 or ML-DSA-87 key",
+			},
+			{
+				name:    "PEM block type PRIVATE KEY",
+				keyPath: privTypePath,
+				wantErr: privTypePath + ": expected a PEM PUBLIC KEY",
+			},
+		}
+		for _, tc := range exactCases {
+			t.Run(tc.name, func(t *testing.T) {
+				raw, err := loadPublicKey(tc.keyPath)
+				assert.Nil(t, raw)
+				require.EqualError(t, err, tc.wantErr)
+
+				var out, errOut bytes.Buffer
+				code := command([]string{"-public-key-file", tc.keyPath, recPath}, &out, &errOut)
+				assert.Equal(t, 2, code)
+				assert.Empty(t, out.String())
+				assert.Equal(t, tc.wantErr+"\n", errOut.String())
+			})
+		}
+
+		t.Run("corrupt DER inside PUBLIC KEY PEM", func(t *testing.T) {
+			raw, err := loadPublicKey(corruptDERPath)
+			assert.Nil(t, raw)
+			require.Error(t, err)
+			var structErr asn1.StructuralError
+			require.ErrorAs(t, err, &structErr)
+
+			var out, errOut bytes.Buffer
+			code := command([]string{"-public-key-file", corruptDERPath, recPath}, &out, &errOut)
+			assert.Equal(t, 2, code)
+			assert.Empty(t, out.String())
+			assert.Equal(t, err.Error()+"\n", errOut.String())
+		})
+	})
 
 	t.Run("provenanceLabel adversarial inputs and nesting-cost bound", func(t *testing.T) {
 		assert.Equal(t, `"collector"`, provenanceLabel([]byte(`{"provenance":"collector"}`)))
