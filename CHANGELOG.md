@@ -36,9 +36,33 @@ A change to how a capsule, a log entry or a checkpoint is built or checked follo
 
 - `otelcol-capsule --version` prints the module version the binary was built from, or `dev-<commit>` for a build from a checkout, instead of always `dev`.
 
+### Changed: `seal()` states no decision you did not
+
+- A `seal()` call with no `decision`, `approver` or `verdict`, a confirmation included, now writes no `disposition` block and gets `action_type` `fyi`. Such a record no longer carries a verdict, so code that reads `disposition` from its own records must expect the block to be absent. With `disposition_authority` alone the call is refused. A call with a `verdict` and no `decision` still records `decision: "accept"`, `approver: "policy"` for now, until the specification has words for it.
+
+On the everyday rule set 0.4.0, a changed account after a record without a decision is not flagged. A caller who wants it flagged states the decision.
+
+### Changed: holds
+- Holds are reserved and closed under one lock on the ledger, also across programs that share it.
+- A new approval on a hold that has ended, or is past its `expires_at`, is refused: "the hold expired at <time>; make a new one".
+- A hold past its time keeps counting against the limit until its result is recorded or someone releases it, so for some users the limit is tighter than before. A refused reserve names each such hold and how to release it.
+- A result recorded on a hold already recorded as expired is accepted, marked as arriving after the expiry, and counted.
+- A hold's recorded result is zero or more; a negative amount is refused.
+- A refused reserve leaves no hold behind, so there is nothing to release, expire or reconcile.
+- `release` takes `released_by`, recorded on the release.
+- A signer must not write to the same ledger while it signs; such a call is refused.
+
+### Changed: records that declare `digest_alg`
+- Breaking: in Python, verification and id computation now refuse a record that declares `digest_alg`, also when it says `SHA-256`; earlier releases computed a SHA-256 id for it. A SHA-256 record leaves the member out. TypeScript already refused such a record. A record with a SHA-384 id is accepted by the Go verifier only.
+
+### Changed: records that declare `digest_alg` (Rust)
+- Breaking: `capsule-evidence` and `capsule-evidence-store` now refuse a record that declares `digest_alg`; a SHA-256 record leaves the member out. Each crate's `JcsError` gains the variant `UnsupportedDigestAlg`.
+
 ## go 0.21.0 — 2026-12-29
 
 The Go module at this tag also holds changes entered below: `Build` refuses an `errored` record with no effect, or with a `planned` or `confirmed` one; the store records a signed refusal whose unsigned `detail` cannot be read, and names it under `unread`; and `pad_bucket` does not pad a log of book facts.
+
+For users of the Python `seal()` change entered above: on the everyday rule set 0.4.0, a changed account after a record without a decision is not flagged. A caller who wants it flagged states the decision.
 
 ### Added (Go): say that the irreversibility class is not known
 
@@ -47,6 +71,10 @@ The Go module at this tag also holds changes entered below: `Build` refuses an `
 ### Fixed (go): the ACP and UCP adapters give the same failure detail for the same input
 
 Schema failures and unknown property names are now listed in a fixed order. No check status changes. ([#1554](https://github.com/action-state-group/capsule-evidence/issues/1554))
+
+### Changed (go): the record-proofs readers read a decoded file member by member
+
+No answer or byte changes. `go/store/proofs` drops nine anti-slop findings. ([#1566](https://github.com/action-state-group/capsule-evidence/issues/1566))
 
 ## capsule-evidence 0.0.24, capsule-evidence-store 0.0.10, capsule-evidence-artifact 0.0.11 — 2026-12-29
 
