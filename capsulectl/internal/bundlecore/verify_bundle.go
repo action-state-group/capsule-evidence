@@ -185,8 +185,8 @@ var CoreBundleOptions = aacbundle.Options{RefusalSignature: VerifyRefusalSignatu
 // withheld (selection_not_checkable) and each record's own inclusion proof
 // is checked against the signed checkpoint. Every other bundle keeps the
 // plain verifier's reading, so no other verdict moves.
-func withSelection(value map[string]interface{}, result aacbundle.VerificationResult, strict aacbundle.StrictResult) aacbundle.VerificationResult {
-	if completeness, _ := value["completeness"].(map[string]interface{}); completeness["selection"] != aacbundle.SelectionProducerSelected {
+func withSelection(selection string, result aacbundle.VerificationResult, strict aacbundle.StrictResult) aacbundle.VerificationResult {
+	if selection != aacbundle.SelectionProducerSelected {
 		return result
 	}
 	result.IntervalCoverage, result.PerRecordMembership = strict.IntervalCoverage, strict.PerRecordMembership
@@ -201,7 +201,9 @@ func withSelection(value map[string]interface{}, result aacbundle.VerificationRe
 func assessBundle(value map[string]interface{}, result aacbundle.VerificationResult, env *AssessEnv, receiptKindAlone ...*bool) (map[string]any, string, string) {
 	directory := env.Directory
 	strict := aacbundle.VerifyStrict(value, aacbundle.StrictOptions{Options: env.options(), WitnessDirectory: directory})
-	result = withSelection(value, result, strict)
+	completeness, _ := value["completeness"].(map[string]interface{})
+	selection, _ := completeness["selection"].(string)
+	result = withSelection(selection, result, strict)
 	records := map[string]string{}
 	ids := make([]string, 0, len(result.CapsuleResults))
 	for id := range result.CapsuleResults {
