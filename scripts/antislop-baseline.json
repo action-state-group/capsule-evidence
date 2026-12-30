@@ -22,17 +22,8 @@
  "go/artifact": {
   "nountypedmap": 3
  },
- "go/artifact/artifacttest": {
-  "safetyassert": 3
- },
  "go/artifact/internal/index": {
   "noadhoctypeswitch": 1
- },
- "go/artifact/internal/interlock": {
-  "safetyassert": 1
- },
- "go/cmd/capsule-adapt": {
-  "nomonkeypatch": 1
  },
  "go/otelcollector/capsuleexporter": {
   "noadhoctypeswitch": 1,
