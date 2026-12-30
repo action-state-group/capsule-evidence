@@ -1,4 +1,4 @@
-### Changed
+### Changed (Rust, TypeScript): the effect states its class, or that it is not known
 
 - **Break:** Rust `capsule::seal` and `capsule::seal_body` write the effect's `irreversibility_class`. `CapsuleInput` has a new field for it, `effect_irreversibility_class`, and an empty one is refused: only the caller knows whether its action can be undone. These calls sealed records without the member before; records already written verify as before.
 
