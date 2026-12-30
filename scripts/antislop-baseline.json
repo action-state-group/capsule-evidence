@@ -17,7 +17,7 @@
   "noadhoctypeswitch": 3,
   "noanyreturn": 11,
   "noreflect": 1,
-  "nountypedmap": 13
+  "nountypedmap": 10
  },
  "go/artifact": {
   "nountypedmap": 3

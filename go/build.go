@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
+	"github.com/action-state-group/agent-action-capsule/go/verify"
 )
 
 var hexDigestPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -95,7 +96,8 @@ func Build(input Input) (BuiltPayload, error) {
 		payload["references"] = references
 	}
 	for _, extension := range input.Extensions {
-		value, err := extensionValue(extension, payload)
+		_, exists := payload[extension.Name]
+		value, err := extensionValue(extension, exists)
 		if err != nil {
 			return BuiltPayload{}, err
 		}
@@ -114,7 +116,7 @@ func Build(input Input) (BuiltPayload, error) {
 		return BuiltPayload{}, fmt.Errorf("compute capsule id: %w", withFloatRemedy(err))
 	}
 	payload["capsule_id"] = capsuleID
-	class1 := verifyClass1(payload)
+	class1 := verify.Verify(payload, nil, knownRegistries())
 	if !class1.OK {
 		return BuiltPayload{}, fmt.Errorf("built payload failed AAC Class 1: %w", newClass1Error(class1.Findings))
 	}
@@ -140,7 +142,8 @@ func modelAttestationMap(input Input) (map[string]any, error) {
 		return nil, fmt.Errorf("compute members need a compute attestation: a digest or a runtime")
 	}
 	for _, member := range input.ComputeMembers {
-		value, err := computeMemberValue(member, compute)
+		_, exists := compute[member.Name]
+		value, err := computeMemberValue(member, exists)
 		if err != nil {
 			return nil, err
 		}
