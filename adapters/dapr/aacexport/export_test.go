@@ -228,8 +228,8 @@ func TestIrreversibilityClass(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FromSignedHistory: %v", err)
 	}
-	if got := effectOf(t, capsule)["irreversibility_class"]; got != string(DefaultIrreversibilityClass) {
-		t.Errorf("irreversibility_class = %v, want the default %s", got, DefaultIrreversibilityClass)
+	if got, stated := effectOf(t, capsule)["irreversibility_class"]; stated {
+		t.Errorf("irreversibility_class = %v, want none: a history does not give it", got)
 	}
 
 	capsule, _, err = FromSignedHistory(events, sigs, certs, daprhistory.VerifyOptions{}, Config{IrreversibilityClass: emit.IrreversibilityTwoWay})

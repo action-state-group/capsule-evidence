@@ -68,7 +68,7 @@ func TestP16PinFromSignedHistoryExactBytesAndRefusals(t *testing.T) {
 		if err != nil {
 			t.Fatalf("FromSignedHistory: %v", err)
 		}
-		const wantID = "713603b5f5580dcc31f3e564f6e0887d9c3aa73ee2d941f47c04ef9175fcf6f0"
+		const wantID = "b489336003fa9af1680674f628f9cda92872e0d91695472bcb783f833861c3c6"
 		if id != wantID {
 			t.Fatalf("capsule_id = %q, want %q", id, wantID)
 		}
@@ -76,7 +76,7 @@ func TestP16PinFromSignedHistoryExactBytesAndRefusals(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Marshal: %v", err)
 		}
-		const want = `{"action_id":"wf-pin-1","action_type":"fyi","assurance":{"attestation_mode":"self_attested","effect_mode":"confirmed","ledger_mode":"standalone"},"canonicalization_id":"jcs","capsule_id":"713603b5f5580dcc31f3e564f6e0887d9c3aa73ee2d941f47c04ef9175fcf6f0","dapr_workflow":{"cert_count":"1","chain_head_digest":"de50856fa10cdf933ee79db077abe0d3f2337361bafe83241084bba90cda176a","event_count":"4","last_event_type":"ExecutionCompleted","signature_count":"1","spiffe_id":"spiffe://example.org/ns/default/order-agent","trust_domain":"example.org","workflow_name":"BookVenue"},"developer":"spiffe://example.org/ns/default/order-agent","effect":{"effect_attestation":"runtime_claimed","irreversibility_class":"one_way_consequential","response_digest":"0e397e4560b8d11657e464b848394b250b042c4f8074c7a528dbdb669e2c4881","status":"confirmed","type":"dapr.workflow"},"format_version":"4","operator":"example.org","spec_version":"draft-mih-scitt-agent-action-capsule-05","timestamp":"2026-07-16T12:00:03Z"}`
+		const want = `{"action_id":"wf-pin-1","action_type":"fyi","assurance":{"attestation_mode":"self_attested","effect_mode":"confirmed","ledger_mode":"standalone"},"canonicalization_id":"jcs","capsule_id":"b489336003fa9af1680674f628f9cda92872e0d91695472bcb783f833861c3c6","dapr_workflow":{"cert_count":"1","chain_head_digest":"de50856fa10cdf933ee79db077abe0d3f2337361bafe83241084bba90cda176a","event_count":"4","last_event_type":"ExecutionCompleted","signature_count":"1","spiffe_id":"spiffe://example.org/ns/default/order-agent","trust_domain":"example.org","workflow_name":"BookVenue"},"developer":"spiffe://example.org/ns/default/order-agent","effect":{"effect_attestation":"runtime_claimed","response_digest":"0e397e4560b8d11657e464b848394b250b042c4f8074c7a528dbdb669e2c4881","status":"confirmed","type":"dapr.workflow"},"format_version":"4","operator":"example.org","spec_version":"draft-mih-scitt-agent-action-capsule-05","timestamp":"2026-07-16T12:00:03Z"}`
 		if string(gotBytes) != want {
 			t.Fatalf("capsule bytes mismatch:\ngot:  %s\nwant: %s", gotBytes, want)
 		}

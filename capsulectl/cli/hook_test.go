@@ -166,6 +166,9 @@ func TestHookRecordsTheFourOutcomes(t *testing.T) {
 			assert.Equal(t, recs[2].id, recs[3].parent())
 			assert.Equal(t, "paired", recs[1].pairing()["status"])
 			assert.Equal(t, "orders__submit", recs[2].payload["tool"])
+			for _, rec := range recs {
+				assert.NotContains(t, rec.capsule["effect"], "irreversibility_class", "a hook does not know the class")
+			}
 			assert.Empty(t, r.markers(), "a handled event leaves no marker")
 		})
 	}
