@@ -49,8 +49,7 @@ func routeFromCommitment(octets []byte, nodeKey string, now time.Time) (mailboxR
 	case d.KeyID != nodeKey:
 		return mailboxRoute{}, InputError("the commitment is under key " + d.KeyID + ", not the key you hold for the responder: its mailbox is a route to whoever holds that key (ECC §3)")
 	}
-	ask, _ := d.doc["ask"].(map[string]any)
-	nostr, ok := ask["nostr"].(map[string]any)
+	nostr, ok := d.doc.at("ask").at("nostr").v.(map[string]any)
 	if !ok {
 		return mailboxRoute{}, InputError("the commitment names no mailbox (ask.nostr): this node cannot be asked this way")
 	}

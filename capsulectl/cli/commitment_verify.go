@@ -57,7 +57,7 @@ type commitmentDoc struct {
 
 	octets []byte
 	issued time.Time
-	doc    map[string]any
+	doc    jsonVal
 }
 
 // checkCommitmentOctets is V2 and V3: the form, the key, the signature and the
@@ -72,7 +72,7 @@ func checkCommitmentOctets(octets []byte) *commitmentDoc {
 	if err := json.Unmarshal(octets, &doc); err != nil || doc == nil {
 		return refuse(reasonCommitmentForm, "the octets are not a JSON object")
 	}
-	d.doc = doc
+	d.doc = jsonVal{doc}
 	d.Profile, _ = doc["profile"].(string)
 	if !slices.Contains(commitmentProfiles, d.Profile) {
 		return refuse(reasonCommitmentForm, "profile is not "+strings.Join(commitmentProfiles, " or "))

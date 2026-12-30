@@ -347,9 +347,7 @@ func gather(ctx context.Context, in findInput) ([]*commitmentDoc, []carrierRead,
 // other event with the same octets is relayed. The author is never compared
 // with key_id (V5).
 func nostrAttribution(d *commitmentDoc, ev *nostrEvent) string {
-	ask, _ := d.doc["ask"].(map[string]any)
-	nostr, _ := ask["nostr"].(map[string]any)
-	if key, _ := nostr["mailbox_key"].(string); key != "" && ev.Pubkey == key && hasTag(*ev, "d", d.NodeID) {
+	if key := d.doc.at("ask").at("nostr").strAt("mailbox_key"); key != "" && ev.Pubkey == key && hasTag(*ev, "d", d.NodeID) {
 		return "announced"
 	}
 	return "relayed"
@@ -713,8 +711,7 @@ func pinChecks(pins *commitmentPins, chains []cardChain, now time.Time, create b
 // cardSubject is the subject to ask the commitment's history card over: one
 // its answers.subjects lists, checkpoints first.
 func cardSubject(d *commitmentDoc) (evidencerequest.SubjectKind, bool) {
-	answers, _ := d.doc["answers"].(map[string]any)
-	listed, _ := answers["subjects"].([]any)
+	listed, _ := d.doc.at("answers").at("subjects").v.([]any)
 	for _, kind := range []evidencerequest.SubjectKind{evidencerequest.SubjectCheckpoints, evidencerequest.SubjectFullHistory} {
 		if slices.Contains(listed, any(string(kind))) {
 			return kind, true
@@ -726,8 +723,7 @@ func cardSubject(d *commitmentDoc) (evidencerequest.SubjectKind, bool) {
 // cardDerivationToAsk is the derivation of the first stapled card that the
 // commitment's answers.derivations lists.
 func cardDerivationToAsk(d *commitmentDoc, chains []cardChain) (string, bool) {
-	answers, _ := d.doc["answers"].(map[string]any)
-	listed, _ := answers["derivations"].([]any)
+	listed, _ := d.doc.at("answers").at("derivations").v.([]any)
 	for _, c := range chains {
 		if slices.Contains(listed, any(c.Derivation)) {
 			return c.Derivation, true
@@ -745,9 +741,9 @@ func cardDerivationToAsk(d *commitmentDoc, chains []cardChain) (string, bool) {
 // stapled chains checked (NOT_CHECKED), which is what the report says. The
 // result is a status followed by its reason.
 func liveCheck(ctx context.Context, in findInput, d *commitmentDoc, chains []cardChain, fail func(reason, finding string), nv *nodeVerdict) string {
-	ask, _ := d.doc["ask"].(map[string]any)
-	endpoint, _ := ask["endpoint"].(string)
-	bindings, _ := ask["bindings"].([]any)
+	ask := d.doc.at("ask")
+	endpoint := ask.strAt("endpoint")
+	bindings, _ := ask.at("bindings").v.([]any)
 	httpBound := slices.Contains(bindings, any("http"))
 	switch {
 	case in.Offline:

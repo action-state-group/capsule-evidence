@@ -1259,7 +1259,7 @@ func TestFindAsksTheSubjectTheCommitmentLists(t *testing.T) {
 func TestCardDerivationToAskIsOneTheCommitmentLists(t *testing.T) {
 	chains := []cardChain{{Derivation: "history_card/1"}, {Derivation: "history_card/2"}}
 	doc := func(listed ...any) *commitmentDoc {
-		return &commitmentDoc{doc: map[string]any{"answers": map[string]any{"derivations": listed}}}
+		return &commitmentDoc{doc: jsonVal{map[string]any{"answers": map[string]any{"derivations": listed}}}}
 	}
 	got, ok := cardDerivationToAsk(doc("history_card/2"), chains)
 	assert.True(t, ok)
@@ -1269,7 +1269,7 @@ func TestCardDerivationToAskIsOneTheCommitmentLists(t *testing.T) {
 	assert.Equal(t, "history_card/1", got)
 	_, ok = cardDerivationToAsk(doc("history_card/2"), chains[:1])
 	assert.False(t, ok)
-	_, ok = cardDerivationToAsk(&commitmentDoc{doc: map[string]any{}}, chains)
+	_, ok = cardDerivationToAsk(&commitmentDoc{doc: jsonVal{map[string]any{}}}, chains)
 	assert.False(t, ok)
 }
 
