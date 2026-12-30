@@ -265,7 +265,7 @@ func TestAnAnswerFileNotUnderstoodHoldsNoAnswer(t *testing.T) {
 	} {
 		spoil()
 		_, err := tick(t)
-		require.ErrorContains(t, err, "May I remove their write access?", name)
+		require.ErrorContains(t, err, "May I remove their write access, now and again later", name)
 		require.NoError(t, os.Remove(path))
 		require.NoError(t, os.WriteFile(path, saved, 0o600))
 	}
@@ -349,7 +349,7 @@ func TestRetireWithANewLogClosesTheFolderOnlyWithAYes(t *testing.T) {
 		want   string // "" is a retire that succeeds
 	}{
 		"a yes":     {before: func(t *testing.T, home, _ string) { allow(t, home) }},
-		"no answer": {want: "May I remove their write access?"},
+		"no answer": {want: "May I remove their write access, now and again later"},
 		"a no": {before: func(t *testing.T, home, _ string) { answer(t, "--deny", home) },
 			want: "the person said no"},
 		"a failed closing": {before: func(t *testing.T, home, _ string) {

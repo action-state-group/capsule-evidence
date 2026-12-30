@@ -30,7 +30,7 @@ const (
 	folderYes           = "yes"
 	folderNo            = "no"
 	folderClosedLine    = "Other accounts on this computer could change files in %s again, so I removed their write access, as you agreed."
-	folderQuestion      = "capsulectl stopped because other accounts on this computer may be able to change files in %s. May I remove their write access? Nothing else about them changes."
+	folderQuestion      = "capsulectl stopped because other accounts on this computer may be able to change files in %s. May I remove their write access, now and again later if the setting comes back? Nothing else about them changes."
 	consentHealedReason = "the person agreed to have other accounts' write access to these directories removed"
 )
 

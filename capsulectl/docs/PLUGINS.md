@@ -285,7 +285,8 @@ prints one line per folder changed on stderr, and runs the command:
 > removed their write access, as you agreed.
 
 A folder with no answer: nothing is changed, and the refusal asks "May I remove
-their write access? Nothing else about them changes.", names every open folder
+their write access, now and again later if the setting comes back? Nothing else
+about them changes.", names every open folder
 and the command that saves the answer, and ends with the usual refusal and fix.
 `capsulectl check`, a plugin's verb, is not there
 while its plugin is refused: see [A plugin's verb](#a-plugins-verb).
