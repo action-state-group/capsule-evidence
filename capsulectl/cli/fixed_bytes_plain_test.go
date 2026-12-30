@@ -480,7 +480,6 @@ func countersignPlainCases(t *testing.T) string {
 		http.Error(w, "no", http.StatusTeapot)
 	}))
 	defer server.Close()
-	useCountersignClient(t, server)
 
 	raw, err := os.ReadFile(filepath.Join("testdata", "countersign", "time-marker", "legacy-record.json"))
 	require.NoError(t, err)
@@ -498,7 +497,7 @@ func countersignPlainCases(t *testing.T) string {
 		require.NoError(t, err)
 		path := filepath.Join(t.TempDir(), "bundle.json")
 		require.NoError(t, os.WriteFile(path, b, 0o600))
-		_, err = invoke(t, "", "countersign", "request", "--profile", profile.Name, "--service", server.URL, "--window", "30d", "--bundle", path)
+		_, err = invokeCountersign(t, server, "countersign", "request", "--profile", profile.Name, "--service", server.URL, "--window", "30d", "--bundle", path)
 		sent, requested := "not sent", strings.ReplaceAll(plainError(err), server.URL, "<service>")
 		var posted string
 		select {

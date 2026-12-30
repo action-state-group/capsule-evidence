@@ -33,6 +33,7 @@ import (
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
 	"github.com/action-state-group/checkpointed-local-log/go/mmr"
 	"github.com/action-state-group/checkpointed-local-log/go/store/memory"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/veraison/go-cose"
@@ -1357,14 +1358,36 @@ func firstRecord(t *testing.T, bundle map[string]interface{}) map[string]interfa
 	return record
 }
 
-// useCountersignClient makes `countersign request` trust the TLS stub server.
-func useCountersignClient(t *testing.T, server *httptest.Server) {
-	t.Helper()
-	old := newCountersignClient
-	newCountersignClient = func() *http.Client {
+func countersignClientFor(server *httptest.Server) func() *http.Client {
+	return func() *http.Client {
 		return &http.Client{Transport: server.Client().Transport, Timeout: 5 * time.Second}
 	}
-	t.Cleanup(func() { newCountersignClient = old })
+}
+
+// invokeCountersign runs a countersign command whose HTTP client trusts server.
+func invokeCountersign(t *testing.T, server *httptest.Server, args ...string) (string, error) {
+	t.Helper()
+	root, _ := buildTreeFor(true, args, []*cobra.Command{countersignCommands(countersignClientFor(server))})
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&out)
+	root.SetArgs(args)
+	err := root.ExecuteContext(t.Context())
+	return out.String(), err
+}
+
+func runCapsulectlCountersign(t *testing.T, server *httptest.Server, args ...string) (int, string, string) {
+	t.Helper()
+	root, _ := buildTreeFor(true, args, []*cobra.Command{countersignCommands(countersignClientFor(server))})
+	root.SetArgs(args)
+	var stderr bytes.Buffer
+	f, e := os.CreateTemp(t.TempDir(), "out")
+	require.NoError(t, e)
+	t.Cleanup(func() { _ = f.Close() })
+	code := runTo(t.Context(), root, "capsulectl", f, &stderr)
+	b, e := os.ReadFile(f.Name())
+	require.NoError(t, e)
+	return code, string(b), stderr.String()
 }
 
 // The command, run against a local TLS countersign stub, refuses each marked
@@ -1388,7 +1411,6 @@ func TestCountersignRequestCommandReadsTheSignedTimeMarker(t *testing.T) {
 		require.NoError(t, json.NewEncoder(w).Encode(countersignSubmissionResponse{Countersignatures: []CountersignatureEntry{entry}}))
 	}))
 	defer server.Close()
-	useCountersignClient(t, server)
 
 	cases := []struct {
 		fixture string
@@ -1407,7 +1429,7 @@ func TestCountersignRequestCommandReadsTheSignedTimeMarker(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "bundle.json")
 			require.NoError(t, os.WriteFile(path, raw, 0o600))
 			requests.Store(0)
-			out, err := invoke(t, "", "countersign", "request", "--profile", profile.Name, "--service", server.URL, "--window", "30d", "--bundle", path)
+			out, err := invokeCountersign(t, server, "countersign", "request", "--profile", profile.Name, "--service", server.URL, "--window", "30d", "--bundle", path)
 			after, readErr := os.ReadFile(path)
 			require.NoError(t, readErr)
 			if tc.refused != "" {
@@ -1729,8 +1751,6 @@ func TestCountersignRequestRefusesRedirects(t *testing.T) {
 	defer tlsTarget.Close()
 	plainTarget := httptest.NewServer(count)
 	defer plainTarget.Close()
-	old := newCountersignClient
-	t.Cleanup(func() { newCountersignClient = old })
 
 	for _, tc := range []struct {
 		name     string
@@ -1758,15 +1778,12 @@ func TestCountersignRequestRefusesRedirects(t *testing.T) {
 				w.WriteHeader(tc.status)
 			}))
 			defer service.Close()
-			newCountersignClient = func() *http.Client {
-				return &http.Client{Transport: service.Client().Transport, Timeout: 5 * time.Second}
-			}
 			raw := timeMarkerFixture(t, "new-unmarked")
 			path := filepath.Join(t.TempDir(), "bundle.json")
 			require.NoError(t, os.WriteFile(path, raw, 0o600))
 			targetRequests.Store(0)
 
-			_, err := invoke(t, "", "countersign", "request", "--profile", profile.Name, "--service", service.URL, "--window", "30d", "--bundle", path)
+			_, err := invokeCountersign(t, service, "countersign", "request", "--profile", profile.Name, "--service", service.URL, "--window", "30d", "--bundle", path)
 
 			require.ErrorIs(t, err, ErrInput)
 			assert.Equal(t, 2, ExitCode(err))
@@ -1840,7 +1857,6 @@ func TestCountersignRequestCommandChecksMLDSAUnderTheProfileKeys(t *testing.T) {
 		require.NoError(t, json.NewEncoder(w).Encode(countersignSubmissionResponse{Countersignatures: []CountersignatureEntry{entry}}))
 	}))
 	defer server.Close()
-	useCountersignClient(t, server)
 
 	// A legacy bundle whose first record is marked and ML-DSA signed: a mixed
 	// bundle, whose other two records keep the unmarked note.
@@ -1891,7 +1907,7 @@ func TestCountersignRequestCommandChecksMLDSAUnderTheProfileKeys(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "bundle.json")
 			require.NoError(t, os.WriteFile(path, raw, 0o600))
 			requests.Store(0)
-			out, err := invoke(t, "", "countersign", "request", "--profile", p.Name, "--service", server.URL, "--window", "30d", "--bundle", path)
+			out, err := invokeCountersign(t, server, "countersign", "request", "--profile", p.Name, "--service", server.URL, "--window", "30d", "--bundle", path)
 			after, readErr := os.ReadFile(path)
 			require.NoError(t, readErr)
 			if tc.refused != "" {
@@ -1903,7 +1919,7 @@ func TestCountersignRequestCommandChecksMLDSAUnderTheProfileKeys(t *testing.T) {
 					signature, err := hex.DecodeString(firstRecord(t, bundle)["signature"].(string))
 					require.NoError(t, err)
 					kid := "signature's kid " + hex.EncodeToString(envelope.ProtectedKID(signature))
-					code, stdout, stderr := runCapsulectl(t, "countersign", "request", "--profile", p.Name, "--service", server.URL, "--window", "30d", "--bundle", path)
+					code, stdout, stderr := runCapsulectlCountersign(t, server, "countersign", "request", "--profile", p.Name, "--service", server.URL, "--window", "30d", "--bundle", path)
 					assert.Equal(t, 2, code)
 					for _, stream := range []string{stdout, stderr} {
 						assert.Contains(t, stream, kid)
@@ -1987,6 +2003,27 @@ func TestCountersignRequestNamesTheDisclosuresMember(t *testing.T) {
 	_, err = invoke(t, "", "countersign", "request", "--profile", profile.Name, "--service", "https://countersign.invalid/", "--window", "30d", "--bundle", path)
 	require.ErrorIs(t, err, ErrInput)
 	assert.Equal(t, "countersign request refuses a bundle carrying disclosures; submit a bundle with no disclosures member", SafeError(err))
+}
+
+func TestCountersignRequestDefaultClientRefusesUntrustedTLS(t *testing.T) {
+	profile, _ := profileFixture(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	require.NoError(t, SaveProfile(profile, false))
+	var requests atomic.Int64
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	raw := timeMarkerFixture(t, "new-unmarked")
+	path := filepath.Join(t.TempDir(), "bundle.json")
+	require.NoError(t, os.WriteFile(path, raw, 0o600))
+
+	_, err := invoke(t, "", "countersign", "request", "--profile", profile.Name, "--service", server.URL, "--window", "30d", "--bundle", path)
+	require.ErrorIs(t, err, errNotCountersigned)
+	assert.Equal(t, 1, ExitCode(err))
+	assert.Contains(t, SafeError(err), "no answer came back from --service")
+	assert.Zero(t, requests.Load())
 }
 
 func TestASubmissionTheServiceDidNotAcceptSaysWhy(t *testing.T) {

@@ -21,10 +21,11 @@ import (
 // retireOps holds the clock and file operations for `profile retire`. Zero
 // fields use the real defaults.
 type retireOps struct {
-	clock   func() time.Time
-	rename  func(string, string) error
-	remove  func(string) error
-	replace func(Profile) error
+	clock    func() time.Time
+	rename   func(string, string) error
+	remove   func(string) error
+	replace  func(Profile) error
+	lockHeld func()
 }
 
 // `profile retire NAME` frees a profile's name without touching what it
@@ -223,7 +224,7 @@ func retireProfile(c *cobra.Command, name, moveTo, newLog string, ops retireOps)
 	}
 	// Held until the old file is removed: a change saved to it after the
 	// read below would be lost with it.
-	releaseProfiles, err := LockProfiles()
+	releaseProfiles, err := lockProfiles(ops.lockHeld)
 	if err != nil {
 		return nil, nil, err
 	}

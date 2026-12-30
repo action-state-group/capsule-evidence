@@ -652,18 +652,18 @@ func TestVerdictPinVerifyCapsule(t *testing.T) {
 		const wantKID = "b15be7157d9b1b77ce3e92d0e62f08fa5b6cadf50e99a8613d04ac40e5b18974"
 		assert.Equal(t,
 			"no trusted COSE_Key matches the signature's kid "+wantKID+", so the signature was not checked; add the producer's key with capsulectl profile update --profile demo --trusted-cose-key <hex COSE_Key>",
-			unresolvedKeyReport(p0, doc))
+			unresolvedSignatureReport(p0, func() string { s, _ := doc["signature"].(string); return s }()))
 
 		p1 := Profile{Name: "demo", TrustedCOSEKeys: []string{"aa"}}
 		assert.Equal(t,
 			"no trusted COSE_Key matches the signature's kid "+wantKID+", so the signature was not checked; add the producer's key with capsulectl profile update --profile demo --trusted-cose-key <hex COSE_Key> (the flag sets the whole list: repeat it for each key already listed)",
-			unresolvedKeyReport(p1, doc))
+			unresolvedSignatureReport(p1, func() string { s, _ := doc["signature"].(string); return s }()))
 
 		// Non-string / missing / malformed-hex signature -> empty kid.
 		for _, bad := range []map[string]any{{"signature": 123}, {}, {"signature": "zz"}} {
 			assert.Equal(t,
 				"no trusted COSE_Key matches the signature's kid , so the signature was not checked; add the producer's key with capsulectl profile update --profile demo --trusted-cose-key <hex COSE_Key>",
-				unresolvedKeyReport(p0, bad))
+				unresolvedSignatureReport(p0, func() string { s, _ := bad["signature"].(string); return s }()))
 		}
 
 		// verifyRecordCapsule with an unresolved ML-DSA key exercises verify_capsule.go:201.

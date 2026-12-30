@@ -3,14 +3,28 @@
 package cli
 
 import (
+	"bytes"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func invokeProfile(t *testing.T, input string, ops retireOps, args ...string) (string, error) {
+	t.Helper()
+	root, _ := buildTreeFor(true, args, []*cobra.Command{profileCommands(ops)})
+	var out bytes.Buffer
+	root.SetIn(strings.NewReader(input))
+	root.SetOut(&out)
+	root.SetErr(&out)
+	root.SetArgs(args)
+	err := root.ExecuteContext(t.Context())
+	return out.String(), err
+}
 
 func lockedProfile(t *testing.T) Profile {
 	t.Helper()
@@ -23,16 +37,13 @@ func lockedProfile(t *testing.T) Profile {
 
 // whileLocked holds the lock, starts run, waits until run has found the lock
 // taken, calls change and releases.
-func whileLocked(t *testing.T, change func(), run func() error) error {
+func whileLocked(t *testing.T, change func(), run func(onHeld func()) error) error {
 	t.Helper()
 	release, err := LockProfiles()
 	require.NoError(t, err)
 	waiting := make(chan struct{})
-	was := profileLockHeld
-	profileLockHeld = func() { close(waiting) }
-	t.Cleanup(func() { profileLockHeld = was })
 	done := make(chan error, 1)
-	go func() { done <- run() }()
+	go func() { done <- run(func() { close(waiting) }) }()
 	select {
 	case <-waiting:
 	case err := <-done:
@@ -49,8 +60,8 @@ func TestAProfileUpdateKeepsAChangeMadeWhileItWaited(t *testing.T) {
 	err := whileLocked(t, func() {
 		p.Operator = "first"
 		require.NoError(t, SaveProfile(p, true))
-	}, func() error {
-		_, err := invoke(t, "", "profile", "update", "--profile", "locked", "--namespace", "second")
+	}, func(onHeld func()) error {
+		_, err := invokeProfile(t, "", retireOps{lockHeld: onHeld}, "profile", "update", "--profile", "locked", "--namespace", "second")
 		return err
 	})
 	require.NoError(t, err)
@@ -65,8 +76,8 @@ func TestProfileRetireKeepsAChangeMadeWhileItWaited(t *testing.T) {
 	err := whileLocked(t, func() {
 		p.Operator = "kept"
 		require.NoError(t, SaveProfile(p, true))
-	}, func() error {
-		_, err := invoke(t, "", "profile", "retire", "locked")
+	}, func(onHeld func()) error {
+		_, err := invokeProfile(t, "", retireOps{lockHeld: onHeld}, "profile", "retire", "locked")
 		return err
 	})
 	require.NoError(t, err)
@@ -103,8 +114,8 @@ func TestAnInteractiveUpdateDoesNotSaveOverAChangeMadeWhileItAsked(t *testing.T)
 	err := whileLocked(t, func() {
 		p.Operator = "first"
 		require.NoError(t, SaveProfile(p, true))
-	}, func() error {
-		_, err := invoke(t, "\n\n\n\n", "profile", "update", "--profile", "locked", "--namespace", "second", "--interactive")
+	}, func(onHeld func()) error {
+		_, err := invokeProfile(t, "\n\n\n\n", retireOps{lockHeld: onHeld}, "profile", "update", "--profile", "locked", "--namespace", "second", "--interactive")
 		return err
 	})
 	require.Error(t, err)

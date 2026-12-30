@@ -363,10 +363,6 @@ func doJSON(client *http.Client, req *http.Request, target string, out any) erro
 	return DecodeJSONAs("the response from "+target, raw, out)
 }
 
-// newCountersignClient is the HTTP client `countersign request` sends with;
-// a test replaces it to reach a local TLS stub.
-var newCountersignClient = func() *http.Client { return &http.Client{Timeout: 30 * time.Second} }
-
 // refuseCallerTimedBundle refuses a bundle holding a record whose time the
 // caller stated rather than a clock read, in three forms. Each marker sits in
 // the digested evidence record header, so it cannot be stripped without
@@ -581,7 +577,8 @@ func verifiedTimeMarkers(records []interface{}, p Profile) (map[string]timeMarke
 		case envelope.Authored:
 		case envelope.Unchecked:
 			// AAC -07 Key discovery: unresolved is not an invalid signature.
-			return nil, InputError("countersign request refuses this bundle: " + name + " carries " + timeMarkerMember + " which cannot be trusted: " + unresolvedKeyReport(p, capsule))
+			sig, _ := capsule["signature"].(string)
+			return nil, InputError("countersign request refuses this bundle: " + name + " carries " + timeMarkerMember + " which cannot be trusted: " + unresolvedSignatureReport(p, sig))
 		default:
 			return nil, InputError("countersign request refuses this bundle: " + name + " carries " + timeMarkerMember + " but its producer signature does not verify under its key_id, so the member cannot be trusted")
 		}
@@ -1067,7 +1064,10 @@ func HasInvalidCountersignature(reports []CountersignatureReport) error {
 	return nil
 }
 
-func countersignCommands() *cobra.Command {
+func countersignCommands(newClient func() *http.Client) *cobra.Command {
+	if newClient == nil {
+		newClient = func() *http.Client { return &http.Client{Timeout: 30 * time.Second} }
+	}
 	group := &cobra.Command{Use: "countersign", Short: "Request and verify third-party countersignatures over an Evidence Bundle digest"}
 
 	var rawService, window, bundlePath, outPath, root string
@@ -1149,7 +1149,7 @@ func countersignCommands() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		client := newCountersignClient()
+		client := newClient()
 		entries, err := requestCountersignatures(c.Context(), client, service, submission, digest)
 		if err != nil {
 			return err

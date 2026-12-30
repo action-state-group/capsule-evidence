@@ -778,7 +778,7 @@ func profileCommands(retire retireOps) *cobra.Command {
 				// Held from the read to the save, so that no change made
 				// meanwhile is written over. An interactive run takes it only
 				// to save: it must not hold it while it asks.
-				release, e := LockProfiles()
+				release, e := lockProfiles(retire.lockHeld)
 				if e != nil {
 					return e
 				}
@@ -1103,7 +1103,7 @@ func profileCommands(retire retireOps) *cobra.Command {
 				}
 			}
 			if update && interactive {
-				release, e := LockProfiles()
+				release, e := lockProfiles(retire.lockHeld)
 				if e != nil {
 					return e
 				}

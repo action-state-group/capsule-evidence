@@ -5,9 +5,9 @@
  "capsulectl/cli": {
   "noadhoctypeswitch": 4,
   "noanyreturn": 2,
-  "nomonkeypatch": 24,
+  "nomonkeypatch": 18,
   "noreflect": 1,
-  "nountypedmap": 24
+  "nountypedmap": 23
  },
  "capsulectl/internal/bundlecore": {
   "noreflect": 1,
