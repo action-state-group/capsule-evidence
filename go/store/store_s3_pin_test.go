@@ -49,6 +49,7 @@ func TestStoreS3PinCleanReplyAndRecordResponse(t *testing.T) {
 		assert.True(t, claimsAnAnswer(Message{MediaType: MediaTypeJSON, Octets: []byte(`{"reason":"denied"}`)}))
 		assert.True(t, claimsAnAnswer(Message{MediaType: MediaTypeJSON, Octets: []byte(`{"reason":123}`)}))
 		assert.True(t, claimsAnAnswer(Message{MediaType: MediaTypeJSON, Octets: []byte(`{"reason":null}`)}))
+		assert.True(t, claimsAnAnswer(Message{MediaType: MediaTypeJSON, Octets: []byte(`{"artifact_digest":null}`)}))
 		assert.True(t, claimsAnAnswer(Message{MediaType: MediaTypeJSON, Octets: []byte(`{"":"x","unknown":1,"reason":"y"}`)}))
 		assert.True(t, claimsAnAnswer(Message{MediaType: MediaTypeJSON, Octets: []byte(`{"reason":"a","Reason":"b"}`)}))
 		assert.False(t, claimsAnAnswer(Message{MediaType: MediaTypeJSON, Octets: []byte(`{"":"x","unknown":1}`)}))
@@ -78,6 +79,8 @@ func TestStoreS3PinCleanReplyAndRecordResponse(t *testing.T) {
 		})
 		assert.True(t, claimsAnAnswer(Message{MediaType: MediaTypeCBOR, Octets: validCBOR}))
 		assert.True(t, claimsAnAnswer(Message{MediaType: MediaTypeCBOR, Octets: mustCoreCBOR(t, map[string]any{"artifact_digest": "abc"})}))
+		assert.True(t, claimsAnAnswer(Message{MediaType: MediaTypeCBOR, Octets: mustCoreCBOR(t, map[string]any{"reason": nil})}))
+		assert.True(t, claimsAnAnswer(Message{MediaType: MediaTypeCBOR, Octets: mustCoreCBOR(t, map[string]any{"artifact_digest": nil})}))
 		assert.False(t, claimsAnAnswer(Message{MediaType: MediaTypeCBOR, Octets: mustCoreCBOR(t, map[string]any{"Reason": "denied", "": "x", "unknown": uint64(1)})}))
 		assert.False(t, claimsAnAnswer(Message{MediaType: MediaTypeCBOR, Octets: mustCoreCBOR(t, []any{"reason"})}))
 
@@ -133,6 +136,16 @@ func TestStoreS3PinCleanReplyAndRecordResponse(t *testing.T) {
 		require.ErrorIs(t, err, ErrInvalid)
 		assert.Equal(t, before2+1, len(requester.log))
 		assert.Equal(t, fmt.Sprintf(`{"request_digest":%q,"sender":"unknown"}`, sent2.Digest), string(requester.log[len(requester.log)-1].Header.Statement))
+
+		// 3b. Clean CBOR reply {"reason": null} -> noted with its reply_digest.
+		sentNullCBOR, _ := askFor(t, requester, responder, historyCard)
+		nullReasonCBOR := mustCoreCBOR(t, map[string]any{"reason": nil})
+		beforeNull := len(requester.log)
+		_, err = requester.RecordResponse(ctx, sentNullCBOR.RecordID, Message{MediaType: MediaTypeCBOR, Octets: nullReasonCBOR}, keys)
+		require.Error(t, err)
+		require.Equal(t, beforeNull+1, len(requester.log))
+		assert.Equal(t, RecordTypeUnverifiedReply, requester.log[len(requester.log)-1].Header.RecordType)
+		assert.Equal(t, fmt.Sprintf(`{"reply_digest":%q,"request_digest":%q,"sender":"unknown"}`, digestBytes(nullReasonCBOR), sentNullCBOR.Digest), string(requester.log[len(requester.log)-1].Header.Statement))
 
 		// 4. Forged JSON reply claiming an answer -> noted with exact reply_digest; duplicate-key reply -> NOT noted.
 		sent3, honestRefusal := askFor(t, requester, responder, EvidenceRequest{Subject: Subject{Kind: SubjectFullHistory}, Coverage: fresh()})

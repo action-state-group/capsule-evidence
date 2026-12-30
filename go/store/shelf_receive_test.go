@@ -1110,6 +1110,24 @@ func TestReceiveAFailedProofCommitReportsNoProofChanges(t *testing.T) {
 	assert.Zero(t, proofRows(t, s))
 }
 
+// A record part whose transaction does not commit reports no changes and
+// leaves nothing on the shelf.
+func TestReceiveAFailedRecordCommitReportsNoChanges(t *testing.T) {
+	_, s := newReceiveFixture(t, ReceiveConfig{})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s.beforeCommit = func(_ context.Context, part string) {
+		if part == "record" {
+			cancel()
+		}
+	}
+	got, err := s.Receive(ctx, chainRecord(t, "alice", "deal/a", "deal-1", 1, "a1", ""), nil)
+	require.Error(t, err)
+	assert.Empty(t, got.Changes.Grew)
+	assert.Empty(t, got.Changes.Covered)
+	assert.Zero(t, receivedCount(t, s))
+}
+
 // evidencebook#543: CountedPrefix reads the records and the recorded forks
 // in one snapshot. Receives that commit between the two reads (the prefix
 // grows to a2, then two records at 5 fork it) are seen whole or not at all;
