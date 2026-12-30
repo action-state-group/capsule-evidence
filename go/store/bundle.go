@@ -71,6 +71,11 @@ type BundleRequest struct {
 	// WithholdPayloads carries headers only: every payload of the selected
 	// set is withheld with its digest.
 	WithholdPayloads bool
+	// DiscloseRootOnly carries the selected set and its proofs but discloses
+	// Root alone: every other selected record's header and payloads are
+	// withheld with their digests, and the bundle then states payloads
+	// selected.
+	DiscloseRootOnly bool
 	// DiscloseHeld carries the payload of a selected held_bundle record (a
 	// peer bundle a Close relied on: the counterparty's own account).
 	// Without it, under payloads=selected, that payload is withheld with its
@@ -400,10 +405,26 @@ func (b *Book) bundleLocked(ctx context.Context, req BundleRequest) (Bundle, err
 		statement.InlineHeaders = inlineIDs
 	}
 	bound := make(map[string]map[string][]string)
+	// What is opened is the selected set, or Root alone.
+	opened, rootAloneWithheld := disclosed, false
+	if req.DiscloseRootOnly {
+		opened = []string{req.Root}
+	}
 	for _, id := range disclosed {
 		stored, err := b.storedLocked(ctx, id)
 		if err != nil {
 			return Bundle{}, err
+		}
+		if req.DiscloseRootOnly && id != req.Root {
+			if !inline[id] {
+				statement.Withheld = append(statement.Withheld, WithheldItem{RecordID: id, Member: HeaderMember, Digest: digestBytes(stored.Header)})
+				rootAloneWithheld = true
+			}
+			for _, digest := range b.records[id].Header.PayloadCommitments {
+				statement.Withheld = append(statement.Withheld, WithheldItem{RecordID: id, PayloadCommitment: digest, Digest: digest})
+				rootAloneWithheld = true
+			}
+			continue
 		}
 		switch {
 		case inline[id]:
@@ -465,7 +486,7 @@ func (b *Book) bundleLocked(ctx context.Context, req BundleRequest) (Bundle, err
 		}
 	}
 	if req.Payloads == PayloadsAll {
-		if err := revealsEveryMember(disclosed, capsules, wire.Disclosures, bound, req.Suppress); err != nil {
+		if err := revealsEveryMember(opened, capsules, wire.Disclosures, bound, req.Suppress); err != nil {
 			return Bundle{}, err
 		}
 	}
@@ -476,6 +497,11 @@ func (b *Book) bundleLocked(ctx context.Context, req BundleRequest) (Bundle, err
 	}
 	for key, value := range req.Extensions {
 		wire.Extensions[key] = value
+	}
+	// "all" held Root to every original; a bundle that withholds another
+	// selected record's claims selected.
+	if rootAloneWithheld {
+		req.Payloads, statement.Payloads = PayloadsSelected, PayloadsSelected
 	}
 	var data []byte
 	if viaProducer {

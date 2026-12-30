@@ -361,3 +361,62 @@ func TestVerifyBundleRefusesACheckpointLogIDThatIsNotAString(t *testing.T) {
 		}
 	}
 }
+
+// DiscloseRootOnly carries what the root cites with its proofs, opens none of
+// it, and lists it as withheld; the bundle then claims selected, not all.
+func TestBundleDiscloseRootOnlyKeepsTheCitedRecordsClosed(t *testing.T) {
+	ctx := context.Background()
+	book, records := linkedBook(t)
+	root := records[2].RecordID
+	for _, mode := range []PayloadsMode{PayloadsSelected, PayloadsAll} {
+		bundle, err := book.Bundle(ctx, BundleRequest{Root: root, Payloads: mode, DiscloseRootOnly: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var statement DisclosureStatement
+		if err := json.Unmarshal(bundle.Disclosure.Header.Statement, &statement); err != nil {
+			t.Fatal(err)
+		}
+		if statement.Payloads != PayloadsSelected {
+			t.Fatalf("%s: a bundle that withholds cited records claims %s", mode, statement.Payloads)
+		}
+		result := aacVerify(t, bundle.JSON)
+		if result.GraphClosure.Status != "pass" || len(result.GraphClosure.Findings) != 0 {
+			t.Fatalf("%s: the cited records must still be carried: %+v", mode, result.GraphClosure)
+		}
+		for _, d := range result.Disclosures {
+			if d.Status == disclosure.Match && d.CapsuleID != root {
+				t.Fatalf("%s: a cited record was opened: %+v", mode, d)
+			}
+		}
+		verified, err := VerifyBundle(bundle.JSON)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, cited := range records[:2] {
+			for _, digest := range cited.Header.PayloadCommitments {
+				if verified.Payloads[digest] != nil && !slices.Contains(records[2].Header.PayloadCommitments, digest) {
+					t.Fatalf("%s: a cited record's payload travels", mode)
+				}
+			}
+			stored, err := book.storedLocked(ctx, cited.RecordID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Contains(statement.Withheld, WithheldItem{RecordID: cited.RecordID, Member: HeaderMember, Digest: digestBytes(stored.Header)}) {
+				t.Fatalf("%s: cited header not listed as withheld: %+v", mode, statement.Withheld)
+			}
+		}
+	}
+	alone, err := book.Bundle(ctx, BundleRequest{Root: records[0].RecordID, Payloads: PayloadsAll, DiscloseRootOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var statement DisclosureStatement
+	if err := json.Unmarshal(alone.Disclosure.Header.Statement, &statement); err != nil {
+		t.Fatal(err)
+	}
+	if statement.Payloads != PayloadsAll {
+		t.Fatalf("a root that cites nothing keeps the claim all, got %s", statement.Payloads)
+	}
+}
