@@ -8,7 +8,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
+	"slices"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
@@ -166,7 +168,10 @@ func checkAnswer(c *cobra.Command, s *storeLog, in EvidenceRequestInput, witness
 			result.Capsule = e.Artifact
 		}
 	}
-	if st.Outcome == evidencestore.OutcomeRefusal {
+	// The store records a refusal whose unsigned detail it could not read, and
+	// says so; the reply itself does not parse then.
+	unread := slices.Contains(st.Unread, "detail")
+	if st.Outcome == evidencestore.OutcomeRefusal && !unread {
 		parsed, err := evidencestore.ParseReply(reply)
 		if err != nil {
 			return err
@@ -177,6 +182,9 @@ func checkAnswer(c *cobra.Command, s *storeLog, in EvidenceRequestInput, witness
 	}
 	if err = Output(c, result); err != nil {
 		return err
+	}
+	if unread {
+		fmt.Fprintln(c.ErrOrStderr(), "warning: the refusal's detail is not text, so it is not shown; it is not part of what the responder signed")
 	}
 	if st.Outcome == evidencestore.OutcomeArtifactFailed || st.Outcome == evidencestore.OutcomeRefusalNonconforming {
 		return Hint(ErrAnswerNotVerified, "--response: "+st.Outcome+" "+st.Failure)
