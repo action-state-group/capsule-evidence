@@ -352,7 +352,7 @@ func TestRecordActionAskHumanWaitsForASignedSingleUseAnswer(t *testing.T) {
 	assert.ErrorContains(t, err, "approval used, command did not run, ask again")
 	// The not-run record cites the claim even when the approval was spent by a completed run.
 	var spent string
-	require.NoError(t, checkScanLog(t.Context(), rigTarget(t), func(_ string, _ artifact.Record, m map[string]any) bool {
+	require.NoError(t, checkScan(t.Context(), targetCheckLog{rigTarget(t)}, func(_ string, _ artifact.Record, m map[string]any) bool {
 		if m != nil && m["check"] == "approval_spent" {
 			spent, _ = m["claim_capsule_id"].(string)
 		}

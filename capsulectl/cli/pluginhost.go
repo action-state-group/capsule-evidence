@@ -44,7 +44,7 @@ type LogBackend interface {
 	// every published capsule and every record's originals.
 	Open(ctx context.Context, p Profile, artifacts ArtifactStore) (OwnedLog, error)
 	// List is `cll list` on a book profile: read-only, no lock.
-	List(ctx context.Context, p Profile, after, through uint64, limit int, all bool) (entries any, next uint64, err error)
+	List(ctx context.Context, p Profile, after, through uint64, limit int, all bool) (entries any, next uint64, err error) //nolint:antislop // exported interface that plugins implement; each backend lists its own entries
 	// WitnessStore keeps the delivery state of the book's checkpoints.
 	WitnessStore(p Profile) cll.WitnessStateStore
 }
@@ -125,7 +125,7 @@ type OwnedLog interface {
 	Append(ctx context.Context, record artifact.Record) (seq uint64, warning string, err error)
 	// Checkpoint cuts a checkpoint; a non-empty service is the witness it is
 	// then due for.
-	Checkpoint(ctx context.Context, service string) (map[string]any, error)
+	Checkpoint(ctx context.Context, service string) (map[string]any, error) //nolint:antislop // exported interface that plugins implement; the result is the backend's own report
 	// Bundle builds an Evidence Bundle and puts it on record.
 	Bundle(ctx context.Context, req LogBundleRequest) ([]byte, error)
 	Release() error

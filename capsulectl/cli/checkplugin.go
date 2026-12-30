@@ -397,7 +397,7 @@ func (s checkSealer) claim(ctx context.Context, answer artifact.Record) (string,
 
 // checkPayloadOf reads the JSON payload original a sealed record carries.
 // It trusts nothing: use verifiedPayload for a record whose signer matters.
-func checkPayloadOf(r artifact.Record) (map[string]any, error) {
+func checkPayloadOf(r artifact.Record) (map[string]any, error) { //nolint:antislop // any record's payload: any JSON object
 	for _, a := range r.Artifacts {
 		if a.Name == "payload" && a.State == artifact.Present {
 			var m map[string]any
@@ -413,7 +413,7 @@ func checkPayloadOf(r artifact.Record) (map[string]any, error) {
 // verifiedPayload verifies the record against the trusted keys and returns
 // its payload only when that payload is the original the signed capsule
 // commits to, so an unbound attachment named payload never passes for it.
-func verifiedPayload(r artifact.Record, trusted []ed25519.PublicKey, cose ...cosekey.Key) (map[string]any, error) {
+func verifiedPayload(r artifact.Record, trusted []ed25519.PublicKey, cose ...cosekey.Key) (map[string]any, error) { //nolint:antislop // any record's payload: any JSON object
 	checks, err := artifact.Verify(r, trusted, trustMLDSA(cose))
 	if err != nil {
 		return nil, err
@@ -428,14 +428,6 @@ func verifiedPayload(r artifact.Record, trusted []ed25519.PublicKey, cose ...cos
 		}
 	}
 	return checkPayloadOf(r)
-}
-
-// checkScanLog calls fn with the payload of every record of the profile's
-// own log that carries one. Any read error stops the scan with that error,
-// so a caller that decides on "not found" fails closed on a record it could
-// not read.
-func checkScanLog(ctx context.Context, t *Target, fn func(id string, rec artifact.Record, payload map[string]any) bool) error {
-	return checkScan(ctx, targetCheckLog{t}, fn)
 }
 
 // NewRecordCommand is `record`: the governed action and the person's
@@ -730,7 +722,10 @@ var (
 
 // checkNoOwnKey fails when keys holds the public half of the private key.
 func checkNoOwnKey(keys []ed25519.PublicKey, private ed25519.PrivateKey) error {
-	own := private.Public().(ed25519.PublicKey)
+	own, ok := private.Public().(ed25519.PublicKey)
+	if !ok {
+		return InputError("the private key has no Ed25519 public key")
+	}
 	if slices.ContainsFunc(keys, func(k ed25519.PublicKey) bool { return k.Equal(own) }) {
 		return ErrAgentKeyApprover
 	}

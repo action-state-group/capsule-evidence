@@ -213,33 +213,45 @@ func SkillName(path string) string {
 // store, a book), and none for a profile whose log the core keeps.
 func profilePlugin(p Profile) string { return p.LogPlugin() }
 
+// pluginCheck is the plugin member of doctor's report, its members in the
+// order they are printed. Version is set whenever the plugin was found, empty
+// or not.
+type pluginCheck struct {
+	Installed    bool    `json:"installed"`
+	Name         string  `json:"name"`
+	Path         string  `json:"path,omitempty"`
+	Refused      bool    `json:"refused,omitempty"`
+	Version      *string `json:"version,omitempty"`
+	VersionCheck string  `json:"version_check,omitempty"`
+}
+
 // pluginInstallCheck reports the installed plugin: present, and on a release
 // core the same version it declares it is built for. A development core reports the
 // version without checking it.
-func pluginInstallCheck(name string) (map[string]any, string) {
-	check := map[string]any{"name": name, "installed": false}
+func pluginInstallCheck(name string) (pluginCheck, string) {
+	check := pluginCheck{Name: name}
 	plugins, refused := discoverPluginFor(name)
 	for _, info := range plugins {
 		if info.Name != name {
 			continue
 		}
-		check["installed"], check["path"], check["version"] = true, info.path, info.Version
+		check.Installed, check.Path, check.Version = true, info.path, &info.Version
 		switch {
 		case info.coreVersion() == "":
-			check["version_check"] = "not checked: the plugin declares no core_version"
+			check.VersionCheck = "not checked: the plugin declares no core_version"
 		case !isReleaseCore():
-			check["version_check"] = "not checked: development build " + CLIVersion
+			check.VersionCheck = "not checked: development build " + CLIVersion
 		case info.coreVersion() != CLIVersion:
-			check["version_check"] = "mismatch"
+			check.VersionCheck = "mismatch"
 			return check, fmt.Sprintf("capsulectl-%s is built for capsulectl %s, this capsulectl is %s: use capsulectl %s with it, or install a build of the plugin for %s if one is published", name, info.coreVersion(), CLIVersion, info.coreVersion(), CLIVersion)
 		default:
-			check["version_check"] = "matches"
+			check.VersionCheck = "matches"
 		}
 		return check, ""
 	}
 	// A refused plugin is installed: the refusal, not an install, is the next step.
 	if err := refusedPluginError(name, refused); err != nil {
-		check["installed"], check["refused"] = true, true
+		check.Installed, check.Refused = true, true
 		return check, SafeError(err)
 	}
 	return check, "capsulectl-" + name + " is not installed: install the plugin file from its release, then run capsulectl plugin install ./capsulectl-" + name

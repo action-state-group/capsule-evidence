@@ -205,7 +205,7 @@ func TestCadenceAndDoctorChecksHandshakeOnlyTheOwner(t *testing.T) {
 	assert.Empty(t, started(), "the cadence and its rediscovery after healing start the owner alone")
 
 	check, _ := pluginInstallCheck("deal")
-	assert.Equal(t, true, check["installed"])
+	assert.Equal(t, true, check.Installed)
 	assert.Empty(t, started(), "doctor --install-check looks up the owner alone")
 }
 
