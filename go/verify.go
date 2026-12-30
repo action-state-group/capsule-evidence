@@ -33,10 +33,6 @@ func newClass1Error(findings []verify.Finding) *Class1Error {
 	return &Class1Error{Findings: append([]verify.Finding(nil), findings...)}
 }
 
-func verifyClass1(payload map[string]any) verify.VerificationResult {
-	return verify.Verify(payload, nil, knownRegistries())
-}
-
 func registrySet(values ...string) map[string]bool {
 	result := make(map[string]bool, len(values))
 	for _, value := range values {
@@ -95,7 +91,7 @@ func VerifyCapsule(data []byte) (verify.VerificationResult, error) {
 	if payload["format_version"] != FormatVersion || payload["canonicalization_id"] != CanonicalizationID {
 		return verify.VerificationResult{}, fmt.Errorf("unsupported Capsule profile: only AAC format 4 with canonicalization_id %q is supported", CanonicalizationID)
 	}
-	result := verifyClass1(payload)
+	result := verify.Verify(payload, nil, knownRegistries())
 	if !result.OK {
 		return result, newClass1Error(result.Findings)
 	}
