@@ -358,13 +358,9 @@ func (s *Shelf) afterReceive(ctx context.Context, profile ReceiveProfile, result
 	return nil
 }
 
-// receiveBeforeCommit, when set (tests), runs at the end of each part's
-// transaction, before its commit.
-var receiveBeforeCommit func(ctx context.Context, part string)
-
-func beforeCommit(ctx context.Context, part string) {
-	if receiveBeforeCommit != nil {
-		receiveBeforeCommit(ctx, part)
+func (s *Shelf) runBeforeCommit(ctx context.Context, part string) {
+	if s.beforeCommit != nil {
+		s.beforeCommit(ctx, part)
 	}
 }
 
@@ -484,7 +480,7 @@ func (s *Shelf) receiveRecord(ctx context.Context, profile ReceiveProfile, recor
 			return refuse(fmt.Errorf("%w: another record is held under digest %s", ErrInvalid, r.Digest))
 		}
 		out.Duplicate = true
-		p, err := snapshotPrefix(ctx, s.db, key)
+		p, err := s.snapshotPrefix(ctx, key)
 		if err != nil {
 			return RecordOutcome{}, err
 		}
@@ -665,7 +661,7 @@ func (s *Shelf) receiveRecordTx(ctx context.Context, r ReceivedRecord, record []
 		}
 		out.Stored = true
 		out.AskForBook = !out.Counted
-		beforeCommit(ctx, "record")
+		s.runBeforeCommit(ctx, "record")
 		return nil
 	})
 }
@@ -924,20 +920,16 @@ func (p receivedPrefixState) digests(n uint64) []string {
 	return out
 }
 
-// receivedPrefixBetween, when set (tests), runs between receivedPrefix's
-// read of the records and its read of the recorded forks.
-var receivedPrefixBetween func(ctx context.Context)
-
 // snapshotPrefix is receivedPrefix outside a write transaction: its two
 // reads run in one read-only transaction, so the records and the recorded
 // forks are of one store state (evidencebook#543).
-func snapshotPrefix(ctx context.Context, db *sql.DB, k logKey) (receivedPrefixState, error) {
-	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+func (s *Shelf) snapshotPrefix(ctx context.Context, k logKey) (receivedPrefixState, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return receivedPrefixState{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	return receivedPrefix(ctx, tx, k)
+	return receivedPrefixWith(ctx, tx, k, s.prefixBetween)
 }
 
 // receivedPrefix computes a counted prefix from the store. The forks are
@@ -946,6 +938,10 @@ func snapshotPrefix(ctx context.Context, db *sql.DB, k logKey) (receivedPrefixSt
 // digests differ (the records held there, and the predecessor each record
 // at the next position names).
 func receivedPrefix(ctx context.Context, q queryer, k logKey) (receivedPrefixState, error) {
+	return receivedPrefixWith(ctx, q, k, nil)
+}
+
+func receivedPrefixWith(ctx context.Context, q queryer, k logKey, between func(context.Context)) (receivedPrefixState, error) {
 	rows, err := q.QueryContext(ctx, `SELECT `+receivedColumns+` FROM shelf_received WHERE sender_key = ? AND log_id = ? ORDER BY position, digest`, k.sender, k.log)
 	held, err := queryRows(rows, err, func(rows *sql.Rows) (r receivedRow, err error) {
 		err = rows.Scan(&r.digest, &r.sender, &r.log, &r.position, &r.prev, &r.deal, &r.offer)
@@ -954,8 +950,8 @@ func receivedPrefix(ctx context.Context, q queryer, k logKey) (receivedPrefixSta
 	if err != nil {
 		return receivedPrefixState{}, err
 	}
-	if receivedPrefixBetween != nil {
-		receivedPrefixBetween(ctx)
+	if between != nil {
+		between(ctx)
 	}
 	var out receivedPrefixState
 	if err := q.QueryRowContext(ctx, `SELECT COALESCE(MIN(at), 0) FROM shelf_received_conflicts WHERE sender_key = ? AND log_id = ? AND kind = ?`, k.sender, k.log, EvidenceFork).Scan(&out.forkAt); err != nil {
@@ -1217,7 +1213,7 @@ func (s *Shelf) CountedPrefix(ctx context.Context, senderKey, logID string) (Cou
 	if err := s.live(); err != nil {
 		return CountedPrefix{}, err
 	}
-	p, err := snapshotPrefix(ctx, s.db, logKey{senderKey, logID})
+	p, err := s.snapshotPrefix(ctx, logKey{senderKey, logID})
 	if err != nil {
 		return CountedPrefix{}, err
 	}

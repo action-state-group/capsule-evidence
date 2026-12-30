@@ -117,8 +117,10 @@ type Shelf struct {
 	hosts map[string]*HostLog
 	// cadenceLogs are the cadence logs Cadence opened, released with the
 	// shelf.
-	cadenceLogs []*CLLSubstrate
-	cadence     *Cadence
+	cadenceLogs   []*CLLSubstrate
+	beforeCommit  func(context.Context, string)
+	prefixBetween func(context.Context)
+	cadence       *Cadence
 	// windowAsks and windowRegistry are what a windowed shelf's books
 	// share (evidencebook#689 §3): the unsigned-ask limiter, and the
 	// derivations registered with Shelf.RegisterDerivation, held in a book

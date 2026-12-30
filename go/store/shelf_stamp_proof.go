@@ -321,7 +321,7 @@ func (s *Shelf) receiveProof(ctx context.Context, profile ReceiveProfile, p Stam
 			return err
 		}
 		report(before, after, changes)
-		beforeCommit(ctx, "proof")
+		s.runBeforeCommit(ctx, "proof")
 		return nil
 	})
 	if err != nil {
