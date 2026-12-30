@@ -93,13 +93,25 @@ func folderAnswers() (map[string]string, error) {
 	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
 		return map[string]string{}, nil
 	}
-	if err == nil {
+	if err == nil && ownedByProcess(path) {
 		if answers, whole := parseFolderAnswers(raw); whole {
 			return answers, nil
 		}
 	}
-	return nil, InputError(terminalSafe("the saved folder answers in " + path + " cannot be used (others can read or write the file, or it is not understood), so no folder is closed. " +
+	return nil, InputError(terminalSafe("the saved folder answers in " + path + " cannot be used (it is not yours alone to read and write, or it is not understood), so no folder is closed. " +
 		"Ask the person and save their answer again, which replaces the file: capsulectl plugin folders --allow DIR (or --deny DIR)"))
+}
+
+// ownedByProcess reports whether path itself is this user's: a file another
+// account put there says nothing about the person, also to a root run.
+func ownedByProcess(path string) bool {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return false
+	}
+	uid, _, _ := healProcess()
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return ok && int(st.Uid) == uid
 }
 
 // savedNos is the noes of an answer file that cannot be trusted, kept when it

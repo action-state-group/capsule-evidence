@@ -501,3 +501,59 @@ func TestAPipeInPlaceOfTheAnswerFileIsReplaced(t *testing.T) {
 	allow(t, home)
 	assert.Equal(t, map[string]string{home: folderYes}, savedAnswers(t))
 }
+
+// The answer file in every state it can be found in: only a missing one and
+// the person's own, written by this program, are believed.
+func TestWhichAnswerFilesAreBelieved(t *testing.T) {
+	_, _, _ = loosened(t)
+	path, err := folderAccessPath()
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+	answers, err := folderAnswers()
+	require.NoError(t, err, "no file")
+	assert.Empty(t, answers)
+
+	written, err := encodeFolderAnswers(map[string]string{"/kept": folderNo})
+	require.NoError(t, err)
+	put := func(content []byte) func() {
+		return func() { require.NoError(t, os.WriteFile(path, content, 0o600)) }
+	}
+	for name, tc := range map[string]struct {
+		make     func()
+		uid      int // added to the process's own
+		believed bool
+		kept     bool // the no survives the next answer
+	}{
+		"as written":      {make: put(written), believed: true, kept: true},
+		"broken JSON":     {make: put(written[:len(written)-4])},
+		"unknown field":   {make: put(append([]byte(`{"extra":1,`), written[1:]...)), kept: true},
+		"written by hand": {make: put(append(written, ' ')), kept: true},
+		"a link": {make: func() {
+			other := filepath.Join(t.TempDir(), "other")
+			require.NoError(t, os.WriteFile(other, written, 0o600))
+			require.NoError(t, os.Symlink(other, path))
+		}},
+		"another owner": {make: put(written), uid: 1, kept: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.NoError(t, os.RemoveAll(path))
+			tc.make()
+			seam(t, &healProcess, func() (int, int, []int) { return os.Getuid() + tc.uid, os.Getgid(), nil })
+			_, err := folderAnswers()
+			assert.Equal(t, tc.believed, err == nil, err)
+			local := resolvedFolder(filepath.Dir(path))
+			require.NoError(t, saveNewAnswer(local))
+			raw, err := os.ReadFile(path)
+			require.NoError(t, err)
+			got, whole := parseFolderAnswers(raw)
+			assert.True(t, whole, "a new answer leaves a file as written")
+			assert.Equal(t, folderNo, got[local])
+			assert.Equal(t, tc.kept, got["/kept"] == folderNo)
+		})
+	}
+}
+
+func saveNewAnswer(folder string) error {
+	_, err := recordFolderAnswers("", nil, []string{folder})
+	return err
+}
