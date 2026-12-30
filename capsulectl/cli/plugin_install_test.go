@@ -977,7 +977,7 @@ func TestRefusedPluginManagementRunsNoInstalledPlugin(t *testing.T) {
 func TestPluginInstallReportsAnUnsyncedCommit(t *testing.T) {
 	_, root := installHome(t)
 	args := []string{"plugin", "install", launcherFile(t, "acme", "1", "")}
-	tree, _ := buildTreeFor(false, args, []*cobra.Command{pluginGroupWith(pluginInstallOps{
+	tree, _ := buildTreeFor(false, args, []*cobra.Command{pluginGroup(pluginInstallOps{
 		syncDir: func(*os.Root) error { return fmt.Errorf("sync failed") },
 	})})
 	var out bytes.Buffer

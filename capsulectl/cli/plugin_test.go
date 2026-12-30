@@ -331,7 +331,7 @@ func TestDispatchRunsThePathItChecked(t *testing.T) {
 	swapped := false
 	args := []string{"acme"}
 	tree, _ := buildTreeFor(false, args, nil)
-	addPluginCommandsWith(tree, selectPlugins(tree, args), pluginExecOps{beforeExec: func() {
+	addPluginCommands(tree, selectPlugins(tree, args), pluginExecOps{beforeExec: func() {
 		if swapped {
 			return
 		}

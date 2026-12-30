@@ -295,7 +295,7 @@ func standardRelease(t *testing.T) *fakeRelease {
 
 func invokePluginCmd(t *testing.T, ops pluginInstallOps, args ...string) (string, error) {
 	t.Helper()
-	root, _ := buildTreeFor(false, args, []*cobra.Command{pluginGroupWith(ops)})
+	root, _ := buildTreeFor(false, args, []*cobra.Command{pluginGroup(ops)})
 	var out bytes.Buffer
 	root.SetOut(&out)
 	root.SetErr(&out)

@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
 	"github.com/action-state-group/capsule-evidence/go/artifact"
@@ -546,7 +547,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 	root.AddCommand(profileCommands())
 	root.AddCommand(keyCommands())
 	root.AddCommand(commitmentCommands())
-	root.AddCommand(mailboxCommands())
+	root.AddCommand(mailboxCommands(func() time.Time { return time.Now().UTC() }))
 	root.AddCommand(httpCommands())
 	root.AddCommand(bundleCommands()...)
 	root.AddCommand(countersignCommands())
@@ -937,7 +938,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 	logs.AddCommand(appendCmd)
 	addCheckpointCommands(logs)
 	root.AddCommand(NarrateByOutcome(doctorCommand(), doctorNarration))
-	root.AddCommand(pluginGroup())
+	root.AddCommand(pluginGroup(pluginInstallOps{}))
 	if buildingPlugin == nil {
 		root.AddCommand(askCommand(), showCommand())
 	}
@@ -946,7 +947,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 		managing = os.Args[1:]
 	}
 	if discover && !isPluginManagement(root, managing) {
-		addCheckVerb(root, addPluginCommands(root, selectPlugins(root, args)))
+		addCheckVerb(root, addPluginCommands(root, selectPlugins(root, args), pluginExecOps{}))
 	}
 	root.AddCommand(coreRequestCommand(), coreRespondCommand())
 	replaceCommands(root, extra)

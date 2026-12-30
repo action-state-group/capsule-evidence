@@ -55,7 +55,7 @@ func interruptedBy(t *testing.T, delay time.Duration, fromTerminal bool, body st
 	c.SetContext(ctx)
 	c.SetOut(&out)
 	c.SetErr(&bytes.Buffer{})
-	err := execPluginWith(c, pluginInfo{Name: "deal", path: path}, []string{"serve"}, "", pluginExecOps{
+	err := execPluginAs(c, pluginInfo{Name: "deal", path: path}, []string{"serve"}, "", pluginExecOps{
 		terminal: func() bool { return fromTerminal },
 	})
 	return out.String(), err

@@ -50,7 +50,7 @@ func (f *mailboxFixture) clockNow() time.Time {
 
 func (f *mailboxFixture) invoke(t *testing.T, args ...string) (string, error) {
 	t.Helper()
-	root, _ := buildTreeFor(false, args, []*cobra.Command{mailboxCommandsWith(f.clockNow)})
+	root, _ := buildTreeFor(false, args, []*cobra.Command{mailboxCommands(f.clockNow)})
 	var out bytes.Buffer
 	root.SetOut(&out)
 	root.SetErr(&out)

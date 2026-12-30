@@ -56,7 +56,7 @@ func addCheckVerb(root *cobra.Command, plugins []pluginInfo) {
 		}}
 	} else {
 		info := declaring[0]
-		cmd = pluginCommand(info)
+		cmd = pluginCommand(info, pluginExecOps{})
 		cmd.Use, cmd.Short = groupCheck, "Check before you act (the "+info.Name+" plugin answers)"
 		cmd.RunE = func(c *cobra.Command, args []string) error {
 			return execPlugin(c, info, append([]string{groupCheck}, args...))

@@ -13,11 +13,7 @@ import (
 
 // mailboxCommands is the `mailbox` group: the Nostr mailbox carriage of an
 // evidence request (agent-action-capsule spec/bindings/nostr-mailbox-v0.md).
-func mailboxCommands() *cobra.Command {
-	return mailboxCommandsWith(func() time.Time { return time.Now().UTC() })
-}
-
-func mailboxCommandsWith(now func() time.Time) *cobra.Command {
+func mailboxCommands(now func() time.Time) *cobra.Command {
 	group := &cobra.Command{Use: "mailbox", Short: "Carry evidence requests and answers over a Nostr mailbox a commitment names"}
 	group.AddCommand(mailboxKeyCommand(), mailboxAskCommand(now), mailboxPollCommand(now), mailboxInboxCommand(now), mailboxReplyCommand(now))
 	return group
