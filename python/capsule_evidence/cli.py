@@ -1082,7 +1082,7 @@ def _cmd_verify_bundle(args: argparse.Namespace) -> int:
         )
         print(
             f"\n{len(check.records)} record(s) in log {check.checkpoint.get('log_id')}, "
-            f"under a checkpoint signed {check.checkpoint.get('timestamp')}{signer}"
+            f"under a checkpoint signed {check.checkpoint.get('timestamp')} (can be rounded down to the minute){signer}"
         )
     elif any(CHECKPOINT_CLAIMS_ORDER in c.findings for c in check.checks):
         # The signature holds here: the check's own line says why it is refused.
