@@ -48,3 +48,8 @@ ask`, `poll`, `inbox` and `reply`. To reach a relay at another address than
 # The ask row of the verb table in capsulectl/README.md: the same public mailbox
 # command names as above (actionstate#3840).
 | ask | `commitment find`, `countersign request`, `http ask`, `http poll`, `mailbox ask`, `mailbox inbox`, `mailbox poll`, `mailbox reply`, `request`, `respond` |
+
+# The mailbox command tests of capsulectl/cli call the public `mailbox inbox`
+# verb, so these lines carry the same public name as above (capsule-evidence#1625).
+out, err := f.invoke(t, "mailbox", "inbox", "--mailbox-key", f.mailboxKey, "--nostr-relay", f.relay.URL, "--out-dir", filepath.Join(f.dir, "inbox"), "--allow-private-network")
+"mailbox", "inbox", "--mailbox-key", mbKey, "--nostr-relay", relay.URL, "--out-dir", receivedDir, "--allow-private-network")
