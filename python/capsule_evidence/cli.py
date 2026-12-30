@@ -1358,9 +1358,10 @@ def _run_verify(args: argparse.Namespace) -> int:
     if args.bundle_path:
         return _cmd_verify_bundle(args)
     from ._record_class import apart_summary, listed, mark_of
-    from .keys import ledger_public_keys, load_all_public_keys
+    from .keys import ledger_public_keys, load_all_public_keys, public_key_path
     from .otel.block import OTEL_BLOCK_KEY, block_problems
     from .otel_grouping import SpanGroups
+    from .signing import _default_key_path
     from .status import MODE_GROUPS, mode_group, provenance_label
 
     path = args.store_path
@@ -1392,7 +1393,21 @@ def _run_verify(args: argparse.Namespace) -> int:
     if not checked:
         if summary:
             print(summary)
-        print(f"verify: {_one_line(_shown(path))} — empty or not found")
+        said = f"verify: {_one_line(_shown(path))} — empty or not found"
+        # A ledger that is not there, beside its key, may not be a first run: name the file and leave the
+        # rest to the person (actionstate#4277). Only when nothing is at the path (an empty, archived or
+        # corrupt ledger is there), and never for a database URL, which can carry a password.
+        if "://" not in str(path) and not Path(path).exists():
+            key = _default_key_path(path)
+            beside = next((f for f in (key, public_key_path(key)) if f.is_file()), None)
+            if beside is not None:
+                said += (
+                    f", but {_one_line(_shown(str(beside)))} is beside it: "
+                    "records may have been sealed here before and lost. "
+                    "Restore the ledger from a copy, or ask its owner before sealing a new one here"
+                )
+                args.outcome.error = said
+        print(said)
         for text in bookkeeping:
             print(text)
         # Every record gone with a checkpoint left behind still says so.

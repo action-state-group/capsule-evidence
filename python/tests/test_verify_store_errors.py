@@ -5,6 +5,7 @@ prints no traceback."""
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 
@@ -144,7 +145,26 @@ def test_a_missing_ledger_keeps_its_line(tmp_path, capsys):
     code, out, err = _verify(tmp_path / "nowhere", capsys)
     assert code == 1
     assert "empty or not found" in out
+    assert "signing key" not in out  # nothing here yet
     assert err == ""
+
+
+@pytest.mark.parametrize("name", ["ledger.signing_key.pem", "ledger.signing_key.pub.pem"])
+def test_a_missing_ledger_beside_its_key_says_records_may_be_lost(tmp_path, capsys, name):
+    (tmp_path / name).write_text("not read\n")
+    assert cli.main(["verify", "--store", str(tmp_path / "ledger")]) == 1
+    said, failure = capsys.readouterr().out.strip().splitlines()
+    assert f"{name} is beside it: records may have been sealed here before" in said
+    assert said.endswith("Restore the ledger from a copy, or ask its owner before sealing a new one here")
+    assert json.loads(failure)["error"] == said
+
+
+def test_an_empty_ledger_that_is_there_gets_no_loss_note(tmp_path, capsys):
+    (tmp_path / "ledger.jsonl").write_text("{\n")
+    (tmp_path / "ledger.jsonl.signing_key.pem").write_text("not read\n")
+    _, out, _ = _verify(tmp_path / "ledger.jsonl", capsys)
+    assert "empty or not found" in out
+    assert "lost" not in out
 
 
 def test_a_purged_ml_dsa_record_without_its_key_is_not_damaged(tmp_path, monkeypatch, capsys):
