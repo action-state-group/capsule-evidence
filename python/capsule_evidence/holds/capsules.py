@@ -298,7 +298,7 @@ def build_hold_decision_capsule(
     asg_payload: dict[str, Any] = {"reason_code": reason_code, "reason": reason}
     if aggregate_before_minor is not None:
         asg_payload["aggregate_before_minor"] = aggregate_before_minor
-    constraint = ConstraintRecord(id=reason_code, result="fail", check_type="policy")
+    constraint = ConstraintRecord(id=reason_code, result="fail", check_type="policy", blocking=True)
     return _build(
         hold_action=hold_action, chain=chain, asg_payload=asg_payload,
         decision=mapping["decision"], verdict_class=mapping["verdict_class"], constraints=(constraint,),
