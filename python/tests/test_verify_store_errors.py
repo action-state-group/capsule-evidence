@@ -158,6 +158,14 @@ def test_a_missing_ledger_beside_its_key_says_records_may_be_lost(tmp_path, caps
     assert json.loads(failure)["error"] == said
 
 
+def test_an_empty_ledger_that_is_there_gets_no_loss_note(tmp_path, capsys):
+    (tmp_path / "ledger.jsonl").write_text("{\n")
+    (tmp_path / "ledger.jsonl.signing_key.pem").write_text("not read\n")
+    _, out, _ = _verify(tmp_path / "ledger.jsonl", capsys)
+    assert "empty or not found" in out
+    assert "lost" not in out
+
+
 def test_a_purged_ml_dsa_record_without_its_key_is_not_damaged(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("CAPSULE_WITNESS", "off")
     path = tmp_path / "ledger"

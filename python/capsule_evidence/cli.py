@@ -1394,10 +1394,10 @@ def _run_verify(args: argparse.Namespace) -> int:
         if summary:
             print(summary)
         said = f"verify: {_one_line(_shown(path))} — empty or not found"
-        # A key with no records may not be a first run: name the file and leave the rest to the person
-        # (actionstate#4277). Not for a database URL (it can carry a password), nor when an entry is
-        # there but could not be read or a checkpoint already says what happened.
-        if not found and not failed and not bookkeeping and "://" not in str(path):
+        # A ledger that is not there, beside its key, may not be a first run: name the file and leave the
+        # rest to the person (actionstate#4277). Only when nothing is at the path (an empty, archived or
+        # corrupt ledger is there), and never for a database URL, which can carry a password.
+        if "://" not in str(path) and not Path(path).exists():
             key = _default_key_path(path)
             beside = next((f for f in (key, public_key_path(key)) if f.is_file()), None)
             if beside is not None:
