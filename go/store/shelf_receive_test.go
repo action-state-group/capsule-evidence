@@ -1098,17 +1098,34 @@ func TestReceiveAFailedProofCommitReportsNoProofChanges(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	receiveBeforeCommit = func(_ context.Context, part string) {
+	s.beforeCommit = func(_ context.Context, part string) {
 		if part == "proof" {
 			cancel()
 		}
 	}
-	t.Cleanup(func() { receiveBeforeCommit = nil })
 	got, err := s.Receive(ctx, records[len(records)-1], &p)
 	require.Error(t, err)
 	assert.Equal(t, []string{"deal-1"}, got.Changes.Grew, "the record part committed")
 	assert.Empty(t, got.Changes.Covered, "the proof part did not")
 	assert.Zero(t, proofRows(t, s))
+}
+
+// A record part whose transaction does not commit reports no changes and
+// leaves nothing on the shelf.
+func TestReceiveAFailedRecordCommitReportsNoChanges(t *testing.T) {
+	_, s := newReceiveFixture(t, ReceiveConfig{})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s.beforeCommit = func(_ context.Context, part string) {
+		if part == "record" {
+			cancel()
+		}
+	}
+	got, err := s.Receive(ctx, chainRecord(t, "alice", "deal/a", "deal-1", 1, "a1", ""), nil)
+	require.Error(t, err)
+	assert.Empty(t, got.Changes.Grew)
+	assert.Empty(t, got.Changes.Covered)
+	assert.Zero(t, receivedCount(t, s))
 }
 
 // evidencebook#543: CountedPrefix reads the records and the recorded forks
@@ -1120,7 +1137,7 @@ func TestCountedPrefixReadsOneSnapshot(t *testing.T) {
 	_, s := newReceiveFixture(t, ReceiveConfig{})
 	mustReceive(t, s, chainRecord(t, "alice", "deal/a", "deal-1", 1, "a1", ""), nil)
 	fired := false
-	receivedPrefixBetween = func(context.Context) {
+	s.prefixBetween = func(context.Context) {
 		if fired {
 			return
 		}
@@ -1129,7 +1146,6 @@ func TestCountedPrefixReadsOneSnapshot(t *testing.T) {
 		mustReceive(t, s, chainRecord(t, "alice", "deal/a", "deal-1", 5, "a5", "a4"), nil)
 		mustReceive(t, s, chainRecord(t, "alice", "deal/a", "deal-1", 5, "a5-other", "a4"), nil)
 	}
-	t.Cleanup(func() { receivedPrefixBetween = nil })
 	got := prefixOf(t, s, "alice", "deal/a")
 	require.True(t, fired)
 	assert.Equal(t, CountedPrefix{Size: 1, Last: dg("a1")}, got, "the state before the receives")
