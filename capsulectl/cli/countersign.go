@@ -577,7 +577,8 @@ func verifiedTimeMarkers(records []interface{}, p Profile) (map[string]timeMarke
 		case envelope.Authored:
 		case envelope.Unchecked:
 			// AAC -07 Key discovery: unresolved is not an invalid signature.
-			return nil, InputError("countersign request refuses this bundle: " + name + " carries " + timeMarkerMember + " which cannot be trusted: " + unresolvedKeyReport(p, capsule))
+			sig, _ := capsule["signature"].(string)
+			return nil, InputError("countersign request refuses this bundle: " + name + " carries " + timeMarkerMember + " which cannot be trusted: " + unresolvedSignatureReport(p, sig))
 		default:
 			return nil, InputError("countersign request refuses this bundle: " + name + " carries " + timeMarkerMember + " but its producer signature does not verify under its key_id, so the member cannot be trusted")
 		}
