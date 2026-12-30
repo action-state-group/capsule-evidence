@@ -20,7 +20,9 @@ import (
 	emit "github.com/action-state-group/capsule-evidence/go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/collector/component"
 	"go.opentelemetry.io/collector/component/componenttest"
+	"go.opentelemetry.io/collector/exporter/exportertest"
 	"go.opentelemetry.io/collector/pdata/pcommon"
 	"go.opentelemetry.io/collector/pdata/ptrace"
 	"go.uber.org/zap"
@@ -234,6 +236,44 @@ func TestOtelPinAttributesAndBlockValues(t *testing.T) {
 		require.Error(t, err)
 		assert.Equal(t, "invalid span ids: trace id: not lowercase hex of the W3C length", err.Error())
 	})
+
+	t.Run("resource with service.name NaN and service.version >2^53 omits both", func(t *testing.T) {
+		factsAllBad := SpanFacts{
+			TraceID: traceHex,
+			SpanID:  spanHex,
+			Resource: map[string]any{
+				"service.name":    math.NaN(),
+				"service.version": int64(9007199254740993),
+			},
+		}
+		blockAllBad, err := BuildBlock(factsAllBad, BlockOptions{})
+		require.NoError(t, err)
+		_, hasResource := blockAllBad["resource"]
+		assert.False(t, hasResource)
+		rawAllBad, err := jsonv2.Marshal(blockAllBad, jsonv2.Deterministic(true))
+		require.NoError(t, err)
+		assert.Equal(t,
+			`{"span_id":"`+Digest(spanHex)+`","trace_id":"`+Digest(traceHex)+`"}`,
+			string(rawAllBad))
+
+		factsPartial := SpanFacts{
+			TraceID: traceHex,
+			SpanID:  spanHex,
+			Resource: map[string]any{
+				"service.name":      math.NaN(),
+				"service.version":   int64(9007199254740993),
+				"service.namespace": "prod",
+			},
+		}
+		blockPartial, err := BuildBlock(factsPartial, BlockOptions{})
+		require.NoError(t, err)
+		rawPartial, err := jsonv2.Marshal(blockPartial, jsonv2.Deterministic(true))
+		require.NoError(t, err)
+		assert.Equal(t,
+			`{"resource":{"service.namespace":"prod"},"span_id":"`+Digest(spanHex)+`","trace_id":"`+Digest(traceHex)+`"}`,
+			string(rawPartial))
+		assert.Empty(t, BlockProblems(blockPartial))
+	})
 }
 
 // TestOtelPinClassifyVerdicts pins Classify across all 4 priority rules,
@@ -382,6 +422,19 @@ func TestOtelPinMetricsAndFactoryAndConfig(t *testing.T) {
 		unstarted := newExporter(cfg, zap.NewNop())
 		unstarted.handle(SpanFacts{TraceID: "0102030405060708090a0b0c0d0e0f10", SpanID: "0102030405060708"})
 		assert.Equal(t, Counts{Dropped: 1}, unstarted.Counts())
+	})
+
+	t.Run("createTraces with non-*Config returns exact error text", func(t *testing.T) {
+		settings := exportertest.NewNopSettings(component.MustNewType(TypeName))
+		traces, err := createTraces(context.Background(), settings, struct{}{})
+		assert.Nil(t, traces)
+		require.Error(t, err)
+		assert.Equal(t, "expected *Config, got struct {}", err.Error())
+
+		traces, err = createTraces(context.Background(), settings, nil)
+		assert.Nil(t, traces)
+		require.Error(t, err)
+		assert.Equal(t, "expected *Config, got <nil>", err.Error())
 	})
 }
 
