@@ -290,6 +290,11 @@ about them changes.", names every open folder
 and the command that saves the answer, and ends with the usual refusal and fix.
 `capsulectl check`, a plugin's verb, is not there
 while its plugin is refused: see [A plugin's verb](#a-plugins-verb).
+If the system also drops a folder's setgid
+bit, the line says so. A saved answer file that others can read or write, or
+that is not understood, closes nothing on any path: the refusal names the file,
+and saving the person's answer again replaces it (keeping only the noes it
+held).
 A saved no: the program stays stopped and says so, and `doctor`, `plugin
 install` and the cadence leave the folders as they are too. When a closing
 fails for any folder, nothing is run.

@@ -30,6 +30,7 @@ const (
 	folderYes           = "yes"
 	folderNo            = "no"
 	folderClosedLine    = "Other accounts on this computer could change files in %s again, so I removed their write access, as you agreed."
+	folderSetgidLine    = "The system also removed the folder's setgid bit."
 	folderQuestion      = "capsulectl stopped because other accounts on this computer may be able to change files in %s. May I remove their write access, now and again later if the setting comes back? Nothing else about them changes."
 	consentHealedReason = "the person agreed to have other accounts' write access to these directories removed"
 )
@@ -49,30 +50,56 @@ func folderAccessPath() (string, error) {
 	return filepath.Join(filepath.Dir(profiles), "folder-access.json"), nil
 }
 
-// folderAnswers is the saved answers. A file that is missing, readable by
-// others or not understood holds no answer.
-func folderAnswers() map[string]string {
-	answers := map[string]string{}
+// folderAnswers is the saved answers, none when nothing was saved. A file that
+// is there but cannot be trusted (others can read or write it, or it is not
+// understood) is an error, and then no path closes a folder: a saved no may be
+// in it.
+func folderAnswers() (map[string]string, error) {
 	path, err := folderAccessPath()
 	if err != nil {
-		return answers
+		return map[string]string{}, nil // no place a file could have been saved
 	}
 	raw, err := readProtected(path)
-	if err != nil {
-		return answers
+	// ENOTDIR: a file stands where a folder above would, so there is none.
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		return map[string]string{}, nil
 	}
 	var saved folderAccess
-	if json.Unmarshal(raw, &saved) != nil || saved.Version != folderAccessVersion {
-		return answers
+	if err != nil || json.Unmarshal(raw, &saved) != nil || saved.Version != folderAccessVersion {
+		return nil, InputError(terminalSafe("the saved folder answers in " + path + " cannot be used (others can read or write the file, or it is not understood), so no folder is closed. " +
+			"Ask the person and save their answer again, which replaces the file: capsulectl plugin folders --allow DIR (or --deny DIR)"))
 	}
+	answers := map[string]string{}
 	for folder, answer := range saved.Folders {
 		if answer == folderYes || answer == folderNo {
 			answers[folder] = answer
 		}
 	}
-	return answers
+	return answers, nil
 }
 
+// savedNos is the noes of an answer file that cannot be trusted, kept when it
+// is replaced: a no only ever stops a closing, a yes from it could start one.
+func savedNos() map[string]string {
+	nos := map[string]string{}
+	path, err := folderAccessPath()
+	if err != nil {
+		return nos
+	}
+	var saved folderAccess
+	if raw, err := os.ReadFile(path); err != nil || json.Unmarshal(raw, &saved) != nil || saved.Version != folderAccessVersion {
+		return nos
+	}
+	for folder, answer := range saved.Folders {
+		if answer == folderNo {
+			nos[folder] = answer
+		}
+	}
+	return nos
+}
+
+// saveFolderAnswers puts a new protected file over whatever is there. The
+// caller holds the lock.
 func saveFolderAnswers(answers map[string]string) error {
 	path, err := folderAccessPath()
 	if err != nil {
@@ -82,8 +109,14 @@ func saveFolderAnswers(answers map[string]string) error {
 	if err != nil {
 		return err
 	}
-	_, err = os.Lstat(path)
-	return AtomicFile(path, append(raw, '\n'), err == nil)
+	next := path + ".new"
+	if err := os.Remove(next); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if err := AtomicFile(next, append(raw, '\n'), false); err != nil {
+		return err
+	}
+	return os.Rename(next, path)
 }
 
 // resolvedFolder is the path an answer is kept under.
@@ -118,7 +151,7 @@ func lockFolderAnswers() (release func() error, err error) {
 // returns them all. A folder named both ways saves nothing.
 func recordFolderAnswers(home string, allow, deny []string) (map[string]string, error) {
 	if len(allow)+len(deny) == 0 {
-		return folderAnswers(), nil
+		return folderAnswers()
 	}
 	said := map[string]string{}
 	for _, folder := range allow {
@@ -143,14 +176,16 @@ func recordFolderAnswers(home string, allow, deny []string) (map[string]string, 
 		return nil, err
 	}
 	defer func() { _ = release() }()
-	answers := folderAnswers()
+	answers, err := folderAnswers()
+	if err != nil {
+		answers = savedNos()
+	}
 	maps.Copy(answers, said)
 	return answers, saveFolderAnswers(answers)
 }
 
 // deniedFolder is the first of problems the person said no to.
-func deniedFolder(problems []unsafePathProblem) (string, bool) {
-	answers := folderAnswers()
+func deniedFolder(answers map[string]string, problems []unsafePathProblem) (string, bool) {
 	for _, p := range problems {
 		if answers[resolvedFolder(p.path)] == folderNo {
 			return p.path, true
@@ -198,10 +233,13 @@ func healForDispatch(c *cobra.Command, name string, plugins []pluginInfo, refuse
 	stop := func(why string) ([]pluginInfo, []refusedPlugin, error) {
 		return nil, nil, pluginRefusal{InputError(why + " The capsulectl-" + name + " plugin is refused until then.")}
 	}
-	if folder, denied := deniedFolder(problems); denied {
+	answers, err := folderAnswers()
+	if err != nil {
+		return stop(err.Error() + ".")
+	}
+	if folder, denied := deniedFolder(answers, problems); denied {
 		return stop(saidNo(folder) + ".")
 	}
-	answers := folderAnswers()
 	if slices.ContainsFunc(problems, func(p unsafePathProblem) bool { return answers[resolvedFolder(p.path)] != folderYes }) {
 		var shown, quoted []string
 		for _, p := range problems {
@@ -218,7 +256,11 @@ func healForDispatch(c *cobra.Command, name string, plugins []pluginInfo, refuse
 	h := healProblems(home, problems, consentHealedReason)
 	for _, path := range h.ChmodGoW {
 		if _, failed := h.Failed[path]; !failed {
-			fmt.Fprintf(c.ErrOrStderr(), folderClosedLine+"\n", terminalSafe(path))
+			line := fmt.Sprintf(folderClosedLine, terminalSafe(path))
+			if slices.Contains(h.SetgidDropped, path) {
+				line += " " + folderSetgidLine
+			}
+			fmt.Fprintln(c.ErrOrStderr(), line)
 		}
 	}
 	if h.State == "refused" || len(h.Failed) > 0 {

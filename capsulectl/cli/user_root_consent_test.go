@@ -220,7 +220,7 @@ func TestPluginFoldersSavesOnlyTheirOwnFoldersInHome(t *testing.T) {
 	seam(t, &healProcess, func() (int, int, []int) { return os.Getuid() + 1, os.Getgid(), nil })
 	_, err := invoke(t, "", "plugin", "folders", "--allow", home)
 	require.ErrorContains(t, err, "is not owned by you")
-	assert.Empty(t, folderAnswers())
+	assert.Empty(t, savedAnswers(t))
 }
 
 func TestPluginFoldersListsAndChangesNothing(t *testing.T) {
@@ -249,7 +249,7 @@ func TestPluginFoldersListsAndChangesNothing(t *testing.T) {
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 }
 
-func TestAnAnswerFileNotUnderstoodHoldsNoAnswer(t *testing.T) {
+func TestAnAnswerFileNotUnderstoodClosesNothing(t *testing.T) {
 	home, _, marker := loosened(t)
 	allow(t, home)
 	path, err := folderAccessPath()
@@ -265,7 +265,7 @@ func TestAnAnswerFileNotUnderstoodHoldsNoAnswer(t *testing.T) {
 	} {
 		spoil()
 		_, err := tick(t)
-		require.ErrorContains(t, err, "May I remove their write access, now and again later", name)
+		require.ErrorContains(t, err, "cannot be used", name)
 		require.NoError(t, os.Remove(path))
 		require.NoError(t, os.WriteFile(path, saved, 0o600))
 	}
@@ -297,7 +297,7 @@ func TestAFolderNamedBothWaysSavesNothing(t *testing.T) {
 	} {
 		_, err := invoke(t, "", append([]string{"plugin", "folders"}, args...)...)
 		require.ErrorContains(t, err, "is named by both --allow and --deny")
-		assert.Empty(t, folderAnswers())
+		assert.Empty(t, savedAnswers(t))
 	}
 }
 
@@ -320,7 +320,7 @@ func TestSavingAnAnswerWaitsForTheOneBeingSaved(t *testing.T) {
 	require.NoError(t, saveFolderAnswers(map[string]string{home: folderNo}))
 	require.NoError(t, release())
 	require.NoError(t, <-done)
-	assert.Equal(t, map[string]string{home: folderNo, local: folderYes}, folderAnswers())
+	assert.Equal(t, map[string]string{home: folderNo, local: folderYes}, savedAnswers(t))
 }
 
 func TestARefusalEscapesControlCharactersInAFolderName(t *testing.T) {
@@ -400,4 +400,60 @@ func TestRetireWithANewLogClosesTheFolderOnlyWithAYes(t *testing.T) {
 			assert.False(t, ran(marker), "store init is not run")
 		})
 	}
+}
+
+func savedAnswers(t *testing.T) map[string]string {
+	t.Helper()
+	answers, err := folderAnswers()
+	require.NoError(t, err)
+	return answers
+}
+
+// A host that loosens folders may loosen the answer file too: a saved no in it
+// still stops every path, and a new answer replaces the file.
+func TestALoosenedAnswerFileClosesNothingUntilAnsweredAgain(t *testing.T) {
+	home, _, marker := loosened(t)
+	local := filepath.Join(home, ".local")
+	answer(t, "--deny", local)
+	allow(t, home)
+	path, err := folderAccessPath()
+	require.NoError(t, err)
+	require.NoError(t, os.Chmod(path, 0o664))
+
+	for name, args := range map[string][]string{
+		"plugin command": {"deal", "tick"},
+		"cadence":        {"cll", "checkpoint", "cadence", "--profile", "deal"},
+	} {
+		out, err := invoke(t, "", args...)
+		require.ErrorIs(t, err, ErrInput, "%s: %s", name, out)
+		assert.Contains(t, err.Error(), "cannot be used", name)
+		assert.Contains(t, err.Error(), "capsulectl plugin folders --allow", name)
+	}
+	doctor := doctorUserRoot()
+	assert.Equal(t, "refused", doctor.State)
+	assert.Contains(t, doctor.Error, "cannot be used")
+	install := healInstallPath(home)
+	assert.Equal(t, "refused", install.State)
+	assert.Contains(t, install.why, "cannot be used")
+	assert.Equal(t, uint32(0o775), modeOf(t, home))
+	assert.False(t, ran(marker))
+
+	allow(t, home)
+	assert.Equal(t, map[string]string{local: folderNo, home: folderYes}, savedAnswers(t), "the yes is the new one, the no is kept")
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+	out, err := tick(t)
+	require.NoError(t, err, out)
+	assert.True(t, ran(marker))
+}
+
+func TestADroppedSetgidBitIsSaid(t *testing.T) {
+	home, _, _ := loosened(t)
+	require.NoError(t, os.Chmod(home, 0o775|os.ModeSetgid))
+	allow(t, home)
+	seam(t, &healChmod, func(fd int, mode uint32) error { return unix.Fchmod(fd, mode&^unix.S_ISGID) })
+	out, err := tick(t)
+	require.NoError(t, err, out)
+	assert.Contains(t, out, closedSuffix+" "+folderSetgidLine)
 }

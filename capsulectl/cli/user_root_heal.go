@@ -83,7 +83,11 @@ func healProblems(home string, problems []unsafePathProblem, reason string) user
 		return userRootHeal{State: "refused", Error: newAncestryError("the plugin root "+userPluginRoot(home), problems).Error() + "; not healed: " + why, why: why}
 	}
 	// The person's saved no stops every heal (capsule-evidence#1631).
-	if folder, denied := deniedFolder(problems); denied {
+	answers, err := folderAnswers()
+	if err != nil {
+		return refuse(err.Error())
+	}
+	if folder, denied := deniedFolder(answers, problems); denied {
 		return refuse(saidNo(folder))
 	}
 	realHome, err := filepath.EvalSymlinks(home)
