@@ -5,7 +5,6 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -313,10 +312,6 @@ func (s stubAdapter) Name() string                       { return s.name }
 func (s stubAdapter) NativeObject() adapter.NativeObject { return adapter.NativeObject{} }
 func (s stubAdapter) Check([]byte, adapter.TrustPolicy) []adapter.PropertyResult {
 	return s.results
-}
-
-func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	return runWith(adapters, args, stdin, stdout, stderr)
 }
 
 func TestExplainEmptyAndDetail(t *testing.T) {

@@ -56,7 +56,11 @@ const usage = `usage:
 adapters: acp, ucp, x402`
 
 func main() {
-	os.Exit(runWith(adapters, os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	return runWith(adapters, args, stdin, stdout, stderr)
 }
 
 func runWith(reg map[string]adapter.Adapter, args []string, stdin io.Reader, stdout, stderr io.Writer) int {

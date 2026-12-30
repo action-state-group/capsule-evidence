@@ -29,7 +29,7 @@ import (
 	"github.com/action-state-group/capsule-evidence/go/artifact"
 	jsonlstore "github.com/action-state-group/capsule-evidence/go/artifact/jsonl"
 	mysqlstore "github.com/action-state-group/capsule-evidence/go/artifact/mysql"
-	pgstore "github.com/action-state-group/capsule-evidence/go/artifact/postgres"
+	postgresstore "github.com/action-state-group/capsule-evidence/go/artifact/postgres"
 	sqlitestore "github.com/action-state-group/capsule-evidence/go/artifact/sqlite"
 	_ "github.com/go-sql-driver/mysql"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -120,7 +120,9 @@ func openStore(format, target, namespace string, keys []ed25519.PublicKey, optio
 		ctor = func(db *sql.DB) (artifact.IndexStore, error) { return mysqlstore.New(db, namespace, keys, options...) }
 	case "postgres":
 		driver, dsn = "pgx", "postgres://postgres@"+target+"?sslmode=disable"
-		ctor = func(db *sql.DB) (artifact.IndexStore, error) { return pgstore.New(db, namespace, keys, options...) }
+		ctor = func(db *sql.DB) (artifact.IndexStore, error) {
+			return postgresstore.New(db, namespace, keys, options...)
+		}
 	default:
 		return nil, nil, fmt.Errorf("unknown format %q", format)
 	}
