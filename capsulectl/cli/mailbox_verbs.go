@@ -249,7 +249,38 @@ type mailboxAskReport struct {
 	Notes          []string          `json:"notes,omitempty"`
 }
 
-func mailboxAskCommand() *cobra.Command {
+func loadMailboxRoute(commitmentPath, nodeKey, requestPath, media string, now time.Time) (mailboxRoute, []byte, time.Time, error) {
+	raw, err := ReadInput(commitmentPath)
+	if err != nil {
+		return mailboxRoute{}, nil, time.Time{}, err
+	}
+	route, err := routeFromCommitment(raw, nodeKey, now)
+	if err != nil {
+		return mailboxRoute{}, nil, time.Time{}, err
+	}
+	octets, deadline, err := requestOf(requestPath, media)
+	return route, octets, deadline, err
+}
+
+func publishMailbox(c *cobra.Command, relays []string, ev nostrEvent) (took []string, failed map[string]string, err error) {
+	err = withPrivateNetwork(c, func() error {
+		took, failed = publishAll(relays, ev)
+		return nil
+	})
+	return took, failed, err
+}
+
+func finishMailboxOutput(c *cobra.Command, rep any, partial bool) error {
+	if err := Output(c, rep); err != nil {
+		return err
+	}
+	if partial {
+		return ErrPartial
+	}
+	return nil
+}
+
+func mailboxAskCommand(clock func() time.Time) *cobra.Command {
 	var commitmentPath, nodeKey, requestPath, carriagePath string
 	cmd := &cobra.Command{Use: "ask", Short: "Publish an evidence request to the mailbox a commitment names (the events are not encrypted: relays and their readers see the request and its answer)", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		media, err := mediaTypeFlag(c)
@@ -259,16 +290,8 @@ func mailboxAskCommand() *cobra.Command {
 		if commitmentPath == "" || requestPath == "" {
 			return InputError("--commitment and --request are required: the commitment that names the mailbox, and the request octets `request --output` wrote")
 		}
-		now := nostrNow()
-		raw, err := ReadInput(commitmentPath)
-		if err != nil {
-			return err
-		}
-		route, err := routeFromCommitment(raw, nodeKey, now)
-		if err != nil {
-			return err
-		}
-		octets, deadline, err := requestOf(requestPath, media)
+		now := clock()
+		route, octets, deadline, err := loadMailboxRoute(commitmentPath, nodeKey, requestPath, media, now)
 		if err != nil {
 			return err
 		}
@@ -292,11 +315,7 @@ func mailboxAskCommand() *cobra.Command {
 		if !bytes.Contains(octets, []byte(`"nonce"`)) {
 			rep.Notes = append(rep.Notes, "the request has no nonce: two requests with the same octets have the same digest, and an old answer to one binds to the other")
 		}
-		err = withPrivateNetwork(c, func() error {
-			rep.Took, rep.Failed = publishAll(route.Relays, ev)
-			return nil
-		})
-		if err != nil {
+		if rep.Took, rep.Failed, err = publishMailbox(c, route.Relays, ev); err != nil {
 			return err
 		}
 		if len(rep.Took) == 0 {
@@ -306,13 +325,7 @@ func mailboxAskCommand() *cobra.Command {
 		if rep.Route, err = nprofileURI(route.MailboxKey, rep.Took); err != nil {
 			return err
 		}
-		if err := Output(c, rep); err != nil {
-			return err
-		}
-		if len(rep.Failed) > 0 {
-			return ErrPartial
-		}
-		return nil
+		return finishMailboxOutput(c, rep, len(rep.Failed) > 0)
 	}}
 	f := cmd.Flags()
 	f.StringVar(&commitmentPath, "commitment", "", "The evidence commitment that names the mailbox (a file, from `commitment find` or the node)")
@@ -365,7 +378,7 @@ type mailboxPollReport struct {
 // differs is another event.
 func arrivalKey(ev nostrEvent) string { return ev.ID + "|" + ev.Sig + "|" + ev.Content }
 
-func mailboxPollCommand() *cobra.Command {
+func mailboxPollCommand(clock func() time.Time) *cobra.Command {
 	var commitmentPath, nodeKey, requestPath, eventID, output string
 	var limit int
 	cmd := &cobra.Command{Use: "poll", Short: "Poll a commitment's mailbox for the answer to a request you published, and write the answer octets for `request --response`", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
@@ -381,16 +394,7 @@ func mailboxPollCommand() *cobra.Command {
 		case limit < 1:
 			return InputError("--content-limit is a positive number")
 		}
-		now := nostrNow()
-		raw, err := ReadInput(commitmentPath)
-		if err != nil {
-			return err
-		}
-		route, err := routeFromCommitment(raw, nodeKey, now)
-		if err != nil {
-			return err
-		}
-		octets, deadline, err := requestOf(requestPath, media)
+		route, octets, deadline, err := loadMailboxRoute(commitmentPath, nodeKey, requestPath, media, clock())
 		if err != nil {
 			return err
 		}
@@ -414,7 +418,7 @@ func mailboxPollCommand() *cobra.Command {
 				// counts: a relay that sent too much is not a reason to lose
 				// the answer it also sent.
 				events = append(events, got...)
-				at := nostrNow()
+				at := clock()
 				for _, ev := range got {
 					if first, seen := arrived[arrivalKey(ev)]; !seen || at.Before(first) {
 						arrived[arrivalKey(ev)] = at
@@ -463,7 +467,7 @@ func mailboxPollCommand() *cobra.Command {
 		late := func(v replyClass) bool { return !deadline.IsZero() && arrived[arrivalKey(v.Event)].After(deadline) }
 		sort.SliceStable(verified, func(i, j int) bool { return !late(verified[i]) && late(verified[j]) })
 		switch {
-		case len(verified) == 0 && !deadline.IsZero() && nostrNow().After(deadline):
+		case len(verified) == 0 && !deadline.IsZero() && clock().After(deadline):
 			rep.Status = "absent"
 		case len(verified) == 0:
 			rep.Status = "pending"
@@ -502,13 +506,7 @@ func mailboxPollCommand() *cobra.Command {
 				rep.OtherReplies = append(rep.OtherReplies, mailboxOtherReply{EventID: v.Event.ID, Digest: digest, File: name})
 			}
 		}
-		if err := Output(c, rep); err != nil {
-			return err
-		}
-		if rep.Status != "answered" {
-			return ErrPartial
-		}
-		return nil
+		return finishMailboxOutput(c, rep, rep.Status != "answered")
 	}}
 	f := cmd.Flags()
 	f.StringVar(&commitmentPath, "commitment", "", "The evidence commitment that names the mailbox (a file)")
@@ -555,7 +553,7 @@ type inboxEvent struct {
 	RequestFile string     `json:"request_file"`
 }
 
-func mailboxInboxCommand() *cobra.Command {
+func mailboxInboxCommand(clock func() time.Time) *cobra.Command {
 	var keyPath, dir string
 	cmd := &cobra.Command{Use: "inbox", Short: "Read the evidence requests addressed to your mailbox key and write each one's octets, for `respond`", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		relays, _ := c.Flags().GetStringArray("nostr-relay")
@@ -574,7 +572,7 @@ func mailboxInboxCommand() *cobra.Command {
 		}
 		pub := nostrPublicKey(key)
 		rep := mailboxInboxReport{MailboxKey: pub, Requests: []mailboxInboxItem{}, Relays: map[string]string{}}
-		now := nostrNow()
+		now := clock()
 		seen := map[string]bool{}
 		answered := 0
 		err = withPrivateNetwork(c, func() error {
@@ -683,7 +681,7 @@ type mailboxReplyReport struct {
 	Failed         map[string]string `json:"failed,omitempty"`
 }
 
-func mailboxReplyCommand() *cobra.Command {
+func mailboxReplyCommand(clock func() time.Time) *cobra.Command {
 	var keyPath, eventPath, replyPath string
 	var again bool
 	cmd := &cobra.Command{Use: "reply", Short: "Publish the signed answer `respond` wrote to the relay a request was read from (not encrypted: relays and their readers see the answer)", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
@@ -735,17 +733,13 @@ func mailboxReplyCommand() *cobra.Command {
 		if _, err := os.Stat(marker); err == nil && !again {
 			return InputError("this request event was already answered: a responder answers each request event once and does not answer a redelivery (--again to publish another reply)")
 		}
-		ev, err := replyEvent(key, kept.Event, kept.Relay, kept.MediaType, answer, nostrNow())
+		ev, err := replyEvent(key, kept.Event, kept.Relay, kept.MediaType, answer, clock())
 		if err != nil {
 			return err
 		}
 		relays := slices.Compact(append([]string{kept.Relay}, extra...))
 		rep := mailboxReplyReport{ReplyEventID: ev.ID, RequestEventID: kept.Event.ID}
-		err = withPrivateNetwork(c, func() error {
-			rep.Took, rep.Failed = publishAll(relays, ev)
-			return nil
-		})
-		if err != nil {
+		if rep.Took, rep.Failed, err = publishMailbox(c, relays, ev); err != nil {
 			return err
 		}
 		if len(rep.Took) == 0 {
@@ -755,13 +749,7 @@ func mailboxReplyCommand() *cobra.Command {
 		if err := os.WriteFile(marker, []byte(ev.ID+"\n"), 0o644); err != nil {
 			return fmt.Errorf("the reply was published but its marker could not be written: %w", err)
 		}
-		if err := Output(c, rep); err != nil {
-			return err
-		}
-		if len(rep.Failed) > 0 {
-			return ErrPartial
-		}
-		return nil
+		return finishMailboxOutput(c, rep, len(rep.Failed) > 0)
 	}}
 	f := cmd.Flags()
 	f.StringVar(&keyPath, "mailbox-key", "", "Your mailbox key file: it signs the reply event")

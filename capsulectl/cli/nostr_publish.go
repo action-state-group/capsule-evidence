@@ -13,7 +13,6 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/btcsuite/btcd/btcec/v2"
 	"github.com/btcsuite/btcd/btcec/v2/schnorr"
@@ -198,6 +197,3 @@ func checkRelayList(relays []string) error {
 	}
 	return nil
 }
-
-// nostrNow is the clock the events are dated by; a test replaces it.
-var nostrNow = func() time.Time { return time.Now().UTC() }

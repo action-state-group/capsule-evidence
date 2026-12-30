@@ -241,7 +241,7 @@ func forwardToPluginAs(c *cobra.Command, name string, args []string, profile str
 	plugins, refused := discoverPluginFor(name)
 	for _, info := range plugins {
 		if info.Name == name {
-			return execPluginAs(c, info, args, profile, extraEnv...)
+			return execPluginAs(c, info, args, profile, pluginExecOps{}, extraEnv...)
 		}
 	}
 	return missingPluginError(name, refused)

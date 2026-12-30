@@ -6,6 +6,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -18,6 +19,7 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -28,6 +30,7 @@ import (
 
 	"github.com/sigstore/sigstore-go/pkg/root"
 	"github.com/sigstore/sigstore-go/pkg/testing/ca"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/theupdateframework/go-tuf/v2/metadata"
@@ -130,7 +133,7 @@ func assetName(plugin string) string {
 	return "capsulectl-" + plugin + "-v1.2.0-" + runtime.GOOS + "-" + runtime.GOARCH
 }
 
-func (f *fakeRelease) serve() {
+func (f *fakeRelease) serve() pluginInstallOps {
 	t := f.t
 	files := map[string][]byte{}
 	for name, data := range f.plugins {
@@ -177,22 +180,24 @@ func (f *fakeRelease) serve() {
 		}
 		_, _ = w.Write(data)
 	}))
-	download, attest := releaseDownloadHost, releaseAttestation
+	download := releaseDownloadHost
 	releaseDownloadHost = server.URL
-	releaseAttestation = func(bundleJSON, digest []byte, identity string) (string, error) {
-		var a fakeAttestation
-		if err := json.Unmarshal(bundleJSON, &a); err != nil {
-			return "", err
-		}
-		if a.Identity != identity || !slices.Contains(a.Digests, hex.EncodeToString(digest)) {
-			return "", errors.New("not attested")
-		}
-		return a.Commit, nil
-	}
 	t.Cleanup(func() {
 		server.Close()
-		releaseDownloadHost, releaseAttestation = download, attest
+		releaseDownloadHost = download
 	})
+	return pluginInstallOps{
+		attest: func(bundleJSON, digest []byte, identity string) (string, error) {
+			var a fakeAttestation
+			if err := json.Unmarshal(bundleJSON, &a); err != nil {
+				return "", err
+			}
+			if a.Identity != identity || !slices.Contains(a.Digests, hex.EncodeToString(digest)) {
+				return "", errors.New("not attested")
+			}
+			return a.Commit, nil
+		},
+	}
 }
 
 const testTagObject = "3333333333333333333333333333333333333333"
@@ -290,9 +295,20 @@ func standardRelease(t *testing.T) *fakeRelease {
 	return f
 }
 
-func installFrom(t *testing.T, args ...string) (releaseResult, error) {
+func invokePluginCmd(t *testing.T, ops pluginInstallOps, args ...string) (string, error) {
 	t.Helper()
-	out, err := invoke(t, "", append([]string{"plugin", "install", "--release", testTag}, args...)...)
+	root, _ := buildTreeFor(false, args, []*cobra.Command{pluginGroup(ops)})
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&out)
+	root.SetArgs(args)
+	err := root.ExecuteContext(t.Context())
+	return out.String(), err
+}
+
+func installFrom(t *testing.T, ops pluginInstallOps, args ...string) (releaseResult, error) {
+	t.Helper()
+	out, err := invokePluginCmd(t, ops, append([]string{"plugin", "install", "--release", testTag}, args...)...)
 	var r releaseResult
 	if err == nil {
 		require.NoError(t, json.Unmarshal([]byte(out), &r), out)
@@ -302,8 +318,8 @@ func installFrom(t *testing.T, args ...string) (releaseResult, error) {
 
 func TestPluginInstallFromARelease(t *testing.T) {
 	_, root := installHome(t)
-	standardRelease(t).serve()
-	r, err := installFrom(t, "--all")
+	ops := standardRelease(t).serve()
+	r, err := installFrom(t, ops, "--all")
 	require.NoError(t, err)
 	require.Len(t, r.Installed, 2)
 	assert.Equal(t, []string{"capsulectl-deal.d/a.css", "capsulectl-deal.d/a.js"}, r.Files)
@@ -316,7 +332,7 @@ func TestPluginInstallFromARelease(t *testing.T) {
 	noLeftovers(t, root)
 
 	// Again, over what is there.
-	r, err = installFrom(t, "deal")
+	r, err = installFrom(t, ops, "deal")
 	require.NoError(t, err)
 	require.Len(t, r.Installed, 1)
 	assert.Equal(t, "v1.2.0", r.Installed[0].ReplacedVersion)
@@ -327,8 +343,8 @@ func TestPluginInstallReportsAFileNoArchiveHas(t *testing.T) {
 	_, root := installHome(t)
 	f := standardRelease(t)
 	f.archives = map[string][]byte{}
-	f.serve()
-	r, err := installFrom(t, "deal")
+	ops := f.serve()
+	r, err := installFrom(t, ops, "deal")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"capsulectl-deal.d/a.css", "capsulectl-deal.d/a.js"}, r.MissingFiles)
 	assert.FileExists(t, filepath.Join(root, "capsulectl-deal"))
@@ -378,12 +394,12 @@ func TestPluginInstallFromAReleaseRefuses(t *testing.T) {
 			if c.change != nil {
 				c.change(t, f)
 			}
-			f.serve()
+			ops := f.serve()
 			args := c.args
 			if args == nil {
 				args = []string{"--all"}
 			}
-			_, err := installFrom(t, args...)
+			_, err := installFrom(t, ops, args...)
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), c.want)
 			reason := c.reason
@@ -412,17 +428,15 @@ func TestPluginInstallNamesTheNewFileItCouldNotRemove(t *testing.T) {
 	_, root := installHome(t)
 	f := standardRelease(t)
 	f.archives = map[string][]byte{}
-	f.serve()
-	rename, remove := releaseRename, releaseRemove
-	t.Cleanup(func() { releaseRename, releaseRemove = rename, remove })
-	releaseRename = func(r *os.Root, from, to string) error {
+	ops := f.serve()
+	ops.rename = func(r *os.Root, from, to string) error {
 		if to == "capsulectl-deal" {
 			return syscall.ENOSPC
 		}
-		return rename(r, from, to)
+		return r.Rename(from, to)
 	}
-	releaseRemove = func(*os.Root, string) error { return syscall.EACCES }
-	_, err := installFrom(t, "--all")
+	ops.remove = func(*os.Root, string) error { return syscall.EACCES }
+	_, err := installFrom(t, ops, "--all")
 	require.Error(t, err)
 	said := SafeError(err)
 	assert.Contains(t, said, "the install stopped halfway: no space left on device")
@@ -450,18 +464,18 @@ func TestPluginInstallFromAReleaseSaysWhyItFailed(t *testing.T) {
 	for name, c := range map[string]struct {
 		file  string
 		serve func(http.ResponseWriter)
-		build func(*fakeRelease) // before the release is served
-		setUp func(*testing.T)   // after
+		build func(*fakeRelease)                  // before the release is served
+		setUp func(*testing.T, *pluginInstallOps) // after
 		want  []string
 		exit  int
 		retry bool
 	}{
-		"no server": {setUp: func(t *testing.T) {
+		"no server": {setUp: func(t *testing.T, _ *pluginInstallOps) {
 			server := httptest.NewServer(http.NotFoundHandler())
 			server.Close()
 			releaseDownloadHost = server.URL
 		}, want: []string{"the download failed", "pairing.json could not be read (the connection was refused)", again}, exit: 1, retry: true},
-		"no such host": {setUp: func(t *testing.T) {
+		"no such host": {setUp: func(t *testing.T, _ *pluginInstallOps) {
 			client := releaseClient
 			t.Cleanup(func() { releaseClient = client })
 			releaseClient = &http.Client{Transport: failingTransport{&net.DNSError{Err: "no such host", Name: "github.com", IsNotFound: true}}}
@@ -470,19 +484,19 @@ func TestPluginInstallFromAReleaseSaysWhyItFailed(t *testing.T) {
 		"cut short": {file: "pairing.json", serve: short, want: []string{"pairing.json could not be read to its end (the connection was cut)", again}, exit: 1, retry: true},
 		"server error": {file: "pairing.json", serve: func(w http.ResponseWriter) { w.WriteHeader(http.StatusBadGateway) },
 			want: []string{"pairing.json answered 502", again}, exit: 1, retry: true},
-		"no trusted root": {setUp: func(*testing.T) {
-			releaseAttestation = func([]byte, []byte, string) (string, error) {
+		"no trusted root": {setUp: func(_ *testing.T, ops *pluginInstallOps) {
+			ops.attest = func([]byte, []byte, string) (string, error) {
 				return "", trustedRootFailure(fmt.Errorf("tuf refresh failed: %w", &metadata.ErrDownloadHTTP{StatusCode: 503, URL: "https://x"}))
 			}
 		}, want: []string{"the Sigstore trusted root, which the attestation check needs, could not be downloaded (the server answered 503)", again}, exit: 1, retry: true},
-		"a trusted root that does not verify": {setUp: func(*testing.T) {
-			releaseAttestation = func([]byte, []byte, string) (string, error) {
+		"a trusted root that does not verify": {setUp: func(_ *testing.T, ops *pluginInstallOps) {
+			ops.attest = func([]byte, []byte, string) (string, error) {
 				return "", trustedRootFailure(&metadata.ErrExpiredMetadata{Msg: "root.json is expired"})
 			}
 		}, want: []string{"the attestation check of pairing.json failed", "root.json is expired", same}, exit: 8},
 		"not attested": {build: func(f *fakeRelease) { f.unattested = []string{assetName("deal")} },
 			want: []string{"the attestation check of deal failed", same}, exit: 8},
-		"no answer at start-up": {setUp: func(t *testing.T) { shortStartUp(t, 3*time.Second) }, build: func(f *fakeRelease) { f.plugins["deal"] = []byte("#!/bin/sh\nexec sleep 20\n") },
+		"no answer at start-up": {setUp: func(t *testing.T, _ *pluginInstallOps) { shortStartUp(t, 3*time.Second) }, build: func(f *fakeRelease) { f.plugins["deal"] = []byte("#!/bin/sh\nexec sleep 20\n") },
 			want: []string{"the start-up check did not finish", "capsulectl-deal gave no answer to its start-up check within 15 seconds; the computer may be busy", again, "If it gives no answer again, install another release"}, exit: 1, retry: true},
 		"cannot start": {build: func(f *fakeRelease) { f.plugins["deal"] = []byte("#!/bin/sh\nexit 3\n") },
 			want: []string{"capsulectl-deal: not installed", "start-up check (cli-plugin-metadata, exit status 3)", same}, exit: 2},
@@ -490,29 +504,27 @@ func TestPluginInstallFromAReleaseSaysWhyItFailed(t *testing.T) {
 			want: []string{"capsulectl-deal: not installed", "start-up check", same}, exit: 2},
 		"not a plugin": {build: func(f *fakeRelease) { f.plugins["deal"] = []byte("#!/bin/sh\necho hello\n") },
 			want: []string{"capsulectl-deal: not installed", "cli-plugin-metadata is not JSON", same}, exit: 2},
-		"a cache that times out": {setUp: func(t *testing.T) {
+		"a cache that times out": {setUp: func(t *testing.T, ops *pluginInstallOps) {
 			home, err := os.UserHomeDir()
 			require.NoError(t, err)
-			releaseAttestation = func([]byte, []byte, string) (string, error) {
+			ops.attest = func([]byte, []byte, string) (string, error) {
 				return "", trustedRootFailure(fmt.Errorf("tuf: %w", &fs.PathError{Op: "mkdir", Path: filepath.Join(home, "cache"), Err: syscall.ETIMEDOUT}))
 			}
 		}, want: []string{"the attestation check of pairing.json failed", "mkdir ~/cache: ", same}, exit: 8},
-		"a cache rename that times out": {setUp: func(*testing.T) {
-			releaseAttestation = func([]byte, []byte, string) (string, error) {
+		"a cache rename that times out": {setUp: func(_ *testing.T, ops *pluginInstallOps) {
+			ops.attest = func([]byte, []byte, string) (string, error) {
 				return "", trustedRootFailure(fmt.Errorf("tuf: %w", &os.LinkError{Op: "rename", Old: "a", New: "b", Err: syscall.ETIMEDOUT}))
 			}
 		}, want: []string{"the attestation check of pairing.json failed", "rename a b: ", same}, exit: 8},
-		"a local fault": {setUp: func(t *testing.T) {
-			rename := releaseRename
-			t.Cleanup(func() { releaseRename = rename })
-			releaseRename = func(r *os.Root, from, to string) error {
+		"a local fault": {setUp: func(_ *testing.T, ops *pluginInstallOps) {
+			ops.rename = func(r *os.Root, from, to string) error {
 				if to == "capsulectl-deal" {
 					return &fs.PathError{Op: "rename", Path: to, Err: syscall.ENOSPC}
 				}
-				return rename(r, from, to)
+				return r.Rename(from, to)
 			}
 		}, want: []string{"could not be installed on this device", "rename capsulectl-deal: no space left on device", same}, exit: 1},
-		"a proxy": {setUp: func(t *testing.T) {
+		"a proxy": {setUp: func(t *testing.T, _ *pluginInstallOps) {
 			client := releaseClient
 			t.Cleanup(func() { releaseClient = client })
 			releaseClient = &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(&url.URL{Scheme: "http", Host: "127.0.0.1:9", User: url.UserPassword("me", "word")})}}
@@ -527,9 +539,9 @@ func TestPluginInstallFromAReleaseSaysWhyItFailed(t *testing.T) {
 			if c.build != nil {
 				c.build(f)
 			}
-			f.serve()
+			ops := f.serve()
 			if c.setUp != nil {
-				c.setUp(t)
+				c.setUp(t, &ops)
 			}
 			if c.serve != nil {
 				release, err := url.Parse(releaseDownloadHost)
@@ -545,7 +557,7 @@ func TestPluginInstallFromAReleaseSaysWhyItFailed(t *testing.T) {
 				t.Cleanup(front.Close)
 				releaseDownloadHost = front.URL
 			}
-			_, err := installFrom(t, "--all")
+			_, err := installFrom(t, ops, "--all")
 			require.Error(t, err)
 			said := SafeError(err)
 			for _, want := range c.want {
@@ -572,11 +584,11 @@ func TestPluginInstallFromAReleaseForAnotherCore(t *testing.T) {
 	CLIVersion = "v0.2.0"
 	f := standardRelease(t)
 	f.coreVer = "v0.1.0"
-	f.serve()
-	_, err := installFrom(t, "deal")
+	ops := f.serve()
+	_, err := installFrom(t, ops, "deal")
 	assert.ErrorIs(t, err, ErrConflict)
 	assert.Contains(t, SafeError(err), "use capsulectl v0.1.0 with it, or pass --allow-version-mismatch to install it anyway")
-	_, err = installFrom(t, "deal", "--allow-version-mismatch")
+	_, err = installFrom(t, ops, "deal", "--allow-version-mismatch")
 	assert.NoError(t, err)
 }
 
@@ -585,18 +597,16 @@ func TestPluginInstallPutsEverythingBackWhenARenameFails(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "capsulectl-deal.d"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "capsulectl-acme"), plainPlugin("acme", "old"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "capsulectl-deal.d", "a.js"), []byte("old"), 0o644))
-	standardRelease(t).serve()
-	rename := releaseRename
-	t.Cleanup(func() { releaseRename = rename })
+	ops := standardRelease(t).serve()
 	failed := 0
-	releaseRename = func(r *os.Root, from, to string) error {
+	ops.rename = func(r *os.Root, from, to string) error {
 		if to == "capsulectl-deal" {
 			failed++
 			return errors.New("disk full")
 		}
-		return rename(r, from, to)
+		return r.Rename(from, to)
 	}
-	_, err := installFrom(t, "--all")
+	_, err := installFrom(t, ops, "--all")
 	require.ErrorContains(t, err, "disk full")
 	assert.Equal(t, 1, failed)
 	got, err := os.ReadFile(filepath.Join(root, "capsulectl-acme"))
@@ -614,8 +624,8 @@ func TestPluginInstallRefusesALinkedModuleDirectory(t *testing.T) {
 	_, root := installHome(t)
 	require.NoError(t, os.MkdirAll(root, 0o755))
 	require.NoError(t, os.Symlink(t.TempDir(), filepath.Join(root, "capsulectl-deal.d")))
-	standardRelease(t).serve()
-	_, err := installFrom(t, "deal")
+	ops := standardRelease(t).serve()
+	_, err := installFrom(t, ops, "deal")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "is not a directory of yours")
 	assert.NoFileExists(t, filepath.Join(root, "capsulectl-deal"))
@@ -630,13 +640,13 @@ func TestPluginInstallAndRemoveWaitForTheRootLock(t *testing.T) {
 	unlock, err := lockPluginRoot(root)
 	require.NoError(t, err)
 	defer unlock()
-	standardRelease(t).serve()
+	ops := standardRelease(t).serve()
 	for _, args := range [][]string{
 		{"plugin", "install", "--release", testTag, "acme"},
 		{"plugin", "install", launcherFile(t, "acme", "1", "")},
 		{"plugin", "remove", "acme"},
 	} {
-		_, err := invoke(t, "", args...)
+		_, err := invokePluginCmd(t, ops, args...)
 		require.ErrorIs(t, err, ErrInput, args)
 		assert.Contains(t, err.Error(), "still held")
 	}
@@ -741,16 +751,14 @@ func keepsWhatItCouldNotPutBack(t *testing.T, cause error) {
 	home, root := installHome(t)
 	require.NoError(t, os.MkdirAll(root, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "capsulectl-acme"), plainPlugin("acme", "old"), 0o755))
-	standardRelease(t).serve()
-	rename := releaseRename
-	t.Cleanup(func() { releaseRename = rename })
-	releaseRename = func(r *os.Root, from, to string) error {
+	ops := standardRelease(t).serve()
+	ops.rename = func(r *os.Root, from, to string) error {
 		if to == "capsulectl-deal" || strings.Contains(from, "/.old/") {
 			return cause
 		}
-		return rename(r, from, to)
+		return r.Rename(from, to)
 	}
-	_, failed := installFrom(t, "--all")
+	_, failed := installFrom(t, ops, "--all")
 	require.Error(t, failed)
 	assert.Contains(t, SafeError(failed), "the install stopped halfway")
 	assert.NotContains(t, SafeError(failed), root)
@@ -770,8 +778,78 @@ func TestPluginInstallSaysHowToWriteTheActionstateModule(t *testing.T) {
 	installHome(t)
 	f := newFakeRelease(t)
 	f.plugins["actionstate"] = modulePlugin(t, "actionstate", "capsulectl-actionstate.d", testScript, testStyle)
-	f.serve()
-	r, err := installFrom(t, "actionstate")
+	ops := f.serve()
+	r, err := installFrom(t, ops, "actionstate")
 	require.NoError(t, err)
 	assert.Contains(t, r.MissingNote, "capsulectl actionstate presentation install")
+}
+
+const defaultAttestHelperEnv = "CAPSULECTL_TEST_DEFAULT_ATTEST"
+
+// With a zero pluginInstallOps, downloadRelease defaults ops.attest to
+// verifyReleaseAttestation rather than skipping attestation. Runs in a
+// subprocess with a blocked Sigstore TUF cache path so sigstoreTrustedRoot
+// fails deterministically offline without network I/O or poisoning the parent
+// process's sync.OnceValues cache.
+func TestPluginInstallDefaultAttestUsesRealVerifier(t *testing.T) {
+	exe, err := os.Executable()
+	require.NoError(t, err)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, exe, "-test.v", "-test.run=^TestPluginInstallDefaultAttestHelper$")
+	cmd.Env = append(os.Environ(), defaultAttestHelperEnv+"=1")
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(out))
+}
+
+func TestPluginInstallDefaultAttestHelper(t *testing.T) {
+	if os.Getenv(defaultAttestHelperEnv) != "1" {
+		return
+	}
+	home, root := installHome(t)
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	cache, err := os.UserCacheDir()
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(cache, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(cache, "capsule"), []byte("block-tuf-cache"), 0o600))
+
+	f := standardRelease(t)
+	f.tamper["pairing.json.sigstore.json"] = []byte("not a Sigstore bundle")
+	_ = f.serve()
+
+	_, err = installFrom(t, pluginInstallOps{}, "--all")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "the attestation check of pairing.json failed")
+	assert.Contains(t, err.Error(), "the Sigstore trusted root cannot be had")
+	assert.NotContains(t, err.Error(), "names commit")
+	assert.Equal(t, 8, ExitCode(err))
+	assert.NoFileExists(t, filepath.Join(root, "capsulectl-acme"))
+	noLeftovers(t, root)
+}
+
+// If a newly placed file is already gone when rollback removes it, rollback
+// treats fs.ErrNotExist as removed and does not report an unrecovered install.
+func TestPluginInstallRollbackIgnoresAlreadyGoneNewFile(t *testing.T) {
+	_, root := installHome(t)
+	f := standardRelease(t)
+	f.archives = map[string][]byte{}
+	ops := f.serve()
+	removed := false
+	ops.rename = func(r *os.Root, from, to string) error {
+		if to == "capsulectl-deal" {
+			require.NoError(t, r.Remove("capsulectl-acme"))
+			removed = true
+			return syscall.ENOSPC
+		}
+		return r.Rename(from, to)
+	}
+	_, err := installFrom(t, ops, "--all")
+	require.Error(t, err)
+	assert.True(t, removed)
+	assert.False(t, errors.As(err, new(*notTakenOut)), "already-gone new file must not wrap in *notTakenOut: %v", err)
+	said := SafeError(err)
+	assert.NotContains(t, said, "the install stopped halfway")
+	assert.NotContains(t, said, "is new and could not be removed")
+	assert.NoFileExists(t, filepath.Join(root, "capsulectl-acme"))
+	noLeftovers(t, root)
 }

@@ -976,10 +976,15 @@ func TestRefusedPluginManagementRunsNoInstalledPlugin(t *testing.T) {
 
 func TestPluginInstallReportsAnUnsyncedCommit(t *testing.T) {
 	_, root := installHome(t)
-	old := syncPluginDir
-	syncPluginDir = func(*os.Root) error { return fmt.Errorf("sync failed") }
-	t.Cleanup(func() { syncPluginDir = old })
-	_, err := invoke(t, "", "plugin", "install", launcherFile(t, "acme", "1", ""))
+	args := []string{"plugin", "install", launcherFile(t, "acme", "1", "")}
+	tree, _ := buildTreeFor(false, args, []*cobra.Command{pluginGroup(pluginInstallOps{
+		syncDir: func(*os.Root) error { return fmt.Errorf("sync failed") },
+	})})
+	var out bytes.Buffer
+	tree.SetOut(&out)
+	tree.SetErr(&out)
+	tree.SetArgs(args)
+	err := tree.ExecuteContext(t.Context())
 	require.ErrorIs(t, err, errPluginDurability)
 	assert.True(t, strings.HasPrefix(SafeError(err), "installed, durability not confirmed: capsulectl-acme 1 was installed at "), SafeError(err))
 	assert.Contains(t, SafeError(err), "run the install again to confirm it")
@@ -1011,7 +1016,7 @@ func TestPluginInstallUsesTheCheckedCanonicalRoot(t *testing.T) {
 	src := launcherScript("acme", "1", "")
 	staged, err := stageInRoot(r, "", 0o755, func(w io.Writer) error { _, err := io.WriteString(w, src); return err })
 	require.NoError(t, err)
-	_, err = finishInstall(r, root, staged, false)
+	_, err = finishInstall(r, root, staged, false, nil)
 	require.NoError(t, err)
 	firstReal, _ := filepath.EvalSymlinks(first)
 	_, err = os.Stat(filepath.Join(firstReal, "lib", "capsulectl", "plugins", "capsulectl-acme"))

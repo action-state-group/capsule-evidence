@@ -481,7 +481,7 @@ func checkCandidate(r *os.Root, root, staged string, allowMismatch bool) (plugin
 }
 
 // finishInstall checks the staged launcher and renames it into place.
-func finishInstall(r *os.Root, root, staged string, allowMismatch bool) (pluginInstallResult, error) {
+func finishInstall(r *os.Root, root, staged string, allowMismatch bool, syncDir func(*os.Root) error) (pluginInstallResult, error) {
 	result, _, err := checkCandidate(r, root, staged, allowMismatch)
 	if err != nil {
 		return pluginInstallResult{}, err
@@ -491,15 +491,15 @@ func finishInstall(r *os.Root, root, staged string, allowMismatch bool) (pluginI
 	if err := r.Rename(staged, dest); err != nil {
 		return pluginInstallResult{}, err
 	}
+	if syncDir == nil {
+		syncDir = syncRootDir
+	}
 	// The rename is the commit point: from here the destination has changed.
-	if err := syncPluginDir(r); err != nil {
+	if err := syncDir(r); err != nil {
 		return result, Hint(errInstalledNotDurable, fmt.Sprintf("capsulectl-%s %s was installed at %s (replacing %s; checks: %s; version: %s), but its directory could not be synced (%v); run the install again to confirm it", name, FirstNonEmpty(result.Version, "unversioned"), result.Path, FirstNonEmpty(result.ReplacedVersion, "nothing"), strings.Join(result.Checks, ", "), result.VersionCheck, err))
 	}
 	return result, nil
 }
-
-// syncPluginDir is syncRootDir; a variable so a test can make it fail.
-var syncPluginDir = syncRootDir
 
 func syncRootDir(r *os.Root) error {
 	d, err := r.Open(".")
@@ -510,7 +510,7 @@ func syncRootDir(r *os.Root) error {
 	return d.Sync()
 }
 
-func pluginInstallCommand() *cobra.Command {
+func pluginInstallCommand(ops pluginInstallOps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "install ./PATH | install NAME... --release TAG | install --all --release TAG",
 		Short: "Install plugins from a release, or from a launcher file, into ~/.local/lib/capsulectl/plugins",
@@ -547,7 +547,7 @@ func pluginInstallCommand() *cobra.Command {
 					req.signer.workflow, _ = c.Flags().GetString("signer-workflow")
 				}
 				heal := healInstallPath(home)
-				result, err := installRelease(c.Context(), home, req)
+				result, err := installRelease(c.Context(), home, req, ops)
 				if err != nil {
 					return heal.explain(c, err)
 				}
@@ -567,7 +567,7 @@ func pluginInstallCommand() *cobra.Command {
 				return InputError(operand + " is not a readable regular file")
 			}
 			heal := healInstallPath(home)
-			result, err := installOperand(home, operand, allow)
+			result, err := installOperand(home, operand, allow, ops.syncDir)
 			if err != nil {
 				return heal.explain(c, err)
 			}
@@ -587,7 +587,7 @@ func pluginInstallCommand() *cobra.Command {
 
 // installOperand installs operand on the per-user root, after the operand
 // checks and install's heal.
-func installOperand(home, operand string, allow bool) (pluginInstallResult, error) {
+func installOperand(home, operand string, allow bool, syncDir func(*os.Root) error) (pluginInstallResult, error) {
 	root, r, closeRoot, err := openPluginRoot(home, true)
 	if err != nil {
 		return pluginInstallResult{}, err
@@ -607,7 +607,7 @@ func installOperand(home, operand string, allow bool) (pluginInstallResult, erro
 	if staged, err = stageInRoot(r, "", 0o755, func(w io.Writer) error { _, err := io.Copy(w, src); return err }); err != nil {
 		return pluginInstallResult{}, err
 	}
-	result, err := finishInstall(r, root, staged, allow)
+	result, err := finishInstall(r, root, staged, allow, syncDir)
 	if err == nil || errors.Is(err, errPluginDurability) {
 		staged = ""
 	}

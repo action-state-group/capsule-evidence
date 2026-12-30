@@ -40,9 +40,16 @@ import (
 var (
 	releaseDownloadHost = "https://github.com"
 	releaseClient       = &http.Client{Timeout: 10 * time.Minute}
-	releaseRename       = (*os.Root).Rename
-	releaseRemove       = (*os.Root).Remove
 )
+
+// pluginInstallOps holds the attestation and filesystem seams of `plugin
+// install`; nil fields use the real operations.
+type pluginInstallOps struct {
+	attest  func(bundleJSON, digest []byte, identity string) (string, error)
+	rename  func(*os.Root, string, string) error
+	remove  func(*os.Root, string) error
+	syncDir func(*os.Root) error
+}
 
 const (
 	releaseAssetLimit   = 256 << 20
@@ -385,13 +392,16 @@ func isObjectID(s string) bool {
 
 // downloadRelease reads and verifies everything the request needs. It writes
 // nothing.
-func downloadRelease(ctx context.Context, req releaseRequest) (releaseDownloads, error) {
+func downloadRelease(ctx context.Context, req releaseRequest, ops pluginInstallOps) (releaseDownloads, error) {
 	var got releaseDownloads
 	base := releaseDownloadHost + "/" + req.signer.repository + "/releases/download/" + req.tag + "/"
 	identity := req.signer.identity(req.tag)
+	if ops.attest == nil {
+		ops.attest = verifyReleaseAttestation
+	}
 	attest := func(name string, data, bundleJSON []byte, commit string) (string, error) {
 		digest := sha256.Sum256(data)
-		named, err := releaseAttestation(bundleJSON, digest[:], identity)
+		named, err := ops.attest(bundleJSON, digest[:], identity)
 		if errors.Is(err, ErrNoAnswer) {
 			return "", err
 		}
@@ -534,13 +544,13 @@ func downloadRelease(ctx context.Context, req releaseRequest) (releaseDownloads,
 
 // installRelease downloads, verifies and installs; either every plugin and
 // its files are replaced, or none is.
-func installRelease(ctx context.Context, home string, req releaseRequest) (result releaseResult, err error) {
+func installRelease(ctx context.Context, home string, req releaseRequest, ops pluginInstallOps) (result releaseResult, err error) {
 	defer func() { err = explainReleaseInstall(home, err) }()
 	result = releaseResult{Release: req.tag, AcceptedIdentity: req.signer.identity(req.tag)}
 	if err := checkReleaseRequest(req); err != nil {
 		return result, err
 	}
-	got, err := downloadRelease(ctx, req)
+	got, err := downloadRelease(ctx, req, ops)
 	if err != nil {
 		return result, err
 	}
@@ -626,7 +636,7 @@ func installRelease(ctx context.Context, home string, req releaseRequest) (resul
 		}
 	}
 	// Files first, so that a launcher is never in place before what it names.
-	err = swapStaged(r, root, stage, append(slices.Clone(result.Files), launchers...))
+	err = swapStagedWith(r, root, stage, append(slices.Clone(result.Files), launchers...), ops)
 	_, keepStage = errors.AsType[*notPutBack](err)
 	return result, err
 }
@@ -769,7 +779,17 @@ func (e *notTakenOut) Unwrap() error { return e.err }
 // and some old while it runs. A run that is killed between two renames leaves
 // some of each, with the old files in the stage's .old. A machine that loses
 // power is not covered.
-func swapStaged(r *os.Root, root, stage string, files []string) (err error) {
+func swapStaged(r *os.Root, root, stage string, files []string) error {
+	return swapStagedWith(r, root, stage, files, pluginInstallOps{})
+}
+
+func swapStagedWith(r *os.Root, root, stage string, files []string, ops pluginInstallOps) (err error) {
+	if ops.rename == nil {
+		ops.rename = (*os.Root).Rename
+	}
+	if ops.remove == nil {
+		ops.remove = (*os.Root).Remove
+	}
 	for _, p := range files {
 		if err := checkDestination(r, root, p); err != nil {
 			return err
@@ -790,10 +810,10 @@ func swapStaged(r *os.Root, root, stage string, files []string) (err error) {
 			// Already gone is as good as removed; an old file that is not
 			// there to put back is not.
 			if s.kept == "" {
-				if back := releaseRemove(r, s.path); back != nil && !errors.Is(back, fs.ErrNotExist) {
+				if back := ops.remove(r, s.path); back != nil && !errors.Is(back, fs.ErrNotExist) {
 					left = errors.Join(left, fmt.Errorf("%s is new and could not be removed: %w", filepath.Join(root, s.path), back))
 				}
-			} else if back := releaseRename(r, s.kept, s.path); back != nil {
+			} else if back := ops.rename(r, s.kept, s.path); back != nil {
 				failed = errors.Join(failed, fmt.Errorf("%s could not be put back: %w", filepath.Join(root, s.path), back))
 			}
 		}
@@ -820,7 +840,7 @@ func swapStaged(r *os.Root, root, stage string, files []string) (err error) {
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
-		if err := releaseRename(r, stage+"/"+p, p); err != nil {
+		if err := ops.rename(r, stage+"/"+p, p); err != nil {
 			return err
 		}
 		done = append(done, step{p, kept})

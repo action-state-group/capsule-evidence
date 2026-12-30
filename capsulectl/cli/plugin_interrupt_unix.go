@@ -13,11 +13,11 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// terminalInterrupted reports that an interrupt may be a terminal's Ctrl-C,
+// isTerminalInterrupted reports that an interrupt may be a terminal's Ctrl-C,
 // which the plugin got too: the launcher is in the terminal's foreground
 // process group, and so is its plugin. Sending it again at once could make a
-// plugin that stops on a second interrupt skip its cleanup. Tests replace it.
-var terminalInterrupted = func() bool {
+// plugin that stops on a second interrupt skip its cleanup.
+func isTerminalInterrupted() bool {
 	tty, err := os.Open("/dev/tty")
 	if err != nil {
 		return false
