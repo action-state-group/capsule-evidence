@@ -26,7 +26,7 @@ Also in this release, entered under 0.31.0 and the `capsule-evidence` 0.0.24 hea
 
 ### Added (capsulectl): a loosened plugin folder is closed once the person has agreed
 
-When a host makes the folders above the per-user plugins writable by others again, an ordinary plugin command now closes them and runs, once the person has agreed for each of those folders: `capsulectl plugin folders --allow DIR` saves the answer, `--deny DIR` a no, which also stops `doctor`, `plugin install` and the checkpoint cadence from changing them. With no saved answer nothing changes and the refusal asks the question. ([#1631](https://github.com/action-state-group/capsule-evidence/issues/1631))
+When your home folder, or a folder in it that leads to the plugins, becomes writable by other accounts again, a plugin command can now remove that access and go on. It does so only if you said yes once for that folder: `capsulectl plugin folders --allow DIR`. After a no (`--deny DIR`), the command stops, and `doctor`, `plugin install` and the checkpoint cadence leave the folder alone too. If you haven't answered yet, the command changes nothing, stops and asks you. ([#1631](https://github.com/action-state-group/capsule-evidence/issues/1631))
 
 ### Changed (capsulectl): the library is capsule-evidence/go v0.21.0
 
