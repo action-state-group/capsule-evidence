@@ -1,4 +1,4 @@
-### Changed (breaking): holds
+### Changed: holds
 - Holds are reserved and closed under one lock on the ledger, also across programs that share it.
 - A new approval on a hold that has ended, or is past its `expires_at`, is refused: "the hold expired at <time>; make a new one".
 - A hold past its time keeps counting against the limit until its result is recorded or someone releases it, so for some users the limit is tighter than before. A refused reserve names each such hold and how to release it.

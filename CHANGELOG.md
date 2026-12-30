@@ -97,7 +97,9 @@ For a user of `capsule-evidence` 0.31.0. This version also holds two changes ent
 
 If you use the everyday rules: on the everyday rule set 0.4.0, the changed-account check does not compare with a record without a decision. It compares with the last accepted record for that target that names an account; if there is none, a changed account is not flagged. A caller who wants a record compared with states the decision.
 
-### Changed (breaking): holds
+### Changed: holds
+**Break:** a new approval on an ended or expired hold, and a negative result, are refused; a hold past its time still counts against the limit.
+
 - Holds are reserved and closed under one lock on the ledger, also across programs that share it.
 - A new approval on a hold that has ended, or is past its `expires_at`, is refused. A hold past its time says "the hold expired at <time>; make a new one"; one that ended another way says "hold status: <status>".
 - A hold past its time keeps counting against the limit until its result is recorded or someone releases it, so for some users the limit is tighter than before. A refused reserve names each such hold and how to release it.
