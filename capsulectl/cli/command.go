@@ -544,7 +544,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 	// Left out of the help screens: the skills and scripts name it.
 	_ = root.PersistentFlags().MarkHidden(resultJSONFlag)
 	root.SetFlagErrorFunc(flagError)
-	root.AddCommand(profileCommands())
+	root.AddCommand(profileCommands(retireOps{}))
 	root.AddCommand(keyCommands())
 	root.AddCommand(commitmentCommands())
 	root.AddCommand(mailboxCommands(func() time.Time { return time.Now().UTC() }))
@@ -648,87 +648,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 	get.Flags().Bool("raw", false, "Preserve SDK byte fields as base64 for exact-byte export and verify; field openings (opening.* originals, which the capsule does not bind) are left out of either view")
 	get.Flags().String("output", "", "Write readable JSON to a file; use --raw for a verifiable artifact.Record")
 	root.AddCommand(get)
-	verify := &cobra.Command{Use: "verify", Short: "Verify a Capsule's identity, signature, trust and bound artifacts, check an Evidence Bundle or a History offline, or, with no file, verify the profile's store (--profile NAME)", Example: "  capsulectl verify --profile NAME --capsule ARTIFACT.json\n  capsulectl verify --bundle RECEIPT.html", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
-		holderKeys, _ := c.Flags().GetStringArray("holder-key")
-		historyPath, _ := c.Flags().GetString("history")
-		given := 0
-		for _, name := range []string{"capsule", "bundle", "history"} {
-			if v, _ := c.Flags().GetString(name); v != "" {
-				given++
-			}
-		}
-		switch {
-		case given > 1:
-			// An input error (exit 2), never a failed check.
-			return InputError("give one of --capsule, --bundle and --history")
-		case len(holderKeys) > 0 && historyPath == "":
-			return InputError("--holder-key goes with --history")
-		case historyPath == "" && (c.Flags().Changed("receipt") || c.Flags().Changed("anchor-witness-policy") || c.Flags().Changed("counterparty-key") || c.Flags().Changed("checkpoint-key") || c.Flags().Changed("also-served") || c.Flags().Changed("log-key") || c.Flags().Changed("witness-key") || c.Flags().Changed("peer-key") || c.Flags().Changed("outcome-policy")):
-			return InputError("--receipt, --anchor-witness-policy, --counterparty-key, --checkpoint-key, --also-served, --log-key, --witness-key, --peer-key and --outcome-policy go with --history")
-		case historyPath != "" && c.Flags().Changed("witness-directory"):
-			return InputError("--witness-directory goes with --bundle; a History carries no witness receipt to check")
-		}
-		if bundlePath, _ := c.Flags().GetString("bundle"); bundlePath != "" {
-			return verifyBundleFile(c, bundlePath)
-		}
-		if historyPath != "" {
-			return verifyHistoryFile(c, historyPath, holderKeys)
-		}
-		p, e := Selected(c)
-		if e != nil {
-			return e
-		}
-		path, _ := c.Flags().GetString("capsule")
-		if path == "" {
-			if c.Flags().Changed("witness-directory") {
-				return InputError("--witness-directory goes with --bundle; a store carries no witness receipt to check")
-			}
-			return verifyStore(c, p)
-		}
-		raw, e := ReadInput(path)
-		if e != nil {
-			return e
-		}
-		shape, e := capsuleFileShape(path, raw)
-		if e != nil {
-			return e
-		}
-		if shape == capsuleShapeSent {
-			return verifySentPair(c, p, path)
-		}
-		if shape == capsuleShapeBare {
-			return verifyBareCapsule(c, p, path, raw)
-		}
-		var r artifact.Record
-		if e = DecodeJSONAs("--capsule "+path, raw, &r); e != nil {
-			return e
-		}
-		return verifyRecordCapsule(c, p, r)
-	}}
-	verify.Flags().String("capsule", "", "A capsule file: an artifact.Record (as `seal --output` and `get --raw` write) or a bare Agent Action Capsule with an inline signature and key_id (as capsule-evidence seals); its shape is read from its members and named in the output")
-	verify.Flags().String("bundle", "", "Evidence Bundle (evidence-bundle/v2) JSON file, or an HTML receipt page that carries one, verified offline from the file; an ML-DSA record signer is trusted only under a key you give (--trusted-cose-key, --profile), never a key the file carries")
-	verify.Flags().StringSlice(trustedCOSEKeyFlag, nil, "With --bundle: a producer's ML-DSA public key to trust, as COSE_Key hex (repeatable); added to the trusted_cose_keys of --profile, never replacing them")
-	// A PreRunE, so a plugin that replaces RunE keeps the refusal.
-	verify.PreRunE = func(c *cobra.Command, _ []string) error {
-		if bundle, _ := c.Flags().GetString("bundle"); bundle == "" && c.Flags().Changed(trustedCOSEKeyFlag) {
-			return InputError("--trusted-cose-key goes with --bundle; for a capsule or a store, list the key in the profile")
-		}
-		return nil
-	}
-	verify.Flags().String("witness-directory", "", "With --bundle: a witness directory (witnesses.json format) naming the witnesses and keys whose receipts to check; without it no receipt is checked")
-	verify.Flags().String("history", "", "A History file: a one-file personal_history_basic/1 (the profile's §8.2 form), a served standard_history/1, standard_history/3, standard_history/4, standard_history/5 or standard_history/6 answer {history, request, reply} (or a staple file as a plugin's staple command prints it, {derivation, staple: {request, reply}}), a stapled history_card/1 or history_card/2 (an evidence-commitment/1 or a {history: \"history_card/1\" or \"history_card/2\", request, reply} file), an inference-service-history/0, /1 or /2 file {history, definition, request, reply} (the definition is the file's and its profile must be the same revision as the file's history: compare its definition_digest with the one you hold), or a personal_history_outcome/1 file {history, definition, exchanges, evidence, openings}, chosen by its own id. In a {history, request, reply} file (with or without definition) the request and the reply are each a {media_type, octets_text} object (octets_hex for CBOR), for example {\"media_type\": \"application/json\", \"octets_text\": \"{...}\"}, not the JSON itself; a staple as a plugin prints it, {derivation, staple}, holds the JSON itself and is given unchanged; its envelopes and History properties are checked offline, from the file alone, with agent-action-capsule's verifier (the card of a served standard_history answer is checked by the checker a plugin declares for its token, see docs/PLUGINS.md)")
-	verify.Flags().StringArray("holder-key", nil, "With --history: a holder key you accept, as 64 lowercase hex characters, obtained from the holder by another channel (repeat for each); without one no History is accepted")
-	verify.Flags().StringArray("receipt", nil, "With --history on a personal_history_basic/1, standard_history or stapled history_card file: a witness receipt (a COSE Receipt file) over the History's anchor, beside the card (repeat for each); with none, anchor_witnessed is NOT_PRESENT")
-	verify.Flags().String("counterparty-key", "", "With --history on a stapled history_card/1 or history_card/2 (a commitment or a {history, request, reply} file): the key you hold for the staple's sender, as 64 lowercase hex characters, from the deal or request you hold, never from the staple; without it the sender is not checked and the staple is not ACCEPTED")
-	verify.Flags().StringArray("checkpoint-key", nil, "With --history on a stapled history card: a log key you accept for the card's checkpoints, as 64 lowercase hex characters (repeat for each); the checkpoint key need not be the sender's; without one the checkpoint key is not checked and the staple is not ACCEPTED")
-	verify.Flags().StringArray("also-served", nil, "With --history on a stapled {history: \"history_card/1\" or \"history_card/2\", request, reply} file: another answer to the same question (same responder, subject and anchor), served to a different caller or over another channel, in the same {history, request, reply} form (repeat for each); the staple is compared with them for caller_invariance, which is NOT_CHECKED without one")
-	verify.Flags().StringArray("log-key", nil, "With --history on an inference-service-history/0, /1 or /2 file: a log key you accept for the History's checkpoints, as 64 lowercase hex characters (repeat for each); without one no checkpoint is accepted, so the History is not accepted")
-	verify.Flags().StringArray("witness-key", nil, "With --history on an inference-service-history/0, /1 or /2 file: a witness key whose receipts you count, as 64 lowercase hex characters (repeat for each); without one no receipt is counted")
-	verify.Flags().StringArray("peer-key", nil, "With --history on an inference-service-history/0, /1 or /2 file: a peer key whose half confirms an exchange, as 64 lowercase hex characters (repeat for each); without one no exchange is peer-confirmed")
-	verify.Flags().String("outcome-policy", "", "With --history on a personal_history_outcome/1 file: a JSON file holding your outcome policy: {predicate_table, outcome_roles:{counterparty,judge}, outcome_requirements:[{id,predicate,sources}]}; without it no claim counts")
-	verify.Flags().String("anchor-witness-policy", "", "With --history and --receipt, on the same files as --receipt: the witness policy you accept, JSON {\"witnesses\":[{\"name\",\"keys\":[hex DER SubjectPublicKeyInfo]}]}; without it no receipt can pass")
-	root.AddCommand(NarrateByOutcome(verify, verifyNarration))
-	verify.AddCommand(verifyUCPCheckoutCommand())
+	root.AddCommand(verifyCommand(0, nil))
 	publish := &cobra.Command{Use: "publish", Short: "Seal, persist artifacts, and append to CLL", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) (err error) {
 		p, e := Selected(c)
 		if e != nil {
@@ -1009,3 +929,87 @@ func RefusedCommand(c *cobra.Command) string { return refusedCommand(c) }
 
 // Summary marks err as such an outcome.
 func Summary(err error) error { return &bundlecore.SummaryError{Err: err} }
+
+func verifyCommand(pageSize int, boundTaken func()) *cobra.Command {
+	verify := &cobra.Command{Use: "verify", Short: "Verify a Capsule's identity, signature, trust and bound artifacts, check an Evidence Bundle or a History offline, or, with no file, verify the profile's store (--profile NAME)", Example: "  capsulectl verify --profile NAME --capsule ARTIFACT.json\n  capsulectl verify --bundle RECEIPT.html", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
+		holderKeys, _ := c.Flags().GetStringArray("holder-key")
+		historyPath, _ := c.Flags().GetString("history")
+		given := 0
+		for _, name := range []string{"capsule", "bundle", "history"} {
+			if v, _ := c.Flags().GetString(name); v != "" {
+				given++
+			}
+		}
+		switch {
+		case given > 1:
+			// An input error (exit 2), never a failed check.
+			return InputError("give one of --capsule, --bundle and --history")
+		case len(holderKeys) > 0 && historyPath == "":
+			return InputError("--holder-key goes with --history")
+		case historyPath == "" && (c.Flags().Changed("receipt") || c.Flags().Changed("anchor-witness-policy") || c.Flags().Changed("counterparty-key") || c.Flags().Changed("checkpoint-key") || c.Flags().Changed("also-served") || c.Flags().Changed("log-key") || c.Flags().Changed("witness-key") || c.Flags().Changed("peer-key") || c.Flags().Changed("outcome-policy")):
+			return InputError("--receipt, --anchor-witness-policy, --counterparty-key, --checkpoint-key, --also-served, --log-key, --witness-key, --peer-key and --outcome-policy go with --history")
+		case historyPath != "" && c.Flags().Changed("witness-directory"):
+			return InputError("--witness-directory goes with --bundle; a History carries no witness receipt to check")
+		}
+		if bundlePath, _ := c.Flags().GetString("bundle"); bundlePath != "" {
+			return verifyBundleFile(c, bundlePath)
+		}
+		if historyPath != "" {
+			return verifyHistoryFile(c, historyPath, holderKeys)
+		}
+		p, e := Selected(c)
+		if e != nil {
+			return e
+		}
+		path, _ := c.Flags().GetString("capsule")
+		if path == "" {
+			if c.Flags().Changed("witness-directory") {
+				return InputError("--witness-directory goes with --bundle; a store carries no witness receipt to check")
+			}
+			return verifyStore(c, p, pageSize, boundTaken)
+		}
+		raw, e := ReadInput(path)
+		if e != nil {
+			return e
+		}
+		shape, e := capsuleFileShape(path, raw)
+		if e != nil {
+			return e
+		}
+		if shape == capsuleShapeSent {
+			return verifySentPair(c, p, path)
+		}
+		if shape == capsuleShapeBare {
+			return verifyBareCapsule(c, p, path, raw)
+		}
+		var r artifact.Record
+		if e = DecodeJSONAs("--capsule "+path, raw, &r); e != nil {
+			return e
+		}
+		return verifyRecordCapsule(c, p, r)
+	}}
+	verify.Flags().String("capsule", "", "A capsule file: an artifact.Record (as `seal --output` and `get --raw` write) or a bare Agent Action Capsule with an inline signature and key_id (as capsule-evidence seals); its shape is read from its members and named in the output")
+	verify.Flags().String("bundle", "", "Evidence Bundle (evidence-bundle/v2) JSON file, or an HTML receipt page that carries one, verified offline from the file; an ML-DSA record signer is trusted only under a key you give (--trusted-cose-key, --profile), never a key the file carries")
+	verify.Flags().StringSlice(trustedCOSEKeyFlag, nil, "With --bundle: a producer's ML-DSA public key to trust, as COSE_Key hex (repeatable); added to the trusted_cose_keys of --profile, never replacing them")
+	// A PreRunE, so a plugin that replaces RunE keeps the refusal.
+	verify.PreRunE = func(c *cobra.Command, _ []string) error {
+		if bundle, _ := c.Flags().GetString("bundle"); bundle == "" && c.Flags().Changed(trustedCOSEKeyFlag) {
+			return InputError("--trusted-cose-key goes with --bundle; for a capsule or a store, list the key in the profile")
+		}
+		return nil
+	}
+	verify.Flags().String("witness-directory", "", "With --bundle: a witness directory (witnesses.json format) naming the witnesses and keys whose receipts to check; without it no receipt is checked")
+	verify.Flags().String("history", "", "A History file: a one-file personal_history_basic/1 (the profile's §8.2 form), a served standard_history/1, standard_history/3, standard_history/4, standard_history/5 or standard_history/6 answer {history, request, reply} (or a staple file as a plugin's staple command prints it, {derivation, staple: {request, reply}}), a stapled history_card/1 or history_card/2 (an evidence-commitment/1 or a {history: \"history_card/1\" or \"history_card/2\", request, reply} file), an inference-service-history/0, /1 or /2 file {history, definition, request, reply} (the definition is the file's and its profile must be the same revision as the file's history: compare its definition_digest with the one you hold), or a personal_history_outcome/1 file {history, definition, exchanges, evidence, openings}, chosen by its own id. In a {history, request, reply} file (with or without definition) the request and the reply are each a {media_type, octets_text} object (octets_hex for CBOR), for example {\"media_type\": \"application/json\", \"octets_text\": \"{...}\"}, not the JSON itself; a staple as a plugin prints it, {derivation, staple}, holds the JSON itself and is given unchanged; its envelopes and History properties are checked offline, from the file alone, with agent-action-capsule's verifier (the card of a served standard_history answer is checked by the checker a plugin declares for its token, see docs/PLUGINS.md)")
+	verify.Flags().StringArray("holder-key", nil, "With --history: a holder key you accept, as 64 lowercase hex characters, obtained from the holder by another channel (repeat for each); without one no History is accepted")
+	verify.Flags().StringArray("receipt", nil, "With --history on a personal_history_basic/1, standard_history or stapled history_card file: a witness receipt (a COSE Receipt file) over the History's anchor, beside the card (repeat for each); with none, anchor_witnessed is NOT_PRESENT")
+	verify.Flags().String("counterparty-key", "", "With --history on a stapled history_card/1 or history_card/2 (a commitment or a {history, request, reply} file): the key you hold for the staple's sender, as 64 lowercase hex characters, from the deal or request you hold, never from the staple; without it the sender is not checked and the staple is not ACCEPTED")
+	verify.Flags().StringArray("checkpoint-key", nil, "With --history on a stapled history card: a log key you accept for the card's checkpoints, as 64 lowercase hex characters (repeat for each); the checkpoint key need not be the sender's; without one the checkpoint key is not checked and the staple is not ACCEPTED")
+	verify.Flags().StringArray("also-served", nil, "With --history on a stapled {history: \"history_card/1\" or \"history_card/2\", request, reply} file: another answer to the same question (same responder, subject and anchor), served to a different caller or over another channel, in the same {history, request, reply} form (repeat for each); the staple is compared with them for caller_invariance, which is NOT_CHECKED without one")
+	verify.Flags().StringArray("log-key", nil, "With --history on an inference-service-history/0, /1 or /2 file: a log key you accept for the History's checkpoints, as 64 lowercase hex characters (repeat for each); without one no checkpoint is accepted, so the History is not accepted")
+	verify.Flags().StringArray("witness-key", nil, "With --history on an inference-service-history/0, /1 or /2 file: a witness key whose receipts you count, as 64 lowercase hex characters (repeat for each); without one no receipt is counted")
+	verify.Flags().StringArray("peer-key", nil, "With --history on an inference-service-history/0, /1 or /2 file: a peer key whose half confirms an exchange, as 64 lowercase hex characters (repeat for each); without one no exchange is peer-confirmed")
+	verify.Flags().String("outcome-policy", "", "With --history on a personal_history_outcome/1 file: a JSON file holding your outcome policy: {predicate_table, outcome_roles:{counterparty,judge}, outcome_requirements:[{id,predicate,sources}]}; without it no claim counts")
+	verify.Flags().String("anchor-witness-policy", "", "With --history and --receipt, on the same files as --receipt: the witness policy you accept, JSON {\"witnesses\":[{\"name\",\"keys\":[hex DER SubjectPublicKeyInfo]}]}; without it no receipt can pass")
+	verify.AddCommand(verifyUCPCheckoutCommand())
+	return NarrateByOutcome(verify, verifyNarration)
+}

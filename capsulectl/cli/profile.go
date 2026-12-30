@@ -683,7 +683,7 @@ func saveProfile(p Profile, replace bool) (bool, error) {
 	}
 	return placeFile(path, b, replace)
 }
-func profileCommands() *cobra.Command {
+func profileCommands(retire retireOps) *cobra.Command {
 	group := &cobra.Command{Use: "profile", Short: "Create, inspect or explicitly update a named target"}
 	list := &cobra.Command{Use: "list", Short: "List configured profile names", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		dir, e := ProfilesDir()
@@ -722,7 +722,7 @@ func profileCommands() *cobra.Command {
 		p.Checkpoint.Token = p.Checkpoint.Token.redact()
 		return Output(c, p)
 	}}
-	group.AddCommand(list, show, profileRetireCommand())
+	group.AddCommand(list, show, profileRetireCommand(retire))
 	for _, update := range []bool{false, true} {
 		verb := "create"
 		if update {

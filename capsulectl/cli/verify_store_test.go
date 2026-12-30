@@ -198,7 +198,7 @@ func TestVerifyProfileStoreRefusals(t *testing.T) {
 	c := NewCommand()
 	c.SetContext(t.Context())
 	owned := Profile{Name: "owned", Type: "jsonl", LogID: "l", Log: "example"}
-	require.ErrorContains(t, verifyStore(c, owned), "capsulectl-example plugin")
+	require.ErrorContains(t, verifyStore(c, owned, 0, nil), "capsulectl-example plugin")
 }
 
 // The store's exit-3 line names an original only when its report holds an

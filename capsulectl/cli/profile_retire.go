@@ -18,17 +18,14 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// retireClock dates a retired profile's name; retireRename, retireRemove and
-// retireReplace do the file changes. Tests set them.
-var (
-	retireClock   = func() time.Time { return time.Now().UTC() }
-	retireRename  = os.Rename
-	retireRemove  = os.Remove
-	retireReplace func(Profile) error
-)
-
-// Set here, not above: SaveProfile leads back to this command.
-func init() { retireReplace = func(p Profile) error { return SaveProfile(p, true) } }
+// retireOps holds the clock and file operations for `profile retire`. Zero
+// fields use the real defaults.
+type retireOps struct {
+	clock   func() time.Time
+	rename  func(string, string) error
+	remove  func(string) error
+	replace func(Profile) error
+}
 
 // `profile retire NAME` frees a profile's name without touching what it
 // recorded: the profile is renamed NAME-retired-YYYYMMDD (NAME-retired-
@@ -49,7 +46,7 @@ func init() { retireReplace = func(p Profile) error { return SaveProfile(p, true
 // book whose log is in the older log format comes to answer requests under
 // evidence-interop/3. A log id is never used twice: a log that starts again
 // under its old id looks like a fork to whoever saw a checkpoint of the first.
-func profileRetireCommand() *cobra.Command {
+func profileRetireCommand(ops retireOps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "retire NAME",
 		Short: "Rename a profile to NAME-retired-YYYYMMDD, freeing its name; nothing it recorded is moved, changed or deleted",
@@ -63,7 +60,7 @@ func profileRetireCommand() *cobra.Command {
 			if newLog != "" && moveTo != "" {
 				return InputError("--new-log and --move-data do not go together: --new-log leaves the old log's data where it is and gives the new log a directory of its own")
 			}
-			result, pluginLog, err := retireProfile(c, args[0], moveTo, newLog)
+			result, pluginLog, err := retireProfile(c, args[0], moveTo, newLog, ops)
 			if err != nil {
 				return err
 			}
@@ -211,7 +208,19 @@ type retireResult struct {
 
 // retireProfile returns the command's result and, when a plugin keeps the new
 // log, the new profile: its store is still to be created.
-func retireProfile(c *cobra.Command, name, moveTo, newLog string) (_ *retireResult, pluginLog *Profile, err error) {
+func retireProfile(c *cobra.Command, name, moveTo, newLog string, ops retireOps) (_ *retireResult, pluginLog *Profile, err error) {
+	if ops.clock == nil {
+		ops.clock = func() time.Time { return time.Now().UTC() }
+	}
+	if ops.rename == nil {
+		ops.rename = os.Rename
+	}
+	if ops.remove == nil {
+		ops.remove = os.Remove
+	}
+	if ops.replace == nil {
+		ops.replace = func(p Profile) error { return SaveProfile(p, true) }
+	}
 	// Held until the old file is removed: a change saved to it after the
 	// read below would be lost with it.
 	releaseProfiles, err := LockProfiles()
@@ -223,7 +232,7 @@ func retireProfile(c *cobra.Command, name, moveTo, newLog string) (_ *retireResu
 	if err != nil {
 		return nil, nil, err
 	}
-	retired, err := retiredName(name)
+	retired, err := retiredName(name, ops.clock)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -279,22 +288,22 @@ func retireProfile(c *cobra.Command, name, moveTo, newLog string) (_ *retireResu
 	}
 	undo := func(cause error) (*retireResult, *Profile, error) {
 		if path, e := ProfilePath(retired); e == nil {
-			cause = errors.Join(cause, retireRemove(path))
+			cause = errors.Join(cause, ops.remove(path))
 		}
 		return nil, nil, cause
 	}
 	if moveTo != "" {
-		if err = retireRename(data, moveTo); err != nil {
+		if err = ops.rename(data, moveTo); err != nil {
 			if errors.Is(err, syscall.EXDEV) {
 				err = InputError("--move-data must stay on the data directory's filesystem; nothing was changed")
 			}
 			return undo(err)
 		}
 	}
-	last := func() error { return retireRemove(oldPath) }
+	last := func() error { return ops.remove(oldPath) }
 	if newLog != "" {
 		last = func() error {
-			err := retireReplace(next)
+			err := ops.replace(next)
 			if err == nil {
 				return nil
 			}
@@ -315,7 +324,7 @@ func retireProfile(c *cobra.Command, name, moveTo, newLog string) (_ *retireResu
 			return nil, nil, HintActions(errRetireUnfinished, text+"Check each with `capsulectl profile show NAME`", actionProfileShow)
 		}
 		if moveTo != "" {
-			if back := retireRename(moveTo, data); back != nil {
+			if back := ops.rename(moveTo, data); back != nil {
 				// The data stays moved, and the retired profile is the only
 				// file that points at it: keep it.
 				return nil, nil, errors.Join(err, back, Hint(ErrConflict, fmt.Sprintf(
@@ -384,8 +393,8 @@ func syncPath(path string) error {
 }
 
 // retiredName is the first free NAME-retired-YYYYMMDD[-N] for name.
-func retiredName(name string) (string, error) {
-	base := name + "-retired-" + retireClock().Format("20060102")
+func retiredName(name string, clock func() time.Time) (string, error) {
+	base := name + "-retired-" + clock().Format("20060102")
 	for n := 1; n < 100; n++ {
 		candidate := base
 		if n > 1 {
@@ -448,31 +457,18 @@ func checkDataMove(p Profile, moveTo string) (string, error) {
 // the store open: refused. A log a plugin keeps has locks of its own, which the
 // core does not know.
 func holdJSONLStore(p Profile) (func() error, error) {
-	release := func() error { return nil }
 	if p.Type != "jsonl" || p.HasPluginLog() {
-		return release, nil
+		return func() error { return nil }, nil
 	}
-	var held []*os.File
-	release = func() error {
-		var errs []error
-		for _, f := range held {
-			errs = append(errs, syscall.Flock(int(f.Fd()), syscall.LOCK_UN), f.Close())
-		}
-		return errors.Join(errs...)
+	f, err := os.Open(filepath.Join(p.Connection.Database, JSONLLogFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return func() error { return nil }, nil
 	}
-	for _, journal := range []string{filepath.Join(p.Connection.Database, JSONLLogFile)} {
-		f, err := os.Open(journal)
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return nil, errors.Join(err, release())
-		}
-		if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-			err = errors.Join(f.Close(), release())
-			return nil, errors.Join(err, Hint(ErrConflict, "profile "+p.Name+"'s store is in use by a running capsulectl command; retire it when that has finished"))
-		}
-		held = append(held, f)
+	if err != nil {
+		return nil, err
 	}
-	return release, nil
+	if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		return nil, errors.Join(f.Close(), Hint(ErrConflict, "profile "+p.Name+"'s store is in use by a running capsulectl command; retire it when that has finished"))
+	}
+	return func() error { return errors.Join(syscall.Flock(int(f.Fd()), syscall.LOCK_UN), f.Close()) }, nil
 }

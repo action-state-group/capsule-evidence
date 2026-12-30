@@ -449,16 +449,13 @@ func guardLedger(root *cobra.Command) {
 	walk(root, nil)
 }
 
-// ledgerPage is the CLL page size a ledger is verified with; tests shrink it.
-var ledgerPage = cll.MaxScanLimit
-
-// ledgerBoundTaken runs once the bound is read; a test writes there.
-var ledgerBoundTaken = func() {}
-
 // verifyLedger grades every position up to one bound by its record class.
 // Only a broken binding fails; what nothing here can judge could not be
 // checked, so an unsigned entry never reads as tampering.
-func verifyLedger(c *cobra.Command, p Profile) (err error) {
+func verifyLedger(c *cobra.Command, p Profile, pageSize int, boundTaken func()) (err error) {
+	if pageSize <= 0 {
+		pageSize = cll.MaxScanLimit
+	}
 	ctx := c.Context()
 	t, err := OpenTarget(ctx, p, UseRead)
 	if err != nil {
@@ -479,7 +476,9 @@ func verifyLedger(c *cobra.Command, p Profile) (err error) {
 	if err != nil {
 		return err
 	}
-	ledgerBoundTaken()
+	if boundTaken != nil {
+		boundTaken()
+	}
 	keys, cose, err := profileTrust(p)
 	if err != nil {
 		return err
@@ -501,7 +500,7 @@ func verifyLedger(c *cobra.Command, p Profile) (err error) {
 	var page []cll.Entry
 	for position < bound {
 		if len(page) == 0 {
-			if page, err = t.Log.ScanEntries(ctx, position, ledgerPage); err != nil {
+			if page, err = t.Log.ScanEntries(ctx, position, pageSize); err != nil {
 				return err
 			}
 		}
