@@ -1190,7 +1190,7 @@ func alsoOpened(value map[string]interface{}) ([]string, error) { //nolint:antis
 func openedNotice(opened []string, onStore, link bool) string {
 	said := "Also opened the contents of records other than the one you asked for: " + terminalSafe(strings.Join(opened, ", ")) + ". "
 	if onStore {
-		return said + "A --log store profile cannot open only one record that cites others: --closure-depth must be at least 1."
+		return said + "A --log store profile cannot open only one record that cites others: --closure-depth must be at least 1. Read what it opened before you send it."
 	}
 	again := "run it again with --closure-depth 0 (with a new --out or --html path) and send that file instead."
 	if link {
