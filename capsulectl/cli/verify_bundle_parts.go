@@ -49,6 +49,9 @@ var partPlugins = map[string]string{
 	"x-deal-seller/v0":            dealPlugin,
 	"x-history-selection/v0":      dealPlugin,
 	"x-cadence-witness/v0":        dealPlugin,
+	// A History card's block, and the receipt for its checkpoint beside it.
+	"x-standard-history/v0":                dealPlugin,
+	"x-standard-history-anchor-witness/v0": dealPlugin,
 }
 
 // subjectSuffix ends the kind of an extension saying what a file holds about a
@@ -310,7 +313,7 @@ func forwardVerify(c *cobra.Command, info pluginInfo, path string, raw []byte, c
 	c.SetOut(&out)
 	c.SetErr(&errOut)
 	args := pluginVerifyArgs(c, snapshot)
-	runErr := execPluginAs(c, info, args, profileInArgs(args), forwardedEnv+"=1")
+	runErr := execPluginAs(c, info, args, profileInArgs(args), pluginExecOps{}, forwardedEnv+"=1")
 	c.SetOut(stdout)
 	c.SetErr(stderr)
 	if _, err := io.WriteString(stderr, strings.ReplaceAll(errOut.String(), snapshot, path)); err != nil {

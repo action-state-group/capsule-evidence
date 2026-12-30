@@ -124,6 +124,32 @@ func TestVerifyBundlePassesThePluginsFailureOn(t *testing.T) {
 	assert.Equal(t, `{"verdict":"INVALID","voice":"report","say":"changed"}`+"\n", out)
 }
 
+// A History card's block is the plugin's to check: a changed one fails there
+// and the file is INVALID; an unchanged one the plugin reads in part, so the
+// file is never a whole pass.
+func TestVerifyBundleHandsAHistoryCardOn(t *testing.T) {
+	const block = "x-standard-history/v0"
+	const receipt = "x-standard-history-anchor-witness/v0"
+	for name, c := range map[string]struct {
+		report  string
+		exit    int
+		verdict string
+		want    int
+	}{
+		"changed":   {`{"verdict":"INVALID","spec_version":"capsule-cli-result/v1","extensions":[{"kind":"` + block + `","status":"fail","read_by":"capsulectl-deal","checked_parts":[]}]}`, 1, "INVALID", 1},
+		"unchanged": {`{"verdict":"VALID","spec_version":"capsule-cli-result/v1","extensions":[{"kind":"` + block + `","status":"uninterpreted","read_by":"capsulectl-deal","checked_parts":[]},{"kind":"` + receipt + `","status":"uninterpreted"}]}`, 0, "INCOMPLETE", 11},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := dealFile(t, block, receipt)
+			seen := answeringDeal(t, c.report, c.exit)
+			code, out, errOut := runCapsulectl(t, "verify", "--bundle", path)
+			require.Equal(t, c.want, code, out+errOut)
+			assert.FileExists(t, filepath.Join(seen, "args"), "the plugin was asked")
+			assert.Equal(t, c.verdict, decodeResult(t, out)["verdict"])
+		})
+	}
+}
+
 // Without the plugin, or for a kind no plugin reads, the core says what it
 // checked and how to check the rest; nothing the file says runs a program.
 func TestVerifyBundleChecksInPartWithoutThePlugin(t *testing.T) {
