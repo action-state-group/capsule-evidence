@@ -51,9 +51,10 @@ func NewMLDSA87SigningIdentity(privateKey *mldsa.PrivateKey) (SigningIdentity, e
 	return newMLDSASigningIdentity(AlgorithmMLDSA87, privateKey)
 }
 
-// WithCNSA2 returns a copy of an ML-DSA-87 identity under the CNSA 2.0 profile:
-// its envelope kid is the SHA-384 COSE Key Thumbprint of the key. The profile is
-// chosen per identity, so one key can appear under two kid values.
+// WithCNSA2 returns a copy of an ML-DSA-87 identity whose envelope kid is the
+// SHA-384 COSE Key Thumbprint of the key, as the CNSA 2.0 profile asks. Capsule
+// ids and other digests stay SHA-256, so what it signs is not a CNSA 2.0 profile
+// record. It is chosen per identity, so one key can appear under two kid values.
 func (i SigningIdentity) WithCNSA2() (SigningIdentity, error) {
 	if i.signer == nil || i.algorithm != AlgorithmMLDSA87 {
 		return SigningIdentity{}, fmt.Errorf("the CNSA 2.0 profile needs an ML-DSA-87 signing identity")

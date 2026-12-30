@@ -58,17 +58,19 @@ describe.skipIf(!enabled)("postgres", () => {
   beforeAll(async () => {
     const external = process.env.ARTIFACT_POSTGRES_URL;
     if (external === undefined) {
-      container = await new PostgreSqlContainer("postgres:17").start();
+      container = await new PostgreSqlContainer("postgres:17")
+        .withStartupTimeout(180_000)
+        .start();
       server = `postgresql://${container.getUsername()}:${container.getPassword()}@${container.getHost()}:${container.getPort()}`;
     } else server = external.replace(/\/$/u, "");
     admin = new pg.Pool({ connectionString: `${server}/postgres` });
-  }, 180_000);
+  }, 240_000);
   afterAll(async () => {
     for (const pool of pools) await pool.end();
     for (const name of databases) await admin.query(`DROP DATABASE ${name}`);
     await admin?.end();
     await container?.stop();
-  }, 60_000);
+  }, 180_000);
 
   // A new, empty database of this run's own.
   async function database(options = ""): Promise<pg.Pool> {

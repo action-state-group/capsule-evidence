@@ -4,11 +4,14 @@ class its content supports (``docs/ledger.md``), so that a reader rebuilds the
 same line."""
 from __future__ import annotations
 
+import contextvars
 import json
 import os
 import warnings
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from typing import TypeVar
 
+from ._locator import is_url
 from .artifact.record import (
     CAPSULE,
     ENTRY,
@@ -24,9 +27,11 @@ from .artifact.record import (
     verify,
 )
 from .keys import checked_keys, failure_detail, verify_producer
-from .sql_ledger import Appended
+from .sql_ledger import Appended, Moved
 
-__all__ = ["record_for", "write"]
+T = TypeVar("T")
+
+__all__ = ["at_next_position", "record_for", "write"]
 
 
 def record_for(line: dict, *, keys: Iterable[bytes] = ()) -> Record:
@@ -126,9 +131,56 @@ def write(locator: str | os.PathLike, line: dict, *, keys: Iterable[bytes] = ())
 
     keys = tuple(keys)
     record = _readable(record_for(line, keys=keys), keys)
+    expected = _only_at.get()
+    at = None
+    if expected is not None and expected[0] == _spelled(locator):
+        if not expected[2](line):
+            # A signer that writes here would take the position the reading
+            # decided on, every time it signs.
+            raise OSError("nothing else is written to a ledger between a hold's reading and its record")
+        at = expected[1]
     with open_for_read(locator, keys=keys) as ledger:  # provisions nothing
-        return ledger.append(record)
+        appended = ledger.append(record, at=at)
+    if at is not None:
+        _only_at.set(None)  # the deciding record is in: what follows is free
+    return appended
 
+
+def _spelled(locator: str | os.PathLike) -> str:
+    """One spelling per ledger: ``./ledger/`` is ``ledger``."""
+    return os.fspath(locator) if is_url(locator) else os.path.realpath(locator)
+
+
+#: The ledger and position the next append of this context must take.
+_only_at: contextvars.ContextVar[tuple[str, int, Callable[[dict], bool]] | None] = contextvars.ContextVar("only_at", default=None)
+
+
+def at_next_position(
+    locator: str | os.PathLike, work: Callable[[], T], decides: Callable[[dict], bool],
+) -> T:
+    """Runs ``work``, which reads the ledger, decides and appends one record
+    (the line ``decides`` picks out),
+    so that the record lands only right after what was read: when another
+    record lands first the append writes nothing and ``work`` runs again.
+    A ledger that is not a SQL ledger runs ``work`` once, under its lock."""
+    from .sql_ledger_read import is_sql_ledger, open_for_read
+
+    if not (is_url(locator) or is_sql_ledger(locator)):
+        return work()
+    for _ in range(_TRIES):
+        with open_for_read(locator) as ledger:
+            position = ledger.count() + 1
+        token = _only_at.set((_spelled(locator), position, decides))
+        try:
+            return work()
+        except Moved:
+            continue
+        finally:
+            _only_at.reset(token)
+    raise OSError(f"the ledger moved under each of {_TRIES} attempts; nothing is written")
+
+
+_TRIES = 50
 
 def _readable(record: Record, keys: tuple = ()) -> Record:
     """``record``, unless a reader would report its position as unreadable

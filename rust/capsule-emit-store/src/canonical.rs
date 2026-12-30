@@ -24,6 +24,8 @@ pub enum JcsError {
     UnsafeInteger(i128),
     #[error("value is not JSON-serializable here")]
     NotSerializable,
+    #[error("this record declares digest_alg; a SHA-256 record leaves it out, so its writer must seal new records without it")]
+    UnsupportedDigestAlg,
 }
 
 /// Absent-field normalization (§2): remove members whose value is null, an empty
@@ -91,6 +93,10 @@ pub const LOCAL_ONLY_FIELDS: &[&str] = &["signature", "key_id"];
 /// gating, which is a verifier's job, not the digest primitive's).
 pub fn compute_capsule_id(capsule: &Value) -> Result<String, JcsError> {
     let obj = capsule.as_object().ok_or(JcsError::NotSerializable)?;
+    // Only SHA-256 is computed here, so no other declaration can be checked.
+    if obj.contains_key("digest_alg") {
+        return Err(JcsError::UnsupportedDigestAlg);
+    }
     let mut canonical = Map::new();
     for (k, v) in obj {
         if k != "capsule_id" && !LOCAL_ONLY_FIELDS.contains(&k.as_str()) {
@@ -104,6 +110,15 @@ pub fn compute_capsule_id(capsule: &Value) -> Result<String, JcsError> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_declared_digest_alg_has_no_capsule_id() {
+        let capsule = serde_json::json!({"digest_alg": "SHA-384", "record_type": "x"});
+        assert!(matches!(
+            compute_capsule_id(&capsule),
+            Err(JcsError::UnsupportedDigestAlg)
+        ));
+    }
 
     #[test]
     fn normalize_drops_null_and_empty() {

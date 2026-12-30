@@ -32,11 +32,10 @@ class Action:
     fields (never floats). ``target`` is an optional free-form discriminator
     (e.g. a counterparty or recipient reference) carried through to the
     sealed capsule's payload for audit purposes. ``expires_at`` is an
-    optional ISO-8601 deadline the caller intends this reservation to lapse
-    by — recorded on the reserve capsule (``holds/capsules.py``) purely so
-    an auditor can tell whether a later ``expire()`` call was timely or
-    arbitrary; the engine never reads or enforces it itself (expiry stays
-    caller-invoked, per ``HoldEngine.expire``'s own docstring).
+    optional RFC 3339 deadline, recorded on the reserve capsule
+    (``holds/capsules.py``). Once it has passed, an approval of the hold is
+    refused (a reconcile or release is not: it records what happened). The
+    amount counts until one of those records its end.
     """
 
     verb: str

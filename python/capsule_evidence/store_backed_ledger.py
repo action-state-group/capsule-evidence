@@ -80,6 +80,7 @@ from .artifact.record import (
     prepare,
     verify,
 )
+from .canonicalization import DIGEST_ALG_REFUSAL
 from .keys import checked_keys, cose_keys, failure_detail, producer_key_id, verify_producer
 
 __all__ = [
@@ -322,6 +323,12 @@ def compute_record_id(record: dict) -> str:
 
 
 def _recompute(line_no: int, record: dict, stored: str) -> None:
+    if "digest_alg" in record:
+        # The only digest computed here is SHA-256.
+        raise CapsuleIdMismatchError(
+            f"ledger line {line_no}: {DIGEST_ALG_REFUSAL}",
+            line=line_no, capsule_id=stored,
+        )
     try:
         recomputed = compute_record_id(record)
     except (ValueError, TypeError) as exc:

@@ -112,22 +112,20 @@ def test_over_tolerance_mutant_neutralizing_tolerance_flips_to_full_reconcile(tm
     assert (mutant.capsule.get("action_id") or "").startswith("hold.reconcile/")
 
 
-# -- reconcile after expiry: denied, citing re-evaluation --------------------
+# -- reconcile after expiry: taken, and counted ------------------------------
 
 
-def test_reconcile_after_expiry_denied_citing_fresh_evaluation(tmp_path):
+def test_reconcile_after_expiry_is_accepted_and_counted(tmp_path):
     ledger_path = tmp_path / "ledger.jsonl"
     engine = _engine(ledger_path)
     reserve = engine.evaluate_and_reserve(_action(amount_minor=1_000_000, target="acct-1"))
     reserve_id = reserve.capsule["capsule_id"]
     engine.expire(reserve_id, reason="ttl elapsed")
 
-    from capsule_evidence.holds.errors import RECONCILE_AFTER_EXPIRY
-
-    attempt = engine.reconcile(reserve_id, executed_amount_minor=1_000_000)
-    assert attempt.outcome == "deny"
-    assert attempt.reason_code == RECONCILE_AFTER_EXPIRY
-    assert "evaluate_and_reserve" in attempt.reason
+    late = engine.reconcile(reserve_id, executed_amount_minor=1_000_000)
+    assert late.outcome == "allow"
+    assert late.capsule["asg_payload"]["arrived_after_expiry"] is True
+    assert _aggregate(ledger_path) == 1_000_000
 
 
 # -- fold semantics: planned while held, executed once reconciled ------------

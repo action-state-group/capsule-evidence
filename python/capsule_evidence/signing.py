@@ -260,8 +260,10 @@ class LocalKeypairSigner:
     ``algorithm`` (``"ML-DSA-65"``, ``"ML-DSA-87"`` or ``"EdDSA"``) chooses
     the key to generate; omitted, a new key is ML-DSA-65. An existing key file
     decides the algorithm, and asking for a different one raises.
-    ``cnsa2=True`` selects the CNSA 2.0 profile (ML-DSA-87 only), whose
-    ``kid`` is the SHA-384 thumbprint. It is not stored in the key file, so
+    ``cnsa2=True`` (ML-DSA-87 only) takes one thing from the CNSA 2.0 profile:
+    the ``kid`` is the SHA-384 thumbprint. The ``capsule_id`` and every other
+    digest stay SHA-256 and the record declares no ``digest_alg``, so it is
+    not a CNSA 2.0 profile record. ``cnsa2`` is not stored in the key file, so
     pass it each time the key is loaded: ``signing_key_path=`` and
     ``CAPSULE_SIGNING_KEY_PATH`` load a key without it, so a CNSA 2.0
     producer passes ``signer=``. Because the profile is chosen per load, one

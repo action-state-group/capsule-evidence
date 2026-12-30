@@ -39,7 +39,7 @@ impl MlDsaSigningKey {
         Self::generate_for(cosekey::ALG_MLDSA65)
     }
 
-    /// A new ML-DSA-87 key. See [`Self::with_cnsa2`] for the CNSA 2.0 profile.
+    /// A new ML-DSA-87 key. See [`Self::with_cnsa2`] for the SHA-384 `kid`.
     pub fn generate_87() -> Result<Self, KeyError> {
         Self::generate_for(cosekey::ALG_MLDSA87)
     }
@@ -75,8 +75,9 @@ impl MlDsaSigningKey {
         })
     }
 
-    /// This ML-DSA-87 key under the CNSA 2.0 profile: its envelope `kid`, and
-    /// so its `key_id`, is the SHA-384 COSE Key Thumbprint. The profile is a
+    /// This ML-DSA-87 key with the CNSA 2.0 profile's `kid`: its envelope `kid`,
+    /// and so its `key_id`, is the SHA-384 COSE Key Thumbprint. Capsule ids stay
+    /// SHA-256, so the record is not a CNSA 2.0 profile record. It is a
     /// choice per use, not part of the key, so one key can appear under two
     /// `key_id` values (as in Go's `WithCNSA2`).
     pub fn with_cnsa2(mut self) -> Result<Self, KeyError> {

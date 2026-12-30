@@ -33,6 +33,14 @@ class UnsupportedCanonicalizationError(ValueError):
     """The declared algorithm cannot be recomputed from a capsule object."""
 
 
+#: What a person reads when a record declares ``digest_alg``. Removing the member
+#: would change a sealed record's id, so the advice is to the writer.
+DIGEST_ALG_REFUSAL = (
+    "this record declares digest_alg; a SHA-256 record leaves it out, "
+    "so its writer must seal new records without it"
+)
+
+
 def canonical_capsule_bytes(record: dict[str, Any]) -> bytes:
     """Return the canonical Capsule ID preimage of ``record``.
 
@@ -48,6 +56,9 @@ def canonical_capsule_bytes(record: dict[str, Any]) -> bytes:
         raise UnsupportedCanonicalizationError(
             f"cannot compute capsule_id with canonicalization_id {declared!r}"
         )
+    if "digest_alg" in record:
+        # Only SHA-256 is computed here, so no other declaration can be checked.
+        raise UnsupportedCanonicalizationError(DIGEST_ALG_REFUSAL)
     return jcs({
         key: value
         for key, value in record.items()

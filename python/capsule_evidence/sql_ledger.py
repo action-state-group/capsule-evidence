@@ -542,6 +542,12 @@ def _open_log(
     return backend.open(locator, name, validate=False)
 
 
+class Moved(Exception):
+    """Another record took the position an append was to take. Not an
+    ``OSError`` or a ``SqlLedgerError``: it is for the reader that decided, to
+    read again."""
+
+
 class SqlLedger:
     """A ledger opened with :meth:`open`. One instance may be shared by the
     threads of a process; every process opens its own."""
@@ -978,11 +984,12 @@ class SqlLedger:
 
     # -- append and read -----------------------------------------------------------
 
-    def append(self, record: Record) -> Appended:
+    def append(self, record: Record, *, at: int | None = None) -> Appended:
         """Appends the id to the log and puts the record, in one transaction.
         The identical record again succeeds with ``inserted`` false; another
         record under the id is ``ConflictError`` and writes nothing. After a
-        lost connection, append the same record again."""
+        lost connection, append the same record again. With ``at`` a new record
+        must take that position, else :class:`Moved` and nothing is written."""
         if not valid_id(record.capsule_id):
             raise InvalidError("capsule id")
         record = self._with_producer_key(record)
@@ -990,6 +997,8 @@ class SqlLedger:
         def work(transaction: Any) -> Appended:
             # The log first: its lock orders writers.
             result = transaction.append(AppendInput(bytes.fromhex(record.capsule_id), _now()))
+            if at is not None and result.outcome == INSERTED and result.entry.seq != at:
+                raise Moved()
             self._records.put_tx(transaction.connection, record)
             return Appended(result.entry.seq, result.outcome == INSERTED)
 

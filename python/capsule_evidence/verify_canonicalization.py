@@ -77,7 +77,7 @@ class CanonicalizationVerdict(str, Enum):
 
     NON_CONFORMING = "non_conforming"
     """Structural error (missing ``capsule_id`` field, absent or null
-    ``canonicalization_id``, or unexpected exception).
+    ``canonicalization_id``, a declared ``digest_alg``, or unexpected exception).
     The record cannot be evaluated.
     """
 
