@@ -198,7 +198,7 @@ func verifyRecordCapsule(c *cobra.Command, p Profile, r artifact.Record) error {
 	if unresolvedKey(verr) {
 		if err := Output(c, map[string]string{
 			"shape": capsuleShapeRecord, "capsule_identity": "passed",
-			"producer_signature": "not_performed: " + unresolvedKeyReport(p, map[string]any{"signature": hex.EncodeToString(r.ProducerEnvelope)}),
+			"producer_signature": "not_performed: " + unresolvedSignatureReport(p, hex.EncodeToString(r.ProducerEnvelope)),
 			"producer_trust":     "not_performed", "artifacts": "not_performed",
 			"cll_inclusion": "not_performed", "business_truth": "not_performed",
 		}); err != nil {
@@ -272,7 +272,12 @@ func unresolvedKey(err error) bool {
 // unresolvedKeyReport says why a signature under an unresolved key was not
 // checked, and the command that adds the key.
 func unresolvedKeyReport(p Profile, capsule map[string]any) string {
-	report := "no trusted COSE_Key matches the signature's kid " + envelopeKID(capsule) +
+	signature, _ := capsule["signature"].(string)
+	return unresolvedSignatureReport(p, signature)
+}
+
+func unresolvedSignatureReport(p Profile, signature string) string {
+	report := "no trusted COSE_Key matches the signature's kid " + envelopeKID(signature) +
 		", so the signature was not checked; add the producer's key with capsulectl profile update --profile " + p.Name + " --trusted-cose-key <hex COSE_Key>"
 	if len(p.TrustedCOSEKeys) > 0 {
 		report += " (the flag sets the whole list: repeat it for each key already listed)"
@@ -282,8 +287,7 @@ func unresolvedKeyReport(p Profile, capsule map[string]any) string {
 
 // envelopeKID is the hex of the key the capsule's envelope names, for the
 // report of a signature whose key was not resolved.
-func envelopeKID(capsule map[string]any) string {
-	signature, _ := capsule["signature"].(string)
+func envelopeKID(signature string) string {
 	data, _ := hex.DecodeString(signature)
 	return hex.EncodeToString(envelope.ProtectedKID(data))
 }

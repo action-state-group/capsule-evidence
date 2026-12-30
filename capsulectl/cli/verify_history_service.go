@@ -48,13 +48,6 @@ func historyEvalError(err error) error {
 	return err
 }
 
-func decodeDefinition(raw json.RawMessage) (any, error) {
-	if len(raw) == 0 {
-		return nil, errors.New("the file holds no definition")
-	}
-	return evidencerequest.DecodeJSON(raw)
-}
-
 // verifyInferenceHistory evaluates an inference-service-history answer
 // (ISH §8) of any revision: the exchange under the interop profile and the History
 // properties of the answer against the definition. The log, witness and
@@ -72,7 +65,10 @@ func verifyInferenceHistory(c *cobra.Command, raw []byte, holderKeys []string) (
 	if err := json.Unmarshal(raw, &f); err != nil {
 		return r, InputError("--history is not an " + id + " file {history, definition, request, reply}: " + err.Error())
 	}
-	def, err := decodeDefinition(f.Definition)
+	if len(f.Definition) == 0 {
+		return r, InputError("--history definition: the file holds no definition")
+	}
+	def, err := evidencerequest.DecodeJSON(f.Definition)
 	if err != nil {
 		return r, InputError("--history definition: " + err.Error())
 	}
@@ -107,7 +103,7 @@ func verifyInferenceHistory(c *cobra.Command, raw []byte, holderKeys []string) (
 			r.Reason += fmt.Sprintf(" (a refusal: %v)", res.Exchange.Reason)
 		}
 	} else {
-		r.Detail = snakeKeys(map[string]any{"coverage": res.Coverage, "witness": res.Witness, "exchanges": res.Exchanges}).(map[string]any)
+		setSnakeDetail(&r, map[string]any{"coverage": res.Coverage, "witness": res.Witness, "exchanges": res.Exchanges})
 		// The definition is the file's, not the reader's: nothing ties it to the
 		// one the reader holds, so its digest is shown to compare.
 		var plain any
@@ -221,7 +217,7 @@ func verifyOutcomeHistory(c *cobra.Command, raw []byte, holderKeys []string) (Fr
 		}
 	}
 	r.Findings = append(r.Findings, notPassing("history", res.Properties)...)
-	r.Detail = snakeKeys(map[string]any{"exchanges": exchanges, "claims": res.Claims, "requirements": res.Requirements, "deal_commitment_opening": res.Openings}).(map[string]any)
+	setSnakeDetail(&r, map[string]any{"exchanges": exchanges, "claims": res.Claims, "requirements": res.Requirements, "deal_commitment_opening": res.Openings})
 	r.Verdict = acceptedVerdict(res.Accepted)
 	return r, nil
 }
@@ -264,20 +260,17 @@ func notPassing(scope string, statuses map[string]string) []string {
 
 var camelBoundary = regexp.MustCompile(`([a-z0-9])([A-Z])`)
 
-// snakeKeys round-trips a report fragment through JSON and writes its
-// member names snake_case, as the rest of capsule-cli-result/v1 does: AAC's
-// result structs carry no json tags and their Go field names are not our
-// contract.
-func snakeKeys(v any) any {
-	data, err := json.Marshal(v)
-	if err != nil {
-		return v
-	}
+// setSnakeDetail round-trips a report fragment through JSON and writes its
+// member names snake_case into r.Detail, as the rest of capsule-cli-result/v1
+// does: AAC's result structs carry no json tags and their Go field names are
+// not our contract.
+func setSnakeDetail(r *FrameReport, v any) {
 	var out any
-	if json.Unmarshal(data, &out) != nil {
-		return v
+	if data, err := json.Marshal(v); err == nil && json.Unmarshal(data, &out) == nil {
+		r.Detail, _ = snake(out).(map[string]any)
+		return
 	}
-	return snake(out)
+	r.Detail, _ = v.(map[string]any)
 }
 
 func snake(v any) any {
