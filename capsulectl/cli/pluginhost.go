@@ -239,6 +239,10 @@ func ForwardToPlugin(c *cobra.Command, name string, args []string) error {
 // named instead of scanned out of args.
 func forwardToPluginAs(c *cobra.Command, name string, args []string, profile string, extraEnv ...string) error {
 	plugins, refused := discoverPluginFor(name)
+	plugins, refused, err := healForDispatch(c, name, plugins, refused)
+	if err != nil {
+		return err
+	}
 	for _, info := range plugins {
 		if info.Name == name {
 			return execPluginAs(c, info, args, profile, pluginExecOps{}, extraEnv...)
@@ -249,6 +253,10 @@ func forwardToPluginAs(c *cobra.Command, name string, args []string, profile str
 
 // forwardDiscovered is ForwardToPlugin over one discovery's result.
 func forwardDiscovered(c *cobra.Command, name string, args []string, plugins []pluginInfo, refused []refusedPlugin) error {
+	plugins, refused, err := healForDispatch(c, name, plugins, refused)
+	if err != nil {
+		return err
+	}
 	for _, info := range plugins {
 		if info.Name == name {
 			return execPlugin(c, info, args)
@@ -375,8 +383,23 @@ func refusedPluginPlaceholder(name string, refused []refusedPlugin) *cobra.Comma
 		Use:                name,
 		Short:              "(plugin capsulectl-" + name + ", refused: see capsulectl plugin ls)",
 		DisableFlagParsing: true,
-		RunE: func(*cobra.Command, []string) error {
-			return refusedPluginError(name, refused)
+		RunE: func(c *cobra.Command, args []string) error {
+			plugins, still, err := healForDispatch(c, name, nil, refused)
+			if err != nil {
+				return err
+			}
+			for _, info := range plugins {
+				if info.Name != name {
+					continue
+				}
+				// guardLedger saw no plugin annotation on this placeholder.
+				profile := profileInArgs(args)
+				if p, err := LoadProfile(profile); profile != "" && !info.LedgerOffline && err == nil && p.Type == LedgerProfileType {
+					return ledgerRefusal("error.ledger.plugin")
+				}
+				return execPluginAs(c, info, args, profile, pluginExecOps{})
+			}
+			return refusedPluginError(name, still)
 		},
 	}
 }

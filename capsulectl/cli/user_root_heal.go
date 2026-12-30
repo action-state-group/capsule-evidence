@@ -82,6 +82,10 @@ func healProblems(home string, problems []unsafePathProblem, reason string) user
 	refuse := func(why string) userRootHeal {
 		return userRootHeal{State: "refused", Error: newAncestryError("the plugin root "+userPluginRoot(home), problems).Error() + "; not healed: " + why, why: why}
 	}
+	// The person's saved no stops every heal (capsule-evidence#1631).
+	if folder, denied := deniedFolder(problems); denied {
+		return refuse(saidNo(folder))
+	}
 	realHome, err := filepath.EvalSymlinks(home)
 	if err != nil || realHome == string(os.PathSeparator) {
 		return refuse("HOME does not resolve to a directory below /")
@@ -336,6 +340,7 @@ func forwardCadence(c *cobra.Command, args []string) error {
 		return InputError("capsulectl-" + owner + " keeps the log of profile " + name + " but has no checkpoint cadence command")
 	}
 	plugins, refused := discoverPluginFor(owner)
+	failed := false
 	if home, err := os.UserHomeDir(); err == nil && home != "" && userPluginRefused(home, owner, plugins, refused) {
 		h := healUserRoot(home)
 		if len(h.ChmodGoW)+len(h.Failed) > 0 {
@@ -351,11 +356,17 @@ func forwardCadence(c *cobra.Command, args []string) error {
 		}
 		// Discover again unless nothing could have changed: a concurrent
 		// run may have healed the chain since (healUserRoot says ok).
-		if h.State != "absent" && !(h.State == "refused" && len(h.ChmodGoW) == 0) {
+		// Never after a failed chmod: dispatch would heal a second time.
+		failed = len(h.Failed) > 0
+		if !failed && h.State != "absent" && !(h.State == "refused" && len(h.ChmodGoW) == 0) {
 			plugins, refused = discoverPluginFor(owner)
 		}
 	}
-	err = forwardDiscovered(c, owner, append(commandPath(c), args...), plugins, refused)
+	if failed {
+		err = missingPluginError(owner, refused)
+	} else {
+		err = forwardDiscovered(c, owner, append(commandPath(c), args...), plugins, refused)
+	}
 	if err == nil {
 		return nil
 	}

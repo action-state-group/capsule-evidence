@@ -1024,7 +1024,7 @@ func pluginGroup(ops pluginInstallOps) *cobra.Command {
 			}
 			return Output(c, out)
 		}}
-	group.AddCommand(ls, pluginInstallCommand(ops), pluginRemoveCommand())
+	group.AddCommand(ls, pluginInstallCommand(ops), pluginRemoveCommand(), pluginFoldersCommand())
 	return group
 }
 

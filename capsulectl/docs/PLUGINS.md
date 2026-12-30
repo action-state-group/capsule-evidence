@@ -274,6 +274,34 @@ and `doctor --install-check` as `user_root`: `ok`, `absent`, `healed` or
 `refused`. A refusal there adds no issue of its own; the plugin check
 fails when the profile's plugin is the one refused.
 
+**The person's answer about these folders.** Before any other plugin command
+the program closes the folders itself only when the person has said yes to each
+one. When the deal plugin, or any other in the per-user root, is refused only
+because folders under the home are writable by others, and every one of them
+has a saved yes, it removes group and other write (under the limits above),
+prints one line per folder changed on stderr, and runs the command:
+
+> Other accounts on this computer could change files in `<folder>` again, so I
+> removed their write access, as you agreed.
+
+A folder with no answer: nothing is changed, and the refusal asks "May I remove
+their write access? Nothing else about them changes.", names every open folder
+and the command that saves the answer, and ends with the usual refusal and fix.
+A saved no: the program stays stopped and says so, and `doctor`, `plugin
+install` and the cadence leave the folders as they are too. When a closing
+fails for any folder, nothing is run.
+
+`capsulectl plugin folders` lists the open folders and the saved answers.
+`--allow DIR` and `--deny DIR` (each repeatable) save the person's answer and
+change no folder; the last answer for a folder wins. Save only what the person
+themselves answered. `--allow` takes only a folder that is the home or inside
+it and owned by the user. The answers are kept in
+`$XDG_CONFIG_HOME/capsule/folder-access.json`, readable by the user alone.
+
+Closing a folder does not show that nothing was changed while it was open. The
+rules-check program is still compared with the one that was set up before it
+runs.
+
 **Install from a file.**
 
 1. Missing directories of the root are created one at a time, 0755.
