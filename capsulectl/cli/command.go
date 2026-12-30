@@ -607,7 +607,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 	root.AddCommand(store)
 	root.AddCommand(sealToFileCommand("seal", "output", "Seal to an explicit private artifact file; no database connection"))
 	// `emit` is a deprecated second name for `seal`, with its own output flag.
-	// It still runs and writes the same output until emitRemovedIn.
+	// It still runs and writes the same output until emitRemovedAfter.
 	root.AddCommand(deprecatedEmitCommand())
 	get := &cobra.Command{Use: "get", Short: "Read the artifact SDK record, not the CLL entry", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) (err error) {
 		p, e := Selected(c)
