@@ -123,6 +123,65 @@ func TestStoreProfilePrintsTheRecordedOutcome(t *testing.T) {
 	}
 }
 
+// A signed refusal whose unsigned detail cannot be read is recorded: the
+// command prints what was recorded, and a second try adds nothing.
+func TestStoreProfilePrintsARefusalWithAnUnreadableDetail(t *testing.T) {
+	const warning = "the refusal's detail is not text"
+	r := newStoreRig(t)
+	key, err := PrivateKey(r.p.Signing)
+	require.NoError(t, err)
+	signer, err := evidencestore.NewEd25519Signer(key)
+	require.NoError(t, err)
+	request := filepath.Join(r.dir, "ask")
+	require.NoError(t, os.WriteFile(request, []byte(`{"subject":{"checkpoints":null},"coverage":{"min_freshness":1}}`), 0o600))
+	records := func() (n int) {
+		require.NoError(t, withStore(t.Context(), r.p, func(s *storeLog) error {
+			all, err := s.book.Query(t.Context(), evidencestore.Filter{})
+			n = len(all)
+			return err
+		}))
+		return n
+	}
+	for _, tc := range []struct {
+		reason, outcome string
+		failure         error
+	}{
+		{evidencestore.ReasonNotAuthorized, evidencestore.OutcomeRefusal, nil},
+		{"made_up", evidencestore.OutcomeRefusalNonconforming, ErrAnswerNotVerified},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			sent := r.run(t, "request", "--request", request, "--responder", "seller", "--output", filepath.Join(r.dir, tc.reason+".request"))
+			refusal, err := evidencestore.Refusal{RequestDigest: sent["request_digest"].(string), Reason: tc.reason, IssuedAt: "2026-12-29T00:00:00Z", KeyID: evidencestore.KeyID(signer)}.Sign(t.Context(), signer)
+			require.NoError(t, err)
+			octets, err := json.Marshal(refusal)
+			require.NoError(t, err)
+			var members map[string]any
+			require.NoError(t, json.Unmarshal(octets, &members))
+			members["detail"] = 7
+			reply := filepath.Join(r.dir, tc.reason+".reply")
+			require.NoError(t, os.WriteFile(reply, []byte(mustJSON(t, members)), 0o600))
+			try := func() (string, error) {
+				return invoke(t, "", "request", "--profile", r.p.Name, "--for", sent["record_id"].(string), "--response", reply, "--responder-key", r.public, "--responder-checkpoint-key", r.public)
+			}
+
+			before := records()
+			out, err := try()
+			require.ErrorIs(t, err, tc.failure, out)
+			got := decodeOut(t, out)
+			assert.Equal(t, tc.outcome, got["outcome"])
+			assert.Equal(t, tc.reason, got["reason"])
+			assert.NotContains(t, got, "detail")
+			assert.Contains(t, out, warning)
+			assert.Equal(t, before+1, records())
+
+			_, err = try()
+			require.ErrorIs(t, err, ErrAnswerNotVerified)
+			require.ErrorContains(t, err, "already recorded")
+			assert.Equal(t, before+1, records(), "a second try adds no record")
+		})
+	}
+}
+
 func decodeOut(t *testing.T, out string) map[string]any {
 	t.Helper()
 	var result map[string]any

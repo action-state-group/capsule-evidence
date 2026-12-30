@@ -6,7 +6,7 @@ toolchain go1.27.5
 
 require (
 	github.com/action-state-group/agent-action-capsule/go v0.40.0
-	github.com/action-state-group/capsule-evidence/go v0.19.0
+	github.com/action-state-group/capsule-evidence/go v0.21.0
 	github.com/action-state-group/checkpointed-local-log/go v0.18.0
 	github.com/btcsuite/btcd/btcec/v2 v2.5.1
 	github.com/fxamacker/cbor/v2 v2.10.0
