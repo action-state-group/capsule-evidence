@@ -24,6 +24,10 @@ A change to how a capsule, a log entry or a checkpoint is built or checked follo
 
 Also in this release, entered under 0.31.0 and the `capsule-evidence` 0.0.24 heading below: the changes to `capsulectl` there made after 0.1.33. Two of them change what a script sees: `verify` says when a pass leaves something open, and a PR capsule cites what it digests with `acted_on`, so new PR capsules get new ids.
 
+### Added (capsulectl): a loosened plugin folder is closed once the person has agreed
+
+When a host makes the folders above the per-user plugins writable by others again, an ordinary plugin command now closes them and runs, once the person has agreed for each of those folders: `capsulectl plugin folders --allow DIR` saves the answer, `--deny DIR` a no, which also stops `doctor`, `plugin install` and the checkpoint cadence from changing them. With no saved answer nothing changes and the refusal asks the question. ([#1631](https://github.com/action-state-group/capsule-evidence/issues/1631))
+
 ### Changed (capsulectl): the library is capsule-evidence/go v0.21.0
 
 `capsulectl` took v0.19.0 before. What a user sees:
