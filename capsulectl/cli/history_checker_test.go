@@ -312,7 +312,7 @@ func TestHistoryCheckerSameLauncherTwiceAndSameNameInTwoRoots(t *testing.T) {
 	checkerPlugin(t, root, "cards", declares(s.token), filepath.Join(t.TempDir(), "a"), answerWith(checkerAnswer(HistoryCheckAccept, map[string]string{"checker_row": "PASS"})))
 	link := filepath.Join(t.TempDir(), "linked")
 	require.NoError(t, os.Symlink(root, link))
-	PresentationRoots = func() []string { return []string{root, link} }
+	trustPresentationsIn(t, root, link)
 	got, err := verifyServed(t, s)
 	require.NoError(t, err, got)
 	assert.Equal(t, "ACCEPTED", got["verdict"])
@@ -321,7 +321,7 @@ func TestHistoryCheckerSameLauncherTwiceAndSameNameInTwoRoots(t *testing.T) {
 	other := t.TempDir()
 	require.NoError(t, os.Chmod(other, 0o755))
 	checkerPlugin(t, other, "cards", declares(s.token), filepath.Join(t.TempDir(), "b"), answerWith(checkerAnswer(HistoryCheckRefuse, nil)))
-	PresentationRoots = func() []string { return []string{root, other} }
+	trustPresentationsIn(t, root, other)
 	got, err = verifyServed(t, s)
 	assert.ErrorIs(t, err, ErrPartial, got)
 }
@@ -718,7 +718,7 @@ func TestHistoryCheckerOfALinkedFolderIsStartedOnce(t *testing.T) {
 	writeLauncher(t, root, "capsulectl-cards", "#!/bin/sh\necho x >> '"+starts+"'\necho '"+meta+"'\n", 0o755)
 	link := filepath.Join(t.TempDir(), "linked")
 	require.NoError(t, os.Symlink(root, link))
-	PresentationRoots = func() []string { return []string{root, link} }
+	trustPresentationsIn(t, root, link)
 	discoverHistoryCheckers(t.Context())
 	raw, err := os.ReadFile(starts)
 	require.NoError(t, err)

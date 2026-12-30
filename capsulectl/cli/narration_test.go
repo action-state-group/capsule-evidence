@@ -468,8 +468,8 @@ func TestTheErrorObjectSpeaksOnlyWhenNothingWasPrinted(t *testing.T) {
 	outputWritten.Store(0)
 	t.Cleanup(func() { outputWritten.Store(0) })
 	phase := ErrorPhase
-	ErrorPhase = func(*cobra.Command) string { return "before" }
-	t.Cleanup(func() { ErrorPhase = phase })
+	ErrorPhase = func(*cobra.Command) string { return "before" } //nolint:antislop // ErrorPhase is the exported variable a plugin sets
+	t.Cleanup(func() { ErrorPhase = phase })                     //nolint:antislop // ErrorPhase is the exported variable a plugin sets
 	cmd := &cobra.Command{Use: "check"}
 	cmd.Flags().String("profile", "", "")
 
@@ -498,7 +498,7 @@ func TestThePhaseAndCauseOfAnErrorPickItsLines(t *testing.T) {
 	cmd := &cobra.Command{Use: "x"}
 	w := BuiltinWording()
 	phase := ErrorPhase
-	t.Cleanup(func() { ErrorPhase = phase })
+	t.Cleanup(func() { ErrorPhase = phase }) //nolint:antislop // ErrorPhase is the exported variable a plugin sets
 	for _, tc := range []struct {
 		phase string
 		err   error
@@ -514,7 +514,7 @@ func TestThePhaseAndCauseOfAnErrorPickItsLines(t *testing.T) {
 		{"other", errors.Join(ErrInput, artifact.ErrUntrustedSigner), "untrusted_signer"},
 		{"other", errors.Join(ErrInput, artifact.ErrUntrustedSigner, errOwnKeyUntrusted), "own_key_untrusted"},
 	} {
-		ErrorPhase = func(*cobra.Command) string { return tc.phase }
+		ErrorPhase = func(*cobra.Command) string { return tc.phase } //nolint:antislop // ErrorPhase is the exported variable a plugin sets
 		obj := errorObject(cmd, tc.err)
 		require.NotNil(t, obj)
 		assert.Equal(t, w.Entries["say.error."+tc.phase]+"\n"+w.Entries["say.error.cause."+tc.cause], obj.Say, tc.cause)

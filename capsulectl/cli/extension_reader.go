@@ -34,11 +34,11 @@ type WitnessReceipt = bundlecore.WitnessReceipt
 // the extensions the core does not read. A nil factory is exactly the core's
 // own assessment. A non-nil error is a reader bug (an entry for a kind the core
 // reads, a read without an entry): the other results must not be used.
-func AssessBundle(value map[string]interface{}, directory *witness.Directory, newReader ExtensionReaderFactory) (verdict, pageVerdict string, report map[string]any, err error) {
+func AssessBundle(value map[string]interface{}, directory *witness.Directory, newReader ExtensionReaderFactory) (verdict, pageVerdict string, report map[string]any, err error) { //nolint:antislop // exported signature kept, plugins call it; it forwards bundlecore's
 	return AssessBundleWithKeys(value, directory, nil, newReader)
 }
 
 // AssessBundleWithKeys: a program imports capsulectl/bundlecheck, the import for checking a bundle.
-func AssessBundleWithKeys(value map[string]interface{}, directory *witness.Directory, keys []cosekey.Key, newReader ExtensionReaderFactory) (verdict, pageVerdict string, report map[string]any, err error) {
+func AssessBundleWithKeys(value map[string]interface{}, directory *witness.Directory, keys []cosekey.Key, newReader ExtensionReaderFactory) (verdict, pageVerdict string, report map[string]any, err error) { //nolint:antislop // exported signature kept, plugins call it; it forwards bundlecore's
 	return bundlecore.AssessBundleWithKeys(value, directory, keys, newReader)
 }
