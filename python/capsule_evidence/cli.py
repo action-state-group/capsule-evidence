@@ -1358,7 +1358,7 @@ def _run_verify(args: argparse.Namespace) -> int:
     if args.bundle_path:
         return _cmd_verify_bundle(args)
     from ._record_class import apart_summary, listed, mark_of
-    from .keys import ledger_public_keys, load_all_public_keys
+    from .keys import ledger_public_keys, load_all_public_keys, public_key_path
     from .otel.block import OTEL_BLOCK_KEY, block_problems
     from .otel_grouping import SpanGroups
     from .signing import _default_key_path
@@ -1394,14 +1394,18 @@ def _run_verify(args: argparse.Namespace) -> int:
         if summary:
             print(summary)
         said = f"verify: {_one_line(_shown(path))} — empty or not found"
-        # A key with no records is not a first run: say which of the two it is (actionstate#4277).
-        key = _default_key_path(path)
-        if key.is_file():
-            said += (
-                f", but a signing key for it is here ({_one_line(_shown(str(key)))}): "
-                "records may have been sealed here before and lost"
-            )
-            args.outcome.error = said
+        # A key with no records may not be a first run: name the file and leave the rest to the person
+        # (actionstate#4277). Not for a database URL (it can carry a password), nor when an entry is
+        # there but could not be read or a checkpoint already says what happened.
+        if not found and not failed and not bookkeeping and "://" not in str(path):
+            key = _default_key_path(path)
+            beside = next((f for f in (key, public_key_path(key)) if f.is_file()), None)
+            if beside is not None:
+                said += (
+                    f", but {_one_line(_shown(str(beside)))} is beside it: "
+                    "records may have been sealed here before and lost"
+                )
+                args.outcome.error = said
         print(said)
         for text in bookkeeping:
             print(text)

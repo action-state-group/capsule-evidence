@@ -149,11 +149,12 @@ def test_a_missing_ledger_keeps_its_line(tmp_path, capsys):
     assert err == ""
 
 
-def test_a_missing_ledger_beside_its_key_says_records_may_be_lost(tmp_path, capsys):
-    (tmp_path / "ledger.signing_key.pem").write_text("not read\n")
+@pytest.mark.parametrize("name", ["ledger.signing_key.pem", "ledger.signing_key.pub.pem"])
+def test_a_missing_ledger_beside_its_key_says_records_may_be_lost(tmp_path, capsys, name):
+    (tmp_path / name).write_text("not read\n")
     assert cli.main(["verify", "--store", str(tmp_path / "ledger")]) == 1
     said, failure = capsys.readouterr().out.strip().splitlines()
-    assert "empty or not found, but a signing key for it is here" in said
+    assert f"{name} is beside it: records may have been sealed here before" in said
     assert json.loads(failure)["error"] == said
 
 
