@@ -190,6 +190,16 @@ func composedOutput(container map[string]interface{}, result *aacbundle.Composed
 		"matches":    result.ComposedDigest.Matches,
 	}
 
+	extensions, _ := container["extensions"].(map[string]interface{})
+	block, _ := extensions[aacbundle.ComposedKind].(map[string]interface{})
+	rawMembers, _ := block["members"].([]interface{})
+	memberByID := make(map[string]map[string]interface{}, len(rawMembers))
+	for _, raw := range rawMembers {
+		member, _ := raw.(map[string]interface{})
+		if id, ok := member["id"].(string); ok && memberByID[id] == nil {
+			memberByID[id] = member
+		}
+	}
 	var verdicts []string
 	served := 0
 	members := make([]map[string]any, 0, len(result.Members))
@@ -203,13 +213,13 @@ func composedOutput(container map[string]interface{}, result *aacbundle.Composed
 			"findings": nonNilStrings(m.Findings),
 		}
 		if m.Bundle != nil {
-			raw, _ := composedMemberBundle(container, m.ID)
+			raw, _ := memberByID[m.ID]["bundle"].(map[string]interface{})
 			report, verdict, _ := assessBundle(raw, *m.Bundle, env)
 			member["bundle"] = report
 			verdicts = append(verdicts, verdict)
 		}
 		if m.ResponseSignature != "" {
-			response, _ := composedMemberBody(container, m.ID, "response")
+			response, _ := memberByID[m.ID]["response"].(map[string]interface{})
 			profile := ResponseProfile(response)
 			member["response_signature"] = map[string]any{"status": m.ResponseSignature, "profile": profile}
 			findings := nonNilStrings(m.Findings)
@@ -218,7 +228,7 @@ func composedOutput(container map[string]interface{}, result *aacbundle.Composed
 				verdicts = append(verdicts, "INVALID")
 			}
 			if profile == InteropResponseProfile {
-				raw, _ := composedMemberBundle(container, m.ID)
+				raw, _ := memberByID[m.ID]["bundle"].(map[string]interface{})
 				if !interopAnchorBound(response, raw) {
 					findings = append(findings, "response_anchor_not_checkpoint")
 					verdicts = append(verdicts, "INVALID")
@@ -239,7 +249,8 @@ func composedOutput(container map[string]interface{}, result *aacbundle.Composed
 			// observer comparison here does), not on the signature alone;
 			// trusted keys are deployment policy and are not pinned here.
 			member["reads_as"] = "INCOMPLETE"
-			key, _ := composedMemberRefusalKey(container, m.ID)
+			refusal, _ := memberByID[m.ID]["refusal"].(map[string]interface{})
+			key, _ := refusal["key_id"].(string)
 			switch {
 			case m.RefusalSignature == aacbundle.RefusalSignatureVerified && key != m.Observer:
 				member["findings"] = append(nonNilStrings(m.Findings), "refusal_key_not_observer")
@@ -256,7 +267,7 @@ func composedOutput(container map[string]interface{}, result *aacbundle.Composed
 			// profiles stays unverified and names none.
 			entry := map[string]any{"status": m.RefusalSignature}
 			profile := WholeRefusalProfile
-			if refusal, ok := composedMemberRefusal(container, m.ID); ok {
+			if refusal, ok := memberByID[m.ID]["refusal"].(map[string]interface{}); ok {
 				profile = RefusalProfile(refusal)
 			}
 			if profile != "" {
@@ -320,36 +331,4 @@ func composedOutput(container map[string]interface{}, result *aacbundle.Composed
 	}
 	out["corroboration"] = corroboration
 	return out, verdicts, served
-}
-
-// composedMemberBundle returns the carried bundle of the member with id.
-func composedMemberBundle(container map[string]interface{}, id string) (map[string]interface{}, bool) {
-	return composedMemberBody(container, id, "bundle")
-}
-
-// composedMemberRefusalKey returns the key_id a member's carried refusal
-// names as its signer.
-func composedMemberRefusalKey(container map[string]interface{}, id string) (string, bool) {
-	refusal, _ := composedMemberRefusal(container, id)
-	key, ok := refusal["key_id"].(string)
-	return key, ok
-}
-
-// composedMemberRefusal returns the carried refusal of member id.
-func composedMemberRefusal(container map[string]interface{}, id string) (map[string]interface{}, bool) {
-	return composedMemberBody(container, id, "refusal")
-}
-
-func composedMemberBody(container map[string]interface{}, id, key string) (map[string]interface{}, bool) {
-	extensions, _ := container["extensions"].(map[string]interface{})
-	block, _ := extensions[aacbundle.ComposedKind].(map[string]interface{})
-	members, _ := block["members"].([]interface{})
-	for _, raw := range members {
-		member, _ := raw.(map[string]interface{})
-		if member["id"] == id {
-			body, ok := member[key].(map[string]interface{})
-			return body, ok
-		}
-	}
-	return nil, false
 }
