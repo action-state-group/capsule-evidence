@@ -24,6 +24,8 @@ var extensionRule = memberRule{
 	pathPrefix: "$.",
 	pattern:    regexp.MustCompile(`^[a-z][a-z0-9_]*$`),
 	nameErr:    "must be lowercase letters, digits and underscores, starting with a letter",
+	// Base-profile top-level names, including ones this library never writes
+	// and the local-only envelope fields that capsule_id derivation strips.
 	base: map[string]bool{
 		"spec_version": true, "format_version": true, "canonicalization_id": true,
 		"capsule_id": true, "action_id": true, "action_type": true, "operator": true,
@@ -39,8 +41,9 @@ var extensionRule = memberRule{
 var computeMemberRule = memberRule{
 	kind:       "compute member",
 	pathPrefix: "$.model_attestation.compute_attestation.",
-	pattern:    regexp.MustCompile(`^[a-z][a-z0-9_]*(-[a-z0-9_]+)*(\.[a-z][a-z0-9_]*(-[a-z0-9_]+)*)*$`),
-	nameErr:    "must be dot-separated lowercase segments of letters, digits and underscores, with single hyphens between them",
+	// Dotted names like `org.agentactioncapsule.otel`, with hyphens only inside segments (`x-judgment-v1`).
+	pattern: regexp.MustCompile(`^[a-z][a-z0-9_]*(-[a-z0-9_]+)*(\.[a-z][a-z0-9_]*(-[a-z0-9_]+)*)*$`),
+	nameErr: "must be dot-separated lowercase segments of letters, digits and underscores, with single hyphens between them",
 	base: map[string]bool{
 		"agent_input_digest": true, "agent_output_digest": true, "runtime": true,
 		"agent_input_commitment": true, "agent_output_commitment": true,
