@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"math/big"
 	"net/url"
+	"slices"
 	"testing"
 	"time"
 
@@ -102,13 +103,20 @@ func TestP16PinFromSignedHistoryExactBytesAndRefusals(t *testing.T) {
 		for _, tc := range []struct {
 			name   string
 			result string
-			want   string
+			want   []string
 		}{
-			{"float with fraction", `{"n":1.5}`, "refusing to export: the workflow result in event 3 is not a digestible JSON value: canonicalize JSON digest input: float at $.n: §5.1 forbids floating-point values in digest-bearing fields; send a decimal value as a string"},
-			{"float without fraction 1.0", `{"n":1.0}`, "refusing to export: the workflow result in event 3 is not a digestible JSON value: canonicalize JSON digest input: float at $.n: §5.1 forbids floating-point values in digest-bearing fields; send a decimal value as a string"},
-			{"integer +2^53", `{"n":9007199254740992}`, "refusing to export: the workflow result in event 3 is not a digestible JSON value: canonicalize JSON digest input: unsafe integer at $.n: outside ±9007199254740991 (§5.1)"},
-			{"duplicate key", `{"a":1,"a":2}`, "refusing to export: the workflow result in event 3 is not a digestible JSON value: marshal JSON digest input: json: cannot marshal from Go jsontext.Value: duplicate object member name \"a\""},
-			{"lone surrogate", `{"a":"\ud800"}`, "refusing to export: the workflow result in event 3 is not a digestible JSON value: marshal JSON digest input: json: cannot marshal from Go jsontext.Value: invalid surrogate pair `\\ud800\"}` in string within \"/a\" after offset 6"},
+			{"float with fraction", `{"n":1.5}`, []string{"refusing to export: the workflow result in event 3 is not a digestible JSON value: canonicalize JSON digest input: float at $.n: §5.1 forbids floating-point values in digest-bearing fields; send a decimal value as a string"}},
+			{"float without fraction 1.0", `{"n":1.0}`, []string{"refusing to export: the workflow result in event 3 is not a digestible JSON value: canonicalize JSON digest input: float at $.n: §5.1 forbids floating-point values in digest-bearing fields; send a decimal value as a string"}},
+			{"integer +2^53", `{"n":9007199254740992}`, []string{"refusing to export: the workflow result in event 3 is not a digestible JSON value: canonicalize JSON digest input: unsafe integer at $.n: outside ±9007199254740991 (§5.1)"}},
+			// encoding/json/v2 chooses "cannot" or "unable to" once per process.
+			{"duplicate key", `{"a":1,"a":2}`, []string{
+				"refusing to export: the workflow result in event 3 is not a digestible JSON value: marshal JSON digest input: json: cannot marshal from Go jsontext.Value: duplicate object member name \"a\"",
+				"refusing to export: the workflow result in event 3 is not a digestible JSON value: marshal JSON digest input: json: unable to marshal from Go jsontext.Value: duplicate object member name \"a\"",
+			}},
+			{"lone surrogate", `{"a":"\ud800"}`, []string{
+				"refusing to export: the workflow result in event 3 is not a digestible JSON value: marshal JSON digest input: json: cannot marshal from Go jsontext.Value: invalid surrogate pair `\\ud800\"}` in string within \"/a\" after offset 6",
+				"refusing to export: the workflow result in event 3 is not a digestible JSON value: marshal JSON digest input: json: unable to marshal from Go jsontext.Value: invalid surrogate pair `\\ud800\"}` in string within \"/a\" after offset 6",
+			}},
 		} {
 			events, sigs, certs := deterministicHistory(t, "wf-bad", daprhistory.EventExecutionCompleted, tc.result, true)
 			capsule, id, err := FromSignedHistory(events, sigs, certs, daprhistory.VerifyOptions{}, Config{})
@@ -119,7 +127,7 @@ func TestP16PinFromSignedHistoryExactBytesAndRefusals(t *testing.T) {
 			if capsule != nil || id != "" {
 				t.Errorf("%s: expected nil capsule and empty id on error", tc.name)
 			}
-			if got := err.Error(); got != tc.want {
+			if got := err.Error(); !slices.Contains(tc.want, got) {
 				t.Errorf("%s:\ngot:  %q\nwant: %q", tc.name, got, tc.want)
 			}
 		}
