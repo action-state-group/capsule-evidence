@@ -62,41 +62,31 @@ func ResponseProfile(response map[string]interface{}) string {
 	return DigestBoundResponseProfile
 }
 
-// responseKey is the key a carried response is signed under, in its form.
-func responseKey(response map[string]interface{}) (string, bool) {
-	if ResponseProfile(response) == InteropResponseProfile {
-		key, ok := response["responder"].(string)
-		return key, ok
-	}
-	key, ok := response["key_id"].(string)
-	return key, ok
-}
-
 // verifyResponseSignature checks a carried response in its form: an interop
 // envelope by the interop profile's reader, any other in AAC's
 // DigestBoundResponseProfile (aacbundle.VerifyDigestBoundArtifactResponse,
-// strict Ed25519).
+// strict Ed25519). A carried `artifact` or `key_id` is not an interop envelope
+// minus its artifact, so it is invalid.
 func VerifyResponseSignature(response map[string]interface{}) string {
-	if ResponseProfile(response) == InteropResponseProfile {
-		return verifyInteropResponse(response)
+	if ResponseProfile(response) != InteropResponseProfile {
+		return aacbundle.VerifyDigestBoundArtifactResponse(response)
 	}
-	return aacbundle.VerifyDigestBoundArtifactResponse(response)
-}
-
-// verifyInteropResponse checks a carried response under
-// InteropResponseProfile. The envelope is read by evidencerequest.ParseReply
-// with an empty `artifact` put back (it is not signed), so its members,
-// signing body and signature follow the profile's own reader. A carried
-// `artifact` or `key_id` is not the envelope minus its artifact, so it is
-// invalid.
-func verifyInteropResponse(response map[string]interface{}) string {
 	_, hasArtifact := response["artifact"]
 	_, hasKeyID := response["key_id"]
 	if hasArtifact || hasKeyID {
 		return aacbundle.RefusalSignatureInvalid
 	}
 	envelope, ok := InteropEnvelope(response)
-	if !ok || !slices.Contains(evidencerequest.Profiles, envelope.Profile) || !interopSigRE.MatchString(envelope.Sig) {
+	if !ok {
+		return aacbundle.RefusalSignatureInvalid
+	}
+	return verifyInteropEnvelope(envelope)
+}
+
+// verifyInteropEnvelope checks a parsed interop response envelope's profile,
+// signature and verification items.
+func verifyInteropEnvelope(envelope evidencerequest.Envelope) string {
+	if !slices.Contains(evidencerequest.Profiles, envelope.Profile) || !interopSigRE.MatchString(envelope.Sig) {
 		return aacbundle.RefusalSignatureInvalid
 	}
 	body, err := envelope.SigningBody()
@@ -143,16 +133,7 @@ func InteropEnvelope(response map[string]interface{}) (evidencerequest.Envelope,
 // interopAnchorBound reports whether an interop response's anchor.digest is
 // the SHA-256 of the member bundle's checkpoint COSE octets as carried
 // (interop profile §6.2.1): the anchor is that checkpoint.
-func interopAnchorBound(response, bundle map[string]interface{}) bool {
-	envelope, ok := InteropEnvelope(response)
-	if !ok {
-		return false
-	}
-	checkpoint, _ := bundle["checkpoint"].(map[string]interface{})
-	encoded, ok := checkpoint["cose"].(string)
-	if !ok {
-		return false
-	}
+func interopAnchorBound(envelope evidencerequest.Envelope, encoded string) bool {
 	cose, err := base64.RawURLEncoding.Strict().DecodeString(encoded)
 	if err != nil || len(cose) == 0 {
 		return false
@@ -223,13 +204,20 @@ func composedOutput(container map[string]interface{}, result *aacbundle.Composed
 			profile := ResponseProfile(response)
 			member["response_signature"] = map[string]any{"status": m.ResponseSignature, "profile": profile}
 			findings := nonNilStrings(m.Findings)
-			if key, ok := responseKey(response); ok && key != m.Observer {
+			keyField := "key_id"
+			if profile == InteropResponseProfile {
+				keyField = "responder"
+			}
+			if key, ok := response[keyField].(string); ok && key != m.Observer {
 				findings = append(findings, "response_key_not_observer")
 				verdicts = append(verdicts, "INVALID")
 			}
 			if profile == InteropResponseProfile {
 				raw, _ := memberByID[m.ID]["bundle"].(map[string]interface{})
-				if !interopAnchorBound(response, raw) {
+				checkpoint, _ := raw["checkpoint"].(map[string]interface{})
+				encoded, ok := checkpoint["cose"].(string)
+				envelope, envOK := InteropEnvelope(response)
+				if !ok || !envOK || !interopAnchorBound(envelope, encoded) {
 					findings = append(findings, "response_anchor_not_checkpoint")
 					verdicts = append(verdicts, "INVALID")
 				}
