@@ -24,20 +24,14 @@ const (
 // RecordSpan reads the span one record line's block names. It checks nothing
 // about the record itself: group only records VerifyRecordTrusted accepted.
 func RecordSpan(line []byte) (SpanRef, SpanStatus) {
-	value, present, decoded := recordBlock(line)
-	switch {
-	case !present:
+	block, present, decoded := recordBlock(line)
+	if !present {
 		return SpanRef{}, SpanNoBlock
-	case !decoded || len(BlockProblems(value)) > 0:
+	}
+	if !decoded || len(block.problems) > 0 || block.traceID == "" || block.spanID == "" {
 		return SpanRef{}, SpanMalformed
 	}
-	block, ok := value.(map[string]any)
-	traceID, okT := block["trace_id"].(string)
-	spanID, okS := block["span_id"].(string)
-	if !ok || !okT || !okS {
-		return SpanRef{}, SpanMalformed
-	}
-	return SpanRef{digestID(traceID), digestID(spanID)}, SpanNamed
+	return SpanRef{digestID(block.traceID), digestID(block.spanID)}, SpanNamed
 }
 
 // digestID is the digest of an id: the value itself when it is one already.

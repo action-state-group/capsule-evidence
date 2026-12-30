@@ -157,22 +157,21 @@ var (
 // is not a JSON object with that member is reported as not present: whether
 // the record itself is valid is VerifyRecord's question, not this one's.
 func RecordBlockProblems(line []byte) (present bool, problems []string) {
-	block, present, decoded := recordBlock(line)
-	switch {
-	case !present:
-		return false, nil
-	case !decoded:
-		return true, []string{"block_not_object"}
-	}
-	return true, BlockProblems(block)
+	block, present, _ := recordBlock(line)
+	return present, block.problems
 }
 
-// recordBlock reads the block's decoded value from one record line. present
+type otelBlock struct {
+	traceID, spanID, spanName string
+	problems                  []string
+}
+
+// recordBlock reads and validates the block from one record line. present
 // says the record carries the member; decoded is false when its value is not
 // decodable JSON.
-func recordBlock(line []byte) (block any, present, decoded bool) {
+func recordBlock(line []byte) (block otelBlock, present, decoded bool) {
 	if !utf8.Valid(line) {
-		return nil, false, false
+		return otelBlock{}, false, false
 	}
 	// Members are matched by their exact names, as the verifier matches them,
 	// not case-insensitively as encoding/json matches struct fields.
@@ -183,18 +182,25 @@ func recordBlock(line []byte) (block any, present, decoded bool) {
 	for _, key := range []string{"model_attestation", "compute_attestation", BlockKey} {
 		var object map[string]json.RawMessage
 		if err := jsonv2.Unmarshal(raw, &object, jsontext.AllowInvalidUTF8(true)); err != nil {
-			return nil, false, false
+			return otelBlock{}, false, false
 		}
 		if raw, present = object[key]; !present {
-			return nil, false, false
+			return otelBlock{}, false, false
 		}
 	}
 	// UseNumber keeps an out-of-range number a json.Number, so a numeric id
 	// reads as a malformed id rather than as an undecodable block.
+	var value any
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.UseNumber()
-	if err := decoder.Decode(&block); err != nil {
-		return nil, true, false
+	if err := decoder.Decode(&value); err != nil {
+		return otelBlock{problems: []string{"block_not_object"}}, true, false
+	}
+	block.problems = BlockProblems(value)
+	if obj, ok := value.(map[string]any); ok {
+		block.traceID, _ = obj["trace_id"].(string)
+		block.spanID, _ = obj["span_id"].(string)
+		block.spanName, _ = obj["span_name"].(string)
 	}
 	return block, true, true
 }

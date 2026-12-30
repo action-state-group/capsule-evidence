@@ -391,7 +391,7 @@ func TestRecordBlockProblemsDuplicatesAndInvalidUTF8(t *testing.T) {
 	block, present, decoded := recordBlock(surrogateLine)
 	require.True(t, present)
 	require.True(t, decoded)
-	assert.Equal(t, "\ufffd", block.(map[string]any)["span_name"])
+	assert.Equal(t, "\ufffd", block.spanName)
 }
 
 // A record that does not carry the block, or is not JSON, has none to check.
