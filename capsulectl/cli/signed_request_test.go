@@ -4,6 +4,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"encoding/hex"
 	"encoding/json"
@@ -140,19 +141,31 @@ func TestRespondSignedRequestFlags(t *testing.T) {
 	}
 }
 
-func respondSignedWithClock(t *testing.T, r storeRig, clock func() time.Time, body, head, uri, output string) (map[string]any, []byte) {
-	t.Helper()
+func runRespondSignedWithClock(ctx context.Context, r storeRig, clock func() time.Time, body, head, uri, output string) (map[string]any, []byte, string, error) {
 	args := []string{"respond", "--request", body, "--request-head", head, "--target-uri", uri, "--output", output, "--profile", r.p.Name}
 	root, _ := buildTreeFor(false, args, []*cobra.Command{coreRespondCommandWith(clock)})
 	var out bytes.Buffer
 	root.SetOut(&out)
 	root.SetErr(&out)
 	root.SetArgs(args)
-	require.NoError(t, root.ExecuteContext(t.Context()), out.String())
+	if err := root.ExecuteContext(ctx); err != nil {
+		return nil, nil, out.String(), err
+	}
 	var got map[string]any
-	require.NoError(t, json.Unmarshal(out.Bytes(), &got), out.String())
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		return nil, nil, out.String(), err
+	}
 	reply, err := os.ReadFile(output)
-	require.NoError(t, err)
+	if err != nil {
+		return nil, nil, out.String(), err
+	}
+	return got, reply, out.String(), nil
+}
+
+func respondSignedWithClock(t *testing.T, r storeRig, clock func() time.Time, body, head, uri, output string) (map[string]any, []byte) {
+	t.Helper()
+	got, reply, out, err := runRespondSignedWithClock(t.Context(), r, clock, body, head, uri, output)
+	require.NoError(t, err, out)
 	return got, reply
 }
 
@@ -215,18 +228,23 @@ func TestRespondSignedClocksAreIndependentInParallel(t *testing.T) {
 	bFresh, hFresh := signedRequest(t, rigFresh, "pf", reqBody, signedBuyer, created)
 	bExp, hExp := signedRequest(t, rigExpired, "pe", reqBody, signedBuyer, created)
 
+	ctx := t.Context()
 	var wg sync.WaitGroup
 	var gotFresh, gotExp map[string]any
+	var outFresh, outExp string
+	var errFresh, errExp error
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		gotFresh, _ = respondSignedWithClock(t, rigFresh, func() time.Time { return created.Add(time.Minute) }, bFresh, hFresh, signedURI, filepath.Join(rigFresh.dir, "out.json"))
+		gotFresh, _, outFresh, errFresh = runRespondSignedWithClock(ctx, rigFresh, func() time.Time { return created.Add(time.Minute) }, bFresh, hFresh, signedURI, filepath.Join(rigFresh.dir, "out.json"))
 	}()
 	go func() {
 		defer wg.Done()
-		gotExp, _ = respondSignedWithClock(t, rigExpired, func() time.Time { return created.Add(time.Hour) }, bExp, hExp, signedURI, filepath.Join(rigExpired.dir, "out.json"))
+		gotExp, _, outExp, errExp = runRespondSignedWithClock(ctx, rigExpired, func() time.Time { return created.Add(time.Hour) }, bExp, hExp, signedURI, filepath.Join(rigExpired.dir, "out.json"))
 	}()
 	wg.Wait()
+	require.NoError(t, errFresh, outFresh)
+	require.NoError(t, errExp, outExp)
 	assert.Equal(t, "artifact", gotFresh["outcome"])
 	assert.Equal(t, "refusal", gotExp["outcome"])
 	assert.Equal(t, "request_unauthenticated", gotExp["reason"])

@@ -17,11 +17,13 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1154,4 +1156,84 @@ func TestHTTPPollWaitHelpNamesTheWindowAndTheCapLimits(t *testing.T) {
 		assert.Contains(t, wait.Usage, want)
 	}
 	assert.Contains(t, notBefore.Usage, "a time past the window is cut to just after it")
+}
+
+func TestHTTPPollWaitRefusesPrivateAddressWithoutOptIn(t *testing.T) {
+	t.Parallel()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	var conns atomic.Int32
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			conns.Add(1)
+			_ = conn.Close()
+		}
+	}()
+	t.Cleanup(func() { _ = ln.Close() })
+
+	f := newHTTPAskFixture(t)
+	req := requestWith(t, "poll-wait-private", time.Now().UTC().Add(time.Hour))
+	require.NoError(t, os.WriteFile(f.request, req, 0o600))
+	target := "https://" + ln.Addr().String() + "/s"
+	out, err := invokeHTTP(t, httpOps{}, "http", "poll", "--request", f.request, "--location", target, "--output", f.output, "--wait", "--max-retries", "1")
+	require.ErrorIs(t, err, ErrPartial, out)
+	var rep httpAskReport
+	require.NoError(t, json.Unmarshal([]byte(out), &rep), out)
+	assert.Equal(t, httpPending, rep.Status)
+	assert.Contains(t, rep.Why, "not a public address")
+	assert.Zero(t, conns.Load(), "the private-address guard refused before any connection reached the server")
+	assert.NoFileExists(t, f.output)
+}
+
+func TestHTTPAskDefaultProxyFromEnvironment(t *testing.T) {
+	t.Parallel()
+	addr, hits := fakeProxy(t)
+	exe, err := os.Executable()
+	require.NoError(t, err)
+	cmd := exec.CommandContext(t.Context(), exe, "-test.v", "-test.run=^TestHTTPAskDefaultProxyFromEnvironmentHelper$")
+	for _, kv := range os.Environ() {
+		k, _, _ := strings.Cut(kv, "=")
+		switch strings.ToUpper(k) {
+		case "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY":
+			continue
+		}
+		cmd.Env = append(cmd.Env, kv)
+	}
+	cmd.Env = append(cmd.Env,
+		"CAPSULE_TEST_PROXY_HELPER=1",
+		"HTTPS_PROXY=http://"+addr,
+		"NO_PROXY=10.0.0.1",
+	)
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(out))
+	got := hits()
+	require.Len(t, got, 1, "only the non-NO_PROXY request should reach the proxy: %v", got)
+	assert.True(t, strings.HasPrefix(got[0], "CONNECT proxied.invalid:443"), got[0])
+}
+
+func TestHTTPAskDefaultProxyFromEnvironmentHelper(t *testing.T) {
+	if os.Getenv("CAPSULE_TEST_PROXY_HELPER") != "1" {
+		return
+	}
+	req := requestWith(t, "proxy-env", time.Date(2030, 12, 20, 0, 0, 0, 0, time.UTC))
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	// Not in NO_PROXY: default httpAskClientFor(false) routes via HTTPS_PROXY
+	// (exempt from the private-address guard), receiving fakeProxy's 407.
+	proxied, err := HTTPAsk(ctx, req, HTTPEndpoint{RequestURL: "https://proxied.invalid/evidence/request"}, HTTPAskOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, HTTPAskPending, proxied.Status)
+	assert.Contains(t, proxied.Why, "Proxy Authentication Required")
+
+	// Listed in NO_PROXY: default httpAskClientFor(false) bypasses HTTPS_PROXY
+	// and dials directly through the private-address guard.
+	direct, err := HTTPAsk(ctx, req, HTTPEndpoint{RequestURL: "https://10.0.0.1/evidence/request"}, HTTPAskOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, HTTPAskPending, direct.Status)
+	assert.Contains(t, direct.Why, "not a public address")
 }
