@@ -124,7 +124,22 @@ func pythonLedger(t *testing.T) string {
 
 func verifyLed(t *testing.T) (int, map[string]any, string) {
 	t.Helper()
-	code, out, errOut := runCapsulectl(t, "verify", "--profile", "led")
+	return verifyLedWith(t, 0, nil)
+}
+
+func verifyLedWith(t *testing.T, pageSize int, boundTaken func()) (int, map[string]any, string) {
+	t.Helper()
+	args := []string{"verify", "--profile", "led"}
+	root, _ := buildTreeFor(true, args, []*cobra.Command{verifyCommand(pageSize, boundTaken)})
+	root.SetArgs(args)
+	var stderr bytes.Buffer
+	f, e := os.CreateTemp(t.TempDir(), "out")
+	require.NoError(t, e)
+	t.Cleanup(func() { _ = f.Close() })
+	code := runTo(t.Context(), root, "capsulectl", f, &stderr)
+	b, e := os.ReadFile(f.Name())
+	require.NoError(t, e)
+	out, errOut := string(b), stderr.String()
 	var v map[string]any
 	if code != 2 {
 		require.NoError(t, json.Unmarshal([]byte(out), &v), out+errOut)
@@ -421,14 +436,9 @@ func TestLedgerEntryWithoutARecord(t *testing.T) {
 func TestLedgerVerifyOneBound(t *testing.T) {
 	lines := ledgerLines(t, "logonly")
 	dir := newLedger(t, unsignedRecord(t, lines[0]))
-	oldPage, oldHook := ledgerPage, ledgerBoundTaken
-	t.Cleanup(func() { ledgerPage, ledgerBoundTaken = oldPage, oldHook })
-	ledgerPage = 1
-	ledgerBoundTaken = func() {
-		ledgerBoundTaken = func() {}
+	_, v, all := verifyLedWith(t, 1, func() {
 		writeLedger(t, dir, unsignedRecord(t, lines[1]))
-	}
-	_, v, all := verifyLed(t)
+	})
 	assert.EqualValues(t, 1, v["entries"], all)
 	_, v, all = verifyLed(t)
 	assert.EqualValues(t, 2, v["entries"], all)
@@ -447,14 +457,10 @@ func TestLedgerCheckpointPublishedWhileVerifying(t *testing.T) {
 	out, err := invoke(t, "", "profile", "create", "--name", "writer", "--type", "sqlite", "--sqlite-path", filepath.Join(dir, ledgerFile), "--log-id", ledgerName,
 		"--checkpoint-signing-key-env", "LEDGER_SEED", "--checkpoint-trusted-key", public)
 	require.NoError(t, err, out)
-	old := ledgerBoundTaken
-	t.Cleanup(func() { ledgerBoundTaken = old })
-	ledgerBoundTaken = func() {
-		ledgerBoundTaken = func() {}
+	code, v, all := verifyLedWith(t, 0, func() {
 		out, err := invoke(t, "", "cll", "checkpoint", "create", "--profile", "writer")
 		require.NoError(t, err, out)
-	}
-	code, v, all := verifyLed(t)
+	})
 	assert.Equal(t, 0, code, all)
 	assert.NotContains(t, findings(v, "could_not_check"), "checkpoint_stamp")
 	// That writer made no stamp, so the next run reports it.

@@ -3,9 +3,11 @@
 package cli
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -14,18 +16,29 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// retireOn fixes the date a retired profile is named with.
-func retireOn(t *testing.T, day string) {
+// retireOn returns retireOps whose clock fixes the date a retired profile is
+// named with.
+func retireOn(t *testing.T, day string) retireOps {
 	t.Helper()
 	at, err := time.Parse("2006-01-02", day)
 	require.NoError(t, err)
-	previous := retireClock
-	retireClock = func() time.Time { return at }
-	t.Cleanup(func() { retireClock = previous })
+	return retireOps{clock: func() time.Time { return at }}
+}
+
+func invokeRetire(t *testing.T, ops retireOps, args ...string) (string, error) {
+	t.Helper()
+	root, _ := buildTreeFor(true, args, []*cobra.Command{profileCommands(ops)})
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&out)
+	root.SetArgs(args)
+	err := root.ExecuteContext(t.Context())
+	return out.String(), err
 }
 
 // jsonlWithARecord is a plain jsonl profile (the fixture's name) holding one
@@ -103,12 +116,12 @@ func profileNames(t *testing.T) []string {
 // same log id and data, every file byte for byte, and the retired profile
 // bundles the same record with the same verdict. The name can be used again.
 func TestProfileRetireFreesTheNameAndKeepsEverything(t *testing.T) {
-	retireOn(t, "2026-10-07")
+	ops := retireOn(t, "2026-10-07")
 	p, root := jsonlWithARecord(t)
 	verdict := bundleVerdictOf(t, p.Name, root)
 	files := treeDigests(t, p.Connection.Database)
 
-	out, err := invoke(t, "", "profile", "retire", p.Name)
+	out, err := invokeRetire(t, ops, "profile", "retire", p.Name)
 	require.NoError(t, err)
 	retired := p.Name + "-retired-20261007"
 	var result map[string]any
@@ -129,7 +142,7 @@ func TestProfileRetireFreesTheNameAndKeepsEverything(t *testing.T) {
 		"--operator", "example-operator", "--log-id", "new-log")
 	require.NoError(t, err, "the name can be used again")
 
-	_, err = invoke(t, "", "profile", "retire", p.Name)
+	_, err = invokeRetire(t, ops, "profile", "retire", p.Name)
 	require.NoError(t, err)
 	assert.Contains(t, profileNames(t), retired+"-2", "a second retire the same day")
 }
@@ -151,18 +164,18 @@ func TestProfileRetireRefusesWhatItCannotDo(t *testing.T) {
 // profile reads it there; it refuses a sqlite profile, a target that exists,
 // and a key file inside the directory, leaving the profile as it was.
 func TestProfileRetireMoveData(t *testing.T) {
-	retireOn(t, "2026-10-07")
+	ops := retireOn(t, "2026-10-07")
 	p, root := jsonlWithARecord(t)
 	verdict := bundleVerdictOf(t, p.Name, root)
 	files := treeDigests(t, p.Connection.Database)
 
 	exists := t.TempDir()
-	_, err := invoke(t, "", "profile", "retire", p.Name, "--move-data", exists)
+	_, err := invokeRetire(t, ops, "profile", "retire", p.Name, "--move-data", exists)
 	require.ErrorIs(t, err, ErrInput, "the target exists")
 	assert.Contains(t, profileNames(t), p.Name)
 
 	moved := filepath.Join(t.TempDir(), "retired-store")
-	_, err = invoke(t, "", "profile", "retire", p.Name, "--move-data", moved)
+	_, err = invokeRetire(t, ops, "profile", "retire", p.Name, "--move-data", moved)
 	require.NoError(t, err)
 	assert.NoDirExists(t, p.Connection.Database)
 	r, err := LoadProfile(p.Name + "-retired-20261007")
@@ -217,31 +230,29 @@ func lockJournal(t *testing.T, dir string) func() {
 // A store a running command has open is not retired, with or without
 // --move-data: nothing changes, and once it is free the retire goes ahead.
 func TestProfileRetireRefusesAStoreInUse(t *testing.T) {
-	retireOn(t, "2026-10-07")
+	ops := retireOn(t, "2026-10-07")
 	p, _ := jsonlWithARecord(t)
 	release := lockJournal(t, p.Connection.Database)
 	for _, args := range [][]string{{}, {"--move-data", filepath.Join(t.TempDir(), "moved")}} {
-		_, err := invoke(t, "", append([]string{"profile", "retire", p.Name}, args...)...)
+		_, err := invokeRetire(t, ops, append([]string{"profile", "retire", p.Name}, args...)...)
 		require.ErrorIs(t, err, ErrConflict, "%v", args)
 		assert.Equal(t, []string{p.Name}, profileNames(t), "nothing changed %v", args)
 		assert.DirExists(t, p.Connection.Database)
 	}
 	release()
-	_, err := invoke(t, "", "profile", "retire", p.Name)
+	_, err := invokeRetire(t, ops, "profile", "retire", p.Name)
 	require.NoError(t, err)
 }
 
 // A data directory on another filesystem is not moved: the retire is
 // refused, and the profile, its name and its data stay as they were.
 func TestProfileRetireMoveDataAcrossFilesystems(t *testing.T) {
-	retireOn(t, "2026-10-07")
+	ops := retireOn(t, "2026-10-07")
 	p, _ := jsonlWithARecord(t)
-	previous := retireRename
-	retireRename = func(from, to string) error {
+	ops.rename = func(from, to string) error {
 		return &os.LinkError{Op: "rename", Old: from, New: to, Err: syscall.EXDEV}
 	}
-	t.Cleanup(func() { retireRename = previous })
-	_, err := invoke(t, "", "profile", "retire", p.Name, "--move-data", filepath.Join(t.TempDir(), "moved"))
+	_, err := invokeRetire(t, ops, "profile", "retire", p.Name, "--move-data", filepath.Join(t.TempDir(), "moved"))
 	require.ErrorIs(t, err, ErrInput)
 	assert.Contains(t, err.Error(), "must stay on the data directory's filesystem")
 	assert.Equal(t, []string{p.Name}, profileNames(t), "the retired file this run wrote is removed")
@@ -252,25 +263,23 @@ func TestProfileRetireMoveDataAcrossFilesystems(t *testing.T) {
 // goes back and the retire is undone; if it cannot go back, the retired
 // profile, the only file pointing at the moved data, is kept.
 func TestProfileRetireFailingHalfWay(t *testing.T) {
-	retireOn(t, "2026-10-07")
 	for _, back := range []bool{true, false} {
 		p, _ := jsonlWithARecord(t)
 		moved := filepath.Join(t.TempDir(), "moved")
-		previousRemove, previousRename := retireRemove, retireRename
-		retireRemove = func(path string) error {
+		ops := retireOn(t, "2026-10-07")
+		ops.remove = func(path string) error {
 			if strings.HasSuffix(path, string(filepath.Separator)+p.Name+".yaml") {
 				return &os.PathError{Op: "remove", Path: path, Err: syscall.EACCES}
 			}
-			return previousRemove(path)
+			return os.Remove(path)
 		}
-		retireRename = func(from, to string) error {
+		ops.rename = func(from, to string) error {
 			if from == moved && !back {
 				return &os.LinkError{Op: "rename", Old: from, New: to, Err: syscall.EACCES}
 			}
-			return previousRename(from, to)
+			return os.Rename(from, to)
 		}
-		_, err := invoke(t, "", "profile", "retire", p.Name, "--move-data", moved)
-		retireRemove, retireRename = previousRemove, previousRename
+		_, err := invokeRetire(t, ops, "profile", "retire", p.Name, "--move-data", moved)
 		require.Error(t, err)
 		retired := p.Name + "-retired-20261007"
 		if back {
@@ -287,4 +296,98 @@ func TestProfileRetireFailingHalfWay(t *testing.T) {
 			assert.DirExists(t, moved)
 		}
 	}
+}
+
+// holdJSONLStore skips non-jsonl and plugin-owned profiles, ignores an absent
+// journal, surfaces non-ErrNotExist open errors, refuses an already-locked
+// journal with ErrConflict (closing its fd), and locks/unlocks/closes on
+// success.
+func TestHoldJSONLStore(t *testing.T) {
+	mk := func(name, typ, log, dir string) Profile {
+		p := Profile{Name: name, Type: typ, Log: log, LogID: "log-1"}
+		p.Connection.Database = dir
+		return p
+	}
+	t.Run("skips non-jsonl and plugin-owned profiles even if journal is locked", func(t *testing.T) {
+		dir := t.TempDir()
+		journal := filepath.Join(dir, JSONLLogFile)
+		require.NoError(t, os.WriteFile(journal, []byte("{}\n"), 0o600))
+		unlock := lockJournal(t, dir)
+		defer unlock()
+		for _, p := range []Profile{
+			mk("sq", "sqlite", "", dir),
+			mk("pl", "jsonl", "ledger", dir),
+		} {
+			rel, err := holdJSONLStore(p)
+			require.NoError(t, err)
+			require.NoError(t, rel())
+		}
+	})
+
+	t.Run("missing journal succeeds with noop release", func(t *testing.T) {
+		p := mk("empty", "jsonl", LogCLL, t.TempDir())
+		rel, err := holdJSONLStore(p)
+		require.NoError(t, err)
+		require.NoError(t, rel())
+	})
+
+	t.Run("non-ErrNotExist open error is returned", func(t *testing.T) {
+		notDir := filepath.Join(t.TempDir(), "file")
+		require.NoError(t, os.WriteFile(notDir, []byte("x"), 0o600))
+		p := mk("bad", "jsonl", LogCLL, notDir)
+		rel, err := holdJSONLStore(p)
+		assert.Nil(t, rel)
+		require.Error(t, err)
+		assert.False(t, errors.Is(err, os.ErrNotExist))
+		assert.False(t, errors.Is(err, ErrConflict))
+		assert.ErrorIs(t, err, syscall.ENOTDIR)
+	})
+
+	t.Run("locked journal returns ErrConflict and closes its fd", func(t *testing.T) {
+		dir := t.TempDir()
+		journal := filepath.Join(dir, JSONLLogFile)
+		require.NoError(t, os.WriteFile(journal, []byte("{}\n"), 0o600))
+		unlock := lockJournal(t, dir)
+		p := mk("busy", "jsonl", LogCLL, dir)
+		rel, err := holdJSONLStore(p)
+		assert.Nil(t, rel)
+		require.ErrorIs(t, err, ErrConflict)
+		assert.Contains(t, err.Error(), "profile busy's store is in use by a running capsulectl command; retire it when that has finished")
+		unlock()
+		// Once the external holder unlocks, acquiring the lock succeeds immediately.
+		rel, err = holdJSONLStore(p)
+		require.NoError(t, err)
+		require.NoError(t, rel())
+	})
+
+	t.Run("locks exclusively, releases lock, and closes fd", func(t *testing.T) {
+		dir := t.TempDir()
+		journal := filepath.Join(dir, JSONLLogFile)
+		require.NoError(t, os.WriteFile(journal, []byte("{}\n"), 0o600))
+		p := mk("ok", "jsonl", LogCLL, dir)
+		rel, err := holdJSONLStore(p)
+		require.NoError(t, err)
+		// Second attempt while held fails with ErrConflict.
+		_, busyErr := holdJSONLStore(p)
+		require.ErrorIs(t, busyErr, ErrConflict)
+		// Release unlocks and closes the file descriptor.
+		require.NoError(t, rel())
+		assert.Error(t, rel(), "second release must error, confirming the fd was closed")
+		// Lock is free again after release.
+		rel2, err := holdJSONLStore(p)
+		require.NoError(t, err)
+		require.NoError(t, rel2())
+	})
+}
+
+func TestProfileRetireDefaultClockUsesTodayUTC(t *testing.T) {
+	p, _ := jsonlWithARecord(t)
+	before := time.Now().UTC().Format("20060102")
+	out, err := invoke(t, "", "profile", "retire", p.Name)
+	after := time.Now().UTC().Format("20060102")
+	require.NoError(t, err, out)
+	var result map[string]any
+	require.NoError(t, json.Unmarshal([]byte(out), &result), out)
+	got, _ := result["now"].(string)
+	assert.Contains(t, []string{p.Name + "-retired-" + before, p.Name + "-retired-" + after}, got)
 }

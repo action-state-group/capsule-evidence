@@ -177,14 +177,14 @@ func TestLogOwnerCannotBeSwappedByUpdate(t *testing.T) {
 // A plugin that keeps a log in its own files is not retired with --move-data:
 // the core holds only its own journal's lock.
 func TestRetireMoveDataRefusesAnotherPluginsLog(t *testing.T) {
-	retireOn(t, "2026-10-07")
+	ops := retireOn(t, "2026-10-07")
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	p, _ := profileFixture(t)
 	p.Type, p.Log = "jsonl", "ledger"
 	p.Connection.Database = filepath.Join(t.TempDir(), "store")
 	require.NoError(t, os.MkdirAll(p.Connection.Database, 0o700))
 	require.NoError(t, SaveProfile(p, false))
-	_, err := invoke(t, "", "profile", "retire", p.Name, "--move-data", filepath.Join(t.TempDir(), "x"))
+	_, err := invokeRetire(t, ops, "profile", "retire", p.Name, "--move-data", filepath.Join(t.TempDir(), "x"))
 	require.ErrorIs(t, err, ErrInput)
 	assert.Contains(t, SafeError(err), "--move-data is not supported")
 	assert.Contains(t, profileNames(t), p.Name)
@@ -204,14 +204,14 @@ func TestCountersignRequestOnAPluginKeptProfileNamesTheWayOut(t *testing.T) {
 // A profile with no declared owner has its data kept in place and its cadence
 // refused with the fix, not told the core keeps its log.
 func TestUndeclaredOwnerIsNotMovedOrTakenForTheCores(t *testing.T) {
-	retireOn(t, "2026-10-07")
+	ops := retireOn(t, "2026-10-07")
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	p, _ := profileFixture(t)
 	p.Type, p.Log = "jsonl", ""
 	p.Connection.Database = filepath.Join(t.TempDir(), "store")
 	require.NoError(t, os.MkdirAll(p.Connection.Database, 0o700))
 	require.NoError(t, SaveProfile(p, false))
-	_, err := invoke(t, "", "profile", "retire", p.Name, "--move-data", filepath.Join(t.TempDir(), "x"))
+	_, err := invokeRetire(t, ops, "profile", "retire", p.Name, "--move-data", filepath.Join(t.TempDir(), "x"))
 	require.ErrorIs(t, err, ErrInput)
 	assert.Contains(t, SafeError(err), "has no declared log owner")
 	assert.DirExists(t, p.Connection.Database)

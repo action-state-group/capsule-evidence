@@ -324,7 +324,7 @@ func TestFixedBytesMergedFailure(t *testing.T) {
 }
 
 func TestFixedBytesProfileRetire(t *testing.T) {
-	retireOn(t, "2026-10-07")
+	ops := retireOn(t, "2026-10-07")
 	for name, flags := range map[string][]string{"plain": nil, "new log": {"--new-log", "next-log"}, "move data": {"--move-data"}} {
 		t.Run(name, func(t *testing.T) {
 			p, _ := jsonlWithARecord(t)
@@ -333,7 +333,7 @@ func TestFixedBytesProfileRetire(t *testing.T) {
 			if name == "move data" {
 				args = append(args, moved)
 			}
-			out, err := invoke(t, "", args...)
+			out, err := invokeRetire(t, ops, args...)
 			names := []string{moved, "<moved>", p.Connection.Database, "<data>"}
 			if next, e := LoadProfile(p.Name); e == nil {
 				names = append(names, next.Connection.Database, "<new data>")

@@ -204,9 +204,9 @@ type storeCheck struct {
 //
 // A check that failed (exit 1) and one that could not be made (exit 3) are
 // kept in separate lists, so a missing original never reads as a forgery.
-func verifyStore(c *cobra.Command, p Profile) (err error) {
+func verifyStore(c *cobra.Command, p Profile, pageSize int, boundTaken func()) (err error) {
 	if p.Type == LedgerProfileType {
-		return verifyLedger(c, p)
+		return verifyLedger(c, p, pageSize, boundTaken)
 	}
 	if p.LogOwner() == LogStore {
 		return verifyLogStore(c, p)

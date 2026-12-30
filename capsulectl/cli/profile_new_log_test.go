@@ -55,7 +55,7 @@ func newOlderStoreRig(t *testing.T) storeRig {
 // request, telling its owner what to do; `profile retire --new-log` is that
 // one step. The old log stays whole under the retired name.
 func TestRetireWithANewLogAnswersAgain(t *testing.T) {
-	retireOn(t, "2026-12-24")
+	ops := retireOn(t, "2026-12-24")
 	r := newOlderStoreRig(t)
 	ask := filepath.Join(r.dir, "ask.json")
 	require.NoError(t, os.WriteFile(ask, []byte(`{"coverage":{"min_freshness":1},"nonce":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","profile":"`+evidencestore.ProfileID+`","subject":{"checkpoints":null}}`), 0o600))
@@ -69,7 +69,7 @@ func TestRetireWithANewLogAnswersAgain(t *testing.T) {
 	assert.NotEqual(t, "INVALID", verdict)
 	files := treeDigests(t, r.p.Connection.Database)
 
-	out, err := invoke(t, "", "profile", "retire", "seller", "--new-log", "seller-log-2")
+	out, err := invokeRetire(t, ops, "profile", "retire", "seller", "--new-log", "seller-log-2")
 	require.NoError(t, err, out)
 	var result map[string]any
 	require.NoError(t, json.Unmarshal([]byte(out), &result))
@@ -96,17 +96,15 @@ func TestRetireWithANewLogAnswersAgain(t *testing.T) {
 // profile is the only one that names the old log, and it stays.
 func TestRetireWithANewLogFailingAtTheReplacement(t *testing.T) {
 	for _, replaced := range []bool{false, true} {
-		retireOn(t, "2026-12-24")
+		ops := retireOn(t, "2026-12-24")
 		p, _ := jsonlWithARecord(t)
-		previous := retireReplace
-		retireReplace = func(next Profile) error {
+		ops.replace = func(next Profile) error {
 			if replaced {
-				require.NoError(t, previous(next))
+				require.NoError(t, SaveProfile(next, true))
 			}
 			return &os.PathError{Op: "sync", Path: "profiles", Err: syscall.EIO}
 		}
-		_, err := invoke(t, "", "profile", "retire", p.Name, "--new-log", "another-log")
-		retireReplace = previous
+		_, err := invokeRetire(t, ops, "profile", "retire", p.Name, "--new-log", "another-log")
 		if replaced {
 			require.ErrorIs(t, err, errRetireUnfinished)
 		} else {
@@ -132,24 +130,22 @@ func TestRetireWithANewLogFailingAtTheReplacement(t *testing.T) {
 // The new store exists before NAME becomes the new profile, so a store that
 // cannot be created changes no profile.
 func TestRetireCreatesTheNewStoreFirst(t *testing.T) {
-	retireOn(t, "2026-12-24")
+	ops := retireOn(t, "2026-12-24")
 	p, _ := jsonlWithARecord(t)
-	previous := retireReplace
-	t.Cleanup(func() { retireReplace = previous })
-	retireReplace = func(next Profile) error {
+	ops.replace = func(next Profile) error {
 		target, err := OpenTarget(t.Context(), next, UseCLL)
 		require.NoError(t, err, "the store is ready when the profile names it")
 		require.NoError(t, target.Close())
-		return previous(next)
+		return SaveProfile(next, true)
 	}
-	_, err := invoke(t, "", "profile", "retire", p.Name, "--new-log", "another-log")
+	_, err := invokeRetire(t, ops, "profile", "retire", p.Name, "--new-log", "another-log")
 	require.NoError(t, err)
 
 	parent := filepath.Dir(p.Connection.Database)
 	require.NoError(t, os.Chmod(parent, 0o500)) // #nosec G302 -- a directory nothing can be created in.
 	t.Cleanup(func() { _ = os.Chmod(parent, 0o700) })
 	before := profileNames(t)
-	_, err = invoke(t, "", "profile", "retire", p.Name, "--new-log", "third-log")
+	_, err = invokeRetire(t, ops, "profile", "retire", p.Name, "--new-log", "third-log")
 	require.Error(t, err)
 	assert.Contains(t, SafeError(err), "profile "+p.Name+" is unchanged")
 	assert.ElementsMatch(t, before, profileNames(t))
@@ -159,11 +155,11 @@ func TestRetireCreatesTheNewStoreFirst(t *testing.T) {
 // start: an id some profile already has, no id, a store that is not jsonl, a
 // read-only profile, and a plugin's log with no such plugin here.
 func TestRetireRefusesANewLogItCannotStart(t *testing.T) {
-	retireOn(t, "2026-12-24")
+	ops := retireOn(t, "2026-12-24")
 	p, _ := jsonlWithARecord(t)
 	refuse := func(why string, args ...string) {
 		t.Helper()
-		_, err := invoke(t, "", append([]string{"profile", "retire", p.Name}, args...)...)
+		_, err := invokeRetire(t, ops, append([]string{"profile", "retire", p.Name}, args...)...)
 		require.ErrorIs(t, err, ErrInput, why)
 		assert.ErrorContains(t, err, why)
 		assert.Equal(t, []string{p.Name}, profileNames(t), why)
@@ -216,7 +212,7 @@ func TestRetireNoticesAChangeBeforeThePluginsInit(t *testing.T) {
 		"not synced":         {"store was not created either", find, findNewLogActions, []string{unsynced}},
 	} {
 		does := tc.does
-		retireOn(t, "2026-12-24")
+		ops := retireOn(t, "2026-12-24")
 		p, _ := jsonlWithARecord(t)
 		p.Log, p.Operator = "keeper", "test-operator"
 		require.NoError(t, SaveProfile(p, true))
@@ -235,12 +231,10 @@ func TestRetireNoticesAChangeBeforeThePluginsInit(t *testing.T) {
 			script += "exit 5\n"
 		}
 		writeLauncher(t, pluginRoot(t), "capsulectl-keeper", script, 0o755)
-		previous := retireReplace
 		if slices.Contains(does, unsynced) {
-			retireReplace = func(next Profile) error { return errors.Join(previous(next), syscall.EIO) }
+			ops.replace = func(next Profile) error { return errors.Join(SaveProfile(next, true), syscall.EIO) }
 		}
-		out, err := invoke(t, "", "profile", "retire", p.Name, "--new-log", "another-log")
-		retireReplace = previous
+		out, err := invokeRetire(t, ops, "profile", "retire", p.Name, "--new-log", "another-log")
 		if !slices.Contains(does, unsynced) {
 			args, readErr := os.ReadFile(ran)
 			require.NoError(t, readErr, "%s: %v", name, err)
@@ -262,14 +256,14 @@ func TestRetireNoticesAChangeBeforeThePluginsInit(t *testing.T) {
 // A directory another profile names is not taken, though its store was never
 // created.
 func TestRetireLeavesAnotherProfilesDirectory(t *testing.T) {
-	retireOn(t, "2026-12-24")
+	ops := retireOn(t, "2026-12-24")
 	p, _ := jsonlWithARecord(t)
 	other := p
 	// Named relative to the working directory, which resolves to the same place.
 	t.Chdir(filepath.Dir(p.Connection.Database))
 	other.Name, other.LogID, other.Connection.Database = "other", "other-log", filepath.Base(p.Connection.Database)+"-2"
 	require.NoError(t, SaveProfile(other, false))
-	_, err := invoke(t, "", "profile", "retire", p.Name, "--new-log", "another-log")
+	_, err := invokeRetire(t, ops, "profile", "retire", p.Name, "--new-log", "another-log")
 	require.NoError(t, err)
 	next, err := LoadProfile(p.Name)
 	require.NoError(t, err)
@@ -279,14 +273,14 @@ func TestRetireLeavesAnotherProfilesDirectory(t *testing.T) {
 
 // A profile whose directory is a symlink to nothing could mean any directory.
 func TestRetireRefusesADanglingDirectory(t *testing.T) {
-	retireOn(t, "2026-12-24")
+	ops := retireOn(t, "2026-12-24")
 	p, _ := jsonlWithARecord(t)
 	alias := filepath.Join(t.TempDir(), "alias")
 	require.NoError(t, os.Symlink(p.Connection.Database+"-2", alias))
 	other := p
 	other.Name, other.LogID, other.Connection.Database = "other", "other-log", alias
 	require.NoError(t, SaveProfile(other, false))
-	_, err := invoke(t, "", "profile", "retire", p.Name, "--new-log", "another-log")
+	_, err := invokeRetire(t, ops, "profile", "retire", p.Name, "--new-log", "another-log")
 	require.ErrorIs(t, err, ErrInput)
 	assert.Contains(t, SafeError(err), "profile other cannot be resolved")
 	assert.NoDirExists(t, p.Connection.Database+"-2")
@@ -297,11 +291,11 @@ func TestRetireRefusesADanglingDirectory(t *testing.T) {
 
 // A retired profile's log id is not free either.
 func TestRetireRefusesARetiredLogsID(t *testing.T) {
-	retireOn(t, "2026-12-24")
+	ops := retireOn(t, "2026-12-24")
 	p, _ := jsonlWithARecord(t)
-	_, err := invoke(t, "", "profile", "retire", p.Name, "--new-log", "another-log")
+	_, err := invokeRetire(t, ops, "profile", "retire", p.Name, "--new-log", "another-log")
 	require.NoError(t, err)
-	_, err = invoke(t, "", "profile", "retire", p.Name, "--new-log", p.LogID)
+	_, err = invokeRetire(t, ops, "profile", "retire", p.Name, "--new-log", p.LogID)
 	require.ErrorIs(t, err, ErrInput)
 	assert.ErrorContains(t, err, p.Name+"-retired-20261224")
 }
@@ -309,19 +303,19 @@ func TestRetireRefusesARetiredLogsID(t *testing.T) {
 // The ids in use are read from every profile, wherever the profiles are kept,
 // and a profile whose id cannot be read stops the command.
 func TestRetireReadsEveryLogID(t *testing.T) {
-	retireOn(t, "2026-12-24")
+	ops := retireOn(t, "2026-12-24")
 	p, _ := jsonlWithARecord(t)
 	config := filepath.Join(t.TempDir(), "c[1]")
 	dir := filepath.Join(config, "capsule", "profiles")
 	require.NoError(t, os.MkdirAll(dir, 0o700))
 	t.Setenv("XDG_CONFIG_HOME", config)
 	require.NoError(t, SaveProfile(p, false))
-	_, err := invoke(t, "", "profile", "retire", p.Name, "--new-log", p.LogID)
+	_, err := invokeRetire(t, ops, "profile", "retire", p.Name, "--new-log", p.LogID)
 	require.ErrorIs(t, err, ErrInput)
 	assert.ErrorContains(t, err, "is the log id of profile "+p.Name)
 
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "damaged.yaml"), []byte("name: [\n"), 0o600))
-	_, err = invoke(t, "", "profile", "retire", p.Name, "--new-log", "another-log")
+	_, err = invokeRetire(t, ops, "profile", "retire", p.Name, "--new-log", "another-log")
 	require.ErrorIs(t, err, ErrInput)
 	assert.ErrorContains(t, err, "the log id of profile damaged cannot be read")
 	assert.NoDirExists(t, p.Connection.Database+"-2")
