@@ -240,7 +240,8 @@ func pluginFoldersCommand() *cobra.Command {
 		Use:   "folders",
 		Short: "Show or save the person's answer about folders other accounts can write",
 		Long: "Without a flag, lists the folders on the plugin root's path that other accounts can write and the saved answers, and changes nothing. " +
-			"--allow and --deny save the person's answer for a folder; the last answer wins and no folder is changed. " +
+			"--allow and --deny save the person's answer for a folder and change no folder; a later run's answer replaces an earlier one, " +
+			"and a folder named by both in one run saves nothing. " +
 			"Save only what the person themselves answered. With a saved yes, a later plugin command removes their write access first; " +
 			"with a saved no it stays stopped, and so do doctor, plugin install and the checkpoint cadence.",
 		Args: NoArgs,
