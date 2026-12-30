@@ -92,3 +92,74 @@ func TestBuildRejectsInvalidExtensions(t *testing.T) {
 		})
 	}
 }
+
+func TestExtensionAndComputeMemberPresenceAndNull(t *testing.T) {
+	t.Run("top-level extension present vs absent with null", func(t *testing.T) {
+		absentNull := validInput()
+		absentNull.Extensions = []Extension{{Name: "settlement", Value: json.RawMessage(`null`)}}
+		_, err := Build(absentNull)
+		require.EqualError(t, err, `extension "settlement" must not be null`)
+
+		presentThenNull := validInput()
+		presentThenNull.Extensions = []Extension{
+			{Name: "settlement", Value: json.RawMessage(`{"ok":true}`)},
+			{Name: "settlement", Value: json.RawMessage(`null`)},
+		}
+		_, err = Build(presentThenNull)
+		require.EqualError(t, err, `extension "settlement" is given more than once`)
+
+		withNullMember := validInput()
+		withNullMember.Extensions = []Extension{{Name: "settlement", Value: json.RawMessage(`{"a":null}`)}}
+		builtNull, err := Build(withNullMember)
+		require.NoError(t, err)
+		gotMap := builtNull.Value["settlement"].(map[string]any)
+		val, present := gotMap["a"]
+		assert.True(t, present, "member present with value null must stay present")
+		assert.Nil(t, val)
+		assert.Contains(t, string(builtNull.JSON), `"settlement":{"a":null}`)
+
+		withAbsentMember := validInput()
+		withAbsentMember.Extensions = []Extension{{Name: "settlement", Value: json.RawMessage(`{}`)}}
+		builtAbsent, err := Build(withAbsentMember)
+		require.NoError(t, err)
+		assert.NotEqual(t, builtAbsent.CapsuleID, builtNull.CapsuleID)
+	})
+
+	t.Run("compute member present vs absent with null", func(t *testing.T) {
+		base := func() Input {
+			in := validInput()
+			in.Compute = &ComputeAttestation{Runtime: "example"}
+			return in
+		}
+
+		absentNull := base()
+		absentNull.ComputeMembers = []Extension{{Name: "x-meta", Value: json.RawMessage(`null`)}}
+		_, err := Build(absentNull)
+		require.EqualError(t, err, `compute member "x-meta" must not be null`)
+
+		presentThenNull := base()
+		presentThenNull.ComputeMembers = []Extension{
+			{Name: "x-meta", Value: json.RawMessage(`{"ok":true}`)},
+			{Name: "x-meta", Value: json.RawMessage(`null`)},
+		}
+		_, err = Build(presentThenNull)
+		require.EqualError(t, err, `compute member "x-meta" is given more than once`)
+
+		withNullMember := base()
+		withNullMember.ComputeMembers = []Extension{{Name: "x-meta", Value: json.RawMessage(`{"a":null}`)}}
+		builtNull, err := Build(withNullMember)
+		require.NoError(t, err)
+		compute := builtNull.Value["model_attestation"].(map[string]any)["compute_attestation"].(map[string]any)
+		gotMap := compute["x-meta"].(map[string]any)
+		val, present := gotMap["a"]
+		assert.True(t, present, "compute member field present with value null must stay present")
+		assert.Nil(t, val)
+		assert.Contains(t, string(builtNull.JSON), `"x-meta":{"a":null}`)
+
+		withAbsentMember := base()
+		withAbsentMember.ComputeMembers = []Extension{{Name: "x-meta", Value: json.RawMessage(`{}`)}}
+		builtAbsent, err := Build(withAbsentMember)
+		require.NoError(t, err)
+		assert.NotEqual(t, builtAbsent.CapsuleID, builtNull.CapsuleID)
+	})
+}

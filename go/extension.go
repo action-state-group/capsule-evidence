@@ -40,14 +40,14 @@ var baseComputeMembers = map[string]bool{
 
 // computeMemberValue validates one ComputeAttestation member against the
 // compute_attestation built so far and returns its decoded value.
-func computeMemberValue(member Extension, compute map[string]any) (any, error) {
+func computeMemberValue(member Extension, exists bool) (any, error) {
 	if !computeMemberNamePattern.MatchString(member.Name) {
 		return nil, fmt.Errorf("compute member name %q must be dot-separated lowercase segments of letters, digits and underscores, with single hyphens between them", member.Name)
 	}
 	if baseComputeMembers[member.Name] {
 		return nil, fmt.Errorf("compute member %q is a base compute_attestation member", member.Name)
 	}
-	if _, exists := compute[member.Name]; exists {
+	if exists {
 		return nil, fmt.Errorf("compute member %q is given more than once", member.Name)
 	}
 	return memberValue("compute member", member, "$.model_attestation.compute_attestation."+member.Name)
@@ -55,14 +55,14 @@ func computeMemberValue(member Extension, compute map[string]any) (any, error) {
 
 // extensionValue validates one Extension against the payload built so far and
 // returns its decoded value.
-func extensionValue(extension Extension, payload map[string]any) (any, error) {
+func extensionValue(extension Extension, exists bool) (any, error) {
 	if !extensionNamePattern.MatchString(extension.Name) {
 		return nil, fmt.Errorf("extension name %q must be lowercase letters, digits and underscores, starting with a letter", extension.Name)
 	}
 	if baseMembers[extension.Name] {
 		return nil, fmt.Errorf("extension %q is a base-profile member", extension.Name)
 	}
-	if _, exists := payload[extension.Name]; exists {
+	if exists {
 		return nil, fmt.Errorf("extension %q is given more than once", extension.Name)
 	}
 	return memberValue("extension", extension, "$."+extension.Name)

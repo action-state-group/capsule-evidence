@@ -95,7 +95,8 @@ func Build(input Input) (BuiltPayload, error) {
 		payload["references"] = references
 	}
 	for _, extension := range input.Extensions {
-		value, err := extensionValue(extension, payload)
+		_, exists := payload[extension.Name]
+		value, err := extensionValue(extension, exists)
 		if err != nil {
 			return BuiltPayload{}, err
 		}
@@ -140,7 +141,8 @@ func modelAttestationMap(input Input) (map[string]any, error) {
 		return nil, fmt.Errorf("compute members need a compute attestation: a digest or a runtime")
 	}
 	for _, member := range input.ComputeMembers {
-		value, err := computeMemberValue(member, compute)
+		_, exists := compute[member.Name]
+		value, err := computeMemberValue(member, exists)
 		if err != nil {
 			return nil, err
 		}
