@@ -29,7 +29,7 @@ import (
 	"github.com/action-state-group/capsule-evidence/go/artifact"
 	jsonlstore "github.com/action-state-group/capsule-evidence/go/artifact/jsonl"
 	mysqlstore "github.com/action-state-group/capsule-evidence/go/artifact/mysql"
-	postgresstore "github.com/action-state-group/capsule-evidence/go/artifact/postgres"
+	pgstore "github.com/action-state-group/capsule-evidence/go/artifact/postgres"
 	sqlitestore "github.com/action-state-group/capsule-evidence/go/artifact/sqlite"
 	_ "github.com/go-sql-driver/mysql"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -96,18 +96,18 @@ func readJSON(path string, v any) error {
 	return json.Unmarshal(data, v)
 }
 
-func openStore(format, target, namespace string, keys []ed25519.PublicKey, options []artifact.Option) (artifact.Store, func(), error) {
+func openStore(format, target, namespace string, keys []ed25519.PublicKey, options []artifact.Option) (artifact.IndexStore, func(), error) {
 	if format == "jsonl" {
 		store, err := jsonlstore.New(target, namespace, keys, options...)
 		return store, func() {}, err
 	}
 	var driver, dsn string
-	var ctor func(*sql.DB) (artifact.Store, error)
+	var ctor func(*sql.DB) (artifact.IndexStore, error)
 	switch format {
 	case "sqlite":
 		driver = "sqlite"
 		dsn = (&url.URL{Scheme: "file", Path: target, RawQuery: "mode=rwc"}).String()
-		ctor = func(db *sql.DB) (artifact.Store, error) {
+		ctor = func(db *sql.DB) (artifact.IndexStore, error) {
 			db.SetMaxOpenConns(1)
 			if _, err := db.Exec("PRAGMA foreign_keys=ON"); err != nil {
 				return nil, err
@@ -117,10 +117,10 @@ func openStore(format, target, namespace string, keys []ed25519.PublicKey, optio
 	case "mysql":
 		addr, database, _ := strings.Cut(target, "/")
 		driver, dsn = "mysql", fmt.Sprintf("root@tcp(%s)/%s", addr, database)
-		ctor = func(db *sql.DB) (artifact.Store, error) { return mysqlstore.New(db, namespace, keys, options...) }
+		ctor = func(db *sql.DB) (artifact.IndexStore, error) { return mysqlstore.New(db, namespace, keys, options...) }
 	case "postgres":
 		driver, dsn = "pgx", "postgres://postgres@"+target+"?sslmode=disable"
-		ctor = func(db *sql.DB) (artifact.Store, error) { return postgresstore.New(db, namespace, keys, options...) }
+		ctor = func(db *sql.DB) (artifact.IndexStore, error) { return pgstore.New(db, namespace, keys, options...) }
 	default:
 		return nil, nil, fmt.Errorf("unknown format %q", format)
 	}
@@ -153,7 +153,7 @@ func stepID(v *vectors, s step) (string, error) {
 	return r.CapsuleID, nil
 }
 
-func execStep(ctx context.Context, store artifact.Store, v *vectors, i int, s step) (string, error) {
+func execStep(ctx context.Context, store artifact.IndexStore, v *vectors, i int, s step) (string, error) {
 	subject := s.Record
 	if s.ID != nil {
 		quoted, err := jsonv2.Marshal(*s.ID)
@@ -189,7 +189,7 @@ func execStep(ctx context.Context, store artifact.Store, v *vectors, i int, s st
 			return "", err
 		}
 		subject = string(quoted)
-		result = outcome(store.(artifact.IndexStore).InitIndex(ctx, s.Paths))
+		result = outcome(store.InitIndex(ctx, s.Paths))
 	case "find":
 		quoted, err := jsonv2.Marshal(s.Where, jsonv2.Deterministic(true))
 		if err != nil {
@@ -197,7 +197,7 @@ func execStep(ctx context.Context, store artifact.Store, v *vectors, i int, s st
 		}
 		subject = string(quoted)
 		// The interlock's finds fit one page; IDs print comma-separated.
-		page, err := store.(artifact.IndexStore).Find(ctx, artifact.Query{Where: s.Where, Limit: artifact.MaxFindLimit})
+		page, err := store.Find(ctx, artifact.Query{Where: s.Where, Limit: artifact.MaxFindLimit})
 		result = outcome(err)
 		if err == nil && len(page.IDs) > 0 {
 			result += "\t" + strings.Join(page.IDs, ",")

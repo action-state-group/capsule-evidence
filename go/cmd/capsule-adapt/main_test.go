@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -314,6 +315,10 @@ func (s stubAdapter) Check([]byte, adapter.TrustPolicy) []adapter.PropertyResult
 	return s.results
 }
 
+func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	return runWith(adapters, args, stdin, stdout, stderr)
+}
+
 func TestExplainEmptyAndDetail(t *testing.T) {
 	cases := map[string]struct {
 		results []adapter.PropertyResult
@@ -346,11 +351,10 @@ func TestExplainEmptyAndDetail(t *testing.T) {
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			const adapterName = "stub-explain"
-			adapters[adapterName] = stubAdapter{name: adapterName, results: c.results}
-			defer delete(adapters, adapterName)
+			reg := map[string]adapter.Adapter{adapterName: stubAdapter{name: adapterName, results: c.results}}
 
 			var out, errOut bytes.Buffer
-			code := run([]string{"adapt", adapterName, "-explain", "-"}, bytes.NewReader(nil), &out, &errOut)
+			code := runWith(reg, []string{"adapt", adapterName, "-explain", "-"}, bytes.NewReader(nil), &out, &errOut)
 			if code != 0 {
 				t.Fatalf("exit %d, want 0 (%s)", code, errOut.String())
 			}

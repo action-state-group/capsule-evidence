@@ -56,15 +56,15 @@ const usage = `usage:
 adapters: acp, ucp, x402`
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+	os.Exit(runWith(adapters, os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
-func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+func runWith(reg map[string]adapter.Adapter, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) < 2 || args[0] != "adapt" {
 		fmt.Fprintln(stderr, usage)
 		return 2
 	}
-	a, ok := adapters[args[1]]
+	a, ok := reg[args[1]]
 	if !ok {
 		fmt.Fprintf(stderr, "unknown adapter %q\n%s\n", args[1], usage)
 		return 2
