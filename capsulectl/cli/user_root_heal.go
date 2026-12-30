@@ -85,7 +85,7 @@ func healProblems(home string, problems []unsafePathProblem, reason string) user
 	// The person's saved no stops every heal (capsule-evidence#1631).
 	answers, err := folderAnswers()
 	if err != nil {
-		return refuse(err.Error())
+		return refuse(err.Error() + " " + askForAnswer(problems))
 	}
 	if folder, denied := deniedFolder(answers, problems); denied {
 		return refuse(saidNo(folder))

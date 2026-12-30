@@ -294,7 +294,7 @@ If the system also drops a folder's setgid
 bit, the line says so. A saved answer file that others can read or write, that
 another account owns, or that is not as this program writes it, closes nothing on any path: the refusal names the file,
 and saving the person's answer again replaces it (keeping only the noes it
-held).
+held). If the file is too broken to read, an earlier no in it is lost.
 A saved no: the program stays stopped and says so, and `doctor`, `plugin
 install` and the cadence leave the folders as they are too. When a closing
 fails for any folder, nothing is run.

@@ -559,3 +559,28 @@ func saveNewAnswer(folder string) error {
 	_, err := recordFolderAnswers("", nil, []string{folder})
 	return err
 }
+
+// With an answer file that cannot be used, the refusal and the list both still
+// say which folders the question is about.
+func TestAnUnusableAnswerFileStillNamesTheFolders(t *testing.T) {
+	home, _, _ := loosened(t)
+	allow(t, home)
+	path, err := folderAccessPath()
+	require.NoError(t, err)
+	require.NoError(t, os.Chmod(path, 0o664))
+
+	_, err = tick(t)
+	require.ErrorContains(t, err, "cannot be used")
+	assert.ErrorContains(t, err, fmt.Sprintf(folderQuestion, home))
+	assert.ErrorContains(t, err, "capsulectl plugin folders --allow "+home)
+
+	out, err := invoke(t, "", "plugin", "folders")
+	require.NoError(t, err, out)
+	var listed struct {
+		Open     []string `json:"open"`
+		Unusable string   `json:"unusable"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(out), &listed), out)
+	assert.Equal(t, []string{home}, listed.Open)
+	assert.Contains(t, listed.Unusable, "cannot be used")
+}

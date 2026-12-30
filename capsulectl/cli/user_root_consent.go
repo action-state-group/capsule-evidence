@@ -98,8 +98,20 @@ func folderAnswers() (map[string]string, error) {
 			return answers, nil
 		}
 	}
-	return nil, InputError(terminalSafe("the saved folder answers in " + path + " cannot be used (it is not yours alone to read and write, or it is not understood), so no folder is closed. " +
-		"Ask the person and save their answer again, which replaces the file: capsulectl plugin folders --allow DIR (or --deny DIR)"))
+	return nil, InputError(terminalSafe("the saved folder answers in " + path + " cannot be used (it is not yours alone to read and write, or it is not understood), so no folder is closed."))
+}
+
+// askForAnswer is the question about the folders of problems, with the command
+// that saves the person's answer for them.
+func askForAnswer(problems []unsafePathProblem) string {
+	var shown, quoted []string
+	for _, p := range problems {
+		shown = append(shown, p.path)
+		quoted = append(quoted, shellQuote(p.path))
+	}
+	return terminalSafe(fmt.Sprintf(folderQuestion, strings.Join(shown, ", ")) +
+		" Ask the person, and save only their own answer: capsulectl plugin folders --allow " + strings.Join(quoted, " --allow ") +
+		" (or --deny for a no), then run the command again.")
 }
 
 // ownedByProcess reports whether path itself is this user's: a file another
@@ -282,24 +294,18 @@ func healForDispatch(c *cobra.Command, name string, plugins []pluginInfo, refuse
 	stop := func(why string) ([]pluginInfo, []refusedPlugin, error) {
 		return nil, nil, pluginRefusal{InputError(why + " The capsulectl-" + name + " plugin is refused until then.")}
 	}
-	answers, err := folderAnswers()
-	if err != nil {
-		return stop(err.Error() + ".")
-	}
+	// An unusable file holds no answer, so the question is asked again.
+	answers, unusable := folderAnswers()
 	if folder, denied := deniedFolder(answers, problems); denied {
 		return stop(saidNo(folder) + ".")
 	}
 	if slices.ContainsFunc(problems, func(p unsafePathProblem) bool { return answers[resolvedFolder(p.path)] != folderYes }) {
-		var shown, quoted []string
-		for _, p := range problems {
-			shown = append(shown, p.path)
-			quoted = append(quoted, shellQuote(p.path))
-		}
 		// The refusal as it was, last: it ends in the fix a person can paste.
-		refusal := refusedPluginError(name, refused)
-		return nil, nil, pluginRefusal{InputError(terminalSafe(fmt.Sprintf(folderQuestion, strings.Join(shown, ", "))+
-			" Ask the person, and save only their own answer: capsulectl plugin folders --allow "+strings.Join(quoted, " --allow ")+
-			" (or --deny for a no), then run the command again. ") + refusal.Error())}
+		why := askForAnswer(problems) + " " + refusedPluginError(name, refused).Error()
+		if unusable != nil {
+			why = unusable.Error() + " " + why
+		}
+		return nil, nil, pluginRefusal{InputError(why)}
 	}
 	// Exactly the folders just judged: one that opens now is not closed.
 	h := healProblems(home, problems, consentHealedReason)
@@ -342,8 +348,14 @@ func pluginFoldersCommand() *cobra.Command {
 				return InputError("HOME is not set, so there is no plugin root whose folders could be listed")
 			}
 			answers, err := recordFolderAnswers(home, allow, deny)
+			// A list is asked for to find out what to answer, so an unusable
+			// file is reported in it.
+			unusable := ""
 			if err != nil {
-				return err
+				if len(allow)+len(deny) > 0 {
+					return err
+				}
+				answers, unusable = map[string]string{}, err.Error()
 			}
 			open := []string{}
 			for _, p := range userRootAncestryProblems(home) {
@@ -351,7 +363,11 @@ func pluginFoldersCommand() *cobra.Command {
 					open = append(open, p.path)
 				}
 			}
-			return Output(c, map[string]any{"open": open, "answers": answers})
+			listed := map[string]any{"open": open, "answers": answers}
+			if unusable != "" {
+				listed["unusable"] = unusable
+			}
+			return Output(c, listed)
 		},
 	}
 	c.Flags().StringArrayVar(&allow, "allow", nil, "a folder the person agreed to close to other accounts' writes (repeatable)")
