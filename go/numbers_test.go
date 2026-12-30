@@ -146,6 +146,120 @@ func TestCanonicalizeForDigestNativeIntegerWidths(t *testing.T) {
 	assert.Equal(t, uint64(5), got)
 }
 
+func TestCanonicalizeForDigestIntegerBoundariesAndRefusals(t *testing.T) {
+	// Exact safe boundaries are accepted with concrete integer types.
+	for name, tc := range map[string]struct {
+		in   any
+		want any
+	}{
+		"max int64":  {int64(maxSafeInteger), int64(maxSafeInteger)},
+		"min int64":  {int64(-maxSafeInteger), int64(-maxSafeInteger)},
+		"max uint64": {uint64(maxSafeInteger), uint64(maxSafeInteger)},
+	} {
+		t.Run("accept "+name, func(t *testing.T) {
+			got, err := CanonicalizeForDigest(tc.in)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+
+	// Top-level out-of-range integers return nil (not a typed zero) beside the error.
+	topLevel := []struct {
+		name    string
+		in      any
+		wantErr string
+	}{
+		{"top-level too big int64", int64(maxSafeInteger + 1), `integer 9007199254740992 is outside the JSON-safe range +/-(2^53-1) and has no digest representation`},
+		{"top-level negative too small int64", int64(-maxSafeInteger - 1), `integer -9007199254740992 is outside the JSON-safe range +/-(2^53-1) and has no digest representation`},
+		{"top-level too big uint64", uint64(maxSafeInteger + 1), `integer 9007199254740992 is outside the JSON-safe range +/-(2^53-1) and has no digest representation`},
+	}
+	if strconv.IntSize == 64 {
+		tooBig := int64(maxSafeInteger + 1)
+		tooSmall := int64(-maxSafeInteger - 1)
+		topLevel = append(topLevel,
+			struct {
+				name    string
+				in      any
+				wantErr string
+			}{"top-level too big int", int(tooBig), `integer 9007199254740992 is outside the JSON-safe range +/-(2^53-1) and has no digest representation`},
+			struct {
+				name    string
+				in      any
+				wantErr string
+			}{"top-level negative too small int", int(tooSmall), `integer -9007199254740992 is outside the JSON-safe range +/-(2^53-1) and has no digest representation`},
+			struct {
+				name    string
+				in      any
+				wantErr string
+			}{"top-level too big uint", uint(tooBig), `integer 9007199254740992 is outside the JSON-safe range +/-(2^53-1) and has no digest representation`},
+		)
+	}
+	for _, tc := range topLevel {
+		t.Run("refuse "+tc.name, func(t *testing.T) {
+			got, err := CanonicalizeForDigest(tc.in)
+			assert.Nil(t, got)
+			require.EqualError(t, err, tc.wantErr)
+		})
+	}
+
+	// Exact out-of-range boundaries (too big and negative) and non-whole/invalid numbers inside a map.
+	cases := []struct {
+		name    string
+		in      any
+		wantErr string
+	}{
+		{"too big int64", map[string]any{"x": int64(maxSafeInteger + 1)}, `integer 9007199254740992 is outside the JSON-safe range +/-(2^53-1) and has no digest representation (field: "x")`},
+		{"too big uint64", map[string]any{"x": uint64(maxSafeInteger + 1)}, `integer 9007199254740992 is outside the JSON-safe range +/-(2^53-1) and has no digest representation (field: "x")`},
+		{"negative too small int64", map[string]any{"x": int64(-maxSafeInteger - 1)}, `integer -9007199254740992 is outside the JSON-safe range +/-(2^53-1) and has no digest representation (field: "x")`},
+		{"negative too small token", map[string]any{"x": json.Number("-9007199254740992")}, `integer -9007199254740992 is outside the JSON-safe range +/-(2^53-1) and has no digest representation (field: "x")`},
+		{"not a whole number malformed", map[string]any{"x": json.Number("1.2.3")}, `number "1.2.3" is not a JSON number (field: "x")`},
+		{"pos inf float64", map[string]any{"x": math.Inf(1)}, `Infinity cannot appear in a digest-bearing field (field: "x")`},
+		{"nan float32", map[string]any{"x": float32(math.NaN())}, `NaN cannot appear in a digest-bearing field (field: "x")`},
+	}
+	if strconv.IntSize == 64 {
+		tooBig := int64(maxSafeInteger + 1)
+		tooSmall := int64(-maxSafeInteger - 1)
+		cases = append(cases,
+			struct {
+				name    string
+				in      any
+				wantErr string
+			}{"too big int", map[string]any{"x": int(tooBig)}, `integer 9007199254740992 is outside the JSON-safe range +/-(2^53-1) and has no digest representation (field: "x")`},
+			struct {
+				name    string
+				in      any
+				wantErr string
+			}{"too big uint", map[string]any{"x": uint(tooBig)}, `integer 9007199254740992 is outside the JSON-safe range +/-(2^53-1) and has no digest representation (field: "x")`},
+			struct {
+				name    string
+				in      any
+				wantErr string
+			}{"negative too small int", map[string]any{"x": int(tooSmall)}, `integer -9007199254740992 is outside the JSON-safe range +/-(2^53-1) and has no digest representation (field: "x")`},
+		)
+	}
+	for _, tc := range cases {
+		t.Run("refuse "+tc.name, func(t *testing.T) {
+			got, err := CanonicalizeForDigest(tc.in)
+			assert.Nil(t, got)
+			require.EqualError(t, err, tc.wantErr)
+		})
+	}
+
+	// Non-whole numbers remain refused by DigestJSON directly.
+	for name, in := range map[string]any{
+		"float64 fraction":  map[string]any{"x": 1.5},
+		"json fraction":     map[string]any{"x": json.Number("1.5")},
+		"json decimal zero": map[string]any{"x": json.Number("1.0")},
+		"json exponent":     map[string]any{"x": json.Number("1e0")},
+	} {
+		t.Run("digest refuses "+name, func(t *testing.T) {
+			_, err := DigestJSON(in)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "forbids floating-point values")
+		})
+	}
+}
+
 func TestFloat64ToJCS(t *testing.T) {
 	for in, want := range map[float64]string{
 		1:                     "1",
