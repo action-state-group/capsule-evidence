@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"time"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 	"github.com/action-state-group/capsule-evidence/go/httpsig"
@@ -19,15 +20,19 @@ import (
 // coreRespondCommand is `respond` on a profile whose log is an evidence store
 // (LogStore). A plugin-kept profile's line is run in its plugin, which has its
 // own `respond`.
-func coreRespondCommand() *cobra.Command {
-	cmd := EvidenceRespondCommand(coreRespond)
+func coreRespondCommand() *cobra.Command { return coreRespondCommandWith(time.Now) }
+
+func coreRespondCommandWith(clock func() time.Time) *cobra.Command {
+	cmd := EvidenceRespondCommand(func(c *cobra.Command, p Profile, in EvidenceRespondInput) error {
+		return coreRespond(c, p, in, clock)
+	})
 	cmd.Long = cmd.Short + "\n\nA malformed or unauthenticated request is refused but not recorded, so no record_id is printed."
 	cmd.Flags().String("request-head", "", "The received request line and headers, to verify the requester's signature (an RFC 9421 HTTP Message Signature, as Evidence Request -05 requires, over @method, @target-uri and Content-Digest; this command accepts Ed25519 under the label sig1). The requester is then its keyid, and --requester can't be given. The request must carry a nonce, and the signature must be created within the last 5 minutes. The same bytes sent again within 24 hours get the same reply. A request that fails these checks gets a signed refusal that discloses nothing")
 	cmd.Flags().String("target-uri", "", "With --request-head: the public URI the requester was given, which the signature covers")
 	return ownerRouted(cmd)
 }
 
-func coreRespond(c *cobra.Command, p Profile, in EvidenceRespondInput) (err error) {
+func coreRespond(c *cobra.Command, p Profile, in EvidenceRespondInput, clock func() time.Time) (err error) {
 	switch {
 	case p.LogPlugin() != "":
 		return InputErrorActions("profile "+p.Name+" keeps its log in the capsulectl-"+p.LogPlugin()+" plugin: answer with that plugin's respond (`capsulectl "+p.LogPlugin()+" --help`)", actionHelp)
@@ -94,14 +99,14 @@ func coreRespond(c *cobra.Command, p Profile, in EvidenceRespondInput) (err erro
 		if head == nil {
 			return answer(in.Requester, nil)
 		}
-		return answerSigned(c, p, in, head, targetURI, answer)
+		return answerSigned(c, p, in, head, targetURI, clock, answer)
 	})
 }
 
 // answerSigned answers a signed request: -05's requester authentication,
 // then its retry rule, then the store.
-func answerSigned(c *cobra.Command, p Profile, in EvidenceRespondInput, head *http.Request, targetURI string, answer func(string, func([]byte, EvidenceRespondResult) error) error) error {
-	now := signedNow()
+func answerSigned(c *cobra.Command, p Profile, in EvidenceRespondInput, head *http.Request, targetURI string, clock func() time.Time, answer func(string, func([]byte, EvidenceRespondResult) error) error) error {
+	now := clock()
 	digest := BytesDigest(in.Request)
 	// refuse signs a refusal; keep, when set, stores it for a retry.
 	refuse := func(reason string, keep func([]byte, EvidenceRespondResult) error) error {

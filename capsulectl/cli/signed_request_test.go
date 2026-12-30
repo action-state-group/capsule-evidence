@@ -4,16 +4,20 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/action-state-group/capsule-evidence/go/httpsig"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -137,6 +141,34 @@ func TestRespondSignedRequestFlags(t *testing.T) {
 	}
 }
 
+func runRespondSignedWithClock(ctx context.Context, r storeRig, clock func() time.Time, body, head, uri, output string) (map[string]any, []byte, string, error) {
+	args := []string{"respond", "--request", body, "--request-head", head, "--target-uri", uri, "--output", output, "--profile", r.p.Name}
+	root, _ := buildTreeFor(false, args, []*cobra.Command{coreRespondCommandWith(clock)})
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&out)
+	root.SetArgs(args)
+	if err := root.ExecuteContext(ctx); err != nil {
+		return nil, nil, out.String(), err
+	}
+	var got map[string]any
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		return nil, nil, out.String(), err
+	}
+	reply, err := os.ReadFile(output)
+	if err != nil {
+		return nil, nil, out.String(), err
+	}
+	return got, reply, out.String(), nil
+}
+
+func respondSignedWithClock(t *testing.T, r storeRig, clock func() time.Time, body, head, uri, output string) (map[string]any, []byte) {
+	t.Helper()
+	got, reply, out, err := runRespondSignedWithClock(t.Context(), r, clock, body, head, uri, output)
+	require.NoError(t, err, out)
+	return got, reply
+}
+
 // identical bytes get the stored reply for a day, whatever the clock says of
 // their created time and however the log's history stands; after that they are
 // an old request. Expired entries are removed.
@@ -144,27 +176,78 @@ func TestRespondSignedRetryWindow(t *testing.T) {
 	r := newStoreRig(t)
 	start := time.Now()
 	at := start
-	signedNow = func() time.Time { return at }
-	t.Cleanup(func() { signedNow = time.Now })
+	clock := func() time.Time { return at }
 	r.run(t, "cll", "checkpoint", "create")
 	// Coverage that cannot be met is refused by the store's own reading.
 	body, head := signedRequest(t, r, "w", `{"coverage":{},"nonce":"w1","profile":"evidence-interop/3","subject":{"full_history":null}}`, signedBuyer, start)
 	out := func(n string) string { return filepath.Join(r.dir, "w."+n) }
 
-	_, first := respondSigned(t, r, body, head, "https://seller.example/evidence-requests", out("1"))
+	_, first := respondSignedWithClock(t, r, clock, body, head, "https://seller.example/evidence-requests", out("1"))
 	at = start.Add(time.Hour)
-	_, later := respondSigned(t, r, body, head, signedURI, out("2"))
+	_, later := respondSignedWithClock(t, r, clock, body, head, signedURI, out("2"))
 	assert.Equal(t, first, later)
 
 	at = start.Add(signedReplyKept + time.Minute)
-	got, _ := respondSigned(t, r, body, head, signedURI, out("3"))
+	got, _ := respondSignedWithClock(t, r, clock, body, head, signedURI, out("3"))
 	assert.Equal(t, "request_unauthenticated", got["reason"])
 
 	fresh, freshHead := signedRequest(t, r, "x", `{"coverage":{"min_freshness":1},"nonce":"x1","profile":"evidence-interop/3","subject":{"checkpoints":null}}`, signedBuyer, at)
-	respondSigned(t, r, fresh, freshHead, signedURI, out("4"))
+	respondSignedWithClock(t, r, clock, fresh, freshHead, signedURI, out("4"))
 	entries, err := os.ReadDir(filepath.Join(storeDir(r.p), "replies"))
 	require.NoError(t, err)
 	assert.Len(t, entries, 1, "the expired entry is removed")
+}
+
+// Two concurrent signed-request responders with independent clocks do not share
+// clock state or race under -race.
+func TestRespondSignedClocksAreIndependentInParallel(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	makeRig := func(name string) storeRig {
+		dir := t.TempDir()
+		_, private := profileFixture(t)
+		public := hex.EncodeToString(private.Public().(ed25519.PublicKey))
+		key := filepath.Join(dir, "signing.seed")
+		require.NoError(t, os.WriteFile(key, []byte(hex.EncodeToString(private.Seed())), 0o600))
+		_, err := invoke(t, "", "profile", "create", "--name", name, "--type", "jsonl", "--jsonl-path", filepath.Join(dir, "db"),
+			"--log-id", name+"-log", "--log", "store", "--operator", "test-operator", "--signing-key-file", key, "--trusted-key", public,
+			"--checkpoint-signing-key-file", key, "--checkpoint-trusted-key", public)
+		require.NoError(t, err)
+		p, err := LoadProfile(name)
+		require.NoError(t, err)
+		_, err = invoke(t, "", "store", "init", "--profile", name)
+		require.NoError(t, err)
+		reqPath := filepath.Join(dir, "request.json")
+		require.NoError(t, os.WriteFile(reqPath, requestFixture(t), 0o600))
+		rig := storeRig{p: p, public: public, dir: dir, request: reqPath}
+		rig.run(t, "cll", "checkpoint", "create")
+		return rig
+	}
+	rigFresh, rigExpired := makeRig("seller-fresh"), makeRig("seller-expired")
+	created := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	reqBody := `{"coverage":{"min_freshness":1},"nonce":"par-1","profile":"evidence-interop/3","subject":{"checkpoints":null}}`
+	bFresh, hFresh := signedRequest(t, rigFresh, "pf", reqBody, signedBuyer, created)
+	bExp, hExp := signedRequest(t, rigExpired, "pe", reqBody, signedBuyer, created)
+
+	ctx := t.Context()
+	var wg sync.WaitGroup
+	var gotFresh, gotExp map[string]any
+	var outFresh, outExp string
+	var errFresh, errExp error
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		gotFresh, _, outFresh, errFresh = runRespondSignedWithClock(ctx, rigFresh, func() time.Time { return created.Add(time.Minute) }, bFresh, hFresh, signedURI, filepath.Join(rigFresh.dir, "out.json"))
+	}()
+	go func() {
+		defer wg.Done()
+		gotExp, _, outExp, errExp = runRespondSignedWithClock(ctx, rigExpired, func() time.Time { return created.Add(time.Hour) }, bExp, hExp, signedURI, filepath.Join(rigExpired.dir, "out.json"))
+	}()
+	wg.Wait()
+	require.NoError(t, errFresh, outFresh)
+	require.NoError(t, errExp, outExp)
+	assert.Equal(t, "artifact", gotFresh["outcome"])
+	assert.Equal(t, "refusal", gotExp["outcome"])
+	assert.Equal(t, "request_unauthenticated", gotExp["reason"])
 }
 
 // A target with an empty path is signed as "/", and read the same way.

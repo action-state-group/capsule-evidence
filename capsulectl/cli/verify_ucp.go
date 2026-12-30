@@ -20,9 +20,6 @@ var (
 	errCheckoutUncertain = fmt.Errorf("could not tell whether the checkout is valid: %w", ErrPartial)
 )
 
-// ucpNow is the time a checkout is judged at. Tests replace it.
-var ucpNow = time.Now
-
 func verifyUCPCheckoutCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "ucp-checkout",
@@ -68,7 +65,7 @@ func verifyUCPCheckout(c *cobra.Command, _ []string) error {
 		return raw, nil
 	}
 	policy := adapter.TrustPolicy{
-		Now:      ucpNow().UTC(),
+		Now:      time.Now().UTC(),
 		Pins:     map[string]string{ucp.PinKeysOrigin: flag("seller"), ucp.PinProfileOrigin: flag("seller-profile-origin")},
 		KeySets:  map[string]json.RawMessage{},
 		Recorded: map[string]json.RawMessage{},
