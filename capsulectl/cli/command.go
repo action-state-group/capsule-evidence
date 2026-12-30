@@ -229,17 +229,17 @@ func flagError(c *cobra.Command, err error) error {
 	}
 }
 
-// emitRemovedIn is the capsulectl release that removes `emit`.
-const emitRemovedIn = "v0.2.0"
+// emitRemovedAfter is the date after which `emit` is removed.
+const emitRemovedAfter = "January 31, 2027"
 
 // deprecatedEmitCommand is `seal` under its old name: out of help, and one
-// line on standard error names the replacement and the release that drops it.
+// line on standard error names the replacement and the date it goes after.
 func deprecatedEmitCommand() *cobra.Command {
-	cmd := sealToFileCommand("emit", "seal-output", "Deprecated: use `capsulectl seal`; removed in "+emitRemovedIn)
+	cmd := sealToFileCommand("emit", "seal-output", "Deprecated: use `capsulectl seal`; will be removed after "+emitRemovedAfter)
 	cmd.Hidden = true
 	run := cmd.RunE
 	cmd.RunE = func(c *cobra.Command, args []string) error {
-		fmt.Fprintf(c.ErrOrStderr(), "capsulectl: `capsulectl emit` is deprecated; use `capsulectl seal --request <file> --output <file>` (`emit` is removed in capsulectl %s)\n", emitRemovedIn)
+		fmt.Fprintf(c.ErrOrStderr(), "capsulectl: `capsulectl emit` is deprecated; use `capsulectl seal --request <file> --output <file>` (`emit` will be removed after %s)\n", emitRemovedAfter)
 		return run(c, args)
 	}
 	return cmd
