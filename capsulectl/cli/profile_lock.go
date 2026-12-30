@@ -13,12 +13,8 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// profileLockWait is how long a writer waits for another one. Tests shorten
-// it, and profileLockHeld tells them a writer has found the lock taken.
-var (
-	profileLockWait = 5 * time.Second
-	profileLockHeld = func() {}
-)
+// profileLockWait is how long a writer waits for another one; tests shorten it.
+var profileLockWait = 5 * time.Second
 
 // LockProfiles takes the one lock every writer of a profile holds while it
 // reads a profile and saves it again, so that no change is lost, a revoked
@@ -26,7 +22,9 @@ var (
 // LoadProfile, change, SaveProfile(p, true), release. SaveProfile does not
 // take it, and taking it twice in one process fails. The lock is released when
 // the process ends, however it ends.
-func LockProfiles() (release func() error, err error) {
+func LockProfiles() (release func() error, err error) { return lockProfiles(nil) }
+
+func lockProfiles(onHeld func()) (release func() error, err error) {
 	dir, err := ProfilesDir()
 	if err != nil {
 		return nil, err
@@ -38,7 +36,9 @@ func LockProfiles() (release func() error, err error) {
 	path := filepath.Join(dir, ".lock")
 	f, err := lockFile(path, 0, time.Millisecond)
 	if errors.Is(err, errLockHeld) {
-		profileLockHeld()
+		if onHeld != nil {
+			onHeld()
+		}
 		f, err = lockFile(path, profileLockWait, 50*time.Millisecond)
 	}
 	if errors.Is(err, errLockHeld) {
