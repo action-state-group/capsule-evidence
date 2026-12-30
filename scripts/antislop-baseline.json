@@ -5,7 +5,7 @@
  "capsulectl/cli": {
   "noadhoctypeswitch": 4,
   "noanyreturn": 2,
-  "nomonkeypatch": 88,
+  "nomonkeypatch": 68,
   "noreflect": 1,
   "nountypedmap": 24
  },
