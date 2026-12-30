@@ -59,15 +59,21 @@ func canonicalizeForDigest(value any, path string) (any, error) {
 	case float32:
 		return float64ToJCS(float64(v), path)
 	case int:
-		return checkSafeInteger(int64(v), path)
+		return canonicalizeForDigest(int64(v), path)
 	case int8, int16, int32, uint8, uint16, uint32:
 		return value, nil
 	case int64:
-		return checkSafeInteger(v, path)
+		if err := checkSafeInteger(v, path); err != nil {
+			return nil, err
+		}
+		return v, nil
 	case uint:
-		return checkSafeUnsigned(uint64(v), path)
+		return canonicalizeForDigest(uint64(v), path)
 	case uint64:
-		return checkSafeUnsigned(v, path)
+		if err := checkSafeUnsigned(v, path); err != nil {
+			return nil, err
+		}
+		return v, nil
 	case map[string]any:
 		out := make(map[string]any, len(v))
 		for key, item := range v {
@@ -107,18 +113,18 @@ func fieldHint(path string) string {
 	return fmt.Sprintf(" (field: %q)", path)
 }
 
-func checkSafeInteger(v int64, path string) (any, error) {
+func checkSafeInteger(v int64, path string) error {
 	if v > maxSafeInteger || v < -maxSafeInteger {
-		return nil, fmt.Errorf("integer %d is outside the JSON-safe range +/-(2^53-1) and has no digest representation%s", v, fieldHint(path))
+		return fmt.Errorf("integer %d is outside the JSON-safe range +/-(2^53-1) and has no digest representation%s", v, fieldHint(path))
 	}
-	return v, nil
+	return nil
 }
 
-func checkSafeUnsigned(v uint64, path string) (any, error) {
+func checkSafeUnsigned(v uint64, path string) error {
 	if v > maxSafeInteger {
-		return nil, fmt.Errorf("integer %d is outside the JSON-safe range +/-(2^53-1) and has no digest representation%s", v, fieldHint(path))
+		return fmt.Errorf("integer %d is outside the JSON-safe range +/-(2^53-1) and has no digest representation%s", v, fieldHint(path))
 	}
-	return v, nil
+	return nil
 }
 
 // jsonNumberToken is the RFC 8259 number grammar. strconv accepts more (a
