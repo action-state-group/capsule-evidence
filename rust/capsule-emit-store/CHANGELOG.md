@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 0.0.11 — 2026-12-29
+## 0.0.11 — 2026-12-30
 
 - **Breaking:** a record that declares `digest_alg` is refused; `JcsError` gains `UnsupportedDigestAlg`.
 - **Breaking:** book entries carry Capsule members, as Go's `Entry.Members` does: `BookEntry` gains `members`, so a struct literal must name it.

@@ -20,7 +20,7 @@ A change to how a capsule, a log entry or a checkpoint is built or checked follo
 
 - `otelcol-capsule --version` prints the module version the binary was built from, or `dev-<commit>` for a build from a checkout, instead of always `dev`.
 
-## capsulectl 0.1.34 — 2026-12-29
+## capsulectl 0.1.34 — 2026-12-30
 
 Also in this release, entered under 0.31.0 and the `capsule-evidence` 0.0.24 heading below: the changes to `capsulectl` there made after 0.1.33. Two of them change what a script sees: `verify` says when a pass leaves something open, and a PR capsule cites what it digests with `acted_on`, so new PR capsules get new ids.
 
@@ -85,7 +85,7 @@ In `capsulectl/bundlecheck` and `capsulectl/cli` (re-exported from `capsulectl/i
 - `capsulectl/cli`: the plugin member of `doctor`'s report is a Go type; its
   JSON bytes are unchanged. (#1565)
 
-## 0.32.0 — 2026-12-29
+## 0.32.0 — 2026-12-30
 
 **Break:** a `seal()` call that names `action_type="decide"` and gives no `decision`, `approver` or `verdict` now raises `ValueError`. Give one of the three.
 
@@ -124,7 +124,7 @@ If you use the everyday rules: on the everyday rule set 0.4.0, the changed-accou
 
 - `capsule-evidence verify --store` says when a ledger with no records has a signing or public key file of its name beside it: "empty or not found, but FILE is beside it: records may have been sealed here before and lost. Restore the ledger from a copy, or ask its owner before sealing a new one here", in the line and in the failure object's `error`, so a lost ledger is not read as a first run (actionstate#4277).
 
-## capsule-evidence 0.0.25, capsule-evidence-store 0.0.11 — 2026-12-29
+## capsule-evidence 0.0.25, capsule-evidence-store 0.0.11 — 2026-12-30
 
 ### Changed
 
@@ -143,7 +143,7 @@ If you use the everyday rules: on the everyday rule set 0.4.0, the changed-accou
 ### Changed: records that declare `digest_alg` (Rust)
 - Breaking: `capsule-evidence` and `capsule-evidence-store` now refuse a record that declares `digest_alg`, also when it says `SHA-256`; a SHA-256 record leaves the member out. Each crate's `JcsError` gains the variant `UnsupportedDigestAlg`.
 
-## ts 0.6.0 — 2026-12-29
+## ts 0.6.0 — 2026-12-30
 
 The TypeScript changes are in the entries under the `capsule-evidence` 0.0.25 heading above (an effect's status) and the 0.0.24 heading below (an `errored` record).
 

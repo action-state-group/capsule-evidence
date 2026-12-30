@@ -4,7 +4,7 @@ Entries before the move into capsule-emit (#537) are the distribution's history 
 
 ## Unreleased
 
-## 0.0.17 — 2026-12-29
+## 0.0.17 — 2026-12-30
 
 For a user of `capsule-evidence-store` 0.0.16.
 
