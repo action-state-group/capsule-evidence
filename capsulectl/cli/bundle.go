@@ -985,7 +985,7 @@ func bundleCommands() []*cobra.Command {
 			sayOpened := func() {
 				if !openedSaid {
 					openedSaid = true
-					fmt.Fprintln(c.ErrOrStderr(), openedNotice(opened, onStore))
+					fmt.Fprintln(c.ErrOrStderr(), openedNotice(opened, onStore, permalink))
 				}
 			}
 			if permalink {
@@ -1187,12 +1187,16 @@ func alsoOpened(value map[string]interface{}) ([]string, error) { //nolint:antis
 }
 
 // openedNotice says whose contents went out besides the record asked for.
-func openedNotice(opened []string, onStore bool) string {
+func openedNotice(opened []string, onStore, link bool) string {
 	said := "Also opened the contents of records other than the one you asked for: " + terminalSafe(strings.Join(opened, ", ")) + ". "
 	if onStore {
 		return said + "A --log store profile cannot open only one record that cites others: --closure-depth must be at least 1."
 	}
-	return said + "To open only the one you asked for, run it again with --closure-depth 0 (with a new --out or --html path) and send that instead."
+	again := "run it again with --closure-depth 0 (with a new --out or --html path) and send that file instead."
+	if link {
+		again = "run it again with --closure-depth 0 and send that link instead."
+	}
+	return said + "To open only the one you asked for, " + again
 }
 
 // InputOriginalsExtension is the bundle extension that carries, on opt-in at

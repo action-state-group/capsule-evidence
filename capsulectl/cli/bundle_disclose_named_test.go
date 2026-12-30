@@ -127,3 +127,11 @@ func writeCitingRequest(t *testing.T, path, cited string) {
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(path, encoded, 0o600))
 }
+
+func TestTheOpenedNoticeFitsWhatWasWritten(t *testing.T) {
+	ids := []string{strings.Repeat("a", 64)}
+	assert.Contains(t, openedNotice(ids, false, false), "--out or --html path")
+	link := openedNotice(ids, false, true)
+	assert.Contains(t, link, "send that link instead")
+	assert.NotContains(t, link, "--out")
+}
