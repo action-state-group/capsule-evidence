@@ -184,10 +184,10 @@ func TestDealLineCountsRecordsAndKeepsOtherOutcomesFirst(t *testing.T) {
 	entries["say.verify.deal_unchanged"] = "All {records} fine."
 	pack.Entries = entries
 	assert.Equal(t, unread+" Checked: the 2 records this file lists are unchanged since locked.",
-		dealSay(pack, result, []string{"x-deal-v1", "x-vendor/1"}, "say.verify.unchanged", nil, "unused", dealVerify("")))
+		dealSay(pack, 2, []string{"x-deal-v1", "x-vendor/1"}, "say.verify.unchanged", nil, "unused", dealVerify("")))
 
 	// An outcome line the pack cannot word (empty here) keeps the built-in one.
-	say := dealSay(pack, result, []string{"x-deal-v1", "x-vendor/1"}, "say.verify.changed", nil, "", dealVerify(""))
+	say := dealSay(pack, 2, []string{"x-deal-v1", "x-vendor/1"}, "say.verify.changed", nil, "", dealVerify(""))
 	assert.True(t, strings.HasPrefix(say, "This file was changed"), say)
 	assert.True(t, strings.HasSuffix(say, unread), say)
 }

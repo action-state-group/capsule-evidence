@@ -97,7 +97,7 @@ type Attach struct {
 }
 
 // Narrate adds n's fields to a result map before Output.
-func Narrate(out map[string]any, n Narration) map[string]any {
+func Narrate(out map[string]any, n Narration) map[string]any { //nolint:antislop // exported; plugins pass whatever result object their command prints
 	out["voice"] = n.Voice
 	if n.Say != "" {
 		out["say"] = n.Say
@@ -495,9 +495,30 @@ func stdoutIsTerminal(w io.Writer) bool {
 	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
+// errorResult is the error object: the members of Failure and Narration and the
+// local policy, declared in the order of their names, which is how they print.
+type errorResult struct {
+	Ask              *Ask            `json:"ask,omitempty"`
+	Attach           *Attach         `json:"attach,omitempty"`
+	AvailableActions []FailureAction `json:"available_actions"`
+	Error            string          `json:"error,omitempty"`
+	ErrorClass       string          `json:"error_class,omitempty"`
+	Hold             bool            `json:"hold,omitempty"`
+	// Policy is localPolicy's object.
+	Policy      any    `json:"policy,omitempty"`
+	Reason      string `json:"reason"`
+	Requirement string `json:"requirement"`
+	Retryable   bool   `json:"retryable"`
+	Say         string `json:"say,omitempty"`
+	SpecVersion string `json:"spec_version"`
+	Status      string `json:"status,omitempty"`
+	Voice       string `json:"voice"`
+	Wording     string `json:"wording,omitempty"`
+}
+
 // errorObject is the error result for a failed command, or nil when none is
 // written: a plugin that ran (it speaks for itself) or an exempt command.
-func errorObject(cmd *cobra.Command, err error) map[string]any {
+func errorObject(cmd *cobra.Command, err error) *errorResult {
 	// A plugin that spoke (its stdout is counted, or went to a terminal) is
 	// not spoken for again: exitTo writes nothing once output was written. One
 	// that failed without a word gets this object.
@@ -515,15 +536,22 @@ func errorObject(cmd *cobra.Command, err error) map[string]any {
 		phase = ErrorPhase(cmd)
 		n = NarrateWith(cmd, build)
 	}
-	out := FailureResult(err)
+	f := FailureOf(err)
+	out := &errorResult{
+		Ask: n.Ask, Attach: n.Attach, AvailableActions: f.AvailableActions,
+		Error: f.Error, ErrorClass: f.ErrorClass, Hold: n.Hold,
+		Reason: f.Reason, Requirement: f.Requirement, Retryable: f.Retryable,
+		Say: n.Say, SpecVersion: f.SpecVersion, Status: f.Status,
+		Voice: n.Voice, Wording: n.Wording,
+	}
 	var policyName string
 	if cmd != nil {
 		policyName, _ = cmd.Flags().GetString("profile")
 	}
 	if policy := localPolicy(policyName); policy != nil {
-		out["policy"] = policy
+		out.Policy = policy
 	}
-	return Narrate(out, n)
+	return out
 }
 
 // optionalKeys are core keys a pinned pack may lack: it then says what it said
@@ -645,7 +673,7 @@ func byOutcome(c *cobra.Command) bool {
 // one result object, narrate's fields for the run's outcome are added to it
 // before it is written. Members keep their order (verify --history's report
 // is read in order).
-func NarrateByOutcome(cmd *cobra.Command, narrate func(c *cobra.Command, result map[string]any, err error) Narration) *cobra.Command {
+func NarrateByOutcome(cmd *cobra.Command, narrate func(c *cobra.Command, result map[string]any, err error) Narration) *cobra.Command { //nolint:antislop // exported; narrate reads whatever result object the wrapped command printed
 	if cmd.Annotations == nil {
 		cmd.Annotations = map[string]string{}
 	}
@@ -691,7 +719,7 @@ func NarrateByOutcome(cmd *cobra.Command, narrate func(c *cobra.Command, result 
 // VerifyNarration is verifyNarration for a plugin's own verify verb
 // (NarrateByOutcome(verb, VerifyNarration)): the same words for the verdict, a
 // served refusal and the extensions not read here.
-func VerifyNarration(c *cobra.Command, result map[string]any, err error) Narration {
+func VerifyNarration(c *cobra.Command, result map[string]any, err error) Narration { //nolint:antislop // exported; NarrateByOutcome's callback signature
 	return verifyNarration(c, result, err)
 }
 
@@ -703,8 +731,8 @@ func VerifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 // no request has another, and one where nothing failed but a key was not given
 // names the checks that could not run (both exit 3; the verdict stays
 // NOT_ACCEPTED).
-func verifyNarration(c *cobra.Command, result map[string]any, err error) Narration {
-	key, vals := verifyKey(result, err)
+func verifyNarration(c *cobra.Command, result map[string]any, err error) Narration { //nolint:antislop // NarrateByOutcome's callback signature
+	key, vals := verifyKey(result["checkpoint"], result["entries"], err)
 	// A store is this log, not this file: verify with no file of its own.
 	if key == "say.verify.changed" && (errors.As(err, &errStoreFailure{}) || storeVerify(c)) {
 		key = "say.verify.store_changed"
@@ -754,7 +782,9 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 			}
 		}
 		if deal { // may replace the line, so it comes before what is added to it
-			say = dealSay(w, result, kinds, key, vals, say, dealCommand(c, result))
+			identities, _ := result["record_identity"].(map[string]any)
+			parts, _ := result["not_read"].([]any)
+			say = dealSay(w, len(identities), kinds, key, vals, say, dealCommand(c, parts))
 		}
 		if earlierForm && say != "" {
 			// A pinned pack may be older than this line, so the built-in words stand in.
@@ -781,7 +811,7 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 // dealSay is the line for a deal file: what was not checked and the command
 // that checks it come first, and "unchanged" speaks only for the records the
 // file lists. Any other line, a failure's included, stays first.
-func dealSay(w Wording, result map[string]any, kinds []string, key string, vals V, say, command string) string {
+func dealSay(w Wording, records int, kinds []string, key string, vals V, say, command string) string {
 	// A pack that cannot word the outcome must not take the rest with it.
 	say = cmp.Or(say, BuiltinWording().Line(key, vals))
 	notRead := V{"parts": strconv.Itoa(len(kinds)), "kinds": strings.Join(kinds, ", ")}
@@ -802,20 +832,18 @@ func dealSay(w Wording, result map[string]any, kinds []string, key string, vals 
 	if key != "say.verify.unchanged" {
 		return say + " " + unread
 	}
-	identities, _ := result["record_identity"].(map[string]any)
 	checkedKey := "say.verify.deal_unchanged"
-	if len(identities) == 1 {
+	if records == 1 {
 		checkedKey += "_one"
 	}
-	return unread + " " + line(checkedKey, V{"n": strconv.Itoa(len(identities))})
+	return unread + " " + line(checkedKey, V{"n": strconv.Itoa(records)})
 }
 
 // dealCommand is the command the line names: the one the report's not_read
 // carries, which knows the path a plugin passed without a --bundle flag, else
 // the one for c's flag.
-func dealCommand(c *cobra.Command, result map[string]any) string {
-	parts, _ := result["not_read"].([]any)
-	for _, raw := range parts {
+func dealCommand(c *cobra.Command, notRead []any) string {
+	for _, raw := range notRead {
 		part, _ := raw.(map[string]any)
 		if command, _ := part["command"].(string); part["kind"] == dealExtension && command != "" {
 			return command
@@ -848,7 +876,8 @@ func storeVerify(c *cobra.Command) bool {
 }
 
 // verifyKey is the report line verify speaks for this outcome, and its values.
-func verifyKey(result map[string]any, err error) (string, V) {
+// checkpoint and entries are the result's members of those names.
+func verifyKey(checkpoint, entries any, err error) (string, V) {
 	key := "say.verify.unchanged"
 	vals := V{}
 	var notRun bundlecore.ErrChecksNotRun
@@ -857,12 +886,12 @@ func verifyKey(result map[string]any, err error) (string, V) {
 	switch {
 	case err == nil:
 		// A profile's store with no checkpoint: nothing was locked.
-		if result["checkpoint"] == partCheckpoint {
+		if checkpoint == partCheckpoint {
 			key = "say.verify.part_checkpoint"
 		}
-		if result["checkpoint"] == noCheckpoint {
+		if checkpoint == noCheckpoint {
 			key = "say.verify.no_checkpoint"
-			if result["entries"] == float64(0) {
+			if entries == float64(0) {
 				key = "say.verify.empty"
 			}
 		}
@@ -903,7 +932,7 @@ func verifyKey(result map[string]any, err error) (string, V) {
 				key = "say.verify.signer_matched"
 			}
 		}
-		switch result["checkpoint"] {
+		switch checkpoint {
 		case noCheckpoint:
 			if !store.signerOnly {
 				key = "say.verify.changed_no_checkpoint"
@@ -926,7 +955,7 @@ func verifyKey(result map[string]any, err error) (string, V) {
 
 // doctorNarration is silent when nothing needs fixing, and one line with
 // the number of problems when something does.
-func doctorNarration(c *cobra.Command, result map[string]any, _ error) Narration {
+func doctorNarration(c *cobra.Command, result map[string]any, _ error) Narration { //nolint:antislop // NarrateByOutcome's callback signature
 	n := countIssues(result)
 	if n == 0 {
 		return Narration{Voice: VoiceSilent}
@@ -942,7 +971,7 @@ func doctorNarration(c *cobra.Command, result map[string]any, _ error) Narration
 // countIssues counts the "issue" members anywhere in a doctor report.
 func countIssues(v any) int {
 	n := 0
-	switch t := v.(type) {
+	switch t := v.(type) { //nolint:antislop // walks whatever object a command printed, stopping at issue members
 	case map[string]any:
 		for k, x := range t {
 			if k == "issue" {
@@ -967,7 +996,7 @@ func countIssues(v any) int {
 
 // Speak adds the narration build makes with p's wording to out. When the
 // pinned pack cannot be used, the result says so ("wording": "built-in").
-func Speak(out map[string]any, p Profile, build func(Wording) Narration) map[string]any {
+func Speak(out map[string]any, p Profile, build func(Wording) Narration) map[string]any { //nolint:antislop // exported; plugins pass whatever result object their command prints
 	return Narrate(out, speakWith(p, true, build))
 }
 

@@ -3,11 +3,11 @@
   "nountypedmap": 1
  },
  "capsulectl/cli": {
-  "noadhoctypeswitch": 4,
+  "noadhoctypeswitch": 3,
   "noanyreturn": 2,
   "nomonkeypatch": 18,
   "noreflect": 1,
-  "nountypedmap": 22
+  "nountypedmap": 10
  },
  "go/artifact": {
   "nountypedmap": 3

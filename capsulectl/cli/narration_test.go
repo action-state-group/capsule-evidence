@@ -517,7 +517,7 @@ func TestThePhaseAndCauseOfAnErrorPickItsLines(t *testing.T) {
 		ErrorPhase = func(*cobra.Command) string { return tc.phase }
 		obj := errorObject(cmd, tc.err)
 		require.NotNil(t, obj)
-		assert.Equal(t, w.Entries["say.error."+tc.phase]+"\n"+w.Entries["say.error.cause."+tc.cause], obj["say"], tc.cause)
+		assert.Equal(t, w.Entries["say.error."+tc.phase]+"\n"+w.Entries["say.error.cause."+tc.cause], obj.Say, tc.cause)
 	}
 }
 
@@ -530,8 +530,8 @@ func TestTheCoreNeverSpeaksOverAPlugin(t *testing.T) {
 	// (TestRunWritesOneObjectAtMost, TestAPluginThatSpokeGetsNoSecondObject).
 	exited := errorObject(cmd, &PluginExit{Code: 2})
 	require.NotNil(t, exited)
-	assert.Equal(t, "invalid_input", exited["error_class"])
-	assert.NotContains(t, exited, "error", "the plugin said it on stderr")
+	assert.Equal(t, "invalid_input", exited.ErrorClass)
+	assert.Empty(t, exited.Error, "the plugin said it on stderr")
 	assert.NotNil(t, errorObject(cmd, Hint(errPluginStopped, "deal stopped before it finished (signal: killed)")))
 	notStarted := errors.Join(Hint(errPluginStopped, "plugin deal could not be started"), errPluginNotStarted, os.ErrNotExist)
 	assert.NotNil(t, errorObject(cmd, notStarted))
@@ -765,7 +765,7 @@ func TestEveryFallbackIsMarked(t *testing.T) {
 
 	cmd := &cobra.Command{Use: "check"}
 	cmd.Flags().String("profile", "one", "")
-	assert.Equal(t, "built-in", errorObject(cmd, InputError("x"))["wording"])
+	assert.Equal(t, "built-in", errorObject(cmd, InputError("x")).Wording)
 	assert.Equal(t, "built-in", verifyNarration(cmd, nil, nil).Wording)
 	assert.Equal(t, "", verifyNarration(&cobra.Command{Use: "verify"}, nil, nil).Wording, "no profile: the built-in pack is the one in use")
 }
@@ -837,4 +837,23 @@ func TestATerminalStillGetsAPrintedResult(t *testing.T) {
 	// In its plain form, with why it then failed (capsule-evidence#1503).
 	assert.Contains(t, string(out), "a: 1\n")
 	assert.Contains(t, string(out), "reason: ")
+}
+
+// Only the number 0 reads as an empty log: a missing entries, another type or
+// an integer zero keeps the line for a log with no checkpoint.
+func TestOnlyTheNumberZeroReadsAsAnEmptyLog(t *testing.T) {
+	for name, c := range map[string]struct {
+		result map[string]any
+		want   string
+	}{
+		"missing":      {map[string]any{}, "say.verify.no_checkpoint"},
+		"null":         {map[string]any{"entries": nil}, "say.verify.no_checkpoint"},
+		"a string":     {map[string]any{"entries": "0"}, "say.verify.no_checkpoint"},
+		"an int":       {map[string]any{"entries": int(0)}, "say.verify.no_checkpoint"},
+		"the number 0": {map[string]any{"entries": float64(0)}, "say.verify.empty"},
+	} {
+		c.result["checkpoint"] = noCheckpoint
+		key, _ := verifyKey(c.result["checkpoint"], c.result["entries"], nil)
+		assert.Equal(t, c.want, key, name)
+	}
 }

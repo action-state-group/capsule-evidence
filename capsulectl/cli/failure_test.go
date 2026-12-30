@@ -530,7 +530,7 @@ func TestRefusalReason(t *testing.T) {
 		noRule{ErrRefused, "check_no_answer"}: silent,
 		releaseRefused("x"):                   "That step didn't finish. I'll check what happened before I try it again.\n" + old,
 	} {
-		assert.Equal(t, want, errorObject(nil, err)["say"], err.Error())
+		assert.Equal(t, want, errorObject(nil, err).Say, err.Error())
 	}
 
 	// A pack pinned before the keys existed still loads and speaks itself.
