@@ -91,6 +91,10 @@ In `capsulectl/bundlecheck` and `capsulectl/cli` (re-exported from `capsulectl/i
 
 For a user of `capsule-evidence` 0.31.0. This version also holds two changes entered under the `capsule-evidence` 0.0.24 heading below: an `errored` record with no effect, or a `planned` or `confirmed` one, is refused; and a person's rejection is not pending.
 
+### Changed: `capsule-evidence verify --bundle` says a checkpoint's signing time can be rounded
+
+The line that names the time now reads "under a checkpoint signed TIME (can be rounded down to the minute)": a cadence stamp is coarsened to the minute, so the time can be earlier than the last record the checkpoint covers. ([actionstate#4325](https://github.com/action-state-group/actionstate/issues/4325))
+
 ### Changed: `seal()` states no decision you did not
 
 - A `seal()` call with no `decision`, `approver` or `verdict`, a confirmation included, now writes no `disposition` block and gets `action_type` `fyi`. Such a record no longer carries a verdict, so code that reads `disposition` from its own records must expect the block to be absent. With `disposition_authority` alone the call is refused. A call with a `verdict` and no `decision` still records `decision: "accept"`, `approver: "policy"` for now, until the specification has words for it.
