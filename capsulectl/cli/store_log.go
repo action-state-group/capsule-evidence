@@ -117,7 +117,11 @@ func (storeBackend) Open(ctx context.Context, p Profile, artifacts ArtifactStore
 	if err != nil {
 		return nil, err
 	}
-	if !CheckpointSignerTrusted(p, hex.EncodeToString(checkpointKey.Public().(ed25519.PublicKey))) {
+	checkpointPub, ok := checkpointKey.Public().(ed25519.PublicKey)
+	if !ok {
+		return nil, InputError("the checkpoint signing key is not an Ed25519 key")
+	}
+	if !CheckpointSignerTrusted(p, hex.EncodeToString(checkpointPub)) {
 		return nil, InputError("the checkpoint signing key is not in checkpoint.trusted_keys: add its public key with `capsulectl profile update --profile " + p.Name + " --checkpoint-trusted-key <64-hex key>`")
 	}
 	signer, err := evidencestore.NewEd25519Signer(recordKey)
@@ -373,7 +377,11 @@ func (s *storeLog) sameOriginals(ctx context.Context, capsuleID string, plain ar
 	if err != nil {
 		return err
 	}
-	if _, err = artifact.Verify(prepared, []ed25519.PublicKey{key.Public().(ed25519.PublicKey)}); err != nil {
+	pub, ok := key.Public().(ed25519.PublicKey)
+	if !ok {
+		return InputError("the signing key is not an Ed25519 key")
+	}
+	if _, err = artifact.Verify(prepared, []ed25519.PublicKey{pub}); err != nil {
 		return errors.Join(Hint(ErrInput, "the request's artifacts do not verify against its capsule; fix them in the request"), err)
 	}
 	held, err := s.originals.Get(ctx, capsuleID)

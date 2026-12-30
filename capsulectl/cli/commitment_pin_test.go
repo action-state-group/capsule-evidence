@@ -931,17 +931,17 @@ func TestCommitmentPinReaderEdgeCases(t *testing.T) {
 		assert.Empty(t, p)
 		assert.Equal(t, []carrierFailure{{Carrier: "directory", Check: checkDirectoryEntry, Reason: "the record is not JSON: json: cannot unmarshal number 1e309 into Go struct field .huge of type float64"}}, f)
 
-		// 5c. 9000-deep directory record: decoded once in linear time, not re-parsed at each level.
+		// 5c. 9000-deep directory record: decoded once with linear allocation, not re-parsed at each level.
 		const depth = 9000
 		deepLeaf := `{"trustManifest":{"attestations":[{"type":"evidence-commitment/1","uri":"https://deep.example/c","mediaType":"application/json","digest":"` + digest + `"}]}}`
 		deepDoc := []byte(strings.Repeat(`{"a":`, depth) + deepLeaf + strings.Repeat(`}`, depth))
-		deepStart := time.Now()
-		p, f = directoryPointers(deepDoc)
-		deepElapsed := time.Since(deepStart)
-		t.Logf("directoryPointers depth=%d elapsed=%v", depth, deepElapsed)
+		deepAlloc := pinMeasureAlloc(func() {
+			p, f = directoryPointers(deepDoc)
+		})
+		t.Logf("directoryPointers depth=%d input=%dB alloc=%dB ratio=%.1fx", depth, len(deepDoc), deepAlloc, float64(deepAlloc)/float64(len(deepDoc)))
 		assert.Empty(t, f)
 		assert.Equal(t, []commitmentPointer{{Carrier: "directory", URI: "https://deep.example/c", Digest: digestHex}}, p)
-		assert.Less(t, deepElapsed, 2*time.Second, "9000-deep directory record must stay linear")
+		assert.Less(t, deepAlloc, 100*uint64(len(deepDoc)), "9000-deep directory record must stay under 100x input size")
 
 		// 6. Two faults at once: exact check precedence (unknown -> mediaType -> description -> digest -> uri).
 		_, f = directoryPointers([]byte(`{"trustManifest":{"attestations":[{"type":"evidence-commitment/1","uri":"http://bad","mediaType":"text/plain","digest":"bad","extra":1}]}}`))
