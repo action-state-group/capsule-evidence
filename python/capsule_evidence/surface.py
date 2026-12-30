@@ -96,6 +96,7 @@ from typing import Any
 
 from .core import (
     _DEFAULT_LEDGER,
+    _NOTHING_STATED,
     _UNSET,
     EmitResult,
     LogEntry,
@@ -209,6 +210,19 @@ def audit(value: Any) -> _SlotMember:
 _ACTION_UNSET = object()
 
 
+def _state_nothing(kwargs: dict[str, Any]) -> None:
+    """A call that states no decision, approver or verdict records no
+    disposition. A disposition_authority would be lost with the block, so
+    such a call is refused. human_disposed=True is refused for its own reason:
+    it needs approver="human"."""
+    if all(kwargs.get(name) is None for name in ("decision", "approver", "verdict")):
+        if kwargs.get("disposition_authority") is not None:
+            raise ValueError("disposition_authority needs a decision, approver or verdict to be recorded with")
+        kwargs.pop("decision", None)
+        kwargs.pop("approver", None)
+        kwargs.update(verdict=None, _states_nothing=_NOTHING_STATED)
+
+
 def seal(*args: Any, action: Any = _ACTION_UNSET, **kwargs: Any) -> Capsule:
     """Mint a capsule you authored. The canonical line: ``capsule = seal(payload)``.
 
@@ -225,6 +239,9 @@ def seal(*args: Any, action: Any = _ACTION_UNSET, **kwargs: Any) -> Capsule:
     ``PydanticPayloadError``. A dict key that is not a string (in dicts, lists and tuples) raises
     ``NonStringKeyError`` (a ``ValueError``) instead of being coerced. A ``set`` field dumps in an order that varies
     between processes: use a list or a sorted-list serializer.
+
+    **Nothing is stated for you.** A call with no ``decision``, ``approver``
+    or ``verdict`` writes no ``disposition`` block (``action_type`` ``fyi``).
 
     **Dispatch is never guessed.** Raw ``bytes``/``bytearray``/``memoryview``
     are always refused — undeclared foreign bytes are ambiguous (content you
@@ -280,6 +297,7 @@ def seal(*args: Any, action: Any = _ACTION_UNSET, **kwargs: Any) -> Capsule:
                 "action should be sealed explicitly before being wrapped, e.g. "
                 "did(seal(payload, action=...))."
             )
+        _state_nothing(kwargs)
         return _seal_slots(list(args), **kwargs)
     if len(args) > 1:
         raise TypeError(
@@ -311,6 +329,7 @@ def seal(*args: Any, action: Any = _ACTION_UNSET, **kwargs: Any) -> Capsule:
             )
         return payload
     resolved_action = "seal" if action is _ACTION_UNSET else action
+    _state_nothing(kwargs)
     span = _attach_trace_context(kwargs)
     return _sealed_for_span(span, lambda: _emit_capsule(resolved_action, agent_input=payload, **kwargs))
 

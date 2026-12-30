@@ -229,7 +229,9 @@ def test_auditor_reasoning_capsules_emitted(scenario_trace) -> None:
     lines = read_ledger_entries(_AUDITOR_LEDGER)
     assert len(lines) > 0, "Auditor reasoning ledger is empty"
     for cap in lines[:3]:
-        assert cap.get("action_type") in ("decide", "execute")
+        # The auditor states no decision, so the record carries none.
+        assert cap.get("action_type") == "fyi"
+        assert "disposition" not in cap
         ca = cap.get("model_attestation", {}).get("compute_attestation", {})
         assert "agent_input_digest" in ca
 

@@ -17,9 +17,11 @@ capsule ledger: ./capsule-ledger  (2 record(s))
 
   capsule_id      actor                                       verdict       effect                              chain    verify
 -------------------------------------------------------------------------------------------------------------------------------
-  4910e7fd1826cf  po-agent@v1                                 executed      write_order:dispatched_unconfirmed              ✓
-  68b063d202a18d  agent [↑ dispatched:4910e7fd] (confirmed)   executed      write_order:applied                 confirms→4910e7fd…  ✓
+  4910e7fd1826cf  po-agent@v1                                               write_order:dispatched_unconfirmed              ✓
+  68b063d202a18d  agent [↑ dispatched:4910e7fd] (confirmed)                 write_order:applied                 confirms→4910e7fd…  ✓
 ```
+
+The verdict column is blank because tutorial 2 states no decision.
 
 Read it left to right: a short id, who's accountable (and, for a confirm, which
 capsule it points back at), the verdict, the effect, the **chain** link, and whether
@@ -42,7 +44,7 @@ Need it for a script, a dashboard, or to pipe somewhere? Ask for JSON:
 ```console
 $ capsule-evidence ledger view ./capsule-ledger --json
 [
-  { "capsule_id": "4910e7fd…", "action_type": "decide", "effect": { "status": "dispatched", ... }, ... },
+  { "capsule_id": "4910e7fd…", "action_type": "fyi", "effect": { "status": "dispatched", ... }, ... },
   { "capsule_id": "68b063d2…", "effect": { "status": "confirmed", ... }, "chain": { "relation": "confirms", ... }, ... }
 ]
 ```

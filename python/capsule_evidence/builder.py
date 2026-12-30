@@ -92,6 +92,7 @@ def build_capsule(
     prior_capsule_id: str | None = None,
     chain_relation: str | None = None,
     disposition: Disposition | None = None,
+    default_disposition: bool = True,
     constraints: tuple[ConstraintRecord, ...] = (),
     references: tuple[ReferenceEntry, ...] | None = None,
     domain: str | None = None,
@@ -136,6 +137,8 @@ def build_capsule(
             ``"follows"``). Ignored when ``prior_capsule_id`` is None.
         disposition: Optional disposition block (§5.4). When omitted on an
             ``"fyi"`` action a sensible default is applied automatically.
+        default_disposition: ``False`` leaves an ``"fyi"`` record without a
+            disposition block when none is given.
         constraints: Constraint records (§8.1); defaults to empty tuple.
         references: Cross-record citations to a record outside this Capsule's
             own ``chain`` scope (§5.5.5, {{xref}}). ``None`` (default) omits
@@ -236,7 +239,7 @@ def build_capsule(
     )
 
     # Default disposition for fyi/observer calls: accept, policy-approved, executed.
-    if disposition is None and action_type == "fyi":
+    if disposition is None and action_type == "fyi" and default_disposition:
         disposition = Disposition(
             decision="accept",
             approver="policy",

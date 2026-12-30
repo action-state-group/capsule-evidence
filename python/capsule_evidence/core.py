@@ -661,6 +661,10 @@ class LogEntry:
         return f"LogEntry(capsule_id={self.capsule_id!r}) #logged @ leaf {self.seq}"
 
 
+#: What seal() passes as _states_nothing; no caller's own value equals it.
+_NOTHING_STATED = object()
+
+
 def _require_errored_status(verdict: str | None, effect: Any) -> None:
     """An errored action may have done something: the caller says it was sent,
     and the status is never filled in for them."""
@@ -798,6 +802,7 @@ def _emit_capsule_at(
     payload_members: dict[str, Any] | None = None,
     provenance_mode: ProvenanceMode | None = None,
     provenance: str | None = None,
+    _states_nothing: object = None,
     action_id: str | None = None,
     decision_id: Any = _UNSET,
 ) -> EmitResult:
@@ -1090,13 +1095,18 @@ def _emit_capsule_at(
             effect_attestation=effect.get("effect_attestation"),
         )
 
-    disposition = Disposition(
-        decision=decision,
-        approver=approver,
-        human_disposed=human_disposed,
-        verdict_class=verdict,
-        authority=disposition_authority,
-    )
+    # seal() sets _states_nothing when its caller stated no disposition: none is
+    # written, rather than one that says a policy accepted the action.
+    stated = _states_nothing is not _NOTHING_STATED
+    disposition = None
+    if stated:
+        disposition = Disposition(
+            decision=decision,
+            approver=approver,
+            human_disposed=human_disposed,
+            verdict_class=verdict,
+            authority=disposition_authority,
+        )
 
     parent = confirms
     if confirms is not None and not _in_ledger(confirms, ledger):
@@ -1113,9 +1123,12 @@ def _emit_capsule_at(
     _action_type = action_type if action_type is not None else (
         "decide" if verdict in ("executed", "confirmed", "denied", "blocked", "assessed") else "fyi"
     )
+    if _action_type == "decide" and not stated:
+        raise ValueError("decide action requires a disposition: state a decision, approver or verdict")
     capsule = _base_emit(
         action_id=action_id,
         action_type=_action_type,
+        default_disposition=stated,
         spec_version=SPEC_VERSION,
         operator=operator,
         developer=developer,
@@ -1163,7 +1176,9 @@ def _emit_capsule_at(
     if decision_id is not _UNSET:
         capsule["decision_id"] = check_decision_id(decision_id)
     for name, value in members.items():
-        if name in capsule or name in ("canonicalization_id", "capsule_id", "signature", "key_id"):
+        # Without a block of its own, a member could put one in unchecked.
+        reserved = ("canonicalization_id", "capsule_id", "signature", "key_id", "disposition")
+        if name in capsule or name in reserved:
             raise ValueError(f"payload member {name!r} would replace a capsule member")
         capsule[name] = value
 
