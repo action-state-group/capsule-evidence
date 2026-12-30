@@ -1,0 +1,1 @@
+- `capsule-evidence verify --store` says when a ledger with no records has its signing key beside it: "empty or not found, but a signing key for it is here", in the line and in the failure object's `error`, so a lost ledger is not read as a first run (actionstate#4277).

@@ -1361,6 +1361,7 @@ def _run_verify(args: argparse.Namespace) -> int:
     from .keys import ledger_public_keys, load_all_public_keys
     from .otel.block import OTEL_BLOCK_KEY, block_problems
     from .otel_grouping import SpanGroups
+    from .signing import _default_key_path
     from .status import MODE_GROUPS, mode_group, provenance_label
 
     path = args.store_path
@@ -1392,7 +1393,16 @@ def _run_verify(args: argparse.Namespace) -> int:
     if not checked:
         if summary:
             print(summary)
-        print(f"verify: {_one_line(_shown(path))} — empty or not found")
+        said = f"verify: {_one_line(_shown(path))} — empty or not found"
+        # A key with no records is not a first run: say which of the two it is (actionstate#4277).
+        key = _default_key_path(path)
+        if key.is_file():
+            said += (
+                f", but a signing key for it is here ({_one_line(_shown(str(key)))}): "
+                "records may have been sealed here before and lost"
+            )
+            args.outcome.error = said
+        print(said)
         for text in bookkeeping:
             print(text)
         # Every record gone with a checkpoint left behind still says so.

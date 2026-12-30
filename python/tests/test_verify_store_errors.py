@@ -5,6 +5,7 @@ prints no traceback."""
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 
@@ -144,7 +145,16 @@ def test_a_missing_ledger_keeps_its_line(tmp_path, capsys):
     code, out, err = _verify(tmp_path / "nowhere", capsys)
     assert code == 1
     assert "empty or not found" in out
+    assert "signing key" not in out  # nothing here yet
     assert err == ""
+
+
+def test_a_missing_ledger_beside_its_key_says_records_may_be_lost(tmp_path, capsys):
+    (tmp_path / "ledger.signing_key.pem").write_text("not read\n")
+    assert cli.main(["verify", "--store", str(tmp_path / "ledger")]) == 1
+    said, failure = capsys.readouterr().out.strip().splitlines()
+    assert "empty or not found, but a signing key for it is here" in said
+    assert json.loads(failure)["error"] == said
 
 
 def test_a_purged_ml_dsa_record_without_its_key_is_not_damaged(tmp_path, monkeypatch, capsys):
