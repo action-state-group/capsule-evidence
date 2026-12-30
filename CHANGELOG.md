@@ -32,17 +32,21 @@ A change to how a capsule, a log entry or a checkpoint is built or checked follo
 
 - The anti-slop floor: a count below the baseline is a notice and no longer fails a run, a `//line` directive is refused, and both sides of `--base` are linted with the head's settings.
 
+### Fixed (otelcollector): `otelcol-capsule --version` names the build
+
+- `otelcol-capsule --version` prints the module version the binary was built from, or `dev-<commit>` for a build from a checkout, instead of always `dev`.
+
 ## go 0.21.0 — 2026-12-29
 
-The Go module at this tag also holds changes entered below: an `errored` record with no effect, or a `planned` or `confirmed` one, is refused by `Build`; a person's rejection is not pending; and `pad_bucket` does not pad a log of book facts.
+The Go module at this tag also holds changes entered below: `Build` refuses an `errored` record with no effect, or with a `planned` or `confirmed` one; the store records a signed refusal whose unsigned `detail` cannot be read, and names it under `unread`; and `pad_bucket` does not pad a log of book facts.
 
 ### Added (Go): say that the irreversibility class is not known
 
 - `emit.IrreversibilityNotStated`: set `Effect.IrreversibilityClass` to it if you do not know whether the action can be undone. The Capsule is then sealed without `irreversibility_class`. An empty class is still refused.
 
-### Fixed (otelcollector): `otelcol-capsule --version` names the build
+### Fixed (go): the ACP and UCP adapters give the same failure detail for the same input
 
-- `otelcol-capsule --version` prints the module version the binary was built from, or `dev-<commit>` for a build from a checkout, instead of always `dev`.
+Schema failures and unknown property names are now listed in a fixed order. No check status changes. ([#1554](https://github.com/action-state-group/capsule-evidence/issues/1554))
 
 ## capsule-evidence 0.0.24, capsule-evidence-store 0.0.10, capsule-evidence-artifact 0.0.11 — 2026-12-29
 
