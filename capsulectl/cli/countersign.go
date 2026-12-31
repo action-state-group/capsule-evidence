@@ -36,7 +36,7 @@ import (
 )
 
 // DecodeBundleJSON: a program imports capsulectl/bundlecheck, the import for checking a bundle.
-func DecodeBundleJSON(raw []byte) (map[string]interface{}, error) { //nolint:antislop // exported signature kept; typed form BundleOf of the result
+func DecodeBundleJSON(raw []byte) (map[string]interface{}, error) { //nolint:antislop // exported signature kept
 	return bundlecore.DecodeBundleJSON(raw)
 }
 
@@ -374,7 +374,7 @@ func doJSON(client *http.Client, req *http.Request, target string, out any) erro
 //     (a backfill that stamps a past time the producer stated).
 //   - `placed_records` above 0: a daily Close over placed records, refused even
 //     when the placed records themselves are not in the bundle.
-func refuseCallerTimedBundle(bundle Bundle, p Profile) error {
+func refuseCallerTimedBundle(bundle typedBundle, p Profile) error {
 	_, err := checkCallerTimedBundle(bundle, p)
 	return err
 }
@@ -384,7 +384,7 @@ func refuseCallerTimedBundle(bundle Bundle, p Profile) error {
 // refusals therefore examined (a records[] header object, or a disclosed
 // header or input original that is an Evidence Record header held to the
 // capsule's agent_input_digest).
-func checkCallerTimedBundle(bundle Bundle, p Profile) (map[string]bool, error) {
+func checkCallerTimedBundle(bundle typedBundle, p Profile) (map[string]bool, error) {
 	members := bundle.members
 	records, _ := members["records"].([]interface{})
 	shown := map[string]bool{}
@@ -608,7 +608,7 @@ func verifiedTimeMarkers(records []interface{}, p Profile) (map[string]timeMarke
 // to any header the bundle shows. A record whose header the bundle shows is
 // checked by those refusals, so it is not counted. It returns "" when every
 // record is covered.
-func timeMarkerNote(bundle Bundle, p Profile) string {
+func timeMarkerNote(bundle typedBundle, p Profile) string {
 	members := bundle.members
 	records, _ := members["records"].([]interface{})
 	shown, err := checkCallerTimedBundle(bundle, p)
@@ -729,7 +729,7 @@ func describeHeaderRecord(header recordHeader) string {
 
 // buildCountersignSubmission signs the bundle digest with the requester's own
 // key and assembles the request body countersign request submits.
-func buildCountersignSubmission(bundle Bundle, window, requesterID string, key ed25519.PrivateKey, p Profile) (countersignSubmission, string, error) {
+func buildCountersignSubmission(bundle typedBundle, window, requesterID string, key ed25519.PrivateKey, p Profile) (countersignSubmission, string, error) {
 	if err := refuseCallerTimedBundle(bundle, p); err != nil {
 		return countersignSubmission{}, "", err
 	}
@@ -791,7 +791,7 @@ func requestCountersignatures(ctx context.Context, client *http.Client, service 
 
 // attachCountersignatures appends entries to bundle["countersignatures"],
 // preserving whatever was already there.
-func AttachCountersignatures(bundle map[string]interface{}, entries []CountersignatureEntry) error { //nolint:antislop // exported signature kept; typed form Bundle.AttachCountersignatures
+func AttachCountersignatures(bundle map[string]interface{}, entries []CountersignatureEntry) error { //nolint:antislop // exported signature kept
 	existing, _ := bundle["countersignatures"].([]interface{})
 	for _, entry := range entries {
 		value, err := JSONValue(entry)
@@ -927,7 +927,7 @@ type CountersignatureReport struct {
 // "over" that does not match the recomputed digest) is reported "invalid", with
 // none of its checks, and the remaining entries are still verified; the verify
 // command then exits non-zero (see hasInvalidCountersignature).
-func VerifyCountersignatures(ctx context.Context, client *http.Client, directoryURL string, bundle map[string]interface{}, trustedProducerKeys []ed25519.PublicKey) (string, []CountersignatureReport, string, error) { //nolint:antislop // exported signature kept; typed form Bundle.VerifyCountersignatures
+func VerifyCountersignatures(ctx context.Context, client *http.Client, directoryURL string, bundle map[string]interface{}, trustedProducerKeys []ed25519.PublicKey) (string, []CountersignatureReport, string, error) { //nolint:antislop // exported signature kept
 	digest, err := aacbundle.BundleDigest(bundle)
 	if err != nil {
 		return "", nil, "", err
@@ -951,7 +951,7 @@ func VerifyCountersignatures(ctx context.Context, client *http.Client, directory
 	if declared, ok := DeclaredProducerKey(bundle); ok {
 		producerKeys = append(append([]ed25519.PublicKey(nil), trustedProducerKeys...), declared)
 	}
-	recordKeys := recordSignerKeys(BundleOf(bundle))
+	recordKeys := recordSignerKeys(bundleOf(bundle))
 	var directory *countersignerDirectory
 	var reports []CountersignatureReport
 	summary := "none"
@@ -1041,7 +1041,7 @@ func VerifyCountersignatures(ctx context.Context, client *http.Client, directory
 // Ed25519, so a record signed with another algorithm can never match it; no
 // trusted candidates are passed because the Ed25519 key is read from the
 // record's own key_id.
-func recordSignerKeys(bundle Bundle) map[string]bool {
+func recordSignerKeys(bundle typedBundle) map[string]bool {
 	keys := map[string]bool{}
 	members := bundle.members
 	records, _ := members["records"].([]interface{})
@@ -1134,7 +1134,7 @@ func countersignCommands(newClient func() *http.Client) *cobra.Command {
 		}
 		// Before the disclosures refusal below, so a bundle that discloses a
 		// placed record names that reason, not only the disclosure.
-		if err := refuseCallerTimedBundle(BundleOf(bundle), profile); err != nil {
+		if err := refuseCallerTimedBundle(bundleOf(bundle), profile); err != nil {
 			return err
 		}
 		if _, present := bundle["disclosures"]; present {
@@ -1145,7 +1145,7 @@ func countersignCommands(newClient func() *http.Client) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		submission, digest, err := buildCountersignSubmission(BundleOf(bundle), window, profile.LogID, key, profile)
+		submission, digest, err := buildCountersignSubmission(bundleOf(bundle), window, profile.LogID, key, profile)
 		if err != nil {
 			return err
 		}
@@ -1165,7 +1165,7 @@ func countersignCommands(newClient func() *http.Client) *cobra.Command {
 			return err
 		}
 		result := map[string]any{"bundle_digest": digest, "bundle": writePath, "countersignatures_added": len(entries)}
-		if note := timeMarkerNote(BundleOf(bundle), profile); note != "" {
+		if note := timeMarkerNote(bundleOf(bundle), profile); note != "" {
 			result["time_marker_note"] = note
 		}
 		return Output(c, result)

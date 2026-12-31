@@ -402,7 +402,7 @@ func TestATIFReadsPayloadMembersByExactName(t *testing.T) {
 // The typed forms say what the kept untyped ones say.
 func TestTypedFormsMatchTheKeptOnes(t *testing.T) {
 	for _, err := range []error{ErrRefused, ErrPending, ErrPartial, &PluginExit{Code: 8}, InputErrorActions("no profile", "profile list", "help")} {
-		typed, e := json.Marshal(FailureOf(err))
+		typed, e := json.Marshal(failureOf(err))
 		require.NoError(t, e)
 		kept, e := json.Marshal(FailureResult(err))
 		require.NoError(t, e)
@@ -420,7 +420,7 @@ func TestTypedFormsMatchTheKeptOnes(t *testing.T) {
 		got := discovered(t, name)
 		require.Nil(t, got.refusal, name)
 		require.Len(t, got.presentations, 1)
-		typed, err := json.Marshal(got.presentations[0].Document)
+		typed, err := json.Marshal(got.presentations[0].document)
 		require.NoError(t, err)
 		kept, err := json.Marshal(got.presentations[0].Manifest)
 		require.NoError(t, err)
@@ -454,7 +454,7 @@ func TestARepeatedManifestMemberIsNotMerged(t *testing.T) {
 	}
 	got, err := load("script", "wording")
 	require.NoError(t, err)
-	assert.Empty(t, got.Document.Executable.StyleSHA256)
+	assert.Empty(t, got.document.Executable.StyleSHA256)
 	_, err = load("script", "style", "wording")
 	require.ErrorContains(t, err, "style_sha256")
 }

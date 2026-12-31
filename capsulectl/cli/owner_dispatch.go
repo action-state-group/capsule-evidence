@@ -166,7 +166,7 @@ type BundleExtension struct {
 	// it will be written to, which the page names in its checker line. A
 	// process that registers one builds pages itself; any other forwards
 	// --html to the presentation plugin (routeToPresentation).
-	Page func(bundle map[string]interface{}, htmlPath string) ([]byte, error) //nolint:antislop // exported signature kept, page builders register it; typed form PageOf
+	Page func(bundle map[string]interface{}, htmlPath string) ([]byte, error) //nolint:antislop // exported signature kept, page builders register it
 	// Withholds says Run honors disclose's --withhold-payload.
 	Withholds bool
 }
@@ -176,13 +176,6 @@ var bundleExtensions []BundleExtension
 // pluginFlagsAnnotation lists, on a bundle command, the flags the registered
 // extensions added to it.
 const pluginFlagsAnnotation = "capsulectl/plugin-flags"
-
-// PageOf is a BundleExtension.Page that reads the bundle as a Bundle.
-func PageOf(page func(bundle Bundle, htmlPath string) ([]byte, error)) func(map[string]interface{}, string) ([]byte, error) { //nolint:antislop // returns BundleExtension.Page's type
-	return func(members map[string]interface{}, htmlPath string) ([]byte, error) { //nolint:antislop // BundleExtension.Page's type
-		return page(BundleOf(members), htmlPath)
-	}
-}
 
 // ExtendBundle registers ext. A plugin calls it before building its tree.
 func ExtendBundle(ext BundleExtension) { bundleExtensions = append(bundleExtensions, ext) }

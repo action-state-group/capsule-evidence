@@ -491,7 +491,7 @@ func stdoutIsTerminal(w io.Writer) bool {
 type errorResult struct {
 	Ask              *Ask            `json:"ask,omitempty"`
 	Attach           *Attach         `json:"attach,omitempty"`
-	AvailableActions []FailureAction `json:"available_actions"`
+	AvailableActions []failureAction `json:"available_actions"`
 	Error            string          `json:"error,omitempty"`
 	ErrorClass       string          `json:"error_class,omitempty"`
 	Hold             bool            `json:"hold,omitempty"`
@@ -527,7 +527,7 @@ func errorObject(cmd *cobra.Command, err error) *errorResult {
 		phase = ErrorPhase(cmd)
 		n = NarrateWith(cmd, build)
 	}
-	f := FailureOf(err)
+	f := failureOf(err)
 	out := &errorResult{
 		Ask: n.Ask, Attach: n.Attach, AvailableActions: f.AvailableActions,
 		Error: f.Error, ErrorClass: f.ErrorClass, Hold: n.Hold,

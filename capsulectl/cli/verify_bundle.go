@@ -28,12 +28,9 @@ import (
 )
 
 // CheckpointClaim is part of the bundle check.
-func CheckpointClaim(value map[string]interface{}) (aacbundle.ClaimResult, []byte) { //nolint:antislop // for a caller with a decoded map; Bundle.CheckpointClaim is the typed form
+func CheckpointClaim(value map[string]interface{}) (aacbundle.ClaimResult, []byte) { //nolint:antislop // for a caller with a decoded map
 	return bundlecore.CheckpointClaim(value)
 }
-
-// CheckpointClaim is CheckpointClaim for this bundle.
-func (b Bundle) CheckpointClaim() (aacbundle.ClaimResult, []byte) { return CheckpointClaim(b.members) }
 
 // ErrBundleInvalid: a program imports capsulectl/bundlecheck, the import for checking a bundle.
 var ErrBundleInvalid = bundlecore.ErrBundleInvalid
@@ -286,27 +283,9 @@ func verdictError(verdict string) error {
 // verdict only for composed/v1 refusals served by the observer's own key (a
 // refused case the page draws), so a page claims no more than verify
 // --bundle does about the bundle it carries.
-func BundleVerdict(value map[string]interface{}, directory *witness.Directory) (string, map[string]any) { //nolint:antislop // for a caller with a decoded map; Bundle.Verdict is the typed form
+func BundleVerdict(value map[string]interface{}, directory *witness.Directory) (string, map[string]any) { //nolint:antislop // for a caller with a decoded map
 	verdict, _, report := bundlecore.BundleAssessment(value, &bundlecore.AssessEnv{Directory: directory})
 	return verdict, report
-}
-
-// BundleReport is the result `verify --bundle` prints for a bundle.
-type BundleReport struct {
-	result map[string]any //nolint:antislop // the core builds it, and its claims keep the core's own types
-}
-
-// MarshalJSON writes the result as BundleVerdict returns it, without the
-// spec_version and voice members a command adds when it prints it.
-func (r BundleReport) MarshalJSON() ([]byte, error) { return json.Marshal(r.result) }
-
-// UnmetClaims names each claim that did not pass (see UnmetClaims).
-func (r BundleReport) UnmetClaims() []string { return UnmetClaims(r.result) }
-
-// Verdict is BundleVerdict for this bundle.
-func (b Bundle) Verdict(directory *witness.Directory) (string, BundleReport) {
-	verdict, result := BundleVerdict(b.members, directory)
-	return verdict, BundleReport{result}
 }
 
 // CheckedAgainstChecks is part of the bundle check.
@@ -324,17 +303,12 @@ const LeafFormatDraft = bundlecore.LeafFormatDraft
 //
 // Deprecated: capsulectl no longer says this when it writes a bundle; only an
 // old reader has anything to do, and its README says what (#1586).
-func OlderReaderNotice(bundle map[string]interface{}) string { //nolint:antislop // for a caller with a decoded map; Bundle.OlderReaderNotice is the typed form
+func OlderReaderNotice(bundle map[string]interface{}) string { //nolint:antislop // for a caller with a decoded map
 	if !slices.Contains(bundlecore.StatedLeaves(bundle), any(string(mmr.LeafFormatMMR01))) {
 		return ""
 	}
 	return "Readers older than capsulectl v0.1.27 or actionstate v0.47.0 will call this file invalid. It is not: they need to update."
 }
-
-// OlderReaderNotice is OlderReaderNotice for this bundle.
-//
-// Deprecated: see OlderReaderNotice.
-func (b Bundle) OlderReaderNotice() string { return OlderReaderNotice(b.members) }
 
 // bundleElementType is the type of the JSON data element a page built by
 // capsule-viewer 0.4.0 or later carries its bundle in (capsule-viewer#109):

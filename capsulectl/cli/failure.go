@@ -107,10 +107,10 @@ func classifyFailure(err error) failureShape {
 	return failureShape{class: "operation_failed", retryable: errors.Is(err, errStartUpTimeout)}
 }
 
-// Failure is the capsule-cli-result/v1 failure object, typed: the members
+// commandFailure is the capsule-cli-result/v1 failure object, typed: the members
 // FailureResult returns as a map.
-type Failure struct {
-	AvailableActions []FailureAction `json:"available_actions"`
+type commandFailure struct {
+	AvailableActions []failureAction `json:"available_actions"`
 	Error            string          `json:"error,omitempty"`
 	ErrorClass       string          `json:"error_class,omitempty"`
 	Reason           string          `json:"reason"`
@@ -120,23 +120,23 @@ type Failure struct {
 	Status           string          `json:"status,omitempty"`
 }
 
-// FailureAction is one local command a failure's hint offers.
-type FailureAction struct {
+// failureAction is one local command a failure's hint offers.
+type failureAction struct {
 	Action string `json:"action"`
 }
 
-// FailureOf is FailureResult's object for err, typed; see FailureResult for
+// failureOf is FailureResult's object for err, typed; see FailureResult for
 // what each member holds.
-func FailureOf(err error) Failure {
+func failureOf(err error) commandFailure {
 	shape := classifyFailure(err)
 	cause := errorCause(err)
 	var said reasonedError
 	errors.As(err, &said)
-	actions := []FailureAction{}
+	actions := []failureAction{}
 	for _, a := range hintActions(err) {
-		actions = append(actions, FailureAction{Action: a})
+		actions = append(actions, failureAction{Action: a})
 	}
-	f := Failure{
+	f := commandFailure{
 		AvailableActions: actions,
 		// A plugin's own exit has no core line (SafeError is empty).
 		Error:       SafeError(err),
@@ -160,8 +160,8 @@ func FailureOf(err error) Failure {
 // so a caller's input that quotes a command offers nothing; a failure with no
 // such hint has an empty list. It never sets `error` and
 // never overwrites a field the producer already set.
-func addFailureFields(out map[string]any, err error, policy map[string]any) { //nolint:antislop // fills the result object of FailureResult's kept signature; typed form Failure
-	failure := FailureOf(err)
+func addFailureFields(out map[string]any, err error, policy map[string]any) { //nolint:antislop // fills the result object of FailureResult's kept signature
+	failure := failureOf(err)
 	set := func(k string, v any) {
 		if _, exists := out[k]; !exists {
 			out[k] = v
@@ -221,7 +221,7 @@ func addFailureFields(out map[string]any, err error, policy map[string]any) { //
 // error and filters available_actions in the returned map. It does not swap in
 // another error, which can change the class and retryable (a bare ErrPending
 // for one whose action already ran reads as retryable).
-func FailureResult(err error) map[string]any { //nolint:antislop // exported signature kept, Go callers filter this map; typed form FailureOf
+func FailureResult(err error) map[string]any { //nolint:antislop // exported signature kept, Go callers filter this map
 	out := map[string]any{"spec_version": "capsule-cli-result/v1"}
 	// A plugin's own exit has no core line (SafeError is empty): no error key.
 	if msg := SafeError(err); msg != "" {
