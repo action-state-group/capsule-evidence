@@ -6,8 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/action-state-group/capsule-evidence/go/store"
@@ -22,24 +20,17 @@ import (
 // finished stamp, in marshal's encoding. It reads a copy, as Dump does: a
 // handover opens the books whose consistency it proves.
 func HandoverJSON(ctx context.Context, dir string) ([]byte, error) {
-	scratch, err := os.MkdirTemp("", "shelf-handover-")
-	if err != nil {
-		return nil, err
-	}
-	defer os.RemoveAll(scratch)
-	path := filepath.Join(scratch, FileName)
-	if err := vacuumCopy(ctx, filepath.Join(dir, FileName), path); err != nil {
-		return nil, err
-	}
-	e, err := open(ctx, path, "evidencebook shelf vectors/handover", Start.Add(3*time.Hour))
-	if err != nil {
-		return nil, err
-	}
-	h, err := e.cadence.Handover(ctx, 0)
-	if err := errors.Join(err, e.release()); err != nil {
-		return nil, err
-	}
-	return marshal(h)
+	return withTempCopy(ctx, dir, "shelf-handover-", func(path string) ([]byte, error) {
+		e, err := open(ctx, path, "evidencebook shelf vectors/handover", Start.Add(3*time.Hour))
+		if err != nil {
+			return nil, err
+		}
+		h, err := e.cadence.Handover(ctx, 0)
+		if err := errors.Join(err, e.release()); err != nil {
+			return nil, err
+		}
+		return marshal(h)
+	})
 }
 
 // VerifyHandoverJSON replays a handover under the script's checkpoint key

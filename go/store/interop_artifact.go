@@ -195,12 +195,7 @@ func (b *Book) buildArtifact(ctx context.Context, view *bookView, req EvidenceRe
 			}
 		}
 	case req.Subject.Kind == SubjectRecord:
-		id := view.log[leaves[0]].RecordID
-		stored, err := b.storedLocked(ctx, id)
-		if err != nil {
-			return builtArtifact{}, err
-		}
-		body, err := capsulePreimage(stored.Capsule, id)
+		_, body, err := b.leafPreimageLocked(ctx, view, leaves[0])
 		if err != nil {
 			return builtArtifact{}, err
 		}
@@ -211,7 +206,7 @@ func (b *Book) buildArtifact(ctx context.Context, view *bookView, req EvidenceRe
 		if err != nil {
 			return builtArtifact{}, err
 		}
-		verification, material, err := cllMaterial(prover, leaves[0]+1)
+		verification, material, err := cllSetMaterial(prover, []uint64{leaves[0]})
 		if err != nil {
 			return builtArtifact{}, err
 		}
@@ -219,16 +214,11 @@ func (b *Book) buildArtifact(ctx context.Context, view *bookView, req EvidenceRe
 	default:
 		records := make([]any, len(leaves))
 		for i, leaf := range leaves {
-			id := view.log[leaf].RecordID
-			stored, err := b.storedLocked(ctx, id)
+			_, body, err := b.leafPreimageLocked(ctx, view, leaf)
 			if err != nil {
 				return builtArtifact{}, err
 			}
-			body, err := capsulePreimage(stored.Capsule, id)
-			if err != nil {
-				return builtArtifact{}, err
-			}
-			records[i] = map[string]any{"leaf_index": leaf, "digest": id, "body": hex.EncodeToString(body)}
+			records[i] = map[string]any{"leaf_index": leaf, "digest": view.log[leaf].RecordID, "body": hex.EncodeToString(body)}
 		}
 		head["records"], declared = records, recordSetFields
 	}
@@ -241,6 +231,16 @@ func (b *Book) buildArtifact(ctx context.Context, view *bookView, req EvidenceRe
 	}
 	built.artifact = artifact
 	return built, nil
+}
+
+func (b *Book) leafPreimageLocked(ctx context.Context, view *bookView, leaf uint64) (StoredRecord, []byte, error) {
+	id := view.log[leaf].RecordID
+	stored, err := b.storedLocked(ctx, id)
+	if err != nil {
+		return StoredRecord{}, nil, err
+	}
+	body, err := capsulePreimage(stored.Capsule, id)
+	return stored, body, err
 }
 
 func (b *Book) cllSource() (cllMaterialSource, error) {

@@ -12,8 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
-	"path/filepath"
 	"slices"
 	"time"
 
@@ -59,70 +57,63 @@ type derivedDump struct {
 // Dump reads a copy of the file, so it never changes the shelf: deriving a
 // chain opens a book, and opening a book with a pending record recovers it.
 func Dump(ctx context.Context, dir string) ([]byte, error) {
-	scratch, err := os.MkdirTemp("", "shelf-dump-")
-	if err != nil {
-		return nil, err
-	}
-	defer os.RemoveAll(scratch)
-	path := filepath.Join(scratch, FileName)
-	if err := vacuumCopy(ctx, filepath.Join(dir, FileName), path); err != nil {
-		return nil, err
-	}
-	db, err := openDB(path)
-	if err != nil {
-		return nil, err
-	}
-	defer db.Close()
-	state := map[string]any{}
-	var version int
-	if err := db.QueryRowContext(ctx, `SELECT version FROM shelf_meta WHERE id = 1`).Scan(&version); err != nil {
-		return nil, fmt.Errorf("shelf_meta: %w", err)
-	}
-	state["shelf_meta"] = map[string]int{"version": version}
-	// Each table's query aliases columns to their JSON keys; cols gives one
-	// scan/encoding code per column (single-column tables emit bare strings).
-	type tableSpec struct{ name, query, cols string }
-	tables := []tableSpec{
-		{"shelf_logs", `SELECT log_id, kind FROM shelf_logs ORDER BY log_id`, "ss"},
-		{"book_records", `SELECT book_id, seq, record_id, header, capsule AS capsule_sha256, envelope AS envelope_sha256 FROM book_records ORDER BY book_id, seq`, "sisrdd"},
-		{"book_checkpoints", `SELECT book_id, n, checkpoint_id, checkpoint FROM book_checkpoints ORDER BY book_id, n`, "sisr"},
-		{"cadence_logs", `SELECT log_id FROM cadence_logs ORDER BY log_id`, "s"},
-		{"cadence_live", `SELECT log_id FROM cadence_live ORDER BY log_id`, "s"},
-		{"cadence_witnessed", `SELECT log_id, checkpoint_sha256, mmr_size, tick FROM cadence_witnessed ORDER BY log_id, checkpoint_sha256`, "ssii"},
-		{"cadence_ticks", `SELECT tick, at, due_next, entry_seq, checkpoint_size, checkpoint, leaves, witnessed, receipt FROM cadence_ticks ORDER BY tick`, "issiiusiS"},
-		{"shelf_receipts", `SELECT checkpoint_sha256, witness_id, key_id, receipt, registered_at FROM shelf_receipts ORDER BY checkpoint_sha256, witness_id, key_id`, "ssssI"},
-		{"cll_entries", `SELECT log_id, seq, value, appended_at FROM cll_entries ORDER BY log_id, seq`, "sixs"},
-	}
-	// A shelf of book facts (version 2) also dumps its entry documents and
-	// its migration row; the backup's digest is left out, since the backup
-	// file is SQLite's own bytes, which no contract fixes.
-	if version == store.ShelfVersionFacts {
-		tables = append(tables,
-			tableSpec{"shelf_entries", `SELECT entry_seq, kind, book_id, log_id, doc, link_opening, status_opening, tick FROM shelf_entries ORDER BY entry_seq`, "isssttti"},
-			tableSpec{"shelf_migration", `SELECT state, backup_sha256 != '' AS backed_up FROM shelf_migration ORDER BY id`, "sb"},
-		)
-	}
-	for _, table := range tables {
-		rows, err := dumpTable(ctx, db, table.query, table.cols)
+	return withTempCopy(ctx, dir, "shelf-dump-", func(path string) ([]byte, error) {
+		db, err := openDB(path)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", table.name, err)
+			return nil, err
 		}
-		state[table.name] = rows
-	}
-	nodes, err := nodeDigests(ctx, db)
-	if err != nil {
-		return nil, err
-	}
-	state["cll_nodes_sha256"] = nodes
-	derived, err := derive(ctx, path)
-	if err != nil {
-		return nil, err
-	}
-	state["records"] = derived.records
-	state["tick_roots"] = derived.tickRoots
-	state["standard_history_anchors"] = derived.anchors
-	state["chains"] = derived.chains
-	return marshal(state)
+		defer db.Close()
+		state := map[string]any{}
+		var version int
+		if err := db.QueryRowContext(ctx, `SELECT version FROM shelf_meta WHERE id = 1`).Scan(&version); err != nil {
+			return nil, fmt.Errorf("shelf_meta: %w", err)
+		}
+		state["shelf_meta"] = map[string]int{"version": version}
+		// Each table's query aliases columns to their JSON keys; cols gives one
+		// scan/encoding code per column (single-column tables emit bare strings).
+		type tableSpec struct{ name, query, cols string }
+		tables := []tableSpec{
+			{"shelf_logs", `SELECT log_id, kind FROM shelf_logs ORDER BY log_id`, "ss"},
+			{"book_records", `SELECT book_id, seq, record_id, header, capsule AS capsule_sha256, envelope AS envelope_sha256 FROM book_records ORDER BY book_id, seq`, "sisrdd"},
+			{"book_checkpoints", `SELECT book_id, n, checkpoint_id, checkpoint FROM book_checkpoints ORDER BY book_id, n`, "sisr"},
+			{"cadence_logs", `SELECT log_id FROM cadence_logs ORDER BY log_id`, "s"},
+			{"cadence_live", `SELECT log_id FROM cadence_live ORDER BY log_id`, "s"},
+			{"cadence_witnessed", `SELECT log_id, checkpoint_sha256, mmr_size, tick FROM cadence_witnessed ORDER BY log_id, checkpoint_sha256`, "ssii"},
+			{"cadence_ticks", `SELECT tick, at, due_next, entry_seq, checkpoint_size, checkpoint, leaves, witnessed, receipt FROM cadence_ticks ORDER BY tick`, "issiiusiS"},
+			{"shelf_receipts", `SELECT checkpoint_sha256, witness_id, key_id, receipt, registered_at FROM shelf_receipts ORDER BY checkpoint_sha256, witness_id, key_id`, "ssssI"},
+			{"cll_entries", `SELECT log_id, seq, value, appended_at FROM cll_entries ORDER BY log_id, seq`, "sixs"},
+		}
+		// A shelf of book facts (version 2) also dumps its entry documents and
+		// its migration row; the backup's digest is left out, since the backup
+		// file is SQLite's own bytes, which no contract fixes.
+		if version == store.ShelfVersionFacts {
+			tables = append(tables,
+				tableSpec{"shelf_entries", `SELECT entry_seq, kind, book_id, log_id, doc, link_opening, status_opening, tick FROM shelf_entries ORDER BY entry_seq`, "isssttti"},
+				tableSpec{"shelf_migration", `SELECT state, backup_sha256 != '' AS backed_up FROM shelf_migration ORDER BY id`, "sb"},
+			)
+		}
+		for _, table := range tables {
+			rows, err := dumpTable(ctx, db, table.query, table.cols)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", table.name, err)
+			}
+			state[table.name] = rows
+		}
+		nodes, err := nodeDigests(ctx, db)
+		if err != nil {
+			return nil, err
+		}
+		state["cll_nodes_sha256"] = nodes
+		derived, err := derive(ctx, path)
+		if err != nil {
+			return nil, err
+		}
+		state["records"] = derived.records
+		state["tick_roots"] = derived.tickRoots
+		state["standard_history_anchors"] = derived.anchors
+		state["chains"] = derived.chains
+		return marshal(state)
+	})
 }
 
 // dumpTable queries one table and encodes its rows as JSON. Column codes:

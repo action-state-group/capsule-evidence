@@ -90,29 +90,11 @@ func anchorDigest(cp Checkpoint) string {
 	return digestBytes(cp.Statement)
 }
 
-// cllMaterial builds the §6.2.1 material for the record at seq under the
-// prover's anchor: the anchor checkpoint, which carries its own consistency
-// proof, and the record's inclusion proof.
-func cllMaterial(prover *cllProver, seq uint64) ([]VerificationEntry, [][]byte, error) {
-	at := prover.at
-	inclusion, err := prover.inclusionProof(seq)
-	if err != nil {
-		return nil, nil, err
-	}
-	items := [][]byte{at.Statement, inclusion}
-	kinds := []string{KindCLLCheckpoint, KindCLLInclusionProof}
-	entries := make([]VerificationEntry, len(items))
-	for i, item := range items {
-		entries[i] = VerificationEntry{Kind: kinds[i], Digest: digestBytes(item)}
-	}
-	return entries, items, nil
-}
-
-// cllSetMaterial is the material for a set of records under the prover's
-// anchor: the anchor checkpoint once and the inclusion proof of each record
-// at its leaf, in the order of leaves. It uses the kinds of §6.2.1 as they
-// are; the profile defines no material for a record set (P-13), so this is
-// how this book carries one until it does.
+// cllSetMaterial is the §6.2.1 material for one or more records under the
+// prover's anchor: the anchor checkpoint once and the inclusion proof of each
+// record at its leaf, in the order of leaves. For a single record it is the
+// §6.2.1 material; for a set it uses the same kinds until the profile defines
+// set material (P-13).
 func cllSetMaterial(prover *cllProver, leaves []uint64) ([]VerificationEntry, [][]byte, error) {
 	items, kinds := [][]byte{prover.at.Statement}, []string{KindCLLCheckpoint}
 	for _, leaf := range leaves {

@@ -576,28 +576,27 @@ func (l *HostLog) CutLocal(ctx context.Context, at time.Time) ([]byte, uint64, e
 	return cp.Statement, cp.TreeSize, nil
 }
 
-func withTx(ctx context.Context, db *sql.DB, f func(*sql.Tx) error) error {
+func runTx(ctx context.Context, db *sql.DB, joinRollback bool, f func(*sql.Tx) error) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
 	if err := f(tx); err != nil {
+		if joinRollback {
+			return errors.Join(err, tx.Rollback())
+		}
 		return err
 	}
 	return tx.Commit()
 }
 
+func withTx(ctx context.Context, db *sql.DB, f func(*sql.Tx) error) error {
+	return runTx(ctx, db, false, f)
+}
+
 func withTxJoin(ctx context.Context, db *sql.DB, f func(*sql.Tx) error) error {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if err := f(tx); err != nil {
-		return errors.Join(err, tx.Rollback())
-	}
-	return tx.Commit()
+	return runTx(ctx, db, true, f)
 }
 
 func (s *Shelf) inTx(ctx context.Context, f func(*sql.Tx) error) error {
