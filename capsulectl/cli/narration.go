@@ -486,7 +486,7 @@ func stdoutIsTerminal(w io.Writer) bool {
 	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
-// errorResult is the error object: the members of Failure and Narration and the
+// errorResult is the error object: the members of commandFailure and Narration and the
 // local policy, declared in the order of their names, which is how they print.
 type errorResult struct {
 	Ask              *Ask            `json:"ask,omitempty"`
