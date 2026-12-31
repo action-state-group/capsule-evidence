@@ -488,13 +488,10 @@ type recordActionResult struct {
 	Reasons         []string `json:"reasons,omitempty"`
 }
 
-func runRecordAction(c *cobra.Command, args []string) (err error) {
-	p, e := Selected(c)
+func runRecordAction(c *cobra.Command, args []string) error {
+	p, e := selectedWritable(c)
 	if e != nil {
 		return e
-	}
-	if p.ReadOnly {
-		return ErrReadOnlyCLL
 	}
 	if p.LogPlugin() != "" {
 		return InputError("record action needs a profile whose log the core keeps; profile " + p.Name + " keeps its log in the capsulectl-" + p.LogOwner() + " plugin")
@@ -526,181 +523,177 @@ func runRecordAction(c *cobra.Command, args []string) (err error) {
 	if e != nil {
 		return e
 	}
-	t, e := OpenTarget(c.Context(), p, UsePublication)
-	if e != nil {
-		return e
-	}
-	defer func() { err = errors.Join(err, t.Close()) }()
+	return withTarget(c.Context(), p, UsePublication, func(t *Target) error {
+		pin := p.RulesChecker
+		checker, e := checkSealer{t: t, key: private, operator: operator, developer: developer, pin: pin}.checker()
+		if e != nil {
+			return e
+		}
+		payloadDigest := "sha256:" + checkSHA256Hex(payload)
+		program, e := exec.LookPath(args[0])
+		if e != nil {
+			return InputError("the command " + args[0] + " was not found: nothing was checked or run")
+		}
+		cwd, _ := os.Getwd()
+		argvJSON, _ := json.Marshal(args)
+		argvDigest := "sha256:" + checkSHA256Hex(argvJSON)
+		actionDigest := checkActionDigest(name, payloadDigest, args, program, cwd, ctxBytes)
+		result := recordActionResult{Action: name}
+		record := map[string]any{"action_name": name, "payload_digest": payloadDigest, "action_digest": actionDigest, "argv_digest": argvDigest}
 
-	pin := p.RulesChecker
-	checker, e := checkSealer{t: t, key: private, operator: operator, developer: developer, pin: pin}.checker()
-	if e != nil {
-		return e
-	}
-	payloadDigest := "sha256:" + checkSHA256Hex(payload)
-	program, e := exec.LookPath(args[0])
-	if e != nil {
-		return InputError("the command " + args[0] + " was not found: nothing was checked or run")
-	}
-	cwd, _ := os.Getwd()
-	argvJSON, _ := json.Marshal(args)
-	argvDigest := "sha256:" + checkSHA256Hex(argvJSON)
-	actionDigest := checkActionDigest(name, payloadDigest, args, program, cwd, ctxBytes)
-	result := recordActionResult{Action: name}
-	record := map[string]any{"action_name": name, "payload_digest": payloadDigest, "action_digest": actionDigest, "argv_digest": argvDigest}
-
-	run := true
-	var held error
-	switch {
-	case pin.Protocol != "" && pin.Protocol != CheckProtocol:
-		return InputError("this profile's rules_checker names protocol " + pin.Protocol + ", which this capsulectl does not run; nothing was checked or run")
-	case pin.Protocol == "":
-		if c.Flags().Changed("approval") {
-			return InputError("--approval answers an ask_human check, and this profile pins no check plugin")
-		}
-		result.Decision = checkNoneConfig
-		record["check"] = checkNoneConfig
-	case c.Flags().Changed("approval") && p.LogOwner() == LogStore:
-		return InputError("check-plugin approvals are not available on a --log store profile yet; nothing ran")
-	case c.Flags().Changed("approval"):
-		// A person answered a held ask_human: the plugin is not asked again.
-		path, _ := c.Flags().GetString("approval")
-		if _, e := checker.approverKeys(); e != nil {
-			return e
-		}
-		if e := requirePath("--approval", path); e != nil {
-			return e
-		}
-		approval, e := readRecord(path)
-		if e != nil {
-			return e
-		}
-		appr, e := checker.Approve(c.Context(), approval, actionDigest)
-		if errors.Is(e, errApprovalSpent) {
-			// Say so on the record when we can: the command did not run, and
-			// the claim (or the earlier run) that spent the approval is cited.
-			spent := map[string]any{"action_name": name, "payload_digest": payloadDigest, "action_digest": actionDigest, "argv_digest": argvDigest,
-				"check": "approval_spent", "answer_capsule_id": appr.AnswerID, "claim_capsule_id": appr.ClaimID, "ran": false}
-			if pub, _, perr := checker.SealActionRecord(c.Context(), actionDigest, spent); perr == nil {
-				fmt.Fprintln(c.ErrOrStderr(), "recorded as not run: "+pub.CapsuleID)
+		run := true
+		var held error
+		switch {
+		case pin.Protocol != "" && pin.Protocol != CheckProtocol:
+			return InputError("this profile's rules_checker names protocol " + pin.Protocol + ", which this capsulectl does not run; nothing was checked or run")
+		case pin.Protocol == "":
+			if c.Flags().Changed("approval") {
+				return InputError("--approval answers an ask_human check, and this profile pins no check plugin")
 			}
-		}
-		if e != nil {
-			return e
-		}
-		decision, answerID, humanID := appr.Decision, appr.AnswerID, appr.HumanID
-		record["check"], record["answer_capsule_id"], record["human_answer_capsule_id"] = "answered", answerID, humanID
-		result.AnswerCapsuleID = answerID
-		if decision == DecisionAllow {
-			result.Decision = "allow_by_human"
-		} else {
-			run, held = false, noRule{ErrRefused, "you_refused"}
-			result.Decision = "refuse_by_human"
-		}
-	default:
-		in := CheckInput{Schema: CheckInputSchema, Action: CheckAction{Name: name, PayloadDigest: payloadDigest, ArgvDigest: argvDigest}, Identity: CheckIdentity{Operator: operator, Developer: developer}}
-		if pin.SendPayload && payload != nil {
-			if !json.Valid(payload) {
-				return InputError("send_payload needs --payload to be a JSON file")
+			result.Decision = checkNoneConfig
+			record["check"] = checkNoneConfig
+		case c.Flags().Changed("approval") && p.LogOwner() == LogStore:
+			return InputError("check-plugin approvals are not available on a --log store profile yet; nothing ran")
+		case c.Flags().Changed("approval"):
+			// A person answered a held ask_human: the plugin is not asked again.
+			path, _ := c.Flags().GetString("approval")
+			if _, e := checker.approverKeys(); e != nil {
+				return e
 			}
-			in.Action.Payload = payload
-		}
-		if ctxBytes != nil {
-			in.Context = ctxBytes
-		}
-		out, e := checker.Run(c.Context(), in)
-		if e != nil {
-			return e
-		}
-		// Nothing runs unless the answer is sealed and appended first.
-		answerID, e := checker.SealAnswer(c.Context(), actionDigest, out)
-		if e != nil {
-			return e
-		}
-		result.AnswerCapsuleID, result.Decision, result.Failure = answerID, out.Decision, out.Failure
-		record["check"], record["answer_capsule_id"] = "answered", answerID
-		if out.Answer != nil {
-			for _, r := range out.Answer.Reasons {
-				result.Reasons = append(result.Reasons, r.Code+": "+r.Text)
+			if e := requirePath("--approval", path); e != nil {
+				return e
 			}
-		} else {
-			result.Reasons = []string{out.Failure + ": " + out.Detail}
-		}
-		switch out.Decision {
-		case DecisionAllow:
-		case DecisionAskHuman:
-			run, held = false, ErrPaused
-		default:
-			run, held = false, ErrRefused
-			// No answer from the checker is not the rules saying no.
-			if out.Failure != "" {
-				held = noRule{ErrRefused, "check_no_answer"}
+			approval, e := readRecord(path)
+			if e != nil {
+				return e
 			}
-		}
-	}
-
-	// exitErr is the command's own failure, reported as exit 1 so the core's
-	// states (4 pending, 7 held, 8 refused) are never confused with a child's
-	// exit status, which the result and the record carry exactly.
-	var exitErr error
-	if run {
-		cmd := exec.CommandContext(c.Context(), program, args[1:]...)
-		cmd.Args[0] = args[0]
-		cmd.Stdin, cmd.Stdout, cmd.Stderr = c.InOrStdin(), c.ErrOrStderr(), c.ErrOrStderr()
-		if startErr := cmd.Start(); startErr != nil {
-			record["start_error"] = firstLine(startErr.Error())
-			fmt.Fprintln(c.ErrOrStderr(), "the action could not be started: "+firstLine(startErr.Error()))
-			exitErr = &PluginExit{Code: 1}
-		} else {
-			result.Ran = true
-			code := 0
-			if waitErr := cmd.Wait(); waitErr != nil {
-				if ee, ok := errors.AsType[*exec.ExitError](waitErr); ok {
-					code = ee.ExitCode()
-					if code < 0 {
-						record["signal"], result.Signal = ee.String(), ee.String()
-					}
-				} else {
-					code = -1
+			appr, e := checker.Approve(c.Context(), approval, actionDigest)
+			if errors.Is(e, errApprovalSpent) {
+				// Say so on the record when we can: the command did not run, and
+				// the claim (or the earlier run) that spent the approval is cited.
+				spent := map[string]any{"action_name": name, "payload_digest": payloadDigest, "action_digest": actionDigest, "argv_digest": argvDigest,
+					"check": "approval_spent", "answer_capsule_id": appr.AnswerID, "claim_capsule_id": appr.ClaimID, "ran": false}
+				if pub, _, perr := checker.SealActionRecord(c.Context(), actionDigest, spent); perr == nil {
+					fmt.Fprintln(c.ErrOrStderr(), "recorded as not run: "+pub.CapsuleID)
 				}
-				exitErr = &PluginExit{Code: 1}
 			}
-			result.ExitStatus = &code
+			if e != nil {
+				return e
+			}
+			decision, answerID, humanID := appr.Decision, appr.AnswerID, appr.HumanID
+			record["check"], record["answer_capsule_id"], record["human_answer_capsule_id"] = "answered", answerID, humanID
+			result.AnswerCapsuleID = answerID
+			if decision == DecisionAllow {
+				result.Decision = "allow_by_human"
+			} else {
+				run, held = false, noRule{ErrRefused, "you_refused"}
+				result.Decision = "refuse_by_human"
+			}
+		default:
+			in := CheckInput{Schema: CheckInputSchema, Action: CheckAction{Name: name, PayloadDigest: payloadDigest, ArgvDigest: argvDigest}, Identity: CheckIdentity{Operator: operator, Developer: developer}}
+			if pin.SendPayload && payload != nil {
+				if !json.Valid(payload) {
+					return InputError("send_payload needs --payload to be a JSON file")
+				}
+				in.Action.Payload = payload
+			}
+			if ctxBytes != nil {
+				in.Context = ctxBytes
+			}
+			out, e := checker.Run(c.Context(), in)
+			if e != nil {
+				return e
+			}
+			// Nothing runs unless the answer is sealed and appended first.
+			answerID, e := checker.SealAnswer(c.Context(), actionDigest, out)
+			if e != nil {
+				return e
+			}
+			result.AnswerCapsuleID, result.Decision, result.Failure = answerID, out.Decision, out.Failure
+			record["check"], record["answer_capsule_id"] = "answered", answerID
+			if out.Answer != nil {
+				for _, r := range out.Answer.Reasons {
+					result.Reasons = append(result.Reasons, r.Code+": "+r.Text)
+				}
+			} else {
+				result.Reasons = []string{out.Failure + ": " + out.Detail}
+			}
+			switch out.Decision {
+			case DecisionAllow:
+			case DecisionAskHuman:
+				run, held = false, ErrPaused
+			default:
+				run, held = false, ErrRefused
+				// No answer from the checker is not the rules saying no.
+				if out.Failure != "" {
+					held = noRule{ErrRefused, "check_no_answer"}
+				}
+			}
 		}
-	}
-	record["ran"], record["decision"] = result.Ran, result.Decision
-	if result.ExitStatus != nil {
-		record["exit_status"] = *result.ExitStatus
-	}
-	pub, req, e := checker.SealActionRecord(c.Context(), actionDigest, record)
-	if e != nil {
-		if result.Ran {
-			// The command already ran: report the record as pending and
-			// hand over the frozen request, so `publish --request` finishes
-			// it and nothing runs twice.
-			frozen, _ := json.Marshal(req)
-			fmt.Fprintf(c.ErrOrStderr(), "the action ran but its record is not sealed; finish it with `capsulectl publish --request FILE` on this request:\n%s\n", frozen)
-			return errors.Join(ErrPending, errActionRan, e)
+
+		// exitErr is the command's own failure, reported as exit 1 so the core's
+		// states (4 pending, 7 held, 8 refused) are never confused with a child's
+		// exit status, which the result and the record carry exactly.
+		var exitErr error
+		if run {
+			cmd := exec.CommandContext(c.Context(), program, args[1:]...)
+			cmd.Args[0] = args[0]
+			cmd.Stdin, cmd.Stdout, cmd.Stderr = c.InOrStdin(), c.ErrOrStderr(), c.ErrOrStderr()
+			if startErr := cmd.Start(); startErr != nil {
+				record["start_error"] = firstLine(startErr.Error())
+				fmt.Fprintln(c.ErrOrStderr(), "the action could not be started: "+firstLine(startErr.Error()))
+				exitErr = &PluginExit{Code: 1}
+			} else {
+				result.Ran = true
+				code := 0
+				if waitErr := cmd.Wait(); waitErr != nil {
+					if ee, ok := errors.AsType[*exec.ExitError](waitErr); ok {
+						code = ee.ExitCode()
+						if code < 0 {
+							record["signal"], result.Signal = ee.String(), ee.String()
+						}
+					} else {
+						code = -1
+					}
+					exitErr = &PluginExit{Code: 1}
+				}
+				result.ExitStatus = &code
+			}
 		}
-		return e
-	}
-	result.RecordCapsuleID = pub.CapsuleID
-	var out any = result
-	// A refused step says so; any other result of this command stays silent.
-	if errors.Is(held, ErrRefused) {
-		n := NarrateWith(c, func(w Wording) Narration { return refusedStep(w, held) })
-		out = struct {
-			recordActionResult
-			Narration
-		}{result, n}
-	}
-	if e = Output(c, out); e != nil {
-		return e
-	}
-	if held != nil {
-		return held
-	}
-	return exitErr
+		record["ran"], record["decision"] = result.Ran, result.Decision
+		if result.ExitStatus != nil {
+			record["exit_status"] = *result.ExitStatus
+		}
+		pub, req, e := checker.SealActionRecord(c.Context(), actionDigest, record)
+		if e != nil {
+			if result.Ran {
+				// The command already ran: report the record as pending and
+				// hand over the frozen request, so `publish --request` finishes
+				// it and nothing runs twice.
+				frozen, _ := json.Marshal(req)
+				fmt.Fprintf(c.ErrOrStderr(), "the action ran but its record is not sealed; finish it with `capsulectl publish --request FILE` on this request:\n%s\n", frozen)
+				return errors.Join(ErrPending, errActionRan, e)
+			}
+			return e
+		}
+		result.RecordCapsuleID = pub.CapsuleID
+		var out any = result
+		// A refused step says so; any other result of this command stays silent.
+		if errors.Is(held, ErrRefused) {
+			n := NarrateWith(c, func(w Wording) Narration { return refusedStep(w, held) })
+			out = struct {
+				recordActionResult
+				Narration
+			}{result, n}
+		}
+		if e = Output(c, out); e != nil {
+			return e
+		}
+		if held != nil {
+			return held
+		}
+		return exitErr
+	})
 }
 
 // refusedStep is what a refused record action says: one line, or nothing, as
@@ -739,13 +732,10 @@ func newRecordAnswerCommand() *cobra.Command {
 		Use:   "answer --check FILE (--allow | --refuse) --reason TEXT --out FILE",
 		Short: "Answer a held ask_human check as a person: seal the answer and write the record file the agent passes as --approval",
 		Args:  NoArgs,
-		RunE: func(c *cobra.Command, _ []string) (err error) {
-			p, e := Selected(c)
+		RunE: func(c *cobra.Command, _ []string) error {
+			p, e := selectedWritable(c)
 			if e != nil {
 				return e
-			}
-			if p.ReadOnly {
-				return ErrReadOnlyCLL
 			}
 			if p.LogOwner() == LogStore {
 				return InputError("check-plugin approvals are not available on a --log store profile yet; use --log cll for them")
@@ -786,39 +776,36 @@ func newRecordAnswerCommand() *cobra.Command {
 			if e != nil {
 				return e
 			}
-			t, e := OpenTarget(c.Context(), p, UsePublication)
-			if e != nil {
-				return e
-			}
-			defer func() { err = errors.Join(err, t.Close()) }()
-			sealer, e := checkSealer{t: t, key: private, operator: operator, developer: developer}.checker()
-			if e != nil {
-				return e
-			}
-			decision := DecisionAllow
-			if refuse {
-				decision = DecisionRefuse
-			}
-			req, e := sealer.request(checkHumanKind, digest, map[string]any{"check_answer_capsule_id": rec.CapsuleID, "action_digest": digest, "decision": decision, "reason": reason})
-			if e != nil {
-				return e
-			}
-			pub, e := sealer.publish(c.Context(), req)
-			if e != nil {
-				return e
-			}
-			sealed, e := t.Artifacts.Get(c.Context(), pub.CapsuleID)
-			if e != nil {
-				return e
-			}
-			b, e := json.Marshal(sealed)
-			if e != nil {
-				return e
-			}
-			if e = os.WriteFile(out, b, 0o600); e != nil {
-				return e
-			}
-			return Output(c, map[string]any{"capsule_id": pub.CapsuleID, "decision": decision, "out": out})
+			return withTarget(c.Context(), p, UsePublication, func(t *Target) error {
+				sealer, e := checkSealer{t: t, key: private, operator: operator, developer: developer}.checker()
+				if e != nil {
+					return e
+				}
+				decision := DecisionAllow
+				if refuse {
+					decision = DecisionRefuse
+				}
+				req, e := sealer.request(checkHumanKind, digest, map[string]any{"check_answer_capsule_id": rec.CapsuleID, "action_digest": digest, "decision": decision, "reason": reason})
+				if e != nil {
+					return e
+				}
+				pub, e := sealer.publish(c.Context(), req)
+				if e != nil {
+					return e
+				}
+				sealed, e := t.Artifacts.Get(c.Context(), pub.CapsuleID)
+				if e != nil {
+					return e
+				}
+				b, e := json.Marshal(sealed)
+				if e != nil {
+					return e
+				}
+				if e = os.WriteFile(out, b, 0o600); e != nil {
+					return e
+				}
+				return Output(c, map[string]any{"capsule_id": pub.CapsuleID, "decision": decision, "out": out})
+			})
 		},
 	}
 	cmd.Flags().StringVar(&checkPath, "check", "", "The ask_human check answer record file (capsulectl get --raw --output)")

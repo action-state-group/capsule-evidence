@@ -1212,46 +1212,38 @@ func addCheckpointCommands(logs *cobra.Command) {
 	group.AddCommand(&cobra.Command{Use: "cadence", Short: "A plugin's checkpoint cadence on a profile whose log it keeps: runs in that plugin", DisableFlagParsing: true, RunE: func(c *cobra.Command, args []string) error {
 		return forwardCadence(c, args)
 	}})
-	create := &cobra.Command{Use: "create", Short: "Cut a signed checkpoint at the current log tip", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) (err error) {
-		p, e := Selected(c)
-		if e != nil {
-			return e
-		}
-		if done, e := delegateLog(c, p, nil); done {
-			return e
-		}
-		key, e := checkpointKey(p)
-		if e != nil {
-			return e
-		}
-		signer, e := newCheckpointSigner(key)
-		if e != nil {
-			return e
-		}
-		if !CheckpointSignerTrusted(p, signer.KeyID()) {
-			return InputError("the checkpoint signing key is not in checkpoint.trusted_keys: add its public key with `capsulectl profile update --profile " + p.Name + " --checkpoint-trusted-key <64-hex key>`")
-		}
-		service, e := ServiceID(p)
-		if e != nil {
-			return e
-		}
-		t, e := OpenTarget(c.Context(), p, UseCLL)
-		if e != nil {
-			return e
-		}
-		defer func() { err = errors.Join(err, t.Close()) }()
-		if t.Owned != nil {
-			result, e := t.Owned.Checkpoint(c.Context(), service)
+	create := &cobra.Command{Use: "create", Short: "Cut a signed checkpoint at the current log tip", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
+		return selectedOrDelegate(c, func(p Profile) error {
+			key, e := checkpointKey(p)
 			if e != nil {
 				return e
 			}
-			return Output(c, result)
-		}
-		cp, e := CutCheckpoint(c.Context(), p, t.Log)
-		if e != nil {
-			return e
-		}
-		return Output(c, map[string]any{"checkpoint": cp.Size, "indexed_sequence": cp.IndexedSeq, "statement": cp.Bytes, "log_id": p.LogID})
+			signer, e := newCheckpointSigner(key)
+			if e != nil {
+				return e
+			}
+			if !CheckpointSignerTrusted(p, signer.KeyID()) {
+				return InputError("the checkpoint signing key is not in checkpoint.trusted_keys: add its public key with `capsulectl profile update --profile " + p.Name + " --checkpoint-trusted-key <64-hex key>`")
+			}
+			service, e := ServiceID(p)
+			if e != nil {
+				return e
+			}
+			return withTarget(c.Context(), p, UseCLL, func(t *Target) error {
+				if t.Owned != nil {
+					result, e := t.Owned.Checkpoint(c.Context(), service)
+					if e != nil {
+						return e
+					}
+					return Output(c, result)
+				}
+				cp, e := CutCheckpoint(c.Context(), p, t.Log)
+				if e != nil {
+					return e
+				}
+				return Output(c, map[string]any{"checkpoint": cp.Size, "indexed_sequence": cp.IndexedSeq, "statement": cp.Bytes, "log_id": p.LogID})
+			})
+		})
 	}}
 	group.AddCommand(create)
 	for _, publish := range []bool{false, true} {
@@ -1259,76 +1251,68 @@ func addCheckpointCommands(logs *cobra.Command) {
 		if publish {
 			verb = "publish"
 		}
-		cmd := &cobra.Command{Use: verb, Args: NoArgs, RunE: func(c *cobra.Command, _ []string) (err error) {
-			p, e := Selected(c)
-			if e != nil {
-				return e
-			}
-			if done, e := delegateLog(c, p, nil); done {
-				return e
-			}
-			size, _ := c.Flags().GetUint64("checkpoint")
-			if size == 0 {
-				return InputError("--checkpoint MMR size is required")
-			}
-			service, e := ServiceID(p)
-			if e != nil {
-				return e
-			}
-			if service == "" {
-				return InputError("checkpoint.endpoint is not set, so there is no witness to publish to: `capsulectl profile update --profile " + p.Name + " --checkpoint-endpoint URL --checkpoint-public-key <64-hex Ed25519 key>`")
-			}
-			use := UseCLLRead
-			if publish {
-				use = UseCLL
-			}
-			t, e := OpenTarget(c.Context(), p, use)
-			if e != nil {
-				return e
-			}
-			defer func() { err = errors.Join(err, t.Close()) }()
-			var store cll.WitnessStateStore = t.Log
-			if p.HasPluginLog() {
-				if p.LogOwner() == LogStore {
-					return InputError("a --log store profile does not deliver checkpoints to a witness yet")
+		cmd := &cobra.Command{Use: verb, Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
+			return selectedOrDelegate(c, func(p Profile) error {
+				size, _ := c.Flags().GetUint64("checkpoint")
+				if size == 0 {
+					return InputError("--checkpoint MMR size is required")
 				}
-				store = backendFor(p).WitnessStore(p)
-			}
-			state, e := store.GetWitness(c.Context(), service, size)
-			if errors.Is(e, cll.ErrNotFound) {
-				return Hint(errNoDelivery, "checkpoint "+strconv.FormatUint(size, 10)+" has no delivery to the witness the profile names: check the --checkpoint size, or it was cut before the endpoint or witness key changed (a delivery belongs to the endpoint and key its checkpoint was cut for)")
-			}
-			if e != nil {
-				return e
-			}
-			record, e := VerifyCheckpoint(p, state.Checkpoint)
-			if e != nil {
-				return e
-			}
-			if record.MMRSize != size {
-				return ErrConflict
-			}
-			if publish {
-				if state, e = DeliverWitness(c.Context(), p, store, service, size); e != nil {
+				service, e := ServiceID(p)
+				if e != nil {
 					return e
 				}
-			}
-			if e = VerifyWitness(p, state); e != nil {
-				return e
-			}
-			result := witnessResult(p.Checkpoint.Endpoint, state)
-			reason, detail := witnessFailureFor(c.Context(), store, p.Name, p.Checkpoint.Endpoint, state)
-			if reason != "" {
-				result.Reason, result.Detail = reason, &detail
-			}
-			result.LogID = record.LogID
-			if e = Output(c, result); e != nil {
-				return e
-			}
-			if publish {
-				return deliveryOutcome(detail, state)
-			}
-			return nil
+				if service == "" {
+					return InputError("checkpoint.endpoint is not set, so there is no witness to publish to: `capsulectl profile update --profile " + p.Name + " --checkpoint-endpoint URL --checkpoint-public-key <64-hex Ed25519 key>`")
+				}
+				use := UseCLLRead
+				if publish {
+					use = UseCLL
+				}
+				return withTarget(c.Context(), p, use, func(t *Target) error {
+					var store cll.WitnessStateStore = t.Log
+					if p.HasPluginLog() {
+						if p.LogOwner() == LogStore {
+							return InputError("a --log store profile does not deliver checkpoints to a witness yet")
+						}
+						store = backendFor(p).WitnessStore(p)
+					}
+					state, e := store.GetWitness(c.Context(), service, size)
+					if errors.Is(e, cll.ErrNotFound) {
+						return Hint(errNoDelivery, "checkpoint "+strconv.FormatUint(size, 10)+" has no delivery to the witness the profile names: check the --checkpoint size, or it was cut before the endpoint or witness key changed (a delivery belongs to the endpoint and key its checkpoint was cut for)")
+					}
+					if e != nil {
+						return e
+					}
+					record, e := VerifyCheckpoint(p, state.Checkpoint)
+					if e != nil {
+						return e
+					}
+					if record.MMRSize != size {
+						return ErrConflict
+					}
+					if publish {
+						if state, e = DeliverWitness(c.Context(), p, store, service, size); e != nil {
+							return e
+						}
+					}
+					if e = VerifyWitness(p, state); e != nil {
+						return e
+					}
+					result := witnessResult(p.Checkpoint.Endpoint, state)
+					reason, detail := witnessFailureFor(c.Context(), store, p.Name, p.Checkpoint.Endpoint, state)
+					if reason != "" {
+						result.Reason, result.Detail = reason, &detail
+					}
+					result.LogID = record.LogID
+					if e = Output(c, result); e != nil {
+						return e
+					}
+					if publish {
+						return deliveryOutcome(detail, state)
+					}
+					return nil
+				})
+			})
 		}}
 		cmd.Flags().Uint64("checkpoint", 0, "CLL checkpoint MMR size (not entry count)")
 		group.AddCommand(cmd)
