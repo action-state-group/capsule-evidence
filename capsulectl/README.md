@@ -108,6 +108,11 @@ hands the file to the installed plugin that checks it. A part
 no one checked is never a pass: the line says "Checked in part", the verdict is
 `INCOMPLETE` and the exit code is 11.
 
+A release older than capsulectl v0.1.27 or actionstate v0.47.0 calls a file
+from a log in the newer `mmr-profile-01` format, as a new `--log store` profile
+writes, invalid although it is not. If such a release reads a file as invalid,
+update it and verify again.
+
 `capsulectl verify --profile me` checks your own store: every record, log
 position and original.
 

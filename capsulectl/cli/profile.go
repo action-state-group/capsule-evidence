@@ -683,6 +683,55 @@ func saveProfile(p Profile, replace bool) (bool, error) {
 	}
 	return placeFile(path, b, replace)
 }
+
+// profileNames are the profiles in dir, in order.
+func storedProfiles(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		name := strings.TrimSuffix(entry.Name(), ".yaml")
+		if entry.Type().IsRegular() && filepath.Ext(entry.Name()) == ".yaml" && profileName.MatchString(name) {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names, nil
+}
+
+// shownProfile is the profile `profile show` prints: the one named, else the
+// one selected, else the only one there is.
+func shownProfile(c *cobra.Command, args []string) (Profile, error) {
+	var name string
+	if len(args) == 1 {
+		name = args[0]
+	} else if flag, _ := c.Flags().GetString("profile"); flag != "" || inheritedProfile() != "" {
+		return selectedProfile(c)
+	} else {
+		dir, err := ProfilesDir()
+		if err != nil {
+			return Profile{}, err
+		}
+		names, err := storedProfiles(dir)
+		switch {
+		case err != nil:
+			return Profile{}, err
+		case len(names) == 0:
+			return Profile{}, InputError("there is no profile yet: capsulectl profile create makes one")
+		case len(names) > 1:
+			return Profile{}, InputError("there are several profiles: capsulectl profile show " + strings.Join(names, ", or capsulectl profile show "))
+		}
+		name = names[0]
+	}
+	p, err := LoadProfile(name)
+	if err != nil {
+		return p, errors.Join(ErrInput, err)
+	}
+	return p, nil
+}
+
 func profileCommands(retire retireOps) *cobra.Command {
 	group := &cobra.Command{Use: "profile", Short: "Create, inspect or explicitly update a named target"}
 	list := &cobra.Command{Use: "list", Short: "List configured profile names", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
@@ -690,30 +739,21 @@ func profileCommands(retire retireOps) *cobra.Command {
 		if e != nil {
 			return e
 		}
-		entries, e := os.ReadDir(dir)
-		if errors.Is(e, os.ErrNotExist) {
-			return Output(c, map[string]any{"profiles": []string{}})
-		}
+		profiles, e := storedProfiles(dir)
 		if e != nil {
 			return e
 		}
-		profiles := make([]string, 0, len(entries))
-		for _, entry := range entries {
-			if !entry.Type().IsRegular() || filepath.Ext(entry.Name()) != ".yaml" {
-				continue
-			}
-			name := strings.TrimSuffix(entry.Name(), ".yaml")
-			if profileName.MatchString(name) {
-				profiles = append(profiles, name)
-			}
-		}
-		slices.Sort(profiles)
 		return Output(c, map[string]any{"profiles": profiles})
 	}}
-	show := &cobra.Command{Use: "show NAME", Short: "Show a profile's identity, backend and key-file paths (secrets redacted)", Args: OneArg, RunE: func(c *cobra.Command, args []string) error {
-		p, e := LoadProfile(args[0])
+	show := &cobra.Command{Use: "show [NAME]", Short: "Show a profile's identity, backend and key-file paths (secrets redacted)", Args: func(c *cobra.Command, args []string) error {
+		if len(args) > 1 {
+			return OneArg(c, args)
+		}
+		return nil
+	}, RunE: func(c *cobra.Command, args []string) error {
+		p, e := shownProfile(c, args)
 		if e != nil {
-			return errors.Join(ErrInput, e)
+			return e
 		}
 		p.Credentials.Password = p.Credentials.Password.redact()
 		p.Credentials.Token = p.Credentials.Token.redact()
@@ -761,7 +801,7 @@ func profileCommands(retire retireOps) *cobra.Command {
 		f.StringSlice("trusted-key", nil, "Trusted producer public key hex (repeatable). On profile update the keys given here REPLACE the profile's whole list, so name every key that should stay trusted")
 		f.StringSlice("trusted-cose-key", nil, "Trusted producer COSE_Key hex, ML-DSA only (repeatable). On profile update the keys given here REPLACE the profile's whole list")
 		f.StringSlice("checkpoint-trusted-key", nil, "Trusted checkpoint signer public key hex (repeatable). On profile update the keys given here REPLACE the profile's whole list")
-		f.String("wording", "", "The wording pack this profile speaks with: an aac.wording-pack/v0 JSON file, pinned by its SHA-256; a pack that lacks a key of the core's built-in pack or of the plugin's is pinned with a notice and the whole built-in pack is used until the pack is updated; empty to go back to the built-in neutral pack")
+		f.String("wording", "", "The wording pack this profile speaks with: an aac.wording-pack/v0 JSON file, pinned by its SHA-256; a pack that lacks a key of the core's built-in pack or of the plugin's is pinned with a notice and the built-in sentence speaks for each key it lacks; empty to go back to the built-in neutral pack")
 		f.String("rules-checker", "", "A check plugin run behind `record action`: a JSON file {\"protocol\": \"check-plugin/v0\", \"command\": [\"/absolute/path\", \"arg\", ...], \"timeout\": \"10s\", \"approver_keys\": [hex Ed25519 keys whose signed answer may resume an ask_human check], \"send_payload\": true to send the payload, not only its digest, to the plugin}, its executable under a trusted plugin root and pinned by its SHA-256 (docs/CHECK-PLUGIN.md); empty to remove it. A deal rules checker (no protocol) is pinned by the deal plugin. Policy: the user's to set, never the agent's")
 		secrets := map[string]string{"mysql-password": "credentials.password", "signing-key": "signing", "checkpoint-signing-key": "checkpoint.signing", "checkpoint-token": "checkpoint.token", "token": "credentials.token"}
 		for flag := range secrets {

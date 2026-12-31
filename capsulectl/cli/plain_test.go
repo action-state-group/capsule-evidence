@@ -187,14 +187,14 @@ func TestAResultFollowedByAFailure(t *testing.T) {
 	assert.NotContains(t, out, "{")
 }
 
-// A bundle written to --out whose result is only the notice to older readers
-// names the next step; stderr names the file.
+// A bundle written to --out with nothing else to say names the next step at a
+// terminal; stderr names the file.
 func TestAWrittenBundleNamesTheNextStep(t *testing.T) {
 	cmd := &cobra.Command{Use: "bundle"}
 	cmd.Flags().String("out", "", "")
 	require.NoError(t, cmd.Flags().Set("out", "b.json"))
 	(&cobra.Command{Use: "capsulectl"}).AddCommand(cmd)
-	out, ok := plainResult(cmd, []byte(`{"spec_version":"capsule-cli-result/v1","reader_notice":"older readers"}`))
+	out, ok := plainResult(cmd, []byte(`{"spec_version":"capsule-cli-result/v1"}`))
 	require.True(t, ok)
 	assert.Equal(t, "Next: capsulectl verify --bundle b.json\n", out)
 }
@@ -311,4 +311,32 @@ func TestTheSwitchReachesAPluginAsItsVariable(t *testing.T) {
 	}
 	word, _, _, _ := rootWord([]string{"--result-json", "deal", "x"})
 	assert.Equal(t, "deal", word)
+}
+
+// A form that says a failure field in words covers it: that path is not
+// printed again, and every other one still is (#1643).
+func TestAPlainFormCoversItsFailureFields(t *testing.T) {
+	result := `{"spec_version":"capsule-cli-result/v1","rules":{"findings":["limit 5, value 9"]},"other":{"findings":["kept"]},"reason":"also kept"}`
+	cmd := &cobra.Command{Use: "check"}
+	(&cobra.Command{Use: "capsulectl"}).AddCommand(cmd)
+	form := func([]byte) string { return "You are over your limit of 5." }
+
+	PlainForm(cmd, form)
+	out, ok := plainResult(cmd, []byte(result))
+	require.True(t, ok)
+	assert.Contains(t, out, "limit 5, value 9")
+
+	PlainFormCovering(cmd, form, "rules.findings")
+	out, ok = plainResult(cmd, []byte(result))
+	require.True(t, ok)
+	assert.Equal(t, "You are over your limit of 5.\nother findings: kept\nreason: also kept\n", out)
+
+	// A form with no answer covers nothing: the generic form says every field.
+	PlainFormCovering(cmd, func([]byte) string { return "" }, "rules.findings")
+	out, ok = plainResult(cmd, []byte(result))
+	require.True(t, ok)
+	assert.Contains(t, out, "limit 5, value 9")
+
+	assert.PanicsWithValue(t, "capsulectl: PlainFormCovering: rules.limit is no failure field",
+		func() { PlainFormCovering(cmd, form, "rules.limit") })
 }

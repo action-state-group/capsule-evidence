@@ -63,8 +63,8 @@ capsulectl profile show NAME
 
 `profile list` returns `{"profiles":[NAME, …]}` — the configured profile
 names, for discovery only (it carries no store/namespace details). Resolve a
-specific one with `profile show NAME` (NAME is positional, not a `--profile`
-flag). Read `Type`, `Connection` (`Host`, `Port`, `Database`, `URL`, `RequesterID`),
+specific one with `profile show NAME`. Without NAME, `show` prints the profile
+`--profile` selects, or the only one there is. Read `Type`, `Connection` (`Host`, `Port`, `Database`, `URL`, `RequesterID`),
 `Namespace` and `LogID` to freeze the target. For `sqlite` and `jsonl`, `Database` is a path,
 and a relative one resolves against the working directory: freeze the absolute
 path and run from the same directory.
@@ -433,11 +433,10 @@ jq '.disclosures' BUNDLE.json
 ```
 
 When the log, or the log its checkpoints are recorded in, is in the newer
-`mmr-profile-01` format, as on a new `--log store` profile, `disclose` and
-`bundle` print on stderr that readers older than capsulectl v0.1.27 or
-actionstate v0.47.0 will call the file invalid although it is not. With `--out`,
-stdout also carries that line as `reader_notice`. Tell the person who gets the
-file to update first.
+`mmr-profile-01` format, as on a new `--log store` profile, readers older than
+capsulectl v0.1.27 or actionstate v0.47.0 call the file invalid although it is
+not. `disclose` and `bundle` do not say so when they write it: if the person who
+gets the file reads it as invalid with such a release, they need to update.
 
  `--suppress agent_input` or `--suppress agent_output`
 withholds that member from all of them. To leave out one record's originals, pass its Capsule ID with

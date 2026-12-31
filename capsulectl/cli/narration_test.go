@@ -167,8 +167,8 @@ func pinErr(p *Profile, path string) error {
 	return err
 }
 
-// A pack that lacks a key is pinned with a notice, and the whole built-in
-// pack speaks, never a mix (evidencebook#834).
+// A pack that lacks a key is pinned with a notice; the built-in sentence
+// speaks for that key and the pack for every other (#1637).
 func TestAPackLackingAKeyPinsWithANoticeAndSpeaksBuiltIn(t *testing.T) {
 	var p Profile
 	incomplete := writePack(t, nil, func(e map[string]string) {
@@ -179,20 +179,23 @@ func TestAPackLackingAKeyPinsWithANoticeAndSpeaksBuiltIn(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, incomplete, p.Wording.Path)
 	assert.Contains(t, notice, "lacks keys this release uses: say.verify.unchanged")
-	assert.Contains(t, notice, "uses the built-in wording for everything, not just the missing keys, until the pack is updated")
+	assert.Contains(t, notice, "The built-in wording speaks for them.")
 	w, problem := ActiveWording(p)
-	assert.Equal(t, "built-in", w.Source)
-	assert.Contains(t, problem, "say.verify.unchanged")
-	assert.NotEqual(t, "Product words.", w.Line("say.verify.checked", nil), "no per-key mix")
+	assert.Empty(t, problem)
+	assert.Equal(t, "pinned", w.Source)
+	assert.Equal(t, "Product words.", w.Line("say.verify.checked", nil), "the pack's own")
+	assert.Equal(t, BuiltinWording().Entries["say.verify.unchanged"], w.Line("say.verify.unchanged", nil), "the built-in one")
+	other, _ := ActiveWording(Profile{})
+	assert.NotContains(t, other.Entries["say.verify.checked"], "Product words.", "a pinned pack changes no other profile's words")
 
 	notice, err = pinWording(&p, "")
 	require.NoError(t, err)
 	assert.Empty(t, notice)
 }
 
-// An install-check warning says "until the pack is updated" only for a
-// pack that lacks keys, and a core-only profile is checked too.
-func TestInstallCheckWarnsOnlyAboutKeysAPluginUpdateCures(t *testing.T) {
+// An install check warns about a pinned pack it cannot use, and not about one
+// that only lacks keys; a core-only profile is checked too.
+func TestInstallCheckWarnsOnlyAboutAPackItCannotUse(t *testing.T) {
 	pluginRoot(t)
 	skills := t.TempDir()
 	p := ownedProfile(t, "jsonl", "cll")
@@ -202,18 +205,14 @@ func TestInstallCheckWarnsOnlyAboutKeysAPluginUpdateCures(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, SaveProfile(p, true))
 	check, _ := installCheckOf(t, p.Name, skills)
-	warnings, _ := check["warnings"].([]any)
-	require.Len(t, warnings, 1)
-	assert.Contains(t, warnings[0], "lacks keys this release uses: say.verify.unchanged")
-	assert.Contains(t, warnings[0], "until the pack is updated")
+	assert.Empty(t, check["warnings"])
 
-	// A pack changed since it was pinned has its own fix, not a plugin update.
 	require.NoError(t, os.WriteFile(p.Wording.Path, []byte(`{}`), 0o600))
 	check, _ = installCheckOf(t, p.Name, skills)
-	warnings, _ = check["warnings"].([]any)
+	warnings, _ := check["warnings"].([]any)
 	require.Len(t, warnings, 1)
 	assert.Contains(t, warnings[0], "changed since it was pinned")
-	assert.NotContains(t, warnings[0], "until the pack is updated")
+	assert.NotContains(t, check["issues"], warnings[0], "a warning is not an issue")
 }
 
 func TestAProfilePinsOnlyAValidCompletePack(t *testing.T) {
@@ -252,19 +251,15 @@ func TestPinningChecksThePluginsPackAcrossProcesses(t *testing.T) {
 	out, err := invoke(t, "", "profile", "update", "--profile", p.Name, "--wording", coreOnly)
 	require.NoError(t, err, out)
 	assert.Contains(t, out, "lacks 6 of the capsulectl-acme plugin's keys, first card.terms.condition: a pack that plugin speaks with holds the core's keys and its own")
-	assert.Contains(t, out, "uses the built-in wording for everything, not just the missing keys, until the pack is updated")
+	assert.Contains(t, out, "The built-in wording speaks for them.")
 	assert.Contains(t, out, `"wording_notice"`)
 	// Missing terms keys are a missing key, not a hidden term: the pack is
-	// pinned, and the install check warns without failing.
+	// pinned, and the built-in terms words speak.
 	skills := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(skills, "acme"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(skills, "acme", "SKILL.md"), []byte("---\nname: acme\n---\n"), 0o644))
 	check, _ := installCheckOf(t, p.Name, skills)
-	warnings, _ := check["warnings"].([]any)
-	require.Len(t, warnings, 1)
-	assert.Contains(t, warnings[0], "lacks 6 of the capsulectl-acme plugin's keys, first card.terms.condition")
-	assert.Contains(t, warnings[0], "uses the built-in wording for everything, not just the missing keys, until the pack is updated")
-	assert.NotContains(t, check["issues"], warnings[0], "a warning is not an issue")
+	assert.Empty(t, check["warnings"])
 	out, err = invoke(t, "", "profile", "update", "--profile", p.Name, "--wording", "")
 	require.NoError(t, err, out)
 	assert.NotContains(t, out, "wording_notice")
@@ -311,8 +306,8 @@ func TestPinningChecksThePluginsPackAcrossProcesses(t *testing.T) {
 	require.NoError(t, err, out)
 	require.NoError(t, json.Unmarshal([]byte(out), &report))
 	wording := report["profile"].(map[string]any)["wording"].(map[string]any)
-	assert.Equal(t, "built-in", wording["used"])
-	assert.Contains(t, wording["issue"], "lacks 1 of the capsulectl-acme plugin's keys, first card.terms.deposit")
+	assert.Equal(t, "pinned", wording["used"], "the plugin's built-in sentence speaks for the key the pack lacks")
+	assert.Empty(t, wording["issue"])
 
 	// With the plugin gone, doctor says what the core's commands still
 	// speak (the pinned pack) and that the plugin's keys went unchecked.
@@ -407,7 +402,7 @@ func TestRegisterWordingRefusesALateCallOrABadPack(t *testing.T) {
 }
 
 // A pinned pack that cannot be used is not used at all: the whole built-in
-// pack speaks, never a mix, and the reason is given.
+// pack speaks, and the reason is given. One that only lacks keys is used.
 func TestAnUnusablePinnedPackFallsBackToTheWholeBuiltInPack(t *testing.T) {
 	path := writePack(t, nil, func(e map[string]string) { e["say.verify.unchanged"] = "Product words." })
 	var p Profile
@@ -433,9 +428,9 @@ func TestAnUnusablePinnedPackFallsBackToTheWholeBuiltInPack(t *testing.T) {
 	}
 	stale := pinned(writePack(t, nil, func(e map[string]string) { delete(e, "say.verify.changed") }))
 	w, problem = ActiveWording(stale)
-	assert.Equal(t, "built-in", w.Source)
-	assert.Contains(t, problem, "say.verify.changed")
-	assert.Equal(t, BuiltinWording().Entries["say.verify.unchanged"], w.Line("say.verify.unchanged", nil))
+	assert.Equal(t, "pinned", w.Source)
+	assert.Empty(t, problem)
+	assert.Equal(t, BuiltinWording().Entries["say.verify.changed"], w.Line("say.verify.changed", nil))
 
 	// In a plugin's process the plugin's keys count too. A pack pinned
 	// before this release could word the terms line away: it is not used.
@@ -445,13 +440,13 @@ func TestAnUnusablePinnedPackFallsBackToTheWholeBuiltInPack(t *testing.T) {
 	assert.Equal(t, "built-in", w.Source)
 	assert.Contains(t, problem, "could hide a term a yes agrees to: card.terms.label")
 	w, problem = activeWording(pinned(writePack(t, nil, func(map[string]string) {})), acme)
-	assert.Equal(t, "built-in", w.Source)
-	assert.Equal(t, "the pinned wording pack lacks 6 of the capsulectl-acme plugin's keys, first card.terms.condition: a pack that plugin speaks with holds the core's keys and its own", problem)
+	assert.Empty(t, problem)
+	assert.Equal(t, acmeWording["card.terms.condition"], w.Entries["card.terms.condition"], "the plugin's built-in sentence")
 	w, problem = activeWording(pinned(writePack(t, acmeWording, func(e map[string]string) { e["say.acme.done"] = "All set." })), acme)
 	assert.Empty(t, problem)
 	assert.Equal(t, "All set.", w.Line("say.acme.done", nil))
 
-	out := Speak(map[string]any{}, stale, func(w Wording) Narration { return Narration{Voice: VoiceLine, Say: w.Line("say.verify.changed", nil)} })
+	out := Speak(map[string]any{}, gone, func(w Wording) Narration { return Narration{Voice: VoiceLine, Say: w.Line("say.verify.changed", nil)} })
 	assert.Equal(t, "built-in", out["wording"], "the result says the built-in pack spoke")
 	assert.Equal(t, VoiceLine, out["voice"])
 }

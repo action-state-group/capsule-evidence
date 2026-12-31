@@ -321,6 +321,9 @@ const LeafFormatDraft = bundlecore.LeafFormatDraft
 // OlderReaderNotice is what a command that writes bundle, or a page with it,
 // for someone else tells its user: earlier releases call a file from a log in
 // the newer format invalid. It is empty for a bundle they read.
+//
+// Deprecated: capsulectl no longer says this when it writes a bundle; only an
+// old reader has anything to do, and its README says what (#1586).
 func OlderReaderNotice(bundle map[string]interface{}) string { //nolint:antislop // for a caller with a decoded map; Bundle.OlderReaderNotice is the typed form
 	if !slices.Contains(bundlecore.StatedLeaves(bundle), any(string(mmr.LeafFormatMMR01))) {
 		return ""
@@ -329,6 +332,8 @@ func OlderReaderNotice(bundle map[string]interface{}) string { //nolint:antislop
 }
 
 // OlderReaderNotice is OlderReaderNotice for this bundle.
+//
+// Deprecated: see OlderReaderNotice.
 func (b Bundle) OlderReaderNotice() string { return OlderReaderNotice(b.members) }
 
 // bundleElementType is the type of the JSON data element a page built by

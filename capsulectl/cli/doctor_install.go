@@ -105,17 +105,11 @@ func installCheck(c *cobra.Command) error {
 				issues = append(issues, "profile "+name+" pins no definition digest for the "+role+" role: rerun capsulectl profile update --profile "+name+" --rules-checker FILE, with FILE's roles."+role+" holding a pack and a definition_digest and restating every other role (the flag replaces the whole pin)")
 			}
 		}
-		// A pinned pack the profile cannot speak with (typically one that lacks
-		// a key this release uses) is not a failed install: the built-in pack
-		// speaks instead, which the warning says.
+		// A pinned pack the profile cannot speak with is not a failed install:
+		// the built-in pack speaks instead, which the warning says.
 		if p.Wording.Path != "" {
 			if _, problem, _ := profileWording(p); problem != "" {
-				warning := "profile " + name + ": " + problem
-				// Only a pack that lacks keys is cured by updating the plugin.
-				if strings.HasPrefix(problem, lackingPrefix) {
-					warning += ". " + builtinUntilUpdated
-				}
-				warnings = append(warnings, warning)
+				warnings = append(warnings, "profile "+name+": "+problem)
 			}
 		}
 		if plugin := profilePlugin(p); plugin != "" {

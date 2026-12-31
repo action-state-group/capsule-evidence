@@ -110,7 +110,7 @@ func TestProfiles(t *testing.T) {
 	_, e = invoke(t, "", "profile", "list", "extra")
 	require.Error(t, e)
 	_, e = invoke(t, "", "profile", "show", "--profile", "one")
-	require.Error(t, e)
+	require.NoError(t, e)
 	_, e = invoke(t, "", "profile", "update", "--profile", "one", "--mysql-host", "127.0.0.1")
 	require.NoError(t, e)
 	p, e = LoadProfile("one")

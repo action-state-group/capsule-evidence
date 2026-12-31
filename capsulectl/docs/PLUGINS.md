@@ -180,9 +180,9 @@ through and adds nothing to it.
   plugin is not installed. A pack that only lacks keys (a plugin built before
   a key was added) is pinned, so the older plugin keeps installing: the
   output carries a `wording_notice` naming the missing keys and saying the
-  profile uses the built-in wording for everything, not just the missing keys, until the pack is updated, and
-  `doctor --install-check` adds the same line to `warnings` (not `issues`:
-  `ok` and the exit code are unchanged). `doctor` checks a pin the same way;
+  built-in wording speaks for them. The pack speaks for every key it holds, and
+  `doctor` and `doctor --install-check` report nothing for the ones it lacks.
+  `doctor` checks a pin the same way;
   with the plugin gone it reports the pack the core's commands still speak
   and a `notice` that the plugin's keys were not checked.
 - A failed command that printed nothing gets one error object on stdout
