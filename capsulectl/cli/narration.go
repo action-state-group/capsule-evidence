@@ -182,8 +182,8 @@ func BuiltinWordingBytes() []byte { return slices.Clone(bundlecore.CoreBuiltinWo
 
 // builtinPacks is what a pinned pack must cover: the core's built-in pack
 // and, for the plugin it also speaks for, that plugin's (Plugin names it,
-// capsulectl-<Plugin>; empty when there is none). One pack is never mixed
-// with another, so a pinned pack holds every key of both.
+// capsulectl-<Plugin>; empty when there is none). A pinned pack speaks for the
+// keys it holds, the built-in ones for the rest.
 type builtinPacks struct {
 	Plugin string
 	Core   map[string]string
@@ -236,7 +236,7 @@ func (b builtinPacks) missing(w Wording) (core, own []string) {
 	lacks := func(ref map[string]string) []string {
 		var out []string
 		for k := range ref {
-			if _, ok := w.Entries[k]; !ok && !slices.Contains(optionalKeys, k) {
+			if _, ok := w.Entries[k]; !ok {
 				out = append(out, k)
 			}
 		}
@@ -274,13 +274,6 @@ func (b builtinPacks) hidingTerms(w Wording) string {
 	return ""
 }
 
-// lacksOwn is the line for a pack that holds the core's keys but not the
-// plugin's: a pack made from the core's pack alone, as one was before the
-// plugin's words left the core.
-func (b builtinPacks) lacksOwn(own []string) string {
-	return fmt.Sprintf("lacks %d of the capsulectl-%s plugin's keys, first %s: a pack that plugin speaks with holds the core's keys and its own", len(own), b.Plugin, own[0])
-}
-
 func packDigest(raw []byte) string { return BytesDigest(raw) }
 
 // ProfileWording is a profile's pinned wording pack.
@@ -292,9 +285,8 @@ type ProfileWording struct {
 // pinWording pins the pack at path on p, or removes the pin for "". A pack
 // that is not valid, cannot be checked against the plugin that keeps p's log
 // or could hide a term a yes agrees to is refused. A pack that only lacks
-// keys is pinned, as ActiveWording accepts it at run time: the whole built-in
-// pack speaks, and notice says so (empty for a complete pack), so a plugin
-// built before a key was added keeps installing on a newer core.
+// keys is pinned, as ActiveWording accepts it at run time: the built-in pack
+// speaks for those keys, and notice names them (empty for a complete pack).
 func pinWording(p *Profile, path string) (notice string, err error) {
 	if path == "" {
 		p.Wording = ProfileWording{}
@@ -322,37 +314,28 @@ func pinWording(p *Profile, path string) (notice string, err error) {
 	}
 	p.Wording = ProfileWording{Path: abs, SHA256: packDigest(raw)}
 	if lacks := b.lacking(w); lacks != "" {
-		return lacks + ". " + builtinUntilUpdated, nil
+		return lacks + ". " + builtinSpeaksForThem, nil
 	}
 	return "", nil
 }
 
-// builtinUntilUpdated closes every notice and warning about a pack that
-// lacks keys: what the user hears meanwhile and what fixes it.
-// lackingPrefix starts every line lacking returns.
-const lackingPrefix = "the pinned wording pack lacks"
+// builtinSpeaksForThem closes the notice about a pack that lacks keys.
+const builtinSpeaksForThem = "The built-in wording speaks for them."
 
-const builtinUntilUpdated = "This profile uses the built-in wording for everything, not just the missing keys, until the pack is updated."
-
-// lacking is why w cannot be used with b, when it lacks keys, or "". Shared
-// by the pin and the run time so the two never say different things.
+// lacking names the keys of b that w lacks, the core's and the plugin's, or "".
 func (b builtinPacks) lacking(w Wording) string {
 	core, own := b.missing(w)
-	switch {
-	case len(core) > 0:
-		return lackingPrefix + " keys this release uses: " + strings.Join(core, ", ")
-	case len(own) > 0:
-		return "the pinned wording pack " + b.lacksOwn(own)
+	if keys := append(core, own...); len(keys) > 0 {
+		return "the pinned wording pack lacks keys this release uses: " + strings.Join(keys, ", ")
 	}
 	return ""
 }
 
 // ActiveWording is the pack p speaks with in this process, and why the
 // pinned one is not used when it is not: missing, changed since it was
-// pinned, lacking a key this process speaks (a later release's, or a
-// plugin's), or wording the card's terms line so it could hide a term a yes
-// agrees to (hidingTerms). Then the whole built-in pack is used, never a mix
-// of the two.
+// pinned, or wording the card's terms line so it could hide a term a yes
+// agrees to (hidingTerms). Then the whole built-in pack is used. A pinned
+// pack that only lacks keys is used, with the built-in sentence for each.
 func ActiveWording(p Profile) (Wording, string) {
 	return activeWording(p, processPacks())
 }
@@ -386,11 +369,17 @@ func activeWording(p Profile, b builtinPacks) (Wording, string) {
 	if err != nil {
 		return BuiltinWording(), "the pinned wording pack is " + err.Error()
 	}
-	if lacks := b.lacking(w); lacks != "" {
-		return BuiltinWording(), lacks
-	}
 	if k := b.hidingTerms(w); k != "" {
 		return BuiltinWording(), "the pinned wording pack could hide a term a yes agrees to: " + k
+	}
+	// The built-in sentence speaks for every key the pack lacks. The fill goes
+	// into the parsed pack, never into the built-in maps every profile reads.
+	for _, builtin := range []map[string]string{b.Core, b.Own} {
+		for key, sentence := range builtin {
+			if _, ok := w.Entries[key]; !ok {
+				w.Entries[key] = sentence
+			}
+		}
 	}
 	w.Source = "pinned"
 	return w, ""
@@ -485,6 +474,8 @@ func stdoutIsTerminal(w io.Writer) bool {
 	switch out := w.(type) {
 	case Stdout:
 		f = out.File
+	case *heldStdout:
+		f = out.File
 	case *os.File:
 		f = out
 	}
@@ -554,18 +545,9 @@ func errorObject(cmd *cobra.Command, err error) *errorResult {
 	return out
 }
 
-// optionalKeys are core keys a pinned pack may lack: it then says what it said
-// before they were added.
-var optionalKeys = []string{"say.error.cause.refused", "say.error.cause.you_refused", "say.error.cause.check_no_answer", "say.error.refused", "say.verify.store_changed", "say.verify.witness_failed"}
-
 // causeLine is w's sentence for cause.
 func causeLine(w Wording, cause string) string {
-	key := "say.error.cause." + cause
-	line := w.Line(key, nil)
-	if line == "" && slices.Contains(optionalKeys, key) {
-		return w.Line("say.error.cause.other", nil)
-	}
-	return line
+	return w.Line("say.error.cause."+cause, nil)
 }
 
 // refusalSay is all a refusal says, with no opening line: an opening that

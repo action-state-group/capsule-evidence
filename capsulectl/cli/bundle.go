@@ -1011,16 +1011,6 @@ func bundleCommands() []*cobra.Command {
 				}
 				return err
 			}
-			// Said once, as soon as anything is written, also when a later part
-			// of the command fails.
-			notice := OlderReaderNotice(value)
-			said := notice == ""
-			sayNotice := func() {
-				if !said {
-					said = true
-					fmt.Fprintln(c.ErrOrStderr(), notice)
-				}
-			}
 			if htmlPath != "" && pageErr == nil {
 				// One self-contained page: the bundle embedded and
 				// capsule-viewer's page runtime (pageruntime), with
@@ -1035,7 +1025,6 @@ func bundleCommands() []*cobra.Command {
 				var placed bool
 				placed, err = placeFile(htmlPath, []byte(page), false)
 				if placed {
-					sayNotice()
 					sayWrote(c, htmlPath)
 					sayOpened()
 				}
@@ -1057,24 +1046,19 @@ func bundleCommands() []*cobra.Command {
 				var placed bool
 				placed, err = placeFile(out, encoded, false)
 				if placed {
-					sayNotice()
 					sayWrote(c, out)
 					sayOpened()
 				}
-				fields := map[string]any{}
-				if notice != "" {
-					fields["reader_notice"] = notice
-				}
+				// A person at a terminal reads the next step from a result,
+				// empty when there is nothing else to say.
 				if len(opened) > 0 {
-					fields["also_opened"] = opened
-				}
-				if len(fields) > 0 {
-					result = fields
+					result = map[string]any{"also_opened": opened}
+				} else if personReads(c, c.OutOrStdout()) && !wantsJSON(c) {
+					result = map[string]any{}
 				}
 				return errors.Join(existingOutput("--out", out, page, recorded, err), pageErr)
 			}
 			if _, err = c.OutOrStdout().Write(append(encoded, '\n')); err == nil {
-				sayNotice()
 				sayOpened()
 			}
 			return errors.Join(err, pageErr)

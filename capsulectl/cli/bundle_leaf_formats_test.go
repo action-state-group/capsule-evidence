@@ -147,13 +147,13 @@ func TestOlderReaderNoticeGoesByTheStatedFormat(t *testing.T) {
 	assert.Empty(t, OlderReaderNotice(older), "record keys say nothing about the log")
 }
 
-// bundle and disclose say it on stderr once something is written, and in a
-// result object when --out leaves stdout free. The file itself says nothing.
-func TestBundleAndDiscloseWarnAboutOlderReaders(t *testing.T) {
+// bundle and disclose say nothing about older readers when they write (#1586):
+// only an old reader has anything to do.
+func TestBundleAndDiscloseSayNothingAboutOlderReaders(t *testing.T) {
 	extensions := bundleExtensions
 	bundleExtensions = append(slices.Clone(extensions), BundleExtension{Page: func(map[string]any, string) ([]byte, error) { return []byte("<html>"), nil }})
 	t.Cleanup(func() { bundleExtensions = extensions })
-	for format, line := range map[mmr.LeafFormat]string{mmr.LeafFormatMMR01: readerNotice + "\n", mmr.LeafFormatCLL02: ""} {
+	for _, format := range []mmr.LeafFormat{mmr.LeafFormatMMR01, mmr.LeafFormatCLL02} {
 		for _, verb := range []string{"bundle", "disclose"} {
 			t.Run(string(format)+" "+verb, func(t *testing.T) {
 				d := newDisclosureProfile(t)
@@ -169,26 +169,20 @@ func TestBundleAndDiscloseWarnAboutOlderReaders(t *testing.T) {
 
 				code, stdout, stderr := run("--out", path("b.json"))
 				require.Equal(t, 0, code, stderr)
-				assert.Equal(t, line+"Wrote "+path("b.json")+".\n", stderr)
-				if line == "" {
-					assert.Empty(t, stdout)
-				} else {
-					var result map[string]any
-					require.NoError(t, json.Unmarshal([]byte(stdout), &result), stdout)
-					assert.Equal(t, readerNotice, result["reader_notice"])
-				}
+				assert.Equal(t, "Wrote "+path("b.json")+".\n", stderr)
+				assert.Empty(t, stdout)
 				written, err := os.ReadFile(path("b.json"))
 				require.NoError(t, err)
 				assert.NotContains(t, string(written), "Readers older")
 
 				code, stdout, stderr = run()
 				require.Equal(t, 0, code, stderr)
-				assert.Equal(t, line, stderr)
+				assert.Empty(t, stderr)
 				assert.NotContains(t, stdout, "reader_notice", "stdout is the bundle")
 
 				code, _, stderr = run("--html", path("page.html"), "--out", path("with-page.json"))
 				require.Equal(t, 0, code, stderr)
-				assert.Equal(t, line+"Wrote "+path("page.html")+".\nWrote "+path("with-page.json")+".\n", stderr, "the notice once for both files")
+				assert.Equal(t, "Wrote "+path("page.html")+".\nWrote "+path("with-page.json")+".\n", stderr)
 
 				code, stdout, stderr = run("--out", path("b.json"))
 				assert.Equal(t, 2, code)
@@ -200,7 +194,7 @@ func TestBundleAndDiscloseWarnAboutOlderReaders(t *testing.T) {
 				code, stdout, stderr = run("--html", path("same"), "--out", filepath.Join(link, "same"))
 				assert.Equal(t, 2, code)
 				assert.Contains(t, stderr, "is where --html just wrote the page")
-				assert.Equal(t, line != "", strings.HasPrefix(stderr, readerNotice), stderr)
+				assert.NotContains(t, stderr, "Readers older")
 				assert.NotContains(t, stdout, "reader_notice")
 				printedErrorObject(t, stdout)
 
@@ -210,16 +204,16 @@ func TestBundleAndDiscloseWarnAboutOlderReaders(t *testing.T) {
 				t.Cleanup(func() { bundlePageGate = gate })                                                //nolint:antislop // stubs the page gate in process and restores it
 				code, stdout, stderr = run("--html", path("refused.html"), "--out", path("refused.json"))
 				assert.Equal(t, 3, code)
-				assert.Equal(t, line != "" && verb == "bundle", strings.Contains(stderr, readerNotice), stderr)
+				assert.NotContains(t, stderr, "Readers older")
 				assert.NotContains(t, stdout, "reader_notice")
 			})
 		}
 	}
 }
 
-// A file can be in place although the command fails: the notice comes on stderr
-// then too, and stdout has the failure object alone.
-func TestReaderNoticeOnALateFailure(t *testing.T) {
+// A file can be in place although the command fails: stderr names it once,
+// and stdout has the failure object alone.
+func TestAWrittenFileIsNamedOnALateFailure(t *testing.T) {
 	setup := func(t *testing.T) (r storeRig, root string) {
 		r = newStoreRig(t)
 		root = r.run(t, "publish", "--request", r.request)["capsule_id"].(string)
@@ -229,7 +223,7 @@ func TestReaderNoticeOnALateFailure(t *testing.T) {
 	check := func(t *testing.T, r storeRig, root, out string) {
 		code, stdout, stderr := runCapsulectl(t, "bundle", "--profile", r.p.Name, "--root", root, "--out", out)
 		assert.NotEqual(t, 0, code)
-		assert.Equal(t, 1, strings.Count(stderr, readerNotice), stderr)
+		assert.NotContains(t, stderr, "Readers older")
 		assert.Equal(t, 1, strings.Count(stderr, "Wrote "+out+".\n"), stderr)
 		assert.FileExists(t, out)
 		assert.NotContains(t, printedErrorObject(t, stdout), "reader_notice")

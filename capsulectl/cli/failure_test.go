@@ -535,7 +535,7 @@ func TestRefusalReason(t *testing.T) {
 
 	// A pack pinned before the keys existed still loads and speaks itself.
 	entries := maps.Clone(BuiltinWording().Entries)
-	for _, key := range optionalKeys {
+	for _, key := range []string{"say.error.cause.refused", "say.error.cause.you_refused", "say.error.cause.check_no_answer", "say.error.refused"} {
 		delete(entries, key)
 	}
 	entries["say.error.cause.other"] = "Old words."
@@ -546,12 +546,11 @@ func TestRefusalReason(t *testing.T) {
 	p, _ := profileFixture(t)
 	notice, err := pinWording(&p, path)
 	require.NoError(t, err)
-	assert.Empty(t, notice)
+	assert.Contains(t, notice, "say.error.refused")
 	w, problem := ActiveWording(p)
 	assert.Empty(t, problem)
-	assert.Equal(t, "Old words.", causeLine(w, "refused"))
-	assert.Empty(t, refusalSay(w, "refused"), "the old two lines are said")
-	assert.Equal(t, Narration{Voice: VoiceSilent}, refusedStep(w, ErrRefused), "a record action stays silent, as before")
+	assert.Equal(t, "Old words.", w.Line("say.error.cause.other", nil), "the pack's own")
+	assert.Equal(t, BuiltinWording().Line("say.error.cause.refused", nil), causeLine(w, "refused"), "the built-in one for a key it lacks")
 	assert.Equal(t, "The rules did not allow that step, so I did not do it.", refusedStep(BuiltinWording(), ErrRefused).Say)
 }
 

@@ -38,7 +38,7 @@ func TestInputErrorsNameTheProblem(t *testing.T) {
 		{"cll", "list", "--profile", p.Name, "--limit", "0"},
 		{"cll", "list", "--profile", p.Name, "--after", "5", "--through", "2"},
 		{"cll", "checkpoint", "publish", "--profile", p.Name, "--checkpoint", "1"},
-		{"profile", "show"},
+		{"profile", "show", "one", "two"},
 		{"publish", "--profile", p.Name},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
@@ -60,7 +60,7 @@ func TestInputErrorsNameTheProblem(t *testing.T) {
 // prints), so the join only fixes the exit code.
 var joinAllowed = map[string]string{
 	"selectedProfile": "LoadProfile returns InputError reasons",
-	"profileCommands": "profile show: LoadProfile returns InputError reasons",
+	"shownProfile":    "profile show: LoadProfile returns InputError reasons",
 }
 
 // classifyAllowed lists the functions that use ErrInput only as an errors.Is

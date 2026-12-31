@@ -38,8 +38,12 @@ var resultCommand atomic.Pointer[cobra.Command]
 // that starts with "=".
 const plainFormFlag = "=plain-form"
 
-// plainFormValue is that flag's value: the form, never set or printed.
-type plainFormValue func(result []byte) string
+// plainFormValue is that flag's value: the form and the failure fields it
+// covers, never set or printed.
+type plainFormValue struct {
+	form   func(result []byte) string
+	covers []string
+}
 
 func (plainFormValue) Set(string) error { return nil }
 func (plainFormValue) String() string   { return "" }
@@ -52,25 +56,44 @@ var plainFormsMu sync.Mutex
 // place of the JSON. form gets the result's own fields as one JSON object,
 // every text in it already safe to print. It says nothing the fields do not.
 // An empty answer means the generic form.
-func PlainForm(cmd *cobra.Command, form func(result []byte) string) {
+//
+// A form that already says some of the result's failure fields in words
+// names them in covers: each is such a field's JSON path, arrays not counted
+// ("rules.findings"), and it is not printed again after the form's lines.
+// Every other one still is. It panics on a path that is not a failure field of
+// its own: one that ends in another name, or lies inside a failure field.
+func PlainForm(cmd *cobra.Command, form func(result []byte) string, covers ...string) {
+	for _, path := range covers {
+		// A field inside another failure field is printed with that one whole.
+		names := strings.Split(path, ".")
+		isReason := func(name string) bool { return slices.Contains(reasonKeys, name) }
+		if !isReason(names[len(names)-1]) || slices.ContainsFunc(names[:len(names)-1], isReason) {
+			panic("capsulectl: PlainForm: " + path + " is no failure field")
+		}
+	}
+	value := plainFormValue{form, covers}
 	plainFormsMu.Lock()
 	defer plainFormsMu.Unlock()
 	if flag := cmd.Flags().Lookup(plainFormFlag); flag != nil {
-		flag.Value = plainFormValue(form)
+		flag.Value = value
 		return
 	}
-	cmd.Flags().AddFlag(&pflag.Flag{Name: plainFormFlag, Hidden: true, Value: plainFormValue(form)})
+	cmd.Flags().AddFlag(&pflag.Flag{Name: plainFormFlag, Hidden: true, Value: value})
 }
 
 func registeredForm(cmd *cobra.Command) func(result []byte) string {
+	return registeredValue(cmd).form
+}
+
+func registeredValue(cmd *cobra.Command) plainFormValue {
 	plainFormsMu.Lock()
 	defer plainFormsMu.Unlock()
 	if flag := cmd.Flags().Lookup(plainFormFlag); flag != nil {
-		if form, ok := flag.Value.(plainFormValue); ok {
-			return form
+		if value, ok := flag.Value.(plainFormValue); ok {
+			return value
 		}
 	}
-	return nil
+	return plainFormValue{}
 }
 
 func wantsJSON(cmd *cobra.Command) bool {
@@ -117,14 +140,15 @@ func plainResult(cmd *cobra.Command, text []byte) (string, bool) {
 	result := safeObject(fields)
 
 	var out string
-	if form := registeredForm(cmd); form != nil {
-		out = form(result)
+	var covers []string
+	if own := registeredValue(cmd); own.form != nil {
+		out, covers = own.form(result), own.covers
 	} else if form := coreForms[strings.TrimPrefix(cmd.CommandPath(), cmd.Root().Name()+" ")]; form != nil {
 		out = form(cmd, result)
 	}
 	if out == "" {
 		out = genericForm(result)
-	} else if failed := failureLines(result); failed != "" {
+	} else if failed := failureLines(result, covers...); failed != "" {
 		// A form for a success never drops a reason the result also carries.
 		out += "\n" + failed
 	}
@@ -277,13 +301,18 @@ func inWords(name string, v json.RawMessage) string {
 	return ""
 }
 
-// failureLines is every reason the result carries, at any depth.
-func failureLines(result json.RawMessage) string {
+// failureLines is every reason the result carries, at any depth, but the
+// fields at the covered paths.
+func failureLines(result json.RawMessage, covered ...string) string {
 	var b strings.Builder
-	var walk func(path string, v json.RawMessage)
-	walk = func(path string, v json.RawMessage) {
+	var walk func(path, at string, v json.RawMessage)
+	walk = func(path, at string, v json.RawMessage) {
 		fields := objectOf(v)
 		for _, k := range slices.Sorted(maps.Keys(fields)) {
+			key := strings.TrimPrefix(at+"."+k, ".")
+			if slices.Contains(covered, key) {
+				continue
+			}
 			name := strings.TrimSpace(path + " " + label(k))
 			if words := inWords(name, fields[k]); words != "" {
 				b.WriteString(words + "\n")
@@ -293,13 +322,13 @@ func failureLines(result json.RawMessage) string {
 				writeValue(&b, "", name, fields[k])
 				continue
 			}
-			walk(name, fields[k])
+			walk(name, key, fields[k])
 		}
 		for _, item := range itemsOf(v) {
-			walk(path, item)
+			walk(path, at, item)
 		}
 	}
-	walk("", result)
+	walk("", "", result)
 	return strings.TrimRight(b.String(), "\n")
 }
 
