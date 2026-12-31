@@ -427,7 +427,7 @@ func (s *storeLog) Append(ctx context.Context, record artifact.Record) (uint64, 
 	}))
 }
 
-func (s *storeLog) Checkpoint(ctx context.Context, service string) (map[string]any, error) { //nolint:antislop // the exported LogBackend interface sets the signature
+func (s *storeLog) Checkpoint(ctx context.Context, service string) (map[string]any, error) { //nolint:antislop // the exported OwnedLog interface sets the signature
 	if service != "" {
 		return nil, InputError("a --log store profile does not deliver checkpoints to a witness yet")
 	}
