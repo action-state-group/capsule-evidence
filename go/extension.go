@@ -54,7 +54,7 @@ var computeMemberRule = memberRule{
 
 // decode validates one member against r and returns its decoded JSON value:
 // present, not null, float-free and within the interoperable integer range.
-func (r memberRule) decode(member Extension, exists bool) (any, error) {
+func (r memberRule) decode(member Extension, exists bool) (any, error) { //nolint:antislop // decodes the open Extension.Value JSON stored in exported BuiltPayload.Value
 	if !r.pattern.MatchString(member.Name) {
 		return nil, fmt.Errorf("%s name %q %s", r.kind, member.Name, r.nameErr)
 	}
@@ -88,7 +88,7 @@ func (r memberRule) decode(member Extension, exists bool) (any, error) {
 // checkExtensionNumbers refuses a float or an integer outside the
 // interoperable range anywhere in an extension value (base profile §5.1).
 func checkExtensionNumbers(value any, path string) error {
-	switch typed := value.(type) {
+	switch typed := value.(type) { //nolint:antislop // walks any decoded JSON value of an Extension
 	case json.Number:
 		if canonical.IsFloat(typed) {
 			return fmt.Errorf("float at %s: floating-point values are forbidden in a Capsule", path)

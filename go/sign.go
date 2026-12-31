@@ -10,7 +10,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"reflect"
+	"reflect" //nolint:antislop // isAbsentJSONValue checks typed-nil pointers, maps, and slices on exported SealInput.Payload and SealInput.AgentOutput
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 
