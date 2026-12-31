@@ -5,8 +5,8 @@ go 1.27.0
 toolchain go1.27.5
 
 require (
-	github.com/action-state-group/agent-action-capsule/go v0.39.0
-	github.com/action-state-group/capsule-evidence/go v0.19.0
+	github.com/action-state-group/agent-action-capsule/go v0.40.0
+	github.com/action-state-group/capsule-evidence/go v0.21.0
 	github.com/google/uuid v1.6.0
 	github.com/stretchr/testify v1.12.1
 	github.com/veraison/go-cose v1.3.0
