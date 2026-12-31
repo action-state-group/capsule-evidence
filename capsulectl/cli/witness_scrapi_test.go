@@ -114,10 +114,11 @@ func TestSCRAPIWitnessReceiptPassesAnchorWitnessed(t *testing.T) {
 	assert.Equal(t, int64(1_790_000_000), *report.WitnessedTime)
 
 	result := witnessResult(p.Checkpoint.Endpoint, saved)
-	assert.Equal(t, "verified", result["state"])
-	entry := result["witness"].(map[string]any)
-	assert.Equal(t, "scrapi+"+server.URL, entry["ts_url"])
-	assert.Equal(t, hex.EncodeToString(anchor[:]), entry["entry_hash"])
+	assert.Equal(t, "verified", result.State)
+	entry := result.Witness
+	require.NotNil(t, entry)
+	assert.Equal(t, "scrapi+"+server.URL, entry.TSURL)
+	assert.Equal(t, hex.EncodeToString(anchor[:]), entry.EntryHash)
 	raw, e := json.Marshal([]any{entry})
 	require.NoError(t, e)
 	var entries []interface{}

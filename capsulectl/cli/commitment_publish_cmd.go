@@ -28,8 +28,24 @@ type publishReport struct {
 	Written []string `json:"written"`
 	// Submitted is empty for a draft: nothing leaves the machine without the
 	// seller's yes.
-	Submitted map[string]any `json:"submitted"`
-	Draft     bool           `json:"draft"`
+	Submitted publishSubmitted `json:"submitted"`
+	Draft     bool             `json:"draft"`
+}
+
+// publishSubmitted is what each carrier the seller named was given, its
+// members in name order.
+type publishSubmitted struct {
+	// A2A and ARD are the file written for that carrier.
+	A2A   string           `json:"a2a,omitempty"`
+	ARD   string           `json:"ard,omitempty"`
+	Nostr *nostrSubmission `json:"nostr,omitempty"`
+}
+
+// nostrSubmission is the announce event and which relays took it.
+type nostrSubmission struct {
+	EventID string            `json:"event_id"`
+	Failed  map[string]string `json:"failed"`
+	Took    []string          `json:"took"`
 }
 
 var publishCarriers = []string{"ard", "a2a", "nostr"}
@@ -137,7 +153,7 @@ func commitmentPublishCommand() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		rep := publishReport{NodeID: plan.NodeID, KeyID: plan.KeyID, Stream: plan.Stream, Digest: plan.Digest, Draft: len(to) == 0, Submitted: map[string]any{}}
+		rep := publishReport{NodeID: plan.NodeID, KeyID: plan.KeyID, Stream: plan.Stream, Digest: plan.Digest, Draft: len(to) == 0}
 		files := map[string][]byte{plan.NodeID + ".json": plan.Commitment, filepath.Join("policies", plan.NodeID+".json"): plan.Policy}
 		for name, doc := range map[string]json.RawMessage{"ard-entry.json": plan.ARDEntry, "a2a-extension.json": plan.A2AEntry} {
 			if len(doc) > 0 {
@@ -166,12 +182,12 @@ func commitmentPublishCommand() *cobra.Command {
 				if err := mergeARDFile(ardFile, plan.ARDEntry); err != nil {
 					return err
 				}
-				rep.Submitted["ard"] = ardFile
+				rep.Submitted.ARD = ardFile
 			case "a2a":
 				if err := mergeA2ACard(a2aFile, plan.A2AEntry); err != nil {
 					return err
 				}
-				rep.Submitted["a2a"] = a2aFile
+				rep.Submitted.A2A = a2aFile
 			case "nostr":
 				var took []string
 				var failed map[string]string
@@ -181,7 +197,7 @@ func commitmentPublishCommand() *cobra.Command {
 				}); err != nil {
 					return err
 				}
-				rep.Submitted["nostr"] = map[string]any{"event_id": plan.Announce.ID, "took": took, "failed": failed}
+				rep.Submitted.Nostr = &nostrSubmission{EventID: plan.Announce.ID, Took: took, Failed: failed}
 				if len(took) == 0 {
 					_ = Output(c, rep)
 					return Hint(ErrInput, "no relay took the announce event")

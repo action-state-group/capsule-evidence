@@ -977,11 +977,10 @@ func TestVerdictPinBaselineKeptReaders(t *testing.T) {
 
 	// witnessResult exact keys for pending state.
 	wr := witnessResult("https://witness.example/", cll.WitnessState{Attempts: 2})
-	assert.Equal(t, "pending", wr["state"])
-	assert.Equal(t, uint32(2), wr["attempts"])
-	assert.Nil(t, wr["receipt"])
-	_, hasWitness := wr["witness"]
-	assert.False(t, hasWitness)
+	assert.Equal(t, "pending", wr.State)
+	assert.Equal(t, uint32(2), wr.Attempts)
+	assert.Nil(t, wr.Receipt)
+	assert.Nil(t, wr.Witness)
 
 	// SignedCheckpoint rejects malformed CBOR.
 	_, err := SignedCheckpoint([]byte{0xff})

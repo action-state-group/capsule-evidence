@@ -118,9 +118,9 @@ func TestWitnessHTTPSReceiptAndTampering(t *testing.T) {
 	require.NoError(t, VerifyWitness(p, saved))
 	p.Checkpoint.Endpoint = server.URL
 	result := witnessResult(p.Checkpoint.Endpoint, saved)
-	assert.Equal(t, "verified", result["state"])
+	assert.Equal(t, "verified", result.State)
 	// The printed entry is a checkpoint.witnesses entry the cll binding accepts.
-	raw, e := json.Marshal([]any{result["witness"]})
+	raw, e := json.Marshal([]any{result.Witness})
 	require.NoError(t, e)
 	var entries []interface{}
 	require.NoError(t, json.Unmarshal(raw, &entries))

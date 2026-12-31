@@ -11,7 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"reflect"
+	"reflect" //nolint:antislop // compares two decoded JSON subjects member by member
 	"regexp"
 	"slices"
 	"strings"

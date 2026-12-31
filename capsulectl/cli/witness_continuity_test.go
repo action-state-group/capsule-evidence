@@ -126,7 +126,7 @@ func TestAContinuityRefusalIsSentAgainAtTheNextCall(t *testing.T) {
 	assert.Equal(t, "witness_error", reason)
 	assert.Equal(t, continuityPending, text)
 	assert.NotContains(t, text, "not retried")
-	assert.Equal(t, "pending", witnessResult(testWitness, got)["state"])
+	assert.Equal(t, "pending", witnessResult(testWitness, got).State)
 	assert.ErrorIs(t, deliveryOutcome("", got), ErrPending, "publish ends pending, not failed")
 
 	got, e = deliverSelected(t.Context(), store, "service-test", rows[0].CheckpointSize, w, acceptAll{}, nil, now.Add(2*time.Minute), time.Time{})
@@ -155,7 +155,7 @@ func TestAContinuityRefusalIsReArmedOnce(t *testing.T) {
 	reason, text := WitnessPendingReason(got, testWitness)
 	assert.Equal(t, "witness_error", reason)
 	assert.Equal(t, "not delivered: the witness refused it again after a retry, as not continuing the checkpoint it last accepted (HTTP 409); it was not re-anchored: this log's store keeps no tree that capsulectl can prove it from; this delivery is not retried.", text, "no reprover here: re-anchoring is witness_reanchor_test.go's")
-	assert.Equal(t, "failed", witnessResult(testWitness, got)["state"])
+	assert.Equal(t, "failed", witnessResult(testWitness, got).State)
 	assert.EqualError(t, deliveryOutcome("", got), "checkpoint delivery permanently failed")
 }
 
