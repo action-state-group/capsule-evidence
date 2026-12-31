@@ -6,22 +6,6 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
-### Added (Python adapters): say once which tools can be undone
-
-- Every adapter built on `CapsuleEmitterBase`, and the agentgateway server, take `irreversibility_classes`, a class per effect type, such as `{"update_draft": "two_way", "send_payment": "one_way_consequential"}`. Each record of that type states it as the effect's `irreversibility_class`. Where an adapter writes no effect for a finished call (`LangChainCapsuleEmitter`, CrewAI's `wrap`, MCP's `capture`, ADK without `effects`), a named tool gets one with status `dispatched`. A tool that is not named is recorded as before. See `docs/adapters/README.md`.
-
-### Added (Python): say whether an action can be undone
-
-- `gate.gate_and_emit`, `bilateral.seal_request`, `seal_action`, `seal_bilateral` and `seal_ghost`, and the MCP server's `capsule_record` tool take `irreversibility_class`, such as `"two_way"` or `"one_way_consequential"`, and write it to the record's effect. Left out, the record is the same as before.
-
-### Added (rust): book entries carry Capsule members
-
-- **Breaking:** book entries carry further Capsule members, as Go's `Entry.Members` does ([actionstate#857](https://github.com/action-state-group/actionstate/issues/857)). `BookEntry` gains `members`, so a struct literal must name it (or end with `..BookEntry::new(..)`). The Capsule's id and signature cover the members, the header does not; `seal::seal_record_with_members` seals them and `SealedRecord::verify` reads them back. `Shelf::seal_sent` refuses an entry that sets them.
-
-### Changed (capsulectl): `ExtensionReader` returns typed structs instead of `map[string]any` (#1531)
-
-In `capsulectl/bundlecheck` and `capsulectl/cli` (re-exported from `capsulectl/internal/bundlecore`), `ExtensionReader.Witnesses`, `ExtensionReader.Read`, `ExtensionReader.Finish`, and `ExtensionContext.Receipts` now use typed structs (`ExtensionEntry`, `ExtensionField`, `ReaderReceipt`, and `WitnessReceipt`) with typed field constructors (`StringField`, `BoolField`, `IntField`, `StringsField`, `JSONField`, and `NewWitnessReceipt`) instead of `map[string]any` and `[]map[string]any`. This is a breaking API change: callers implementing `ExtensionReader` or reading `ExtensionContext.Receipts` must change. Reader `Fields` in the returned report map hold `encoding/json` (`UseNumber`) decoded values (`string`, `bool`, `json.Number`, `[]any`, `map[string]any`, or `nil`); JSON report output is unchanged for maps and scalar values, while structs passed through `JSONField` print with their members in sorted key order rather than struct declaration order.
-
 ### Changed (share-one-action): the recorded line can name the operator
 
 - The recorded line takes an optional `operator=`, the organisation accountable for the app; the setup text says the name goes into the record and to whoever receives it. Nothing is derived when it is left out, and `python -m one_action check` then says `operator: not given` ([#1564](https://github.com/action-state-group/capsule-evidence/issues/1564)).
@@ -36,13 +20,102 @@ A change to how a capsule, a log entry or a checkpoint is built or checked follo
 
 - `otelcol-capsule --version` prints the module version the binary was built from, or `dev-<commit>` for a build from a checkout, instead of always `dev`.
 
+### Changed (otelcollector): release set 14
+
+- The OpenTelemetry Collector module takes release set 14: capsule-evidence Go v0.19.0, agent-action-capsule Go v0.39.0 and
+  checkpointed-local-log Go v0.18.0. The records it writes keep their content and form, and the record verifier of either
+  version reads the records of the other (action-state-group/company-internal-all#214).
+
+## capsulectl 0.1.34 — 2026-12-30
+
+Also in this release, entered under 0.31.0 and the `capsule-evidence` 0.0.24 heading below: the changes to `capsulectl` there made after 0.1.33. Two of them change what a script sees: `verify` says when a pass leaves something open, and a PR capsule cites what it digests with `acted_on`, so new PR capsules get new ids.
+
+### Added (capsulectl): a loosened plugin folder is closed once the person has agreed
+
+When your home folder, or a folder in it that leads to the plugins, becomes writable by other accounts again, a plugin command can now remove that access and go on. It does so only if you said yes once for that folder: `capsulectl plugin folders --allow DIR`. After a no (`--deny DIR`), the command stops, and `doctor`, `plugin install` and the checkpoint cadence leave the folder alone too. If you haven't answered yet, the command changes nothing, stops and asks you. ([#1631](https://github.com/action-state-group/capsule-evidence/issues/1631))
+
+### Changed (capsulectl): the library is capsule-evidence/go v0.21.0
+
+`capsulectl` took v0.19.0 before. What a user sees:
+
+- **Break:** `capsulectl seal`, `emit` and `publish` refuse a request with verdict `errored` and no effect. The message says which effect to write.
+- **Break:** `capsulectl store init` refuses a SQLite or MySQL store that lost some of its artifact tables, and names them. It made them again, empty, before. Restore the store from a backup. A store that has only the two record tables is still upgraded: that is the layout from before the index tables, and no row changes.
+- `capsulectl` does not report a retained original as verified when its capsule marks it as a salted pair and it is not one, or carries a mark this version does not know.
+- `capsulectl request --response` records a signed refusal whose unsigned `detail` is not text as the refusal it is, prints it without the detail, and says so on stderr. The reply was refused as unreadable before.
+
+### Changed (capsulectl): `disclose` and `permalink` name the other records whose contents they open
+
+Both open the contents of the records the one asked for cites, two steps deep by default, and said nothing about it. They now name each such record on stderr, and `disclose --out` also lists them in `also_opened` in its JSON answer. The help of both commands and the skill's reference say so. What the bundle holds and the default depth are unchanged. ([#1617](https://github.com/action-state-group/capsule-evidence/issues/1617))
+
+### Changed (capsulectl): `ExtensionReader` returns typed structs instead of `map[string]any` (#1531)
+
+In `capsulectl/bundlecheck` and `capsulectl/cli` (re-exported from `capsulectl/internal/bundlecore`), `ExtensionReader.Witnesses`, `ExtensionReader.Read`, `ExtensionReader.Finish`, and `ExtensionContext.Receipts` now use typed structs (`ExtensionEntry`, `ExtensionField`, `ReaderReceipt`, and `WitnessReceipt`) with typed field constructors (`StringField`, `BoolField`, `IntField`, `StringsField`, `JSONField`, and `NewWitnessReceipt`) instead of `map[string]any` and `[]map[string]any`. This is a breaking API change: callers implementing `ExtensionReader` or reading `ExtensionContext.Receipts` must change. Reader `Fields` in the returned report map hold `encoding/json` (`UseNumber`) decoded values (`string`, `bool`, `json.Number`, `[]any`, `map[string]any`, or `nil`); JSON report output is unchanged for maps and scalar values, while structs passed through `JSONField` print with their members in sorted key order rather than struct declaration order.
+
+### Added
+
+- `capsulectl/cli`: `FailureOf` returns a command failure as the typed
+  `Failure` and its member types, the members of `FailureResult`'s map.
+- `capsulectl/cli`: `PresentationModule.Document` is the module's manifest as a
+  typed `PresentationManifest` and its member types.
+
+### Changed
+
+- `capsulectl/cli`: ATIF import, hook records, doctor, profile retire,
+  presentation loading, failure results and the HTTP ask manifest build and read their JSON as Go types. Printed and
+  recorded bytes are unchanged, and no exported signature changed.
+
+### Added
+
+- `capsulectl/cli`: typed forms beside the functions that take or return a map:
+  `Bundle` (`BundleOf`) with methods, `Capsule` (`CapsuleOf`),
+  `DisclosureView` (`DisclosureViewOf`, `DisclosureViewOfLeaves`),
+  `DisclosedRecord`, and `PageOf` for `BundleExtension.Page`.
+
+### Changed
+
+- `capsulectl/cli`: `countersign request`, bundling and `disclose` read
+  record headers, capsules and disclosure records as Go types. Verdicts and
+  written, sealed and sent bytes are unchanged, and no exported signature changed.
+
+### Added
+
+- `capsulectl/cli`: typed forms beside the bundle check's map forms. `Bundle`
+  has `PageGate`, `PageGateWith`, `PageGateWithKeys`, `ReportRowsShown`,
+  `CheckpointClaim`, `Verdict` and `OlderReaderNotice`; `Verdict` returns a
+  `BundleReport`, which marshals as the map `BundleVerdict` returns and has `UnmetClaims`.
+  The map forms keep their signatures. (#1565)
+
+### Changed
+
+- `capsulectl/cli`: the check answer's and claim's payloads and the store
+  verify result are Go types; their JSON bytes are unchanged. (#1565)
+
+### Changed
+
+- `capsulectl/cli`: the plugin member of `doctor`'s report is a Go type; its
+  JSON bytes are unchanged. (#1565)
+
+## 0.32.0 — 2026-12-30
+
+**Break:** a `seal()` call that names `action_type="decide"` and gives no `decision`, `approver` or `verdict` now raises `ValueError`. Give one of the three.
+
+For a user of `capsule-evidence` 0.31.0. This version also holds two changes entered under the `capsule-evidence` 0.0.24 heading below: an `errored` record with no effect, or a `planned` or `confirmed` one, is refused; and a person's rejection is not pending.
+
+This version and `capsule-evidence-store` 0.0.17 take `agent-action-capsule` up to 0.31.x (0.31.0 and 0.0.16: below 0.31).
+
+### Changed: `capsule-evidence verify --bundle` says a checkpoint's signing time can be rounded
+
+The line that names the time now reads "under a checkpoint signed TIME (can be rounded down to the minute)": a cadence stamp is coarsened to the minute, so the time can be earlier than the last record the checkpoint covers. ([actionstate#4325](https://github.com/action-state-group/actionstate/issues/4325))
+
 ### Changed: `seal()` states no decision you did not
 
 - A `seal()` call with no `decision`, `approver` or `verdict`, a confirmation included, now writes no `disposition` block and gets `action_type` `fyi`. Such a record no longer carries a verdict, so code that reads `disposition` from its own records must expect the block to be absent. With `disposition_authority` alone the call is refused. A call with a `verdict` and no `decision` still records `decision: "accept"`, `approver: "policy"` for now, until the specification has words for it.
 
-On the everyday rule set 0.4.0, the changed-account check does not compare with a record without a decision. It compares with the last accepted record for that target that names an account; if there is none, a changed account is not flagged. A caller who wants a record compared with states the decision.
+If you use the everyday rules: on the everyday rule set 0.4.0, the changed-account check does not compare with a record without a decision. It compares with the last accepted record for that target that names an account; if there is none, a changed account is not flagged. A caller who wants a record compared with states the decision.
 
 ### Changed: holds
+**Break:** a new approval on an ended or expired hold, and a negative result, are refused; a hold past its time still counts against the limit.
+
 - Holds are reserved and closed under one lock on the ledger, also across programs that share it.
 - A new approval on a hold that has ended, or is past its `expires_at`, is refused. A hold past its time says "the hold expired at <time>; make a new one"; one that ended another way says "hold status: <status>".
 - A hold past its time keeps counting against the limit until its result is recorded or someone releases it, so for some users the limit is tighter than before. A refused reserve names each such hold and how to release it.
@@ -55,8 +128,42 @@ On the everyday rule set 0.4.0, the changed-account check does not compare with 
 ### Changed: records that declare `digest_alg`
 - Breaking: in Python, verification and id computation now refuse a record that declares `digest_alg`, also when it says `SHA-256`; earlier releases computed a SHA-256 id for it. A SHA-256 record leaves the member out. TypeScript already refused such a record. A record with a SHA-384 id is accepted by the Go verifier only.
 
+### Changed: refused holds mark the failed check as blocking
+
+- A refused hold reserve or call records its failed constraint with `blocking: true`. Records written before have no `blocking` member and read as they did.
+
+### Added (Python adapters): say once which tools can be undone
+
+- Every adapter built on `CapsuleEmitterBase`, and the agentgateway server, take `irreversibility_classes`, a class per effect type, such as `{"update_draft": "two_way", "send_payment": "one_way_consequential"}`. Each record of that type states it as the effect's `irreversibility_class`. Where an adapter writes no effect for a finished call (`LangChainCapsuleEmitter`, CrewAI's `wrap`, MCP's `capture`, ADK without `effects`), a named tool gets one with status `dispatched`. A tool that is not named is recorded as before. See `docs/adapters/README.md`.
+
+### Added (Python): say whether an action can be undone
+
+- `gate.gate_and_emit`, `bilateral.seal_request`, `seal_action`, `seal_bilateral` and `seal_ghost`, and the MCP server's `capsule_record` tool take `irreversibility_class`, such as `"two_way"` or `"one_way_consequential"`, and write it to the record's effect. Left out, the record is the same as before.
+
+- `capsule-evidence verify --store` says when a ledger with no records has a signing or public key file of its name beside it: "empty or not found, but FILE is beside it: records may have been sealed here before and lost. Restore the ledger from a copy, or ask its owner before sealing a new one here", in the line and in the failure object's `error`, so a lost ledger is not read as a first run (actionstate#4277).
+
+## capsule-evidence 0.0.25, capsule-evidence-store 0.0.11 — 2026-12-30
+
+### Changed
+
+- **Break:** Rust `capsule::seal` and `capsule::seal_body` write the effect's `irreversibility_class`. `CapsuleInput` has a new field for it, `effect_irreversibility_class`, and an empty one is refused: only the caller knows whether its action can be undone. These calls sealed records without the member before; records already written verify as before.
+
+  Before: `CapsuleInput { effect_type: "write_order".into(), .. }`
+
+  After: `CapsuleInput { effect_type: "write_order".into(), effect_irreversibility_class: "one_way_recoverable".into(), .. }`
+- **Break:** Rust `capsule::finish_seal` and the `seal_local_record` calls refuse an `effect` member without a non-empty `irreversibility_class`.
+- **Break:** the same Rust calls, and every TypeScript call that builds a Capsule from an `effect` (`build`, `received`, `carry`, `buildComposition`, `seal`) when it is made without type checking, refuse an effect status other than `planned`, `dispatched`, `confirmed`, `failed` or `reverted`. Rust `produce::build`, Go and Python refuse it already.
+
+### Added (rust): book entries carry Capsule members
+
+- **Breaking:** book entries carry further Capsule members, as Go's `Entry.Members` does ([actionstate#857](https://github.com/action-state-group/actionstate/issues/857)). `BookEntry` gains `members`, so a struct literal must name it (or end with `..BookEntry::new(..)`). The Capsule's id and signature cover the members, the header does not; `seal::seal_record_with_members` seals them and `SealedRecord::verify` reads them back. `Shelf::seal_sent` refuses an entry that sets them.
+
 ### Changed: records that declare `digest_alg` (Rust)
-- Breaking: `capsule-evidence` and `capsule-evidence-store` now refuse a record that declares `digest_alg`; a SHA-256 record leaves the member out. Each crate's `JcsError` gains the variant `UnsupportedDigestAlg`.
+- Breaking: `capsule-evidence` and `capsule-evidence-store` now refuse a record that declares `digest_alg`, also when it says `SHA-256`; a SHA-256 record leaves the member out. Each crate's `JcsError` gains the variant `UnsupportedDigestAlg`.
+
+## ts 0.6.0 — 2026-12-30
+
+The TypeScript changes are in the entries under the `capsule-evidence` 0.0.25 heading above (an effect's status) and the 0.0.24 heading below (an `errored` record).
 
 ## go 0.21.0 — 2026-12-29
 

@@ -18,4 +18,4 @@ def test_the_range_admits_this_trees_capsule_evidence():
 def test_the_range_takes_the_next_core_and_stops_before_the_one_after():
     found = re.findall(r'"(capsule-evidence[<>=][^"]+)"', (ROOT / "python-store/pyproject.toml").read_text(encoding="utf-8"))
     specifier = Requirement(found[0]).specifier
-    assert "0.31.0" in specifier and "0.32.0" not in specifier, found
+    assert "0.32.0" in specifier and "0.33.0" not in specifier, found

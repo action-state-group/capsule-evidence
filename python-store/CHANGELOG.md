@@ -4,6 +4,15 @@ Entries before the move into capsule-emit (#537) are the distribution's history 
 
 ## Unreleased
 
+## 0.0.17 — 2026-12-30
+
+For a user of `capsule-evidence-store` 0.0.16.
+
+- Takes `capsule-evidence` up to 0.32.x (0.0.16: below 0.32). Upgrade both in one command: `pip install --upgrade capsule-evidence-store capsule-evidence`.
+- Takes `agent-action-capsule` up to 0.31.x (0.0.16: below 0.31).
+- A requester records a signed refusal whose unsigned `detail` cannot be read, and the record names it under `unread`.
+- `pad_bucket` does not pad a log of book facts (documentation).
+
 ## 0.0.16 — 2026-12-29
 
 For a user of `capsule-evidence-store` 0.0.15.
