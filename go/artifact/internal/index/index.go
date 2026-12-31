@@ -144,7 +144,7 @@ func Extract(capsule []byte, paths []string, class artifact.Class) (Extracted, e
 			}
 			rest = tail
 		}
-		switch v := value.(type) {
+		switch v := value.(type) { //nolint:antislop // reads caller-declared dotted paths from an open decoded Capsule JSON object (string or string array)
 		case string:
 			out.Entries = append(out.Entries, Entry{Path: path, Value: v})
 		case []any:

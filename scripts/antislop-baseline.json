@@ -1,10 +1,4 @@
 {
- "adapters/dapr/aacexport": {
-  "nountypedmap": 1
- },
- "go/artifact/internal/index": {
-  "noadhoctypeswitch": 1
- },
  "go/store": {
   "noadhoctypeswitch": 1,
   "nomonkeypatch": 2,
