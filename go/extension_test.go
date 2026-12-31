@@ -163,3 +163,90 @@ func TestExtensionAndComputeMemberPresenceAndNull(t *testing.T) {
 		assert.NotEqual(t, builtAbsent.CapsuleID, builtNull.CapsuleID)
 	})
 }
+
+func TestExtensionAndComputeMemberRefusalsExactText(t *testing.T) {
+	computeCases := []struct {
+		name    string
+		members []Extension
+		wantErr string
+	}{
+		{
+			name:    "invalid compute member name",
+			members: []Extension{{Name: "Ext.A", Value: json.RawMessage(`1`)}},
+			wantErr: `compute member name "Ext.A" must be dot-separated lowercase segments of letters, digits and underscores, with single hyphens between them`,
+		},
+		{
+			name:    "base compute member already present",
+			members: []Extension{{Name: "runtime", Value: json.RawMessage(`"x"`)}},
+			wantErr: `compute member "runtime" is a base compute_attestation member`,
+		},
+		{
+			name:    "base compute member absent",
+			members: []Extension{{Name: "carried_artifact", Value: json.RawMessage(`{}`)}},
+			wantErr: `compute member "carried_artifact" is a base compute_attestation member`,
+		},
+		{
+			name: "duplicate compute member",
+			members: []Extension{
+				{Name: "ext.a", Value: json.RawMessage(`1`)},
+				{Name: "ext.a", Value: json.RawMessage(`2`)},
+			},
+			wantErr: `compute member "ext.a" is given more than once`,
+		},
+	}
+	for _, tc := range computeCases {
+		t.Run(tc.name, func(t *testing.T) {
+			in := validInput()
+			in.Compute = &ComputeAttestation{Runtime: "r"}
+			in.ComputeMembers = tc.members
+			_, err := Build(in)
+			require.EqualError(t, err, tc.wantErr)
+		})
+	}
+
+	extCases := []struct {
+		name       string
+		extensions []Extension
+		wantErr    string
+	}{
+		{
+			name:       "invalid extension name",
+			extensions: []Extension{{Name: "Settlement", Value: json.RawMessage(`{}`)}},
+			wantErr:    `extension name "Settlement" must be lowercase letters, digits and underscores, starting with a letter`,
+		},
+		{
+			name:       "base profile member absent",
+			extensions: []Extension{{Name: "cross_party", Value: json.RawMessage(`{}`)}},
+			wantErr:    `extension "cross_party" is a base-profile member`,
+		},
+		{
+			name: "duplicate extension",
+			extensions: []Extension{
+				{Name: "settlement", Value: json.RawMessage(`{}`)},
+				{Name: "settlement", Value: json.RawMessage(`{}`)},
+			},
+			wantErr: `extension "settlement" is given more than once`,
+		},
+		{
+			name: "base member effect given twice keeps base-member refusal",
+			extensions: []Extension{
+				{Name: "effect", Value: json.RawMessage(`{}`)},
+				{Name: "effect", Value: json.RawMessage(`{}`)},
+			},
+			wantErr: `extension "effect" is a base-profile member`,
+		},
+		{
+			name:       "duplicate key and float refuses for duplicate key",
+			extensions: []Extension{{Name: "settlement", Value: json.RawMessage(`{"a":1.5,"a":2}`)}},
+			wantErr:    `extension "settlement": duplicate object key "a"`,
+		},
+	}
+	for _, tc := range extCases {
+		t.Run(tc.name, func(t *testing.T) {
+			in := validInput()
+			in.Extensions = tc.extensions
+			_, err := Build(in)
+			require.EqualError(t, err, tc.wantErr)
+		})
+	}
+}

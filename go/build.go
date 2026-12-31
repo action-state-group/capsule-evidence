@@ -97,7 +97,7 @@ func Build(input Input) (BuiltPayload, error) {
 	}
 	for _, extension := range input.Extensions {
 		_, exists := payload[extension.Name]
-		value, err := extensionValue(extension, exists)
+		value, err := extensionRule.decode(extension, exists)
 		if err != nil {
 			return BuiltPayload{}, err
 		}
@@ -143,7 +143,7 @@ func modelAttestationMap(input Input) (map[string]any, error) {
 	}
 	for _, member := range input.ComputeMembers {
 		_, exists := compute[member.Name]
-		value, err := computeMemberValue(member, exists)
+		value, err := computeMemberRule.decode(member, exists)
 		if err != nil {
 			return nil, err
 		}

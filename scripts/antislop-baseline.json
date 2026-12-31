@@ -15,7 +15,7 @@
  },
  "go": {
   "noadhoctypeswitch": 3,
-  "noanyreturn": 11,
+  "noanyreturn": 7,
   "noreflect": 1,
   "nountypedmap": 10
  },
