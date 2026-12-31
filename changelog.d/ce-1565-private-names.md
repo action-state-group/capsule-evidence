@@ -1,3 +1,0 @@
-### Changed (capsulectl): typed forms added after 0.1.33 are no longer exported
-
-- The capsulectl 0.1.34 notes announce typed forms in `capsulectl/cli` that nothing outside the package used. None is in a tagged release, and they are removed or private: `Bundle`, `BundleOf` and its methods, `BundleReport`, `Capsule`, `CapsuleOf`, `DisclosureView`, `DisclosureViewOf`, `DisclosureViewOfLeaves`, `DisclosedRecord`, `PageOf`, `Failure`, `FailureAction`, `FailureOf`, `PresentationModule.Document` and `PresentationManifest` with its member types. The functions over maps, every released name and every output byte are unchanged.
