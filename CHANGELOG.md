@@ -95,6 +95,8 @@ In `capsulectl/bundlecheck` and `capsulectl/cli` (re-exported from `capsulectl/i
 
 For a user of `capsule-evidence` 0.31.0. This version also holds two changes entered under the `capsule-evidence` 0.0.24 heading below: an `errored` record with no effect, or a `planned` or `confirmed` one, is refused; and a person's rejection is not pending.
 
+This version and `capsule-evidence-store` 0.0.17 take `agent-action-capsule` up to 0.31.x (0.31.0 and 0.0.16: below 0.31).
+
 ### Changed: `capsule-evidence verify --bundle` says a checkpoint's signing time can be rounded
 
 The line that names the time now reads "under a checkpoint signed TIME (can be rounded down to the minute)": a cadence stamp is coarsened to the minute, so the time can be earlier than the last record the checkpoint covers. ([actionstate#4325](https://github.com/action-state-group/actionstate/issues/4325))
