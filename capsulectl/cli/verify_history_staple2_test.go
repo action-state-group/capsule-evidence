@@ -320,3 +320,21 @@ func TestVerifyHistoryCard2EqualSizeCheckpoints(t *testing.T) {
 	assert.Equal(t, "NOT_ACCEPTED", refused.Verdict, refused.raw)
 	assert.Contains(t, refused.raw, "history_card/2 checkpoint_not_successor")
 }
+
+// TestVerifyHistoryCard2CheckpointKeyFindingText pins the exact finding text
+// card2Checks emits when a checkpoint key is not among --checkpoint-key.
+func TestVerifyHistoryCard2CheckpointKeyFindingText(t *testing.T) {
+	for _, v := range card2Vectors(t) {
+		if v.Name != "history_card/2" {
+			continue
+		}
+		key := lastCheckpointKey(t, v.Reply)
+		require.NotEmpty(t, key)
+		got := runStaple(t, card2File(t, v), "--counterparty-key", v.Holder, "--checkpoint-key", gooseNodeKey)
+		assert.Equal(t, "NOT_ACCEPTED", got.Verdict, got.raw)
+		assert.Equal(t, "FAIL", got.Staples[0].Properties["checkpoint_key"], got.raw)
+		assert.Contains(t, got.Staples[0].Findings, "checkpoint_key FAIL: checkpoint 0 is signed by "+key+", not a key you accept")
+		return
+	}
+	t.Fatal("no history_card/2 vector")
+}

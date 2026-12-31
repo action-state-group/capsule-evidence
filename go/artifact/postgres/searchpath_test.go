@@ -233,3 +233,60 @@ func TestReindexChecksTheTablesWhereItRebuilds(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{record.CapsuleID}, page.IDs)
 }
+
+// Bad paths fail with artifact.ErrInvalid before touching the database for
+// both InitIndex and Reindex.
+func TestPostgresIndexBadPathsFailBeforeDB(t *testing.T) {
+	db, err := sql.Open("pgx", "postgres://127.0.0.1:1/unused")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	store := anySigner(t, db)
+	cases := []struct {
+		name    string
+		paths   []string
+		wantErr string
+	}{
+		{"repeated", []string{"a", "a"}, `invalid artifact record: repeated index path "a"`},
+		{"empty", []string{""}, `invalid artifact record: index path ""`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := store.InitIndex(t.Context(), tc.paths)
+			require.ErrorIs(t, err, artifact.ErrInvalid)
+			assert.Equal(t, tc.wantErr, err.Error())
+
+			err = store.Reindex(t.Context(), tc.paths)
+			require.ErrorIs(t, err, artifact.ErrInvalid)
+			assert.Equal(t, tc.wantErr, err.Error())
+		})
+	}
+}
+
+// Bad paths return artifact.ErrInvalid and leave zero tables in an empty
+// schema for both InitIndex and Reindex.
+func TestPostgresIndexBadPathsLeaveNoTables(t *testing.T) {
+	app, _, open := twoSchemas(t)
+	db := open(app)
+	store := anySigner(t, db)
+	cases := []struct {
+		name    string
+		paths   []string
+		wantErr string
+	}{
+		{"repeated", []string{"a", "a"}, `invalid artifact record: repeated index path "a"`},
+		{"empty", []string{""}, `invalid artifact record: index path ""`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := store.InitIndex(t.Context(), tc.paths)
+			require.ErrorIs(t, err, artifact.ErrInvalid)
+			assert.Equal(t, tc.wantErr, err.Error())
+			assert.Equal(t, 0, tablesIn(t, db, app))
+
+			err = store.Reindex(t.Context(), tc.paths)
+			require.ErrorIs(t, err, artifact.ErrInvalid)
+			assert.Equal(t, tc.wantErr, err.Error())
+			assert.Equal(t, 0, tablesIn(t, db, app))
+		})
+	}
+}

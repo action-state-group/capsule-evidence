@@ -616,3 +616,50 @@ func TestVerifyHistoryCommitmentWithAnUndecodableNumberStillReports(t *testing.T
 	assert.Equal(t, "FAIL", got.Staples[0].Properties["commitment_signature"], out)
 	assert.Equal(t, "PASS", got.Staples[0].Properties["commitment_checkpoint_digest"], out)
 }
+
+// TestVerifyHistoryStapledCardCheckpointKeyFindingOrder pins the exact
+// checkpoint_key FAIL finding text and its index-ordered interleaving with
+// checkpoint_signature FAIL in checkpointChecks.
+func TestVerifyHistoryStapledCardCheckpointKeyFindingOrder(t *testing.T) {
+	var vectors []struct {
+		Name  string `json:"name"`
+		Reply string `json:"reply"`
+	}
+	require.NoError(t, json.Unmarshal(checkedFile(t, "staple-v0/vectors.json", stapleVectorsSHA256), &vectors))
+	var validStmt []byte
+	var keyID string
+	for _, v := range vectors {
+		if v.Name != "history_card/1" {
+			continue
+		}
+		rep, err := evidencerequest.ParseReply(evidencerequest.Message{Octets: []byte(v.Reply), MediaType: evidencerequest.MediaTypeJSON})
+		require.NoError(t, err)
+		stmts, _, _, why := cardForm(rep.Envelope)
+		require.Empty(t, why)
+		validStmt = stmts[len(stmts)-1]
+		signed, err := evidencestore.ParseSignedCheckpoint(validStmt)
+		require.NoError(t, err)
+		keyID = signed.KeyID
+		break
+	}
+	require.NotEmpty(t, validStmt)
+	badStmt := []byte("not-a-cose-checkpoint")
+	wantKey0 := "checkpoint_key FAIL: checkpoint 0 is signed by " + keyID + ", not a key you accept"
+	wantKey1 := "checkpoint_key FAIL: checkpoint 1 is signed by " + keyID + ", not a key you accept"
+
+	rowA := cardRow{Properties: map[string]string{}}
+	checkpointChecks(&rowA, BytesDigest(badStmt), [][]byte{validStmt, badStmt}, make([][]byte, 2), []string{gooseNodeKey})
+	assert.Equal(t, statusFail, rowA.Properties["checkpoint_key"])
+	assert.Equal(t, statusFail, rowA.Properties["checkpoint_signature"])
+	require.Len(t, rowA.Findings, 2)
+	assert.Equal(t, wantKey0, rowA.Findings[0])
+	assert.True(t, strings.HasPrefix(rowA.Findings[1], "checkpoint_signature FAIL: checkpoint 1: "), rowA.Findings[1])
+
+	rowB := cardRow{Properties: map[string]string{}}
+	checkpointChecks(&rowB, BytesDigest(validStmt), [][]byte{badStmt, validStmt}, make([][]byte, 2), []string{gooseNodeKey})
+	assert.Equal(t, statusFail, rowB.Properties["checkpoint_key"])
+	assert.Equal(t, statusFail, rowB.Properties["checkpoint_signature"])
+	require.Len(t, rowB.Findings, 2)
+	assert.True(t, strings.HasPrefix(rowB.Findings[0], "checkpoint_signature FAIL: checkpoint 0: "), rowB.Findings[0])
+	assert.Equal(t, wantKey1, rowB.Findings[1])
+}

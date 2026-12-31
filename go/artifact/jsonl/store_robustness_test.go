@@ -230,3 +230,40 @@ func TestJSONLIndexRetryAfterFailedRead(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{record.CapsuleID}, page.IDs)
 }
+
+// TestJSONLIndexBadPathsSideEffects pins the exact error and file-creation
+// side effects of InitIndex and Reindex on invalid paths: InitIndex creates
+// the store file before validating paths, while Reindex validates paths before
+// creating the file.
+func TestJSONLIndexBadPathsSideEffects(t *testing.T) {
+	_, pub := testutil.Record(t, "jsonl-bad-paths")
+	cases := []struct {
+		name    string
+		paths   []string
+		wantErr string
+	}{
+		{"repeated", []string{"a", "a"}, `invalid artifact record: repeated index path "a"`},
+		{"empty", []string{""}, `invalid artifact record: index path ""`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			initPath := filepath.Join(t.TempDir(), "init.jsonl")
+			sInit, err := jsonlstore.New(initPath, "test-bad-init", []ed25519.PublicKey{pub})
+			require.NoError(t, err)
+			err = sInit.InitIndex(t.Context(), tc.paths)
+			require.ErrorIs(t, err, artifact.ErrInvalid)
+			assert.Equal(t, tc.wantErr, err.Error())
+			_, statErr := os.Stat(initPath)
+			assert.NoError(t, statErr, "InitIndex calls Init before validating paths and leaves the file created")
+
+			reindexPath := filepath.Join(t.TempDir(), "reindex.jsonl")
+			sReindex, err := jsonlstore.New(reindexPath, "test-bad-reindex", []ed25519.PublicKey{pub})
+			require.NoError(t, err)
+			err = sReindex.Reindex(t.Context(), tc.paths)
+			require.ErrorIs(t, err, artifact.ErrInvalid)
+			assert.Equal(t, tc.wantErr, err.Error())
+			_, statErr = os.Stat(reindexPath)
+			assert.ErrorIs(t, statErr, os.ErrNotExist, "Reindex validates paths before Init and leaves no file behind")
+		})
+	}
+}
