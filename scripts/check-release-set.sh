@@ -20,7 +20,7 @@ set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
 checker_repo=action-state-group/actionstate
-checker_commit=c1bf7ca6980e05bd9c8e1aac684d146474ade043
+checker_commit=fab4ce285b59ee0fcfb03742e372def430e49ecf
 producer=github.com/action-state-group/capsule-evidence/go
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
