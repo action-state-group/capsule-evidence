@@ -310,31 +310,28 @@ func (b *SQLBackend) Read(ctx context.Context, s *SQLStore, tx artifact.SQLHandl
 		return artifact.Record{}, "", err
 	}
 	capQ := b.rebind(`SELECT capsule_bytes,producer_envelope,record_sha256,`+column+` FROM capsule_store_capsules WHERE namespace=? AND capsule_id=?`) + lock
+	var rawClass any
+	var textClass string
+	classDest := any(&textClass)
 	if b.DynamicTypes {
-		var class any
-		err = tx.QueryRowContext(ctx, capQ, s.Namespace, id).Scan(&record.Capsule, &record.ProducerEnvelope, &expected, &class)
-		if errors.Is(err, sql.ErrNoRows) {
-			return artifact.Record{}, "", artifact.ErrNotFound
-		}
-		if err != nil {
-			return artifact.Record{}, "", err
-		}
+		classDest = &rawClass
+	}
+	err = tx.QueryRowContext(ctx, capQ, s.Namespace, id).Scan(&record.Capsule, &record.ProducerEnvelope, &expected, classDest)
+	if errors.Is(err, sql.ErrNoRows) {
+		return artifact.Record{}, "", artifact.ErrNotFound
+	}
+	if err != nil {
+		return artifact.Record{}, "", err
+	}
+	if b.DynamicTypes {
 		// Scanning into a string would accept a BLOB holding a class name.
-		name, ok := class.(string)
+		name, ok := rawClass.(string)
 		if !ok {
 			return artifact.Record{}, "", fmt.Errorf("%w: record_class is not text", artifact.ErrCorrupt)
 		}
 		record.Class = artifact.StoredClass(name)
 	} else {
-		var class string
-		err = tx.QueryRowContext(ctx, capQ, s.Namespace, id).Scan(&record.Capsule, &record.ProducerEnvelope, &expected, &class)
-		if errors.Is(err, sql.ErrNoRows) {
-			return artifact.Record{}, "", artifact.ErrNotFound
-		}
-		if err != nil {
-			return artifact.Record{}, "", err
-		}
-		record.Class = artifact.StoredClass(class)
+		record.Class = artifact.StoredClass(textClass)
 	}
 	artQ := b.rebind(`SELECT name,digest_field,content_bytes,content_sha256,retention_state FROM capsule_store_artifacts WHERE namespace=? AND capsule_id=? ORDER BY name`) + lock
 	rows, err := tx.QueryContext(ctx, artQ, s.Namespace, id)
@@ -410,8 +407,7 @@ func (b *SQLBackend) retryIndex(ctx context.Context, fn func() error) error {
 	})
 }
 
-// InitIndex provisions tables and declares index paths for the namespace.
-func (b *SQLBackend) InitIndex(ctx context.Context, s *SQLStore, paths []string) error {
+func (b *SQLBackend) runIndex(ctx context.Context, s *SQLStore, paths []string, fn func(*sql.Tx) error) error {
 	if _, err := NormalizePaths(paths); err != nil {
 		return err
 	}
@@ -419,21 +415,18 @@ func (b *SQLBackend) InitIndex(ctx context.Context, s *SQLStore, paths []string)
 		return err
 	}
 	return b.retryIndex(ctx, func() error {
-		return sqlclass.InTx(ctx, s.DB, b.WriteTxOpts, func(tx *sql.Tx) error { return s.Lookup.Declare(ctx, tx, paths) })
+		return sqlclass.InTx(ctx, s.DB, b.WriteTxOpts, fn)
 	})
+}
+
+// InitIndex provisions tables and declares index paths for the namespace.
+func (b *SQLBackend) InitIndex(ctx context.Context, s *SQLStore, paths []string) error {
+	return b.runIndex(ctx, s, paths, func(tx *sql.Tx) error { return s.Lookup.Declare(ctx, tx, paths) })
 }
 
 // Reindex replaces declared paths and rebuilds the namespace's index.
 func (b *SQLBackend) Reindex(ctx context.Context, s *SQLStore, paths []string) error {
-	if _, err := NormalizePaths(paths); err != nil {
-		return err
-	}
-	if err := b.Init(ctx, s); err != nil {
-		return err
-	}
-	return b.retryIndex(ctx, func() error {
-		return sqlclass.InTx(ctx, s.DB, b.WriteTxOpts, func(tx *sql.Tx) error { return s.Lookup.Reindex(ctx, tx, paths) })
-	})
+	return b.runIndex(ctx, s, paths, func(tx *sql.Tx) error { return s.Lookup.Reindex(ctx, tx, paths) })
 }
 
 // Find returns one page of matching IDs in admission order.
