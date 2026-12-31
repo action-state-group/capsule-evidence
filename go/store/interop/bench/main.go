@@ -284,9 +284,9 @@ func prepare(dir, op string) (operation, bool, error) {
 			return fail(err)
 		}
 		given, err := decodeEnvelopes(lines)
-		return each(given, func(g [2]map[string]any) (map[string]any, error) {
+		return each(given, func(g [2]map[string]any) (map[string]any, error) { //nolint:antislop // benchmarks external disclosure.Build, which takes and returns map[string]any
 			return disclosure.Build(g[0], g[1])
-		}, func(envelope map[string]any) (string, error) { return canonical.JSONDigest(envelope) }), true, err
+		}, func(envelope map[string]any) (string, error) { return canonical.JSONDigest(envelope) }), true, err //nolint:antislop // passes disclosure.Build's map[string]any result to canonical.JSONDigest
 	case "verify_disclosures":
 		lines, err := readLines(dir, "envelopes.jsonl")
 		return each(lines, func(line []byte) (disclosure.Result, error) {

@@ -1,18 +1,9 @@
 {
  "go/store": {
-  "noadhoctypeswitch": 1,
-  "nomonkeypatch": 2,
-  "nountypedmap": 5
- },
- "go/store/adapter/internal/ijson": {
-  "noadhoctypeswitch": 1,
-  "noanyreturn": 2
+  "nountypedmap": 2
  },
  "go/store/internal/shelfscript": {
   "nountypedmap": 1
- },
- "go/store/interop/bench": {
-  "nountypedmap": 2
  },
  "go/store/proofs": {
   "nountypedmap": 2

@@ -371,7 +371,7 @@ func cleanReply(reply Message) (object, answer bool) {
 // byte string, an unsigned integer up to 2^53 - 1, or an array or text-keyed
 // map of them.
 func replyItem(item any) bool {
-	switch v := item.(type) {
+	switch v := item.(type) { //nolint:antislop // walks any CBOR value decoded by cbor.DecMode.Unmarshal to check reply item types
 	case nil, bool, string, []byte:
 		return true
 	case uint64:

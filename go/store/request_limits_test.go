@@ -120,8 +120,8 @@ func overAt(data []byte, limit int) int {
 func countScans(t *testing.T) func() []int {
 	t.Helper()
 	var reads []int
-	depthScanned = func(read int) { reads = append(reads, read) }
-	t.Cleanup(func() { depthScanned = nil })
+	depthScanned = func(read int) { reads = append(reads, read) } //nolint:antislop // test-only depth-scan observer for VerifyBundle and RecordResponse, which take no hook parameter
+	t.Cleanup(func() { depthScanned = nil })                      //nolint:antislop // restores test-only depthScanned observer via t.Cleanup
 	return func() []int {
 		got := reads
 		reads = nil

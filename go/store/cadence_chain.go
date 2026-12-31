@@ -33,7 +33,7 @@ const CadenceExtension = "x-cadence-witness/v0"
 // deal's "steps_witnessed" and "steps"). ErrNotFound when no witnessed tick
 // carries the log up to this checkpoint: the host then says "pending" or
 // "scheduled" from its own witness state.
-func (c *Cadence) Chain(ctx context.Context, statement []byte) (map[string]any, error) {
+func (c *Cadence) Chain(ctx context.Context, statement []byte) (map[string]any, error) { //nolint:antislop // exported Cadence.Chain signature returns map[string]any so profiles can add members
 	current, err := checkpointFromStatement(statement)
 	if err != nil {
 		return nil, err

@@ -74,7 +74,7 @@ type ResultPeriod struct {
 // properties (IP §6.7.2), by property name.
 type CoverageGiven struct {
 	Period      ResultPeriod      `json:"period"`
-	Declaration map[string]any    `json:"declaration"`
+	Declaration map[string]any    `json:"declaration"` //nolint:antislop // exported CoverageGiven.Declaration holds an open coverage declaration JSON object
 	Properties  map[string]string `json:"properties"`
 }
 

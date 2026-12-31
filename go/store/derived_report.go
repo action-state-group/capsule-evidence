@@ -24,7 +24,7 @@ const ExtensionContractReport = "contract-report/v1"
 type DerivedRecord struct {
 	Digest    string
 	LeafIndex uint64
-	Fields    map[string]any
+	Fields    map[string]any //nolint:antislop // exported DerivedRecord.Fields holds caller-defined derivation fields
 }
 
 // DerivedInputs is what a requester holds after a holder answered a request
