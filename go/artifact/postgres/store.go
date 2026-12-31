@@ -192,7 +192,13 @@ func (s *Store) Init(ctx context.Context) error {
 // declare runs an index declaration under the namespace's exclusive lock. The
 // tables may have changed since Init committed, and the pool may give it another
 // connection, so it runs only if all five still resolve in one schema.
-func (s *Store) declare(ctx context.Context, run func(*sql.Tx) error) error {
+func (s *Store) declare(ctx context.Context, paths []string, run func(*sql.Tx) error) error {
+	if _, err := index.NormalizePaths(paths); err != nil {
+		return err
+	}
+	if err := s.Init(ctx); err != nil {
+		return err
+	}
 	return retryConflict(ctx, func() error {
 		return sqlclass.InTx(ctx, s.core.DB, &sql.TxOptions{Isolation: sql.LevelReadCommitted}, func(tx *sql.Tx) error {
 			if err := lockIndex(ctx, tx, &s.core, false); err != nil {
@@ -279,24 +285,12 @@ func lockIndex(ctx context.Context, tx artifact.SQLHandle, s *index.SQLStore, sh
 // namespace and indexes its stored records. The same set again does nothing; a
 // different set is artifact.ErrConflict.
 func (s *Store) InitIndex(ctx context.Context, paths []string) error {
-	if _, err := index.NormalizePaths(paths); err != nil {
-		return err
-	}
-	if err := s.Init(ctx); err != nil {
-		return err
-	}
-	return s.declare(ctx, func(tx *sql.Tx) error { return s.core.Lookup.Declare(ctx, tx, paths) })
+	return s.declare(ctx, paths, func(tx *sql.Tx) error { return s.core.Lookup.Declare(ctx, tx, paths) })
 }
 
 // Reindex replaces the namespace's declared paths and rebuilds its index.
 func (s *Store) Reindex(ctx context.Context, paths []string) error {
-	if _, err := index.NormalizePaths(paths); err != nil {
-		return err
-	}
-	if err := s.Init(ctx); err != nil {
-		return err
-	}
-	return s.declare(ctx, func(tx *sql.Tx) error { return s.core.Lookup.Reindex(ctx, tx, paths) })
+	return s.declare(ctx, paths, func(tx *sql.Tx) error { return s.core.Lookup.Reindex(ctx, tx, paths) })
 }
 
 // Find returns one page of IDs matching q in admission order.

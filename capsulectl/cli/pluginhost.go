@@ -209,10 +209,7 @@ var runningPlugin string
 // every flag set on it (persistent ones included, a repeated flag once per
 // value), then args after "--".
 func CommandLine(c *cobra.Command, args []string) []string {
-	var path []string
-	for cmd := c; cmd.HasParent(); cmd = cmd.Parent() {
-		path = append([]string{cmd.Name()}, path...)
-	}
+	path := commandPath(c)
 	c.Flags().Visit(func(f *pflag.Flag) {
 		if slice, ok := f.Value.(pflag.SliceValue); ok {
 			for _, v := range slice.GetSlice() {

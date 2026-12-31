@@ -451,10 +451,7 @@ func checkpointChecks(row *cardRow, anchor string, statements, proofs [][]byte, 
 			row.Findings = append(row.Findings, fmt.Sprintf("checkpoint_signature FAIL: checkpoint %d: %v", i, err))
 			continue
 		}
-		if len(accepted) > 0 && !slices.Contains(accepted, signed.KeyID) {
-			key = statusFail
-			row.Findings = append(row.Findings, fmt.Sprintf("checkpoint_key FAIL: checkpoint %d is signed by %s, not a key you accept", i, signed.KeyID))
-		}
+		checkAcceptedCheckpointKey(row, i, signed.KeyID, accepted, &key)
 	}
 	row.set("checkpoint_signature", signature, "")
 	row.set("checkpoint_key", key, "")
@@ -471,6 +468,13 @@ func checkpointChecks(row *cardRow, anchor string, statements, proofs [][]byte, 
 			row.set("checkpoint_consistency", statusFail, fmt.Sprintf("checkpoint %d: %s", i, why))
 			break
 		}
+	}
+}
+
+func checkAcceptedCheckpointKey(row *cardRow, i int, keyID string, accepted []string, status *string) {
+	if len(accepted) > 0 && !slices.Contains(accepted, keyID) {
+		*status = statusFail
+		row.Findings = append(row.Findings, fmt.Sprintf("checkpoint_key FAIL: checkpoint %d is signed by %s, not a key you accept", i, keyID))
 	}
 }
 

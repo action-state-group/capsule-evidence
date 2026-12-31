@@ -316,6 +316,10 @@ func (s *storeLog) Publish(ctx context.Context, r Request, key ed25519.PrivateKe
 		RecordType: recordOwnCapsule, EpistemicType: evidencestore.ProducerClaim, SubjectRef: plain.CapsuleID,
 		Links: citedByRequest(r),
 	}, plain.Artifacts, seal)
+	return finishStorePublish(result, committed, err)
+}
+
+func finishStorePublish(result Publication, committed evidencestore.Record, err error) (Publication, error) {
 	seq, warning, err := storeCommit(committed, err)
 	if err != nil {
 		return Publication{}, err
@@ -340,12 +344,7 @@ func (s *storeLog) publishFor(ctx context.Context, result Publication, r Request
 		RecordType: recordPublishedCapsule, EpistemicType: evidencestore.ProducerClaim, SubjectRef: plain.CapsuleID,
 		Payloads: [][]byte{plain.Capsule, plain.ProducerEnvelope}, Links: links, CounterpartyRef: s.counterparty,
 	})
-	seq, warning, err := storeCommit(committed, err)
-	if err != nil {
-		return Publication{}, err
-	}
-	result.CapsuleID, result.Sequence, result.State, result.Warning = committed.RecordID, seq, "appended", warning
-	return result, nil
+	return finishStorePublish(result, committed, err)
 }
 
 // citedByRequest is the capsules a request's capsule cites, as the record's

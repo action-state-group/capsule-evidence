@@ -382,9 +382,7 @@ func (s *Store) Put(ctx context.Context, record artifact.Record) error {
 	return errors.Join(closeErr, dirErr, catchUpErr, lookupErr)
 }
 
-// InitIndex creates the file as Init does, then declares paths for this Store
-// and indexes the records in the file, in file order.
-func (s *Store) InitIndex(ctx context.Context, paths []string) error {
+func (s *Store) withLoadedIndex(ctx context.Context, fn func() (bool, error)) error {
 	if err := s.Init(ctx); err != nil {
 		return err
 	}
@@ -394,11 +392,17 @@ func (s *Store) InitIndex(ctx context.Context, paths []string) error {
 		return err
 	}
 	previous := s.lookup
-	fresh, err := s.lookup.Declare(paths)
-	if err != nil || !fresh {
+	rebuild, err := fn()
+	if err != nil || !rebuild {
 		return err
 	}
 	return s.indexAll(previous)
+}
+
+// InitIndex creates the file as Init does, then declares paths for this Store
+// and indexes the records in the file, in file order.
+func (s *Store) InitIndex(ctx context.Context, paths []string) error {
+	return s.withLoadedIndex(ctx, func() (bool, error) { return s.lookup.Declare(paths) })
 }
 
 // Reindex replaces the declared paths and rebuilds the index from the file.
@@ -407,17 +411,7 @@ func (s *Store) Reindex(ctx context.Context, paths []string) error {
 	if err != nil {
 		return err
 	}
-	if err := s.Init(ctx); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.loadLocked(ctx); err != nil {
-		return err
-	}
-	previous := s.lookup
-	s.lookup.Reset(normalized)
-	return s.indexAll(previous)
+	return s.withLoadedIndex(ctx, func() (bool, error) { s.lookup.Reset(normalized); return true, nil })
 }
 
 // indexAll adds every readable record to a freshly declared index. A line that

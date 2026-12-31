@@ -607,11 +607,7 @@ func RearmTimedOut(ctx context.Context, store cll.WitnessStateStore, state cll.W
 	return next, nil
 }
 
-// RearmTimedOutLog re-arms every timed-out delivery to service on log
-// (RearmTimedOut), of every checkpoint size, for a caller that delivers on
-// schedule (DeliverWitnessBy) and is asked for a delivery. DeliverWitness
-// re-arms only the rows up to the checkpoint it delivers.
-func RearmTimedOutLog(ctx context.Context, log cll.Backend, service string, now time.Time) error {
+func rearmLog(ctx context.Context, log cll.Backend, service string, now time.Time, fn func(context.Context, cll.WitnessStateStore, cll.WitnessState, time.Time) (cll.WitnessState, error)) error {
 	state, e := log.LoadCLL(ctx)
 	if e != nil {
 		return e
@@ -620,29 +616,25 @@ func RearmTimedOutLog(ctx context.Context, log cll.Backend, service string, now 
 		if w.WitnessID != service {
 			continue
 		}
-		if _, e = RearmTimedOut(ctx, log, w, now); e != nil {
+		if _, e = fn(ctx, log, w, now); e != nil {
 			return e
 		}
 	}
 	return nil
 }
 
+// RearmTimedOutLog re-arms every timed-out delivery to service on log
+// (RearmTimedOut), of every checkpoint size, for a caller that delivers on
+// schedule (DeliverWitnessBy) and is asked for a delivery. DeliverWitness
+// re-arms only the rows up to the checkpoint it delivers.
+func RearmTimedOutLog(ctx context.Context, log cll.Backend, service string, now time.Time) error {
+	return rearmLog(ctx, log, service, now, RearmTimedOut)
+}
+
 // RearmRefusedLog re-arms every refused delivery to service on log
 // (RearmRefused).
 func RearmRefusedLog(ctx context.Context, log cll.Backend, service string, now time.Time) error {
-	state, e := log.LoadCLL(ctx)
-	if e != nil {
-		return e
-	}
-	for _, w := range state.Witnesses {
-		if w.WitnessID != service {
-			continue
-		}
-		if _, e = RearmRefused(ctx, log, w, now); e != nil {
-			return e
-		}
-	}
-	return nil
+	return rearmLog(ctx, log, service, now, RearmRefused)
 }
 
 // witnessNotReached marks a delivery whose request got neither an answer
