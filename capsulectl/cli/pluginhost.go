@@ -568,7 +568,12 @@ func NewPluginCommandFor(meta PluginMetadata, cmd *cobra.Command) *cobra.Command
 		}
 		return run(c, args)
 	}
-	root.Flags().AddFlagSet(cmd.Flags())
+	// cmd's flags, but not its registered form: that is cmd's alone.
+	cmd.Flags().VisitAll(func(f *pflag.Flag) {
+		if f.Name != plainFormFlag && root.Flags().Lookup(f.Name) == nil {
+			root.Flags().AddFlag(f)
+		}
+	})
 	root.CompletionOptions.DisableDefaultCmd = true
 	return root
 }

@@ -47,3 +47,17 @@ func TestPlainFormIsNoPartOfTheCommandLine(t *testing.T) {
 	assert.Error(t, cmd.ParseFlags([]string{"--" + plainFormFlag + "=x"}))
 	assert.Nil(t, registeredForm(&cobra.Command{Use: "other"}))
 }
+
+// A plugin built as one command takes that command's flags and not its form:
+// the two commands keep their own.
+func TestPluginCommandForDoesNotTakeTheCommandsForm(t *testing.T) {
+	cmd := &cobra.Command{Use: "one", RunE: func(*cobra.Command, []string) error { return nil }}
+	cmd.Flags().String("deal", "", "")
+	PlainForm(cmd, func([]byte) string { return "the command's" })
+	root := NewPluginCommandFor(PluginMetadata{Name: "one", Vendor: "t"}, cmd)
+	require.NotNil(t, root.Flags().Lookup("deal"))
+	assert.Nil(t, registeredForm(root))
+	PlainForm(root, func([]byte) string { return "the root's" })
+	assert.Equal(t, "the command's", registeredForm(cmd)(nil))
+	assert.Equal(t, "the root's", registeredForm(root)(nil))
+}
