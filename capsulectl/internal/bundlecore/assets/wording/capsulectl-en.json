@@ -91,6 +91,7 @@
     "say.verify.subject_short": "What this file says about its subject does not agree with the records it carries. This check fails because of it.",
     "say.verify.unable": "I couldn't check this file here.",
     "say.verify.unchanged": "Checked: unchanged since it was locked.",
-    "say.verify.unlisted_key": "Not checked: a record in this log is signed with an ML-DSA key this profile does not list, so its signature was not checked. If you trust the signer, get the key from them, add it to the profile and run this again."
+    "say.verify.unlisted_key": "Not checked: a record in this log is signed with an ML-DSA key this profile does not list, so its signature was not checked. If you trust the signer, get the key from them, add it to the profile and run this again.",
+    "say.verify.witness_failed": "But the witness's proof for it doesn't check, so only its signer vouches for when it was recorded."
   }
 }
