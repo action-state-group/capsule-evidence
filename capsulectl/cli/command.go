@@ -786,52 +786,57 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 	list.Flags().String("log-id", "", "Read this log of the profile's store instead of its log_id (a deal's log is deal/<deal id>)")
 	logs.AddCommand(list)
 	appendCmd := &cobra.Command{Use: "append", Short: "Append a Capsule ID to the CLL as a new entry", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
-		return selectedOrDelegate(c, func(p Profile) error {
-			path, _ := c.Flags().GetString("capsule")
-			if e := requirePath("--capsule", path); e != nil {
-				return e
-			}
-			r, e := readRecord(path)
-			if e != nil {
-				return e
-			}
-			keys, cose, e := profileTrust(p)
-			if e != nil {
-				return e
-			}
-			if _, e = artifact.Verify(r, keys, trustMLDSA(cose)); e != nil {
-				return e
-			}
-			if len(MissingBindings(r)) != 0 {
-				return Hint(ErrPartial, causeMissingOriginal)
-			}
-			use := UseCLL
-			if p.Namespace != "" {
-				use = UsePublication
-			}
-			return withTarget(c.Context(), p, use, func(t *Target) error {
-				if t.Artifacts != nil {
-					if e = t.Artifacts.Put(c.Context(), r); e != nil {
-						return e
-					}
+		p, e := Selected(c)
+		if e != nil {
+			return e
+		}
+		if done, e := delegateLog(c, p, nil); done {
+			return e
+		}
+		path, _ := c.Flags().GetString("capsule")
+		if e := requirePath("--capsule", path); e != nil {
+			return e
+		}
+		r, e := readRecord(path)
+		if e != nil {
+			return e
+		}
+		keys, cose, e := profileTrust(p)
+		if e != nil {
+			return e
+		}
+		if _, e = artifact.Verify(r, keys, trustMLDSA(cose)); e != nil {
+			return e
+		}
+		if len(MissingBindings(r)) != 0 {
+			return Hint(ErrPartial, causeMissingOriginal)
+		}
+		use := UseCLL
+		if p.Namespace != "" {
+			use = UsePublication
+		}
+		return withTarget(c.Context(), p, use, func(t *Target) error {
+			if t.Artifacts != nil {
+				if e = t.Artifacts.Put(c.Context(), r); e != nil {
+					return e
 				}
-				if t.Owned != nil {
-					seq, warning, e := t.Owned.Append(c.Context(), r)
-					if e != nil {
-						return e
-					}
-					result := map[string]any{"capsule_id": r.CapsuleID, "sequence": seq, "log_id": p.LogID}
-					if warning != "" {
-						result["warning"] = warning
-					}
-					return Output(c, result)
-				}
-				entry, e := appendRecord(c.Context(), t.Log, r.CapsuleID)
+			}
+			if t.Owned != nil {
+				seq, warning, e := t.Owned.Append(c.Context(), r)
 				if e != nil {
 					return e
 				}
-				return Output(c, map[string]any{"capsule_id": r.CapsuleID, "sequence": entry.Seq, "log_id": p.LogID})
-			})
+				result := map[string]any{"capsule_id": r.CapsuleID, "sequence": seq, "log_id": p.LogID}
+				if warning != "" {
+					result["warning"] = warning
+				}
+				return Output(c, result)
+			}
+			entry, e := appendRecord(c.Context(), t.Log, r.CapsuleID)
+			if e != nil {
+				return e
+			}
+			return Output(c, map[string]any{"capsule_id": r.CapsuleID, "sequence": entry.Seq, "log_id": p.LogID})
 		})
 	}}
 	appendCmd.Flags().String("capsule", "", "Verified artifact.Record file; persisted first only when artifact storage is configured")
@@ -1010,17 +1015,6 @@ func selectedWritable(c *cobra.Command) (Profile, error) {
 		return Profile{}, ErrReadOnlyCLL
 	}
 	return p, err
-}
-
-func selectedOrDelegate(c *cobra.Command, fn func(Profile) error) error {
-	p, err := Selected(c)
-	if err != nil {
-		return err
-	}
-	if done, err := delegateLog(c, p, nil); done {
-		return err
-	}
-	return fn(p)
 }
 
 func readTargetUse(p Profile, normal TargetUse) TargetUse {
