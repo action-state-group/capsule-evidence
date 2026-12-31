@@ -250,7 +250,7 @@ func TestPinningChecksThePluginsPackAcrossProcesses(t *testing.T) {
 	coreOnly := writePack(t, nil, func(map[string]string) {})
 	out, err := invoke(t, "", "profile", "update", "--profile", p.Name, "--wording", coreOnly)
 	require.NoError(t, err, out)
-	assert.Contains(t, out, "lacks 6 of the capsulectl-acme plugin's keys, first card.terms.condition: a pack that plugin speaks with holds the core's keys and its own")
+	assert.Contains(t, out, "lacks keys this release uses: card.terms.condition, ")
 	assert.Contains(t, out, "The built-in wording speaks for them.")
 	assert.Contains(t, out, `"wording_notice"`)
 	// Missing terms keys are a missing key, not a hidden term: the pack is

@@ -337,6 +337,17 @@ func TestAPlainFormCoversItsFailureFields(t *testing.T) {
 	require.True(t, ok)
 	assert.Contains(t, out, "limit 5, value 9")
 
-	assert.PanicsWithValue(t, "capsulectl: PlainFormCovering: rules.limit is no failure field",
-		func() { PlainFormCovering(cmd, form, "rules.limit") })
+	for _, path := range []string{"rules.limit", "failed.reason"} {
+		assert.PanicsWithValue(t, "capsulectl: PlainFormCovering: "+path+" is no failure field",
+			func() { PlainFormCovering(cmd, form, path) })
+	}
+}
+
+// The writer a command prints through while its result is held is still the
+// terminal behind it.
+func TestHeldStdoutIsStillTheTerminal(t *testing.T) {
+	device, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = device.Close() })
+	assert.True(t, stdoutIsTerminal(&heldStdout{File: device}), "a character device")
 }

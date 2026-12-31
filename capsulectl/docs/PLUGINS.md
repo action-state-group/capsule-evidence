@@ -170,8 +170,8 @@ through and adds nothing to it.
   `cli.RegisterWording` (once, before anything speaks) and which its
   handshake carries as `wording`. A pinned pack should hold every key of the
   core's pack and, for a profile whose log a plugin keeps, every key of that
-  plugin's pack: one pack is never mixed with another. A pinned pack that is
-  missing, changed or incomplete, or whose `card.terms.*` entries are blank
+  plugin's pack. A pinned pack that is
+  missing or changed, or whose `card.terms.*` entries are blank
   or don't use exactly the built-in placeholders (so a card could hide a term
   a yes agrees to), whichever pack holds them, is not used: the whole
   built-in pack speaks, the result carries `"wording": "built-in"` and

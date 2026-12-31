@@ -182,8 +182,8 @@ func BuiltinWordingBytes() []byte { return slices.Clone(bundlecore.CoreBuiltinWo
 
 // builtinPacks is what a pinned pack must cover: the core's built-in pack
 // and, for the plugin it also speaks for, that plugin's (Plugin names it,
-// capsulectl-<Plugin>; empty when there is none). One pack is never mixed
-// with another, so a pinned pack holds every key of both.
+// capsulectl-<Plugin>; empty when there is none). A pinned pack speaks for the
+// keys it holds, the built-in ones for the rest.
 type builtinPacks struct {
 	Plugin string
 	Core   map[string]string
@@ -274,13 +274,6 @@ func (b builtinPacks) hidingTerms(w Wording) string {
 	return ""
 }
 
-// lacksOwn is the line for a pack that holds the core's keys but not the
-// plugin's: a pack made from the core's pack alone, as one was before the
-// plugin's words left the core.
-func (b builtinPacks) lacksOwn(own []string) string {
-	return fmt.Sprintf("lacks %d of the capsulectl-%s plugin's keys, first %s: a pack that plugin speaks with holds the core's keys and its own", len(own), b.Plugin, own[0])
-}
-
 func packDigest(raw []byte) string { return BytesDigest(raw) }
 
 // ProfileWording is a profile's pinned wording pack.
@@ -329,14 +322,11 @@ func pinWording(p *Profile, path string) (notice string, err error) {
 // builtinSpeaksForThem closes the notice about a pack that lacks keys.
 const builtinSpeaksForThem = "The built-in wording speaks for them."
 
-// lacking names the keys of b that w lacks, or "".
+// lacking names the keys of b that w lacks, the core's and the plugin's, or "".
 func (b builtinPacks) lacking(w Wording) string {
 	core, own := b.missing(w)
-	switch {
-	case len(core) > 0:
-		return "the pinned wording pack lacks keys this release uses: " + strings.Join(core, ", ")
-	case len(own) > 0:
-		return "the pinned wording pack " + b.lacksOwn(own)
+	if keys := append(core, own...); len(keys) > 0 {
+		return "the pinned wording pack lacks keys this release uses: " + strings.Join(keys, ", ")
 	}
 	return ""
 }
@@ -483,6 +473,8 @@ func stdoutIsTerminal(w io.Writer) bool {
 	var f *os.File
 	switch out := w.(type) {
 	case Stdout:
+		f = out.File
+	case *heldStdout:
 		f = out.File
 	case *os.File:
 		f = out

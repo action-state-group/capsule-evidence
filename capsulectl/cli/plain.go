@@ -64,11 +64,14 @@ func PlainForm(cmd *cobra.Command, form func(result []byte) string) {
 // result's failure fields in words: each of covers is such a field's JSON
 // path, arrays not counted ("rules.findings"), and it is not printed again
 // after the form's lines. Every other one still is. It panics on a path that
-// does not end in a failure field: a covered field nobody prints would hide
-// its reason.
+// is not a failure field of its own: one that ends in another name, or lies
+// inside a failure field.
 func PlainFormCovering(cmd *cobra.Command, form func(result []byte) string, covers ...string) {
 	for _, path := range covers {
-		if !slices.Contains(reasonKeys, path[strings.LastIndex(path, ".")+1:]) {
+		// A field inside another failure field is printed with that one whole.
+		names := strings.Split(path, ".")
+		isReason := func(name string) bool { return slices.Contains(reasonKeys, name) }
+		if !isReason(names[len(names)-1]) || slices.ContainsFunc(names[:len(names)-1], isReason) {
 			panic("capsulectl: PlainFormCovering: " + path + " is no failure field")
 		}
 	}
