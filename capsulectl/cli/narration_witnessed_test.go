@@ -18,7 +18,7 @@ import (
 // failed, though the verdict stands (#1648).
 func TestVerifyLineSaysAFailedWitnessCheck(t *testing.T) {
 	const failed = `{"kind":"x-deal-v1","status":"pass","witnessed":{"status":"failed","reason":"a witness receipt does not verify under the witness directory"}}`
-	const note = " The witness check failed. The verdict does not depend on it."
+	const note = " But the witness's proof for it doesn't check, so only its signer vouches for when it was recorded."
 	say := func(report string) string {
 		var result map[string]any
 		require.NoError(t, json.Unmarshal([]byte(report), &result))
@@ -56,5 +56,5 @@ func TestAnOlderWordingPackStillSaysAFailedWitnessCheck(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, c.ParseFlags([]string{"--profile", p.Name}))
 	result := map[string]any{"verdict": "VALID", "extensions": []any{map[string]any{"witnessed": map[string]any{"status": "failed"}}}}
-	assert.Equal(t, "Our words. The witness check failed. The verdict does not depend on it.", VerifyNarration(c, result, nil).Say)
+	assert.Equal(t, "Our words. But the witness's proof for it doesn't check, so only its signer vouches for when it was recorded.", VerifyNarration(c, result, nil).Say)
 }
