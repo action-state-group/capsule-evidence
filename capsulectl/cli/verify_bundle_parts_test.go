@@ -446,3 +446,29 @@ func TestVerifyBundleHandsNoFalseSubjectStatementOn(t *testing.T) {
 	require.Equal(t, 1, code, out+errOut)
 	assert.NoFileExists(t, filepath.Join(seen, "args"))
 }
+
+// The hand-off is a plugin command, so a saved answer about an open folder
+// holds for it too (#1633).
+func TestVerifyBundleHandOffFollowsTheFolderAnswer(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	path := dealFile(t, "x-deal-v1")
+	home, _, marker := loosened(t)
+
+	code, out, errOut := runCapsulectl(t, "verify", "--bundle", path)
+	require.Equal(t, 11, code, out+errOut)
+	assert.Contains(t, decodeResult(t, out)["say"], "capsulectl plugin folders --allow "+home)
+	assert.False(t, ran(marker))
+
+	answer(t, "--deny", home)
+	code, out, errOut = runCapsulectl(t, "verify", "--bundle", path)
+	require.Equal(t, 11, code, out+errOut)
+	assert.Contains(t, decodeResult(t, out)["say"], "the person said no")
+	assert.Equal(t, uint32(0o775), modeOf(t, home))
+	assert.False(t, ran(marker))
+
+	allow(t, home)
+	_, out, errOut = runCapsulectl(t, "verify", "--bundle", path)
+	assert.Contains(t, errOut, closedSuffix, out)
+	assert.True(t, ran(marker), out+errOut)
+	assert.Equal(t, uint32(0o755), modeOf(t, home))
+}

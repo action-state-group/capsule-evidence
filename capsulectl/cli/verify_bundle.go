@@ -4,6 +4,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -123,11 +124,14 @@ func checkBundleFile(c *cobra.Command, path string, newReader ExtensionReaderFac
 		var next string
 		if plugin := pluginOfAll(kinds); plugin != "" && !short && os.Getenv(forwardedEnv) == "" {
 			plugins, refused := discoverPluginFor(plugin)
+			// A saved yes closes an open plugin folder first, as before any
+			// plugin command; what stops that is said and the core's answer stands.
+			plugins, refused, stopped := healForDispatch(c, plugin, plugins, refused)
 			if i := slices.IndexFunc(plugins, func(info pluginInfo) bool { return info.Name == plugin }); i >= 0 {
 				return forwardVerify(c, plugins[i], path, raw, core, found)
 			}
 			next = "To check them, install the capsulectl-" + plugin + " plugin: capsulectl plugin install ./capsulectl-" + plugin
-			if err := refusedPluginError(plugin, refused); err != nil {
+			if err := cmp.Or(stopped, refusedPluginError(plugin, refused)); err != nil {
 				next = SafeError(err)
 			}
 		}
