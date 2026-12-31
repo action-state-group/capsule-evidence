@@ -124,6 +124,18 @@ func TestDigestAtAllFieldsAndErrors(t *testing.T) {
 			field:   DigestField("effect.other"),
 			wantErr: "unsupported digest field effect.other",
 		},
+		{
+			name:    "wrong_case_top_intermediate",
+			capsule: map[string]any{"Effect": map[string]any{"request_digest": valid}},
+			field:   EffectRequestDigest,
+			wantErr: fmt.Sprintf("missing %s", EffectRequestDigest),
+		},
+		{
+			name:    "wrong_case_leaf",
+			capsule: map[string]any{"effect": map[string]any{"Request_Digest": valid}},
+			field:   EffectRequestDigest,
+			wantErr: fmt.Sprintf("missing %s", EffectRequestDigest),
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := digestAt(tc.capsule, tc.field)
@@ -179,4 +191,105 @@ func TestVerifyCapsuleBytesDecodeAndPadding(t *testing.T) {
 	assert.Nil(t, decoded)
 	require.ErrorIs(t, err, ErrInvalid)
 	assert.Contains(t, err.Error(), "capsule verification:")
+
+	// Padding refusal edge cases: exact error text and precedence across missing,
+	// null, wrong-type, duplicate record_type, trailing data, and invalid UTF-8.
+	for _, tc := range []struct {
+		name      string
+		capsuleID string
+		raw       []byte
+		wantErr   string
+	}{
+		{
+			name:      "epistemic_type_missing",
+			capsuleID: id,
+			raw:       []byte(fmt.Sprintf(`{"capsule_id":%q,"record_type":"padding","store_nonce":%q}`, id, nonce)),
+			wantErr:   "invalid artifact record: padding record epistemic_type",
+		},
+		{
+			name:      "epistemic_type_null",
+			capsuleID: id,
+			raw:       []byte(fmt.Sprintf(`{"capsule_id":%q,"record_type":"padding","epistemic_type":null,"store_nonce":%q}`, id, nonce)),
+			wantErr:   "invalid artifact record: padding record epistemic_type",
+		},
+		{
+			name:      "epistemic_type_number",
+			capsuleID: id,
+			raw:       []byte(fmt.Sprintf(`{"capsule_id":%q,"record_type":"padding","epistemic_type":123,"store_nonce":%q}`, id, nonce)),
+			wantErr:   "invalid artifact record: padding record epistemic_type",
+		},
+		{
+			name:      "store_nonce_uppercase_hex",
+			capsuleID: id,
+			raw:       []byte(fmt.Sprintf(`{"capsule_id":%q,"record_type":"padding","epistemic_type":"producer_claim","store_nonce":%q}`, id, strings.Repeat("B", 64))),
+			wantErr:   "invalid artifact record: padding record store_nonce",
+		},
+		{
+			name:      "capsule_id_missing",
+			capsuleID: id,
+			raw:       []byte(fmt.Sprintf(`{"record_type":"padding","epistemic_type":"producer_claim","store_nonce":%q}`, nonce)),
+			wantErr:   "invalid artifact record: padding record capsule id",
+		},
+		{
+			name:      "capsule_id_null",
+			capsuleID: id,
+			raw:       []byte(fmt.Sprintf(`{"capsule_id":null,"record_type":"padding","epistemic_type":"producer_claim","store_nonce":%q}`, nonce)),
+			wantErr:   "invalid artifact record: padding record capsule id",
+		},
+		{
+			name:      "capsule_id_null_against_empty_id",
+			capsuleID: "",
+			raw:       []byte(fmt.Sprintf(`{"capsule_id":null,"record_type":"padding","epistemic_type":"producer_claim","store_nonce":%q}`, nonce)),
+			wantErr:   "invalid artifact record: padding record capsule id",
+		},
+		{
+			name:      "capsule_id_number",
+			capsuleID: id,
+			raw:       []byte(fmt.Sprintf(`{"capsule_id":123,"record_type":"padding","epistemic_type":"producer_claim","store_nonce":%q}`, nonce)),
+			wantErr:   "invalid artifact record: padding record capsule id",
+		},
+		{
+			name:      "capsule_id_mismatch",
+			capsuleID: strings.Repeat("c", 64),
+			raw:       raw,
+			wantErr:   "invalid artifact record: padding record capsule id",
+		},
+		{
+			name:      "duplicate_record_type_padding_first",
+			capsuleID: id,
+			raw:       []byte(fmt.Sprintf(`{"capsule_id":%q,"record_type":"padding","record_type":"other","epistemic_type":"producer_claim","store_nonce":%q}`, id, nonce)),
+			wantErr:   `invalid artifact record: capsule verification: decode capsule payload: duplicate object key "record_type"`,
+		},
+		{
+			name:      "duplicate_record_type_padding_second",
+			capsuleID: id,
+			raw:       []byte(fmt.Sprintf(`{"capsule_id":%q,"record_type":"other","record_type":"padding","epistemic_type":"producer_claim","store_nonce":%q}`, id, nonce)),
+			wantErr:   `invalid artifact record: capsule verification: decode capsule payload: duplicate object key "record_type"`,
+		},
+		{
+			name:      "padding_invalid_utf8",
+			capsuleID: id,
+			raw:       []byte(fmt.Sprintf("{\"capsule_id\":%q,\"record_type\":\"padding\",\"epistemic_type\":\"producer_claim\",\"store_nonce\":\"\xff\"}", id)),
+			wantErr:   "invalid artifact record: capsule verification: decode capsule payload: JSON must be UTF-8",
+		},
+		{
+			name:      "padding_trailing_data",
+			capsuleID: id,
+			raw:       append(append([]byte{}, raw...), []byte(" {}")...),
+			wantErr:   "invalid artifact record: capsule verification: decode capsule payload: trailing JSON value",
+		},
+		{
+			name:      "wrong_case_record_type",
+			capsuleID: id,
+			raw:       []byte(fmt.Sprintf(`{"capsule_id":%q,"Record_Type":"padding","epistemic_type":"producer_claim","store_nonce":%q}`, id, nonce)),
+			wantErr:   `invalid artifact record: capsule verification: unsupported Capsule profile: only AAC format 4 with canonicalization_id "jcs" is supported`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := verifyCapsuleBytes(Record{CapsuleID: tc.capsuleID, Capsule: tc.raw})
+			assert.Nil(t, got)
+			require.ErrorIs(t, err, ErrInvalid)
+			assert.Equal(t, tc.wantErr, err.Error())
+		})
+	}
 }
