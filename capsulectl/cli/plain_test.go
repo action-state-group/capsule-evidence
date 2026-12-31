@@ -326,20 +326,20 @@ func TestAPlainFormCoversItsFailureFields(t *testing.T) {
 	require.True(t, ok)
 	assert.Contains(t, out, "limit 5, value 9")
 
-	PlainFormCovering(cmd, form, "rules.findings")
+	PlainForm(cmd, form, "rules.findings")
 	out, ok = plainResult(cmd, []byte(result))
 	require.True(t, ok)
 	assert.Equal(t, "You are over your limit of 5.\nother findings: kept\nreason: also kept\n", out)
 
 	// A form with no answer covers nothing: the generic form says every field.
-	PlainFormCovering(cmd, func([]byte) string { return "" }, "rules.findings")
+	PlainForm(cmd, func([]byte) string { return "" }, "rules.findings")
 	out, ok = plainResult(cmd, []byte(result))
 	require.True(t, ok)
 	assert.Contains(t, out, "limit 5, value 9")
 
 	for _, path := range []string{"rules.limit", "failed.reason"} {
-		assert.PanicsWithValue(t, "capsulectl: PlainFormCovering: "+path+" is no failure field",
-			func() { PlainFormCovering(cmd, form, path) })
+		assert.PanicsWithValue(t, "capsulectl: PlainForm: "+path+" is no failure field",
+			func() { PlainForm(cmd, form, path) })
 	}
 }
 

@@ -442,6 +442,12 @@ func TestAnUnusablePinnedPackFallsBackToTheWholeBuiltInPack(t *testing.T) {
 	w, problem = activeWording(pinned(writePack(t, nil, func(map[string]string) {})), acme)
 	assert.Empty(t, problem)
 	assert.Equal(t, acmeWording["card.terms.condition"], w.Entries["card.terms.condition"], "the plugin's built-in sentence")
+	// A pack that lacks a terms key gives the built-in term line, not an empty one.
+	lacking := pinned(writePack(t, acmeWording, func(e map[string]string) { delete(e, "card.terms.price") }))
+	w, problem = activeWording(lacking, acme)
+	assert.Equal(t, "pinned", w.Source)
+	assert.Empty(t, problem)
+	assert.Equal(t, "a price of $5", w.Line("card.terms.price", map[string]string{"value": "$5"}))
 	w, problem = activeWording(pinned(writePack(t, acmeWording, func(e map[string]string) { e["say.acme.done"] = "All set." })), acme)
 	assert.Empty(t, problem)
 	assert.Equal(t, "All set.", w.Line("say.acme.done", nil))

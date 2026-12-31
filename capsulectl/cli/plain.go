@@ -56,23 +56,19 @@ var plainFormsMu sync.Mutex
 // place of the JSON. form gets the result's own fields as one JSON object,
 // every text in it already safe to print. It says nothing the fields do not.
 // An empty answer means the generic form.
-func PlainForm(cmd *cobra.Command, form func(result []byte) string) {
-	PlainFormCovering(cmd, form)
-}
-
-// PlainFormCovering is PlainForm for a form that already says some of the
-// result's failure fields in words: each of covers is such a field's JSON
-// path, arrays not counted ("rules.findings"), and it is not printed again
-// after the form's lines. Every other one still is. It panics on a path that
-// is not a failure field of its own: one that ends in another name, or lies
-// inside a failure field.
-func PlainFormCovering(cmd *cobra.Command, form func(result []byte) string, covers ...string) {
+//
+// A form that already says some of the result's failure fields in words
+// names them in covers: each is such a field's JSON path, arrays not counted
+// ("rules.findings"), and it is not printed again after the form's lines.
+// Every other one still is. It panics on a path that is not a failure field of
+// its own: one that ends in another name, or lies inside a failure field.
+func PlainForm(cmd *cobra.Command, form func(result []byte) string, covers ...string) {
 	for _, path := range covers {
 		// A field inside another failure field is printed with that one whole.
 		names := strings.Split(path, ".")
 		isReason := func(name string) bool { return slices.Contains(reasonKeys, name) }
 		if !isReason(names[len(names)-1]) || slices.ContainsFunc(names[:len(names)-1], isReason) {
-			panic("capsulectl: PlainFormCovering: " + path + " is no failure field")
+			panic("capsulectl: PlainForm: " + path + " is no failure field")
 		}
 	}
 	value := plainFormValue{form, covers}
