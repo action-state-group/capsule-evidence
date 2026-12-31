@@ -20,6 +20,12 @@ A change to how a capsule, a log entry or a checkpoint is built or checked follo
 
 - `otelcol-capsule --version` prints the module version the binary was built from, or `dev-<commit>` for a build from a checkout, instead of always `dev`.
 
+### Changed (otelcollector): release set 14
+
+- The OpenTelemetry Collector module takes release set 14: capsule-evidence Go v0.19.0, agent-action-capsule Go v0.39.0 and
+  checkpointed-local-log Go v0.18.0. The records it writes keep their content and form, and the record verifier of either
+  version reads the records of the other (action-state-group/company-internal-all#214).
+
 ## capsulectl 0.1.34 — 2026-12-30
 
 Also in this release, entered under 0.31.0 and the `capsule-evidence` 0.0.24 heading below: the changes to `capsulectl` there made after 0.1.33. Two of them change what a script sees: `verify` says when a pass leaves something open, and a PR capsule cites what it digests with `acted_on`, so new PR capsules get new ids.
