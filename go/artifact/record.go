@@ -166,8 +166,7 @@ func verify(record Record, trusted []ed25519.PublicKey, o options) (map[string]A
 		}
 		return map[string]ArtifactVerification{}, nil
 	}
-	capsule, err := verifyCapsuleBytes(record)
-	if err != nil {
+	if err := verifyCapsuleBytes(record); err != nil {
 		return nil, err
 	}
 	if o.storedKeys && !record.Class.IsZero() &&
@@ -193,7 +192,8 @@ func verify(record Record, trusted []ed25519.PublicKey, o options) (map[string]A
 		}
 		var committed string
 		if a.Binding != "" {
-			committed, err = digestAt(capsule, a.Binding)
+			var err error
+			committed, err = digestAt(record.Capsule, a.Binding)
 			if err != nil {
 				return nil, err
 			}
@@ -327,53 +327,65 @@ const PaddingRecordType = "padding"
 // the local-only signature and key_id, as AAC's padding vectors pin it.
 var paddingMembers = map[string]bool{"capsule_id": true, "record_type": true, "epistemic_type": true, "store_nonce": true}
 
-// verifyCapsuleBytes decodes and authenticates the stored Capsule bytes: an AAC
-// format-4 Capsule through Class 1, or, for a capsule record, a padding record
-// through its closed shape. Either way the computed ID must equal the record's.
-func verifyCapsuleBytes(record Record) (map[string]any, error) {
-	decoded, err := emit.DecodePayload(record.Capsule)
-	if err != nil {
-		return nil, fmt.Errorf("%w: capsule verification: %v", ErrInvalid, err)
-	}
-	if record.Class.IsZero() && decoded["record_type"] == PaddingRecordType {
-		if err := verifyPadding(record.CapsuleID, decoded); err != nil {
-			return nil, err
+// verifyCapsuleBytes authenticates the stored Capsule bytes: an AAC format-4
+// Capsule through Class 1, or, for a capsule record, a padding record through
+// its closed shape. Either way the computed ID must equal the record's.
+func verifyCapsuleBytes(record Record) error {
+	if record.Class.IsZero() {
+		var members map[string]json.RawMessage
+		var recordType string
+		if json.Unmarshal(record.Capsule, &members) == nil && json.Unmarshal(members["record_type"], &recordType) == nil && recordType == PaddingRecordType {
+			if _, err := emit.DecodePayload(record.Capsule); err != nil {
+				return fmt.Errorf("%w: capsule verification: %v", ErrInvalid, err)
+			}
+			return verifyPadding(record.CapsuleID, members)
 		}
-		return decoded, nil
 	}
 	v, err := emit.VerifyCapsule(record.Capsule)
 	if err != nil || !v.OK || v.CapsuleID == nil || *v.CapsuleID != record.CapsuleID {
-		return nil, fmt.Errorf("%w: capsule verification: %v", ErrInvalid, err)
+		return fmt.Errorf("%w: capsule verification: %v", ErrInvalid, err)
 	}
-	return decoded, nil
+	return nil
 }
 
 // verifyPadding checks a padding record: exactly its four members,
 // epistemic_type producer_claim, a 64-lowercase-hex store_nonce, and a
 // capsule_id that is the JSON-DIGEST of the record without capsule_id.
-func verifyPadding(id string, padding map[string]any) error {
-	for member := range padding {
+func verifyPadding(id string, members map[string]json.RawMessage) error {
+	for member := range members {
 		if !paddingMembers[member] {
 			return fmt.Errorf("%w: padding record carries %q", ErrInvalid, member)
 		}
 	}
-	if padding["epistemic_type"] != "producer_claim" {
+	var epistemic, nonce string
+	if json.Unmarshal(members["epistemic_type"], &epistemic) != nil || epistemic != "producer_claim" {
 		return fmt.Errorf("%w: padding record epistemic_type", ErrInvalid)
 	}
-	if nonce, ok := padding["store_nonce"].(string); !ok || !isHexID(nonce) {
+	if json.Unmarshal(members["store_nonce"], &nonce) != nil || !isHexID(nonce) {
 		return fmt.Errorf("%w: padding record store_nonce", ErrInvalid)
 	}
-	body := make(map[string]any, len(padding))
-	for member, value := range padding {
-		if member != "capsule_id" {
-			body[member] = value
-		}
-	}
+	var capsuleID *string
+	body := json.RawMessage(fmt.Sprintf(`{"epistemic_type":%q,"record_type":%q,"store_nonce":%q}`, epistemic, PaddingRecordType, nonce))
 	computed, err := emit.DigestJSON(body)
-	if err != nil || padding["capsule_id"] != id || computed != id {
+	if err != nil || json.Unmarshal(members["capsule_id"], &capsuleID) != nil || capsuleID == nil || *capsuleID != id || computed != id {
 		return fmt.Errorf("%w: padding record capsule id", ErrInvalid)
 	}
 	return nil
+}
+
+// memberAt reads an exact-case nested JSON member from encoded bytes.
+func memberAt(encoded json.RawMessage, keys ...string) (json.RawMessage, bool) {
+	for _, key := range keys {
+		var object map[string]json.RawMessage
+		if json.Unmarshal(encoded, &object) != nil {
+			return nil, false
+		}
+		var present bool
+		if encoded, present = object[key]; !present {
+			return nil, false
+		}
+	}
+	return encoded, true
 }
 
 // commitmentAt is the commitment mark of an agent input or output digest in the
@@ -381,17 +393,9 @@ func verifyPadding(id string, padding map[string]any) error {
 // reader knows. Member names are read exactly, through maps.
 func commitmentAt(encoded json.RawMessage, field DigestField) string {
 	name := map[DigestField]string{PayloadDigest: "agent_input_commitment", AgentOutputDigest: "agent_output_commitment"}[field]
-	member := encoded
-	for _, key := range []string{"model_attestation", "compute_attestation", name} {
-		var object map[string]json.RawMessage
-		if json.Unmarshal(member, &object) != nil {
-			return ""
-		}
-		value, present := object[key]
-		if !present {
-			return ""
-		}
-		member = value
+	member, ok := memberAt(encoded, "model_attestation", "compute_attestation", name)
+	if !ok {
+		return ""
 	}
 	var mark string
 	if json.Unmarshal(member, &mark) == nil && mark != "" {
@@ -412,36 +416,27 @@ func isSaltedPair(content []byte) bool {
 	return ok && hasValue && saltPattern.MatchString(salt)
 }
 
-func digestAt(capsule map[string]any, field DigestField) (string, error) {
-	var leafMap map[string]any
-	var leafKey string
-	switch field {
-	case PayloadDigest:
-		ma, _ := capsule["model_attestation"].(map[string]any)
-		leafMap, _ = ma["compute_attestation"].(map[string]any)
-		leafKey = "agent_input_digest"
-	case AgentOutputDigest:
-		ma, _ := capsule["model_attestation"].(map[string]any)
-		leafMap, _ = ma["compute_attestation"].(map[string]any)
-		leafKey = "agent_output_digest"
-	case EffectRequestDigest:
-		leafMap, _ = capsule["effect"].(map[string]any)
-		leafKey = "request_digest"
-	case EffectResponseDigest:
-		leafMap, _ = capsule["effect"].(map[string]any)
-		leafKey = "response_digest"
-	default:
+var digestPaths = map[DigestField][]string{
+	PayloadDigest:        {"model_attestation", "compute_attestation", "agent_input_digest"},
+	AgentOutputDigest:    {"model_attestation", "compute_attestation", "agent_output_digest"},
+	EffectRequestDigest:  {"effect", "request_digest"},
+	EffectResponseDigest: {"effect", "response_digest"},
+}
+
+func digestAt(encoded json.RawMessage, field DigestField) (string, error) {
+	path, ok := digestPaths[field]
+	if !ok {
 		return "", fmt.Errorf("%w: unsupported digest field %s", ErrInvalid, field)
 	}
-	value, exists := leafMap[leafKey]
+	raw, exists := memberAt(encoded, path...)
 	if !exists {
 		return "", fmt.Errorf("%w: missing %s", ErrInvalid, field)
 	}
-	digest, ok := value.(string)
-	if !ok || !isHexID(digest) {
+	var digest *string
+	if json.Unmarshal(raw, &digest) != nil || digest == nil || !isHexID(*digest) {
 		return "", fmt.Errorf("%w: malformed %s", ErrInvalid, field)
 	}
-	return digest, nil
+	return *digest, nil
 }
 
 func rawDigest(data []byte) string {

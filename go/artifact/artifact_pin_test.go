@@ -81,85 +81,84 @@ func TestArtifactPinVerifyRecordAndPaddingAndNesting(t *testing.T) {
 		padID, err := emit.DigestJSON(padBody)
 		require.NoError(t, err)
 		padRaw := []byte(fmt.Sprintf(`{"capsule_id":%q,"record_type":"padding","epistemic_type":"producer_claim","store_nonce":%q}`, padID, nonce))
-		dec, err := verifyCapsuleBytes(Record{CapsuleID: padID, Capsule: padRaw})
+		err = verifyCapsuleBytes(Record{CapsuleID: padID, Capsule: padRaw})
 		require.NoError(t, err)
-		assert.Equal(t, PaddingRecordType, dec["record_type"])
 
 		// 1. Duplicate member -> refused by DecodePayload.
 		dupPad := bytes.Replace(padRaw, []byte(`"record_type":"padding"`), []byte(`"record_type":"padding","record_type":"padding"`), 1)
-		_, err = verifyCapsuleBytes(Record{CapsuleID: padID, Capsule: dupPad})
+		err = verifyCapsuleBytes(Record{CapsuleID: padID, Capsule: dupPad})
 		require.ErrorIs(t, err, ErrInvalid)
 		assert.Equal(t, `invalid artifact record: capsule verification: decode capsule payload: duplicate object key "record_type"`, err.Error())
 
 		// 2. Case-different member ("Epistemic_Type") -> refused as unknown member in padding record.
 		casePad := bytes.Replace(padRaw, []byte(`"epistemic_type":`), []byte(`"Epistemic_Type":`), 1)
-		_, err = verifyCapsuleBytes(Record{CapsuleID: padID, Capsule: casePad})
+		err = verifyCapsuleBytes(Record{CapsuleID: padID, Capsule: casePad})
 		require.ErrorIs(t, err, ErrInvalid)
 		assert.Equal(t, `invalid artifact record: padding record carries "Epistemic_Type"`, err.Error())
 
 		// 3. Number / null where string expected (store_nonce).
 		numNonce := bytes.Replace(padRaw, []byte(`"`+nonce+`"`), []byte(`123`), 1)
-		_, err = verifyCapsuleBytes(Record{CapsuleID: padID, Capsule: numNonce})
+		err = verifyCapsuleBytes(Record{CapsuleID: padID, Capsule: numNonce})
 		require.ErrorIs(t, err, ErrInvalid)
 		assert.Equal(t, "invalid artifact record: padding record store_nonce", err.Error())
 
 		nullNonce := bytes.Replace(padRaw, []byte(`"`+nonce+`"`), []byte(`null`), 1)
-		_, err = verifyCapsuleBytes(Record{CapsuleID: padID, Capsule: nullNonce})
+		err = verifyCapsuleBytes(Record{CapsuleID: padID, Capsule: nullNonce})
 		require.ErrorIs(t, err, ErrInvalid)
 		assert.Equal(t, "invalid artifact record: padding record store_nonce", err.Error())
 
 		// 4. Unknown member and member named "" in padding record.
 		for _, k := range []string{"extra", ""} {
 			raw := []byte(fmt.Sprintf(`{"capsule_id":%q,"record_type":"padding","epistemic_type":"producer_claim","store_nonce":%q,%q:1}`, padID, nonce, k))
-			_, err = verifyCapsuleBytes(Record{CapsuleID: padID, Capsule: raw})
+			err = verifyCapsuleBytes(Record{CapsuleID: padID, Capsule: raw})
 			require.ErrorIs(t, err, ErrInvalid)
 			assert.Equal(t, fmt.Sprintf("invalid artifact record: padding record carries %q", k), err.Error())
 		}
 
 		// 5. Number > 2^53 and 1e400 in capsule bytes.
 		bigCap := append(bytes.Clone(sealed.Payload[:len(sealed.Payload)-1]), []byte(`,"x":9007199254740993}`)...)
-		_, err = verifyCapsuleBytes(Record{CapsuleID: sealed.CapsuleID, Capsule: bigCap})
+		err = verifyCapsuleBytes(Record{CapsuleID: sealed.CapsuleID, Capsule: bigCap})
 		require.ErrorIs(t, err, ErrInvalid)
 		assert.Equal(t, "invalid artifact record: capsule verification: AAC Class 1 verification failed: check=1 severity=error code=unsafe_integer_in_digest_field detail=integer outside the JS-safe range (+/-9007199254740991) at x; large integers MUST be exact decimal strings for cross-impl digest reproducibility (impl guard ahead of -00; see -01 flag)", err.Error())
 
 		hugeCap := append(bytes.Clone(sealed.Payload[:len(sealed.Payload)-1]), []byte(`,"x":1e400}`)...)
-		_, err = verifyCapsuleBytes(Record{CapsuleID: sealed.CapsuleID, Capsule: hugeCap})
+		err = verifyCapsuleBytes(Record{CapsuleID: sealed.CapsuleID, Capsule: hugeCap})
 		require.ErrorIs(t, err, ErrInvalid)
 		assert.Equal(t, "invalid artifact record: capsule verification: AAC Class 1 verification failed: check=1 severity=error code=float_in_digest_field detail=floating-point value at x; §5.1 forbids it", err.Error())
 
 		// 6. Invalid UTF-8 in capsule bytes.
 		badUTF8 := append(bytes.Clone(sealed.Payload[:len(sealed.Payload)-1]), []byte(",\"x\":\"\xff\"}")...)
-		_, err = verifyCapsuleBytes(Record{CapsuleID: sealed.CapsuleID, Capsule: badUTF8})
+		err = verifyCapsuleBytes(Record{CapsuleID: sealed.CapsuleID, Capsule: badUTF8})
 		require.ErrorIs(t, err, ErrInvalid)
 		assert.Equal(t, "invalid artifact record: capsule verification: decode capsule payload: JSON must be UTF-8", err.Error())
 
 		// 7. Two faults at once in padding: unknown member + bad epistemic_type + bad nonce -> unknown member checked first.
 		twoPad := []byte(fmt.Sprintf(`{"capsule_id":%q,"record_type":"padding","epistemic_type":"bad","store_nonce":123,"extra":1}`, padID))
-		_, err = verifyCapsuleBytes(Record{CapsuleID: padID, Capsule: twoPad})
+		err = verifyCapsuleBytes(Record{CapsuleID: padID, Capsule: twoPad})
 		require.ErrorIs(t, err, ErrInvalid)
 		assert.Equal(t, `invalid artifact record: padding record carries "extra"`, err.Error())
 
 		// Bad epistemic_type + bad store_nonce -> epistemic_type checked first.
 		twoPad2 := []byte(fmt.Sprintf(`{"capsule_id":%q,"record_type":"padding","epistemic_type":"bad","store_nonce":123}`, padID))
-		_, err = verifyCapsuleBytes(Record{CapsuleID: padID, Capsule: twoPad2})
+		err = verifyCapsuleBytes(Record{CapsuleID: padID, Capsule: twoPad2})
 		require.ErrorIs(t, err, ErrInvalid)
 		assert.Equal(t, "invalid artifact record: padding record epistemic_type", err.Error())
 
 		// 8. digestAt exact output & error texts (valid, missing, non-string, malformed, unsupported).
 		wantHex := strings.Repeat("b", 64)
-		gotDigest, err := digestAt(map[string]any{"effect": map[string]any{"request_digest": wantHex}}, EffectRequestDigest)
+		gotDigest, err := digestAt(json.RawMessage(fmt.Sprintf(`{"effect":{"request_digest":%q}}`, wantHex)), EffectRequestDigest)
 		require.NoError(t, err)
 		assert.Equal(t, wantHex, gotDigest)
 
-		_, err = digestAt(map[string]any{"effect": map[string]any{"request_digest": 123}}, EffectRequestDigest)
+		_, err = digestAt(json.RawMessage(`{"effect":{"request_digest":123}}`), EffectRequestDigest)
 		require.ErrorIs(t, err, ErrInvalid)
 		assert.Equal(t, "invalid artifact record: malformed effect.request_digest", err.Error())
 
-		_, err = digestAt(map[string]any{}, EffectResponseDigest)
+		_, err = digestAt(json.RawMessage(`{}`), EffectResponseDigest)
 		require.ErrorIs(t, err, ErrInvalid)
 		assert.Equal(t, "invalid artifact record: missing effect.response_digest", err.Error())
 
-		_, err = digestAt(map[string]any{}, DigestField("bogus"))
+		_, err = digestAt(json.RawMessage(`{}`), DigestField("bogus"))
 		require.ErrorIs(t, err, ErrInvalid)
 		assert.Equal(t, "invalid artifact record: unsupported digest field bogus", err.Error())
 	})
@@ -170,7 +169,7 @@ func TestArtifactPinVerifyRecordAndPaddingAndNesting(t *testing.T) {
 		deepVal := strings.Repeat(`{"`+key+`":`, depth) + `"v"` + strings.Repeat(`}`, depth)
 		deepCap := append(bytes.Clone(sealed.Payload[:len(sealed.Payload)-1]), []byte(`,"x_deep":`+deepVal+`}`)...)
 		allocVerify := artifactMeasureAlloc(func() {
-			_, _ = verifyCapsuleBytes(Record{CapsuleID: sealed.CapsuleID, Capsule: deepCap})
+			_ = verifyCapsuleBytes(Record{CapsuleID: sealed.CapsuleID, Capsule: deepCap})
 		})
 		t.Logf("verifyCapsuleBytes depth=%d input=%dB alloc=%dB ratio=%.1fx", depth, len(deepCap), allocVerify, float64(allocVerify)/float64(len(deepCap)))
 		assert.Less(t, allocVerify, 100*uint64(len(deepCap)), "verifyCapsuleBytes must stay under 100x input size")

@@ -3,6 +3,7 @@
 package artifact
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -17,32 +18,32 @@ func TestDigestAtAllFieldsAndErrors(t *testing.T) {
 
 	for _, tc := range []struct {
 		name    string
-		capsule map[string]any
+		capsule json.RawMessage
 		field   DigestField
 		want    string
 		wantErr string
 	}{
 		{
 			name:    "payload_present",
-			capsule: map[string]any{"model_attestation": map[string]any{"compute_attestation": map[string]any{"agent_input_digest": valid}}},
+			capsule: json.RawMessage(fmt.Sprintf(`{"model_attestation":{"compute_attestation":{"agent_input_digest":%q}}}`, valid)),
 			field:   PayloadDigest,
 			want:    valid,
 		},
 		{
 			name:    "agent_output_present",
-			capsule: map[string]any{"model_attestation": map[string]any{"compute_attestation": map[string]any{"agent_output_digest": valid}}},
+			capsule: json.RawMessage(fmt.Sprintf(`{"model_attestation":{"compute_attestation":{"agent_output_digest":%q}}}`, valid)),
 			field:   AgentOutputDigest,
 			want:    valid,
 		},
 		{
 			name:    "effect_request_present",
-			capsule: map[string]any{"effect": map[string]any{"request_digest": valid}},
+			capsule: json.RawMessage(fmt.Sprintf(`{"effect":{"request_digest":%q}}`, valid)),
 			field:   EffectRequestDigest,
 			want:    valid,
 		},
 		{
 			name:    "effect_response_present",
-			capsule: map[string]any{"effect": map[string]any{"response_digest": valid}},
+			capsule: json.RawMessage(fmt.Sprintf(`{"effect":{"response_digest":%q}}`, valid)),
 			field:   EffectResponseDigest,
 			want:    valid,
 		},
@@ -54,75 +55,87 @@ func TestDigestAtAllFieldsAndErrors(t *testing.T) {
 		},
 		{
 			name:    "missing_top_intermediate",
-			capsule: map[string]any{},
+			capsule: json.RawMessage(`{}`),
 			field:   PayloadDigest,
 			wantErr: fmt.Sprintf("missing %s", PayloadDigest),
 		},
 		{
 			name:    "null_top_intermediate",
-			capsule: map[string]any{"model_attestation": nil},
+			capsule: json.RawMessage(`{"model_attestation":null}`),
 			field:   AgentOutputDigest,
 			wantErr: fmt.Sprintf("missing %s", AgentOutputDigest),
 		},
 		{
 			name:    "non_object_top_intermediate",
-			capsule: map[string]any{"effect": "nope"},
+			capsule: json.RawMessage(`{"effect":"nope"}`),
 			field:   EffectRequestDigest,
 			wantErr: fmt.Sprintf("missing %s", EffectRequestDigest),
 		},
 		{
 			name:    "missing_nested_intermediate",
-			capsule: map[string]any{"model_attestation": map[string]any{}},
+			capsule: json.RawMessage(`{"model_attestation":{}}`),
 			field:   PayloadDigest,
 			wantErr: fmt.Sprintf("missing %s", PayloadDigest),
 		},
 		{
 			name:    "null_nested_intermediate",
-			capsule: map[string]any{"model_attestation": map[string]any{"compute_attestation": nil}},
+			capsule: json.RawMessage(`{"model_attestation":{"compute_attestation":null}}`),
 			field:   AgentOutputDigest,
 			wantErr: fmt.Sprintf("missing %s", AgentOutputDigest),
 		},
 		{
 			name:    "missing_leaf",
-			capsule: map[string]any{"effect": map[string]any{}},
+			capsule: json.RawMessage(`{"effect":{}}`),
 			field:   EffectResponseDigest,
 			wantErr: fmt.Sprintf("missing %s", EffectResponseDigest),
 		},
 		{
 			name:    "missing_leaf_model",
-			capsule: map[string]any{"model_attestation": map[string]any{"compute_attestation": map[string]any{}}},
+			capsule: json.RawMessage(`{"model_attestation":{"compute_attestation":{}}}`),
 			field:   PayloadDigest,
 			wantErr: fmt.Sprintf("missing %s", PayloadDigest),
 		},
 		{
 			name:    "null_leaf_effect",
-			capsule: map[string]any{"effect": map[string]any{"request_digest": nil}},
+			capsule: json.RawMessage(`{"effect":{"request_digest":null}}`),
 			field:   EffectRequestDigest,
 			wantErr: fmt.Sprintf("malformed %s", EffectRequestDigest),
 		},
 		{
 			name:    "null_leaf_model",
-			capsule: map[string]any{"model_attestation": map[string]any{"compute_attestation": map[string]any{"agent_input_digest": nil}}},
+			capsule: json.RawMessage(`{"model_attestation":{"compute_attestation":{"agent_input_digest":null}}}`),
 			field:   PayloadDigest,
 			wantErr: fmt.Sprintf("malformed %s", PayloadDigest),
 		},
 		{
 			name:    "non_string_leaf",
-			capsule: map[string]any{"effect": map[string]any{"response_digest": 123}},
+			capsule: json.RawMessage(`{"effect":{"response_digest":123}}`),
 			field:   EffectResponseDigest,
 			wantErr: fmt.Sprintf("malformed %s", EffectResponseDigest),
 		},
 		{
 			name:    "invalid_hex_leaf",
-			capsule: map[string]any{"model_attestation": map[string]any{"compute_attestation": map[string]any{"agent_output_digest": strings.Repeat("A", 64)}}},
+			capsule: json.RawMessage(fmt.Sprintf(`{"model_attestation":{"compute_attestation":{"agent_output_digest":%q}}}`, strings.Repeat("A", 64))),
 			field:   AgentOutputDigest,
 			wantErr: fmt.Sprintf("malformed %s", AgentOutputDigest),
 		},
 		{
 			name:    "unsupported_field",
-			capsule: map[string]any{},
+			capsule: json.RawMessage(`{}`),
 			field:   DigestField("effect.other"),
 			wantErr: "unsupported digest field effect.other",
+		},
+		{
+			name:    "wrong_case_top_intermediate",
+			capsule: json.RawMessage(fmt.Sprintf(`{"Effect":{"request_digest":%q}}`, valid)),
+			field:   EffectRequestDigest,
+			wantErr: fmt.Sprintf("missing %s", EffectRequestDigest),
+		},
+		{
+			name:    "wrong_case_leaf",
+			capsule: json.RawMessage(fmt.Sprintf(`{"effect":{"Request_Digest":%q}}`, valid)),
+			field:   EffectRequestDigest,
+			wantErr: fmt.Sprintf("missing %s", EffectRequestDigest),
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -152,8 +165,7 @@ func TestVerifyCapsuleBytesDecodeAndPadding(t *testing.T) {
 			require.Error(t, verifyErr)
 			want := fmt.Errorf("%w: capsule verification: %v", ErrInvalid, verifyErr)
 
-			decoded, err := verifyCapsuleBytes(Record{CapsuleID: strings.Repeat("0", 64), Capsule: tc.raw})
-			assert.Nil(t, decoded)
+			err := verifyCapsuleBytes(Record{CapsuleID: strings.Repeat("0", 64), Capsule: tc.raw})
 			require.ErrorIs(t, err, ErrInvalid)
 			assert.Equal(t, want.Error(), err.Error())
 		})
@@ -169,14 +181,111 @@ func TestVerifyCapsuleBytesDecodeAndPadding(t *testing.T) {
 	require.NoError(t, err)
 	raw := []byte(fmt.Sprintf(`{"capsule_id":%q,"record_type":"padding","epistemic_type":"producer_claim","store_nonce":%q}`, id, nonce))
 
-	decoded, err := verifyCapsuleBytes(Record{CapsuleID: id, Capsule: raw})
-	require.NoError(t, err)
-	assert.Equal(t, PaddingRecordType, decoded["record_type"])
+	require.NoError(t, verifyCapsuleBytes(Record{CapsuleID: id, Capsule: raw}))
 
 	// An unsigned_capsule record carrying record_type=padding must not take the
 	// padding branch; it falls through to emit.VerifyCapsule.
-	decoded, err = verifyCapsuleBytes(Record{CapsuleID: id, Class: ClassUnsignedCapsule, Capsule: raw})
-	assert.Nil(t, decoded)
+	err = verifyCapsuleBytes(Record{CapsuleID: id, Class: ClassUnsignedCapsule, Capsule: raw})
 	require.ErrorIs(t, err, ErrInvalid)
 	assert.Contains(t, err.Error(), "capsule verification:")
+
+	// Padding refusal edge cases: exact error text and precedence across missing,
+	// null, wrong-type, duplicate record_type, trailing data, and invalid UTF-8.
+	for _, tc := range []struct {
+		name      string
+		capsuleID string
+		raw       []byte
+		wantErr   string
+	}{
+		{
+			name:      "epistemic_type_missing",
+			capsuleID: id,
+			raw:       []byte(fmt.Sprintf(`{"capsule_id":%q,"record_type":"padding","store_nonce":%q}`, id, nonce)),
+			wantErr:   "invalid artifact record: padding record epistemic_type",
+		},
+		{
+			name:      "epistemic_type_null",
+			capsuleID: id,
+			raw:       []byte(fmt.Sprintf(`{"capsule_id":%q,"record_type":"padding","epistemic_type":null,"store_nonce":%q}`, id, nonce)),
+			wantErr:   "invalid artifact record: padding record epistemic_type",
+		},
+		{
+			name:      "epistemic_type_number",
+			capsuleID: id,
+			raw:       []byte(fmt.Sprintf(`{"capsule_id":%q,"record_type":"padding","epistemic_type":123,"store_nonce":%q}`, id, nonce)),
+			wantErr:   "invalid artifact record: padding record epistemic_type",
+		},
+		{
+			name:      "store_nonce_uppercase_hex",
+			capsuleID: id,
+			raw:       []byte(fmt.Sprintf(`{"capsule_id":%q,"record_type":"padding","epistemic_type":"producer_claim","store_nonce":%q}`, id, strings.Repeat("B", 64))),
+			wantErr:   "invalid artifact record: padding record store_nonce",
+		},
+		{
+			name:      "capsule_id_missing",
+			capsuleID: id,
+			raw:       []byte(fmt.Sprintf(`{"record_type":"padding","epistemic_type":"producer_claim","store_nonce":%q}`, nonce)),
+			wantErr:   "invalid artifact record: padding record capsule id",
+		},
+		{
+			name:      "capsule_id_null",
+			capsuleID: id,
+			raw:       []byte(fmt.Sprintf(`{"capsule_id":null,"record_type":"padding","epistemic_type":"producer_claim","store_nonce":%q}`, nonce)),
+			wantErr:   "invalid artifact record: padding record capsule id",
+		},
+		{
+			name:      "capsule_id_null_against_empty_id",
+			capsuleID: "",
+			raw:       []byte(fmt.Sprintf(`{"capsule_id":null,"record_type":"padding","epistemic_type":"producer_claim","store_nonce":%q}`, nonce)),
+			wantErr:   "invalid artifact record: padding record capsule id",
+		},
+		{
+			name:      "capsule_id_number",
+			capsuleID: id,
+			raw:       []byte(fmt.Sprintf(`{"capsule_id":123,"record_type":"padding","epistemic_type":"producer_claim","store_nonce":%q}`, nonce)),
+			wantErr:   "invalid artifact record: padding record capsule id",
+		},
+		{
+			name:      "capsule_id_mismatch",
+			capsuleID: strings.Repeat("c", 64),
+			raw:       raw,
+			wantErr:   "invalid artifact record: padding record capsule id",
+		},
+		{
+			name:      "duplicate_record_type_padding_first",
+			capsuleID: id,
+			raw:       []byte(fmt.Sprintf(`{"capsule_id":%q,"record_type":"padding","record_type":"other","epistemic_type":"producer_claim","store_nonce":%q}`, id, nonce)),
+			wantErr:   `invalid artifact record: capsule verification: decode capsule payload: duplicate object key "record_type"`,
+		},
+		{
+			name:      "duplicate_record_type_padding_second",
+			capsuleID: id,
+			raw:       []byte(fmt.Sprintf(`{"capsule_id":%q,"record_type":"other","record_type":"padding","epistemic_type":"producer_claim","store_nonce":%q}`, id, nonce)),
+			wantErr:   `invalid artifact record: capsule verification: decode capsule payload: duplicate object key "record_type"`,
+		},
+		{
+			name:      "padding_invalid_utf8",
+			capsuleID: id,
+			raw:       []byte(fmt.Sprintf("{\"capsule_id\":%q,\"record_type\":\"padding\",\"epistemic_type\":\"producer_claim\",\"store_nonce\":\"\xff\"}", id)),
+			wantErr:   "invalid artifact record: capsule verification: decode capsule payload: JSON must be UTF-8",
+		},
+		{
+			name:      "padding_trailing_data",
+			capsuleID: id,
+			raw:       append(append([]byte{}, raw...), []byte(" {}")...),
+			wantErr:   "invalid artifact record: capsule verification: decode capsule payload: trailing JSON value",
+		},
+		{
+			name:      "wrong_case_record_type",
+			capsuleID: id,
+			raw:       []byte(fmt.Sprintf(`{"capsule_id":%q,"Record_Type":"padding","epistemic_type":"producer_claim","store_nonce":%q}`, id, nonce)),
+			wantErr:   `invalid artifact record: capsule verification: unsupported Capsule profile: only AAC format 4 with canonicalization_id "jcs" is supported`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := verifyCapsuleBytes(Record{CapsuleID: tc.capsuleID, Capsule: tc.raw})
+			require.ErrorIs(t, err, ErrInvalid)
+			assert.Equal(t, tc.wantErr, err.Error())
+		})
+	}
 }
