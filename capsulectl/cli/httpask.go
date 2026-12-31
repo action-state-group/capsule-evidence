@@ -315,7 +315,7 @@ func topLevelReplyMarkers(body []byte) (envelope, refusal, ok bool) {
 // fillReply finishes a report from a classified exchange and writes the reply
 // bytes to output (create-only: the file is never one that already exists, so a
 // reply cannot overwrite the request).
-func fillReply(rep *httpAskReport, ex httpExchange, media, output string) error {
+func fillReply(rep *httpAskReport, ex httpExchange, media, output string, unsigned bool) error {
 	// Only a response in the reply position is held to the recorder's size: a
 	// proxy's large 403 page is still just not a reply.
 	if errors.Is(ex.err, errReplyTooLarge) && ex.status == http.StatusOK && ex.contentType == media {
@@ -324,6 +324,9 @@ func fillReply(rep *httpAskReport, ex httpExchange, media, output string) error 
 	rep.HTTPStatus, rep.ContentType = ex.status, ex.contentType
 	rep.Status, rep.Outcome, rep.Why = classifyHTTPReply(ex, media)
 	if rep.Status == httpPending {
+		if unsigned && needsSignatureHint(ex.status) {
+			rep.Notes = append(rep.Notes, signatureHint(ex.status))
+		}
 		return nil
 	}
 	rep.ReplyDigest = requestDigest(ex.body)
@@ -754,11 +757,8 @@ func httpPollCommand(ops httpOps) *cobra.Command {
 			}
 			return finishHTTP(c, rep)
 		}
-		if err := fillReply(rep, ex, media, output); err != nil {
+		if err := fillReply(rep, ex, media, output, signer == nil); err != nil {
 			return err
-		}
-		if signer == nil && needsSignatureHint(ex.status) {
-			rep.Notes = append(rep.Notes, signatureHint(ex.status))
 		}
 		return finishHTTP(c, rep)
 	}}
@@ -891,7 +891,7 @@ func pollWait(ctx context.Context, rep *httpAskReport, location, media, output s
 		case ex.err == nil && ex.status == http.StatusNoContent:
 			rep.Status, rep.HTTPStatus, rep.Why = httpPending, ex.status, "HTTP 204: still pending"
 		case ex.err == nil && ex.status == http.StatusOK:
-			if err := fillReply(rep, ex, media, output); err != nil {
+			if err := fillReply(rep, ex, media, output, signer == nil); err != nil {
 				return err
 			}
 		case ex.err != nil && ex.status == 0 && ctx.Err() == nil && !final:
@@ -903,11 +903,8 @@ func pollWait(ctx context.Context, rep *httpAskReport, location, media, output s
 			// Any other status ends this run: it is not a reply, and polling
 			// a 401 or a 404 again changes nothing. A transport failure on the
 			// final read, or after an interrupt, ends it too.
-			if err := fillReply(rep, ex, media, output); err != nil {
+			if err := fillReply(rep, ex, media, output, signer == nil); err != nil {
 				return err
-			}
-			if signer == nil && needsSignatureHint(ex.status) {
-				rep.Notes = append(rep.Notes, signatureHint(ex.status))
 			}
 			// A final read the interrupt stopped before it was sent is still due.
 			if !final || (ctx.Err() != nil && ex.status == 0) {

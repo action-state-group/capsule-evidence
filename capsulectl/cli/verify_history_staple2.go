@@ -80,10 +80,7 @@ func card2Checks(row *cardRow, e *evidencerequest.Envelope, statements [][]byte,
 			continue
 		}
 		named = append(named, signed.KeyID)
-		if len(accepted) > 0 && !slices.Contains(accepted, signed.KeyID) {
-			key = statusFail
-			row.Findings = append(row.Findings, fmt.Sprintf("checkpoint_key FAIL: checkpoint %d is signed by %s, not a key you accept", i, signed.KeyID))
-		}
+		checkAcceptedCheckpointKey(row, i, signed.KeyID, accepted, &key)
 	}
 	row.set("checkpoint_key", key, "")
 	finding := evidencerequest.CheckHistoryCard2(decoded, e.Anchor.Digest, named)
