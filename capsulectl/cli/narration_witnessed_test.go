@@ -4,6 +4,9 @@ package cli
 
 import (
 	"encoding/json"
+	"maps"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -29,4 +32,29 @@ func TestVerifyLineSaysAFailedWitnessCheck(t *testing.T) {
 	for _, status := range []string{"verified", "withheld"} {
 		assert.Equal(t, plain, say(`{"verdict":"VALID","extensions":[{"kind":"x-deal-v1","status":"pass","witnessed":{"status":"`+status+`"}}]}`), status)
 	}
+}
+
+// A pinned pack made before the line keeps its own words; only this sentence
+// comes from the built-in pack.
+func TestAnOlderWordingPackStillSaysAFailedWitnessCheck(t *testing.T) {
+	bundle := producedBundle(t, nil)
+	p := ownedProfile(t, "jsonl", "cll")
+	entries := maps.Clone(BuiltinWording().Entries)
+	delete(entries, "say.verify.witness_failed")
+	entries["say.verify.unchanged"] = "Our words."
+	raw, err := json.Marshal(map[string]any{"wording_pack_version": "aac.wording-pack/v0", "id": "org.example.own.wording/v0", "locale": "en", "entries": entries})
+	require.NoError(t, err)
+	pack := filepath.Join(t.TempDir(), "own.json")
+	require.NoError(t, os.WriteFile(pack, raw, 0o600))
+	_, err = invoke(t, "", "profile", "update", "--profile", p.Name, "--wording", pack)
+	require.NoError(t, err)
+	out, err := invoke(t, "", "verify", "--bundle", bundle, "--profile", p.Name)
+	require.NoError(t, err, out)
+	say := decodeResult(t, out)["say"]
+	assert.Equal(t, "Our words.", say)
+	c, _, err := NewCommand().Find([]string{"verify"})
+	require.NoError(t, err)
+	require.NoError(t, c.ParseFlags([]string{"--profile", p.Name}))
+	result := map[string]any{"verdict": "VALID", "extensions": []any{map[string]any{"witnessed": map[string]any{"status": "failed"}}}}
+	assert.Equal(t, "Our words. The witness check failed. The verdict does not depend on it.", VerifyNarration(c, result, nil).Say)
 }

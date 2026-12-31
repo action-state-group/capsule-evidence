@@ -556,7 +556,7 @@ func errorObject(cmd *cobra.Command, err error) *errorResult {
 
 // optionalKeys are core keys a pinned pack may lack: it then says what it said
 // before they were added.
-var optionalKeys = []string{"say.error.cause.refused", "say.error.cause.you_refused", "say.error.cause.check_no_answer", "say.error.refused", "say.verify.store_changed"}
+var optionalKeys = []string{"say.error.cause.refused", "say.error.cause.you_refused", "say.error.cause.check_no_answer", "say.error.refused", "say.verify.store_changed", "say.verify.witness_failed"}
 
 // causeLine is w's sentence for cause.
 func causeLine(w Wording, cause string) string {
