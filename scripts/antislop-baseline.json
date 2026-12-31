@@ -9,10 +9,6 @@
   "noreflect": 1,
   "nountypedmap": 22
  },
- "capsulectl/internal/bundlecore": {
-  "noreflect": 1,
-  "nountypedmap": 30
- },
  "go": {
   "noadhoctypeswitch": 3,
   "noanyreturn": 7,

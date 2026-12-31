@@ -13,7 +13,7 @@ import (
 
 // PageGateWithKeys is PageGateWith with the verifier's own ML-DSA public keys
 // (see AssessBundleWithKeys).
-func PageGateWithKeys(value map[string]interface{}, keys []cosekey.Key, newReader ExtensionReaderFactory) error {
+func PageGateWithKeys(value map[string]interface{}, keys []cosekey.Key, newReader ExtensionReaderFactory) error { //nolint:antislop // backs exported bundlecheck.PageGateWithKeys, cli.PageGate, cli.PageGateWith, and cli.PageGateWithKeys
 	raw, err := json.Marshal(value)
 	if err != nil {
 		return err
@@ -46,7 +46,7 @@ func PageGateWithKeys(value map[string]interface{}, keys []cosekey.Key, newReade
 
 // unmetClaims names each claim of a bundleVerdict result that did not pass,
 // in a stable order, for the refusal message.
-func UnmetClaims(result map[string]any) []string {
+func UnmetClaims(result map[string]any) []string { //nolint:antislop // backs exported bundlecheck.UnmetClaims and cli.UnmetClaims on the open report map
 	var unmet []string
 	for name, v := range result {
 		c, ok := v.(claimOutput)
@@ -75,7 +75,7 @@ func UnmetClaims(result map[string]any) []string {
 // payload, its rows and those whose every citation is a record in the
 // bundle: what the viewer's report page can show. ok is false when the root
 // is not a report/v1 document (another root family, which has no rows).
-func ReportRowsShown(value map[string]interface{}) (shown, total int, ok bool) {
+func ReportRowsShown(value map[string]interface{}) (shown, total int, ok bool) { //nolint:antislop // backs exported bundlecheck.ReportRowsShown and cli.ReportRowsShown on the open bundle object
 	root, _ := value["root"].(string)
 	disclosures, _ := value["disclosures"].(map[string]interface{})
 	members, _ := disclosures[root].(map[string]interface{})
