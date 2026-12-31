@@ -150,6 +150,49 @@ func TestSealOmitsAbsentInputAndRejectsEmptyComposition(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, typedNilPayload, "model_attestation")
 
+	// A typed-nil map is absent (both as Payload and as AgentOutput), while a
+	// non-nil empty map is committed as its empty-object digest.
+	var typedNilMap map[string]any
+	emptyMapDigest, err := DigestJSON(map[string]any{})
+	require.NoError(t, err)
+
+	nilMapBoth, err := Seal(SealInput{
+		Capsule:     validInput(),
+		Payload:     typedNilMap,
+		AgentOutput: typedNilMap,
+		Identity:    identity,
+	})
+	require.NoError(t, err)
+	nilMapBothPayload, err := DecodePayload(nilMapBoth.Payload)
+	require.NoError(t, err)
+	assert.NotContains(t, nilMapBothPayload, "model_attestation")
+
+	nilPayloadEmptyOutput, err := Seal(SealInput{
+		Capsule:     validInput(),
+		Payload:     typedNilMap,
+		AgentOutput: map[string]any{},
+		Identity:    identity,
+	})
+	require.NoError(t, err)
+	nilPayloadEmptyOutputDoc, err := DecodePayload(nilPayloadEmptyOutput.Payload)
+	require.NoError(t, err)
+	computeOutOnly := nilPayloadEmptyOutputDoc["model_attestation"].(map[string]any)["compute_attestation"].(map[string]any)
+	assert.NotContains(t, computeOutOnly, "agent_input_digest")
+	assert.Equal(t, emptyMapDigest, computeOutOnly["agent_output_digest"])
+
+	emptyPayloadNilOutput, err := Seal(SealInput{
+		Capsule:     validInput(),
+		Payload:     map[string]any{},
+		AgentOutput: typedNilMap,
+		Identity:    identity,
+	})
+	require.NoError(t, err)
+	emptyPayloadNilOutputDoc, err := DecodePayload(emptyPayloadNilOutput.Payload)
+	require.NoError(t, err)
+	computeInOnly := emptyPayloadNilOutputDoc["model_attestation"].(map[string]any)["compute_attestation"].(map[string]any)
+	assert.Equal(t, emptyMapDigest, computeInOnly["agent_input_digest"])
+	assert.NotContains(t, computeInOnly, "agent_output_digest")
+
 	var typedNilChannel chan string
 	_, err = Seal(SealInput{Capsule: validInput(), Payload: typedNilChannel, Identity: identity})
 	assert.ErrorContains(t, err, "digest agent input")

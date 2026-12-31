@@ -240,6 +240,11 @@ func TestExtensionAndComputeMemberRefusalsExactText(t *testing.T) {
 			extensions: []Extension{{Name: "settlement", Value: json.RawMessage(`{"a":1.5,"a":2}`)}},
 			wantErr:    `extension "settlement": duplicate object key "a"`,
 		},
+		{
+			name:       "unsafe integer inside array",
+			extensions: []Extension{{Name: "settlement", Value: json.RawMessage(`{"items":[1,9007199254740992]}`)}},
+			wantErr:    `integer at $.settlement.items[1] is outside the interoperable range`,
+		},
 	}
 	for _, tc := range extCases {
 		t.Run(tc.name, func(t *testing.T) {
