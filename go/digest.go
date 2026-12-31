@@ -40,7 +40,7 @@ func withFloatRemedy(err error) error {
 
 // marshalDigestValue prepares caller-owned JSON for AAC's number-preserving
 // canonicalizer, shared by standalone digests and opaque reference coordinates.
-func marshalDigestValue(value any) (any, error) {
+func marshalDigestValue(value any) (any, error) { //nolint:antislop // returns strict-decoded JSON values for canonical.JSONDigest (exported DigestJSON) and exported BuiltPayload.Value log_coordinates
 	encoded, err := jsonv2.Marshal(value)
 	if err != nil {
 		return nil, fmt.Errorf("marshal JSON digest input: %w", err)

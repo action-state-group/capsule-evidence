@@ -172,13 +172,13 @@ type Reference struct {
 	DigestAlg       string
 	Digest          string
 	CitationPurpose string
-	LogCoordinates  map[string]any
+	LogCoordinates  map[string]any //nolint:antislop // exported struct field Reference.LogCoordinates carries opaque caller-supplied log coordinate claims
 }
 
 // BuiltPayload is a validated signature-free format-4 Capsule.
 type BuiltPayload struct {
 	CapsuleID string
-	Value     map[string]any
+	Value     map[string]any //nolint:antislop // exported struct field BuiltPayload.Value exposes the decoded Capsule map for AAC canonicalization
 	JSON      []byte
 }
 

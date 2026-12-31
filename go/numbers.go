@@ -46,12 +46,12 @@ const maxSafeInteger = 1<<53 - 1
 // representation: NaN, an infinity, a number that overflows binary64, or an
 // integer outside +/-(2^53-1) (which DigestJSON would reject; the helper does
 // not guess a string for it).
-func CanonicalizeForDigest(value any) (any, error) {
+func CanonicalizeForDigest(value any) (any, error) { //nolint:antislop // exported function CanonicalizeForDigest returns canonicalized arbitrary JSON and Go numeric values
 	return canonicalizeForDigest(value, "")
 }
 
-func canonicalizeForDigest(value any, path string) (any, error) {
-	switch v := value.(type) {
+func canonicalizeForDigest(value any, path string) (any, error) { //nolint:antislop // recursive walker returning arbitrary canonicalized JSON/Go values for exported CanonicalizeForDigest
+	switch v := value.(type) { //nolint:antislop // dispatches arbitrary Go numeric and decoded JSON input types for exported CanonicalizeForDigest
 	case json.Number:
 		return canonicalizeNumber(v, path)
 	case float64:
@@ -132,7 +132,7 @@ func checkSafeUnsigned(v uint64, path string) error {
 // before parsing rather than laundered into a valid value.
 var jsonNumberToken = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$`)
 
-func canonicalizeNumber(n json.Number, path string) (any, error) {
+func canonicalizeNumber(n json.Number, path string) (any, error) { //nolint:antislop // the digest form of a JSON number is a string for a float and a json.Number for an integer
 	token := string(n)
 	if !jsonNumberToken.MatchString(token) {
 		return nil, fmt.Errorf("number %q is not a JSON number%s", token, fieldHint(path))

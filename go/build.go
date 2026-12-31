@@ -127,7 +127,7 @@ func Build(input Input) (BuiltPayload, error) {
 	return BuiltPayload{CapsuleID: capsuleID, Value: payload, JSON: encoded}, nil
 }
 
-func modelAttestationMap(input Input) (map[string]any, error) {
+func modelAttestationMap(input Input) (map[string]any, error) { //nolint:antislop // populates exported BuiltPayload.Value["model_attestation"] and feeds canonical.ComputeCapsuleID
 	result := make(map[string]any)
 	if input.Model != nil {
 		if input.Model.ModelID != "" {
@@ -158,7 +158,7 @@ func modelAttestationMap(input Input) (map[string]any, error) {
 	return result, nil
 }
 
-func computeAttestationMap(attestation *ComputeAttestation, binding *computeAttestation) map[string]any {
+func computeAttestationMap(attestation *ComputeAttestation, binding *computeAttestation) map[string]any { //nolint:antislop // populates exported BuiltPayload.Value["model_attestation"]["compute_attestation"] with open ComputeMembers
 	result := make(map[string]any)
 	if attestation != nil {
 		if attestation.AgentInputDigest != "" {
@@ -195,7 +195,7 @@ func computeAttestationMap(attestation *ComputeAttestation, binding *computeAtte
 // shape §5.3(bis) defines: mode plus whichever companion fields are set.
 // Field presence, not zero-value coercion, is what validateProvenanceMode
 // already enforced by the time Build reaches this call.
-func provenanceModeMap(mode ProvenanceMode) map[string]any {
+func provenanceModeMap(mode ProvenanceMode) map[string]any { //nolint:antislop // populates exported BuiltPayload.Value["provenance_mode"] and feeds canonical.ComputeCapsuleID
 	result := map[string]any{"mode": string(mode.Mode)}
 	if mode.SourceRef != nil {
 		result["source_ref"] = digestReferenceMap(digestReference{
@@ -219,7 +219,7 @@ func provenanceModeMap(mode ProvenanceMode) map[string]any {
 	return result
 }
 
-func digestReferenceMap(reference digestReference) map[string]any {
+func digestReferenceMap(reference digestReference) map[string]any { //nolint:antislop // populates reference objects inside exported BuiltPayload.Value (references, source_ref, carried_artifact, composed_members)
 	result := map[string]any{
 		"type":       reference.Type,
 		"digest_alg": reference.DigestAlg,
@@ -474,7 +474,7 @@ func validatePayloadText(value any, path string) error {
 }
 
 func findInvalidPayloadUTF8(value any) (string, []string) {
-	switch typed := value.(type) {
+	switch typed := value.(type) { //nolint:antislop // walks open JSON values in payload (including Extensions, ComputeMembers, and LogCoordinates) to reject invalid UTF-8
 	case string:
 		if !utf8.ValidString(typed) {
 			return "text", nil
@@ -498,7 +498,7 @@ func findInvalidPayloadUTF8(value any) (string, []string) {
 	return "", nil
 }
 
-func dispositionMap(disposition Disposition) map[string]any {
+func dispositionMap(disposition Disposition) map[string]any { //nolint:antislop // populates exported BuiltPayload.Value["disposition"] and feeds canonical.ComputeCapsuleID
 	result := map[string]any{
 		"decision":       string(disposition.Decision),
 		"approver":       string(disposition.Approver),
@@ -513,7 +513,7 @@ func dispositionMap(disposition Disposition) map[string]any {
 	return result
 }
 
-func effectMap(effect Effect) map[string]any {
+func effectMap(effect Effect) map[string]any { //nolint:antislop // populates exported BuiltPayload.Value["effect"] and feeds canonical.ComputeCapsuleID
 	result := map[string]any{
 		"type":   effect.Type,
 		"status": string(effect.Status),
@@ -536,7 +536,7 @@ func effectMap(effect Effect) map[string]any {
 	return result
 }
 
-func assuranceMap(effect *Effect, chain *Chain) map[string]any {
+func assuranceMap(effect *Effect, chain *Chain) map[string]any { //nolint:antislop // populates exported BuiltPayload.Value["assurance"] and feeds canonical.ComputeCapsuleID
 	effectMode := EffectModeNotApplicable
 	if effect != nil && effect.Status != EffectPlanned {
 		effectMode = EffectModeDispatchedUnconfirmed
@@ -557,7 +557,7 @@ func assuranceMap(effect *Effect, chain *Chain) map[string]any {
 
 // DecodePayload decodes payload bytes with json.Number preservation and JCS
 // negative-zero normalization.
-func DecodePayload(payload []byte) (map[string]any, error) {
+func DecodePayload(payload []byte) (map[string]any, error) { //nolint:antislop // exported function DecodePayload decodes an open Capsule JSON object into map[string]any for AAC verification
 	decoded, err := decodeStrictJSON(payload)
 	if err != nil {
 		return nil, fmt.Errorf("decode capsule payload: %w", err)
@@ -569,7 +569,7 @@ func DecodePayload(payload []byte) (map[string]any, error) {
 	return result, nil
 }
 
-func decodeStrictJSON(payload []byte) (any, error) {
+func decodeStrictJSON(payload []byte) (any, error) { //nolint:antislop // decodes arbitrary strict JSON values for exported DecodePayload, DigestJSON, and BuiltPayload.Value
 	if !utf8.Valid(payload) {
 		return nil, fmt.Errorf("JSON must be UTF-8")
 	}
@@ -594,7 +594,7 @@ func decodeStrictJSON(payload []byte) (any, error) {
 	return decoded, nil
 }
 
-func decodeJSONValue(decoder *jsontext.Decoder, depth int) (any, error) {
+func decodeJSONValue(decoder *jsontext.Decoder, depth int) (any, error) { //nolint:antislop // recursive JSON token decoder returning the plain Go value tree for exported DecodePayload, canonical.JCS, and BuiltPayload.Value
 	if depth > maxJSONDepth {
 		return nil, fmt.Errorf("JSON exceeds maximum depth of %d", maxJSONDepth)
 	}

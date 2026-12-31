@@ -9,12 +9,6 @@
   "noreflect": 1,
   "nountypedmap": 22
  },
- "go": {
-  "noadhoctypeswitch": 3,
-  "noanyreturn": 7,
-  "noreflect": 1,
-  "nountypedmap": 10
- },
  "go/artifact": {
   "nountypedmap": 3
  },
