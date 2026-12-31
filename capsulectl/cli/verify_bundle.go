@@ -4,11 +4,13 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -18,6 +20,7 @@ import (
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
+	evidencestore "github.com/action-state-group/capsule-evidence/go/store"
 	"github.com/action-state-group/checkpointed-local-log/go/mmr"
 	"github.com/spf13/cobra"
 	"golang.org/x/net/html"
@@ -45,7 +48,7 @@ var ErrBundleInvalid = bundlecore.ErrBundleInvalid
 // no profile unless one is named for its ML-DSA keys. Exit 0 when every claim passes, 3 (ErrPartial) when nothing failed
 // but something is not shown, 1 (ErrBundleInvalid) when a claim failed.
 func verifyBundleFile(c *cobra.Command, path string) error {
-	return VerifyBundleFileWith(c, path, nil)
+	return checkBundleFile(c, path, nil, true)
 }
 
 // VerifyBundleFileWith is verifyBundleFile with an optional factory of readers
@@ -54,6 +57,13 @@ func verifyBundleFile(c *cobra.Command, path string) error {
 // The core's verb passes nil. The ML-DSA keys are c's --trusted-cose-key
 // values and the trusted_cose_keys of the profile c selects, added together.
 func VerifyBundleFileWith(c *cobra.Command, path string, newReader ExtensionReaderFactory) error {
+	return checkBundleFile(c, path, newReader, false)
+}
+
+// checkBundleFile is VerifyBundleFileWith. wholeFile is the core's own verb,
+// which answers for the parts it does not read; a plugin's verb never does, so
+// no plugin is run from inside one.
+func checkBundleFile(c *cobra.Command, path string, newReader ExtensionReaderFactory, wholeFile bool) error {
 	var directory *witness.Directory
 	if directoryPath, _ := c.Flags().GetString("witness-directory"); directoryPath != "" {
 		rows, err := LoadWitnessDirectory(directoryPath)
@@ -90,8 +100,63 @@ func VerifyBundleFileWith(c *cobra.Command, path string, newReader ExtensionRead
 	if env.ReaderError != nil {
 		return env.ReaderError
 	}
+	// Only a pass is answered for: a failed or incomplete check stands as the
+	// core's, so nothing a plugin says can turn it into a pass.
+	var partly *checkedInPart
+	var short bool
+	if wholeFile && verdict == "VALID" && !env.NoHistory {
+		// The decoded bundle, so a duplicate or escaped member is read as the
+		// check above read it.
+		decoded, err := json.Marshal(value)
+		if err != nil {
+			return err
+		}
+		found, err := typedReport(report)
+		if err != nil {
+			return err
+		}
+		var core map[string]bool
+		core, short = coreChecked(decoded, found)
+		if short {
+			report["verdict"] = "INVALID"
+		}
+		kinds := coverage{core: core}.unchecked(found, found)
+		var next string
+		if plugin := pluginOfAll(kinds); plugin != "" && !short && os.Getenv(forwardedEnv) == "" {
+			plugins, refused := discoverPluginFor(plugin)
+			// A saved yes closes an open plugin folder first, as before any
+			// plugin command; what stops that is said and the core's answer stands.
+			plugins, refused, stopped := healForDispatch(c, plugin, plugins, refused)
+			if i := slices.IndexFunc(plugins, func(info pluginInfo) bool { return info.Name == plugin }); i >= 0 {
+				return forwardVerify(c, plugins[i], path, raw, core, found)
+			}
+			next = "To check them, install the capsulectl-" + plugin + " plugin: capsulectl plugin install ./capsulectl-" + plugin
+			if err := cmp.Or(stopped, refusedPluginError(plugin, refused)); err != nil {
+				next = SafeError(err)
+			}
+		}
+		if short {
+			// The line is the failure's; what else was not read stays listed.
+			delete(report, "not_read")
+			if len(kinds) > 0 {
+				report["not_read"] = partsNotRead(kinds, path)
+			}
+		} else if len(kinds) == 0 {
+			delete(report, "not_read")
+			markPartsChecked(c)
+		} else {
+			report["verdict"], partly = "INCOMPLETE", &checkedInPart{kinds: kinds, next: next}
+			report["not_read"] = partsNotRead(kinds, path)
+		}
+	}
 	if err := Output(c, report); err != nil {
 		return err
+	}
+	if short {
+		return errSubjectShort{Hint(ErrBundleInvalid, evidencestore.ExtensionSubject+": what this file says about its subject does not agree with the records it carries")}
+	}
+	if partly != nil {
+		return partly.answer()
 	}
 	if env.NoHistory {
 		history, _ := report["history"].(map[string]any)

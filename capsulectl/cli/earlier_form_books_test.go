@@ -37,8 +37,8 @@ func TestAnOlderBookIsReadAndItsBundleStaysValid(t *testing.T) {
 	// A deal file's line keeps the sentence about the checkpoint.
 	value["extensions"] = map[string]any{"x-deal-v1": map[string]any{}}
 	result, err = verifyBundleOutput(t, writeBundle(t, value))
-	require.NoError(t, err)
-	assert.Contains(t, result["say"], "Not checked: 1 part of this file")
+	require.ErrorIs(t, err, ErrPartial)
+	assert.Contains(t, result["say"], "Checked in part: x-deal-v1 not checked.")
 	assert.Contains(t, result["say"], BuiltinWording().Entries["say.verify.earlier_form"])
 	delete(value, "extensions")
 

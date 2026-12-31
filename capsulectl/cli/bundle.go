@@ -87,6 +87,11 @@ func DeclaredProducerKey(bundle map[string]interface{}) (ed25519.PublicKey, bool
 	extensions, _ := bundle["extensions"].(map[string]interface{})
 	block, _ := extensions[ProducerKeyExtensionKind].(map[string]interface{})
 	value, _ := block["public_key"].(string)
+	return producerKeyHex(value)
+}
+
+// producerKeyHex reads a declared key in the one form that is accepted.
+func producerKeyHex(value string) (ed25519.PublicKey, bool) {
 	if len(value) != 2*ed25519.PublicKeySize || !IsLowerHex(value) {
 		return nil, false
 	}

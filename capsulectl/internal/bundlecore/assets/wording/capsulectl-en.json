@@ -75,6 +75,7 @@
     "say.verify.history_answers_no_request": "This card checks out, but it wasn't sent in answer to a request from you, so it isn't accepted as one. To get an answer, send the agent a request.",
     "say.verify.history_checks_not_run": "Nothing failed, but some checks couldn't run: {checks}. Give the keys you hold for this agent to run them.",
     "say.verify.history_not_accepted": "This history wasn't accepted. The findings list the checks that didn't pass.",
+    "say.verify.in_part": "Checked in part: {kinds} not checked.",
     "say.verify.ledger": "Checked: every check capsulectl ran on this ledger passed. Only signed capsules count as verified evidence.",
     "say.verify.no_checkpoint": "Checked: the records match this log's store. This log has no checkpoint, so nothing is locked yet.",
     "say.verify.no_history": "This file shows no history as of {since}.",
@@ -87,6 +88,7 @@
     "say.verify.signer_matched": "Failed: a record in this log is signed by a key this profile does not trust. The record matches this log's store, so nothing shows it was changed.",
     "say.verify.signer_uncompared": "Failed: a record in this log is signed by a key this profile does not trust. Nothing shows the record was changed.",
     "say.verify.store_changed": "This log was changed after it was locked.",
+    "say.verify.subject_short": "What this file says about its subject does not agree with the records it carries. This check fails because of it.",
     "say.verify.unable": "I couldn't check this file here.",
     "say.verify.unchanged": "Checked: unchanged since it was locked.",
     "say.verify.unlisted_key": "Not checked: a record in this log is signed with an ML-DSA key this profile does not list, so its signature was not checked. If you trust the signer, get the key from them, add it to the profile and run this again."
