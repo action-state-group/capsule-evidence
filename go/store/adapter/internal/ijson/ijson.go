@@ -27,7 +27,7 @@ import (
 // encoding/json alone would replace a lone surrogate with U+FFFD and let the
 // last duplicate win, so two readers of the same octets could sign or verify
 // different content.
-func Parse(data []byte) (any, error) {
+func Parse(data []byte) (any, error) { //nolint:antislop // parses any RFC 7493 I-JSON value for jsonschema/v6, canonical, and JCS
 	if !utf8.Valid(data) {
 		return nil, errors.New("not valid UTF-8")
 	}
@@ -46,7 +46,7 @@ func Parse(data []byte) (any, error) {
 	return v, nil
 }
 
-func decodeValue(dec *json.Decoder) (any, error) {
+func decodeValue(dec *json.Decoder) (any, error) { //nolint:antislop // recursive helper for Parse returning any decoded JSON value
 	tok, err := dec.Token()
 	if err != nil {
 		return nil, err
@@ -174,7 +174,7 @@ func JCS(v any) ([]byte, error) {
 }
 
 func writeJCS(b *bytes.Buffer, v any) error {
-	switch t := v.(type) {
+	switch t := v.(type) { //nolint:antislop // serializes any decoded JSON value to RFC 8785 JCS
 	case nil:
 		b.WriteString("null")
 	case bool:
