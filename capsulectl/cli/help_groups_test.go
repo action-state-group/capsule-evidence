@@ -44,7 +44,7 @@ func helpSections(t *testing.T, out string) []helpSection {
 	return sections
 }
 
-var coreRootRecord = []string{"emit", "hook", "import", "publish", "record", "seal"}
+var coreRootRecord = []string{"hook", "import", "publish", "record", "seal"}
 var coreRootAsk = []string{"ask", "commitment", "mailbox", "request", "respond"}
 var coreRootVerify = []string{"verify"}
 var coreRootShow = []string{"bundle", "disclose", "get", "permalink", "show"}

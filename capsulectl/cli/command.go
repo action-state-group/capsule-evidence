@@ -229,6 +229,22 @@ func flagError(c *cobra.Command, err error) error {
 	}
 }
 
+// emitRemovedAfter is the date after which `emit` is removed.
+const emitRemovedAfter = "January 31, 2027"
+
+// deprecatedEmitCommand is `seal` under its old name: out of help, and one
+// line on standard error names the replacement and the date it goes after.
+func deprecatedEmitCommand() *cobra.Command {
+	cmd := sealToFileCommand("emit", "seal-output", "Deprecated: use `capsulectl seal`; will be removed after "+emitRemovedAfter)
+	cmd.Hidden = true
+	run := cmd.RunE
+	cmd.RunE = func(c *cobra.Command, args []string) error {
+		fmt.Fprintf(c.ErrOrStderr(), "capsulectl: `capsulectl emit` is deprecated; use `capsulectl seal --request <file> --output <file>` (`emit` will be removed after %s)\n", emitRemovedAfter)
+		return run(c, args)
+	}
+	return cmd
+}
+
 // sealToFileCommand builds the seal/emit command shape: sign a request, prepare
 // and self-verify the resulting artifact.Record, and write it to a file --
 // never a database. `outputFlag` names the required output-path flag, so
@@ -590,14 +606,9 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 	store.AddCommand(storeVerifyCommand())
 	root.AddCommand(store)
 	root.AddCommand(sealToFileCommand("seal", "output", "Seal to an explicit private artifact file; no database connection"))
-	// `emit` is the v4 verb name for the same operation `seal` already performs
-	// (sign, prepare, self-verify, write an artifact.Record to disk -- no
-	// database). It shares sealToFileCommand's implementation rather than being
-	// rebuilt, and names its output flag `--seal-output` for parity with
-	// `discover`'s flag of the same name. `seal` is left in place, unchanged:
-	// it is already documented (README) and tested, and collapsing it into
-	// `emit` would be a breaking rename this task did not ask for.
-	root.AddCommand(sealToFileCommand("emit", "seal-output", "Emit a Capsule: seal to an explicit artifact file; no database connection"))
+	// `emit` is a deprecated second name for `seal`, with its own output flag.
+	// It still runs and writes the same output until emitRemovedAfter.
+	root.AddCommand(deprecatedEmitCommand())
 	get := &cobra.Command{Use: "get", Short: "Read the artifact SDK record, not the CLL entry", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) (err error) {
 		p, e := Selected(c)
 		if e != nil {

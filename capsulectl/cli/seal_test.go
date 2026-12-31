@@ -134,3 +134,34 @@ func TestSealAndEmitHelpDescribeDecisionID(t *testing.T) {
 		assert.Contains(t, stdout, "refused", verb)
 	}
 }
+
+// `emit` is deprecated for `seal`: it still writes the record and the same
+// output, says so on standard error, and is out of the help.
+func TestEmitIsDeprecatedForSeal(t *testing.T) {
+	_, help, _ := runCapsulectl(t, "help", "all")
+	assert.NotRegexp(t, `(?m)^\s+emit\s`, help)
+	assert.Regexp(t, `(?m)^\s+seal\s`, help)
+
+	code, stdout, stderr := runCapsulectl(t, "emit")
+	assert.NotZero(t, code)
+	assert.NotContains(t, stdout, "deprecated")
+	assert.Contains(t, stderr, "use `capsulectl seal --request <file> --output <file>`")
+	assert.Contains(t, stderr, "will be removed after January 31, 2027")
+
+	// A run that succeeds prints what `seal` prints, and the line once.
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	p, _ := profileFixture(t)
+	require.NoError(t, SaveProfile(p, false))
+	dir := t.TempDir()
+	request := filepath.Join(dir, "request.json")
+	require.NoError(t, os.WriteFile(request, requestFixture(t), 0600))
+	record := filepath.Join(dir, "capsule.json")
+	code, stdout, stderr = runCapsulectl(t, "emit", "--profile", p.Name, "--request", request, "--seal-output", record)
+	require.Zero(t, code, stderr)
+	assert.Equal(t, "capsulectl: `capsulectl emit` is deprecated; use `capsulectl seal --request <file> --output <file>` (`emit` will be removed after January 31, 2027)\n", stderr)
+	require.NoError(t, os.Remove(record))
+	code, sealed, stderr := runCapsulectl(t, "seal", "--profile", p.Name, "--request", request, "--output", record)
+	require.Zero(t, code, stderr)
+	assert.Empty(t, stderr)
+	assert.Equal(t, sealed, stdout)
+}
