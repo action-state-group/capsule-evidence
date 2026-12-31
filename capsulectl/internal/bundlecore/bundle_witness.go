@@ -41,26 +41,18 @@ func NewWitnessReceipt(r witness.ReceiptResult) WitnessReceipt {
 	}
 }
 
-// witnessClaim checks every receipt in checkpoint.witnesses against the
-// signed checkpoint statement (nil when it did not verify), under the keys
-// of directory's row for the receipt's witness. As in AAC's strict check, a
-// pass over a checkpoint in the earlier form says so.
-func witnessClaim(value map[string]interface{}, statement []byte, directory *witness.Directory) (aacbundle.ClaimResult, []WitnessReceipt, []map[string]any) {
-	stated, _ := value["checkpoint"].(map[string]interface{})
-	var signed *witness.SignedCheckpoint
-	var findings []string
-	if statement != nil {
-		// The library's reading, of either claims form; ParseSignedCheckpoint refuses the earlier one.
-		checkpoint, parsed, _ := aacbundle.VerifyCheckpoint(value)
-		signed, findings = parsed, checkpoint.Findings
+func trustedDirectory(directory *witness.Directory) witness.Directory {
+	if directory == nil {
+		return witness.Directory{}
 	}
-	var trusted witness.Directory
-	if directory != nil {
-		trusted = *directory
-	}
-	status, receiptFindings, results := witness.VerifyReceipts(stated["witnesses"], signed, statement, trusted)
+	return *directory
+}
+
+// witnessClaim formats witness.VerifyReceipts' results and, as in AAC's strict
+// check, carries EarlierForm onto a passing claim over an earlier-form checkpoint.
+func witnessClaim(checkpoint aacbundle.ClaimResult, statement []byte, status string, receiptFindings []string, results []witness.ReceiptResult) (aacbundle.ClaimResult, []WitnessReceipt, []map[string]any) {
 	claim := aacbundle.ClaimResult{Status: status, Findings: receiptFindings}
-	if claim.Status == witness.StatusPass && slices.Contains(findings, EarlierForm) {
+	if statement != nil && claim.Status == witness.StatusPass && slices.Contains(checkpoint.Findings, EarlierForm) {
 		claim.Findings = append(slices.Clone(claim.Findings), EarlierForm)
 	}
 	typed := make([]WitnessReceipt, len(results))
@@ -87,13 +79,8 @@ func ReceiptsClaim(entries interface{}, statement []byte, trusted *witness.Direc
 // witness directory, nil when none was given (no witness is trusted). The claim, its findings (malformed
 // entries first) and each receipt's status and reason are AAC's.
 func receiptsClaim(entries interface{}, signed *witness.SignedCheckpoint, statement []byte, trusted *witness.Directory) (aacbundle.ClaimResult, []map[string]any) {
-	var directory witness.Directory
-	if trusted != nil {
-		directory = *trusted
-	}
-	status, findings, results := witness.VerifyReceipts(entries, signed, statement, directory)
-	receipts := receiptEntries(results)
-	return aacbundle.ClaimResult{Status: status, Findings: findings}, receipts
+	status, findings, results := witness.VerifyReceipts(entries, signed, statement, trustedDirectory(trusted))
+	return aacbundle.ClaimResult{Status: status, Findings: findings}, receiptEntries(results)
 }
 
 // registrationTimeText says in words what AAC's checked registration time of
