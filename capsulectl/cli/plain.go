@@ -31,11 +31,22 @@ const (
 // resultCommand is the command whose result is being held.
 var resultCommand atomic.Pointer[cobra.Command]
 
-// plainForms holds the forms plugins and others register (PlainForm).
-var (
-	plainFormsMu sync.RWMutex
-	plainForms   = map[*cobra.Command]func(result []byte) string{}
-)
+// plainFormFlag is the hidden flag that carries a command's registered form
+// (PlainForm). The command itself holds the form, so both are collected
+// together even when the form refers to the command; a map keyed by command
+// would keep every command tree ever built. No command line can name a flag
+// that starts with "=".
+const plainFormFlag = "=plain-form"
+
+// plainFormValue is that flag's value: the form, never set or printed.
+type plainFormValue func(result []byte) string
+
+func (plainFormValue) Set(string) error { return nil }
+func (plainFormValue) String() string   { return "" }
+func (plainFormValue) Type() string     { return "plain-form" }
+
+// plainFormsMu guards registering and reading forms.
+var plainFormsMu sync.Mutex
 
 // PlainForm registers what a person at a terminal reads for cmd's result, in
 // place of the JSON. form gets the result's own fields as one JSON object,
@@ -44,13 +55,22 @@ var (
 func PlainForm(cmd *cobra.Command, form func(result []byte) string) {
 	plainFormsMu.Lock()
 	defer plainFormsMu.Unlock()
-	plainForms[cmd] = form
+	if flag := cmd.Flags().Lookup(plainFormFlag); flag != nil {
+		flag.Value = plainFormValue(form)
+		return
+	}
+	cmd.Flags().AddFlag(&pflag.Flag{Name: plainFormFlag, Hidden: true, Value: plainFormValue(form)})
 }
 
 func registeredForm(cmd *cobra.Command) func(result []byte) string {
-	plainFormsMu.RLock()
-	defer plainFormsMu.RUnlock()
-	return plainForms[cmd]
+	plainFormsMu.Lock()
+	defer plainFormsMu.Unlock()
+	if flag := cmd.Flags().Lookup(plainFormFlag); flag != nil {
+		if form, ok := flag.Value.(plainFormValue); ok {
+			return form
+		}
+	}
+	return nil
 }
 
 func wantsJSON(cmd *cobra.Command) bool {
