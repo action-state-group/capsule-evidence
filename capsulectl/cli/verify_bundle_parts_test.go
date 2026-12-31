@@ -210,7 +210,7 @@ func TestVerifyBundleSaysWhatToDoNext(t *testing.T) {
 	answeringDeal(t, `{"verdict":"VALID","extensions":[{"kind":"x-deal-v1","status":"pass","read_by":"capsulectl-deal"}]}`, 0)
 	code, out, errOut := runCapsulectl(t, "verify", "--bundle", path)
 	require.Equal(t, 11, code, out+errOut)
-	assert.Equal(t, "Checked in part: x-deal-v1 not checked. Update the capsulectl-deal plugin to the one from actionstate 0.53.0 or newer", decodeResult(t, out)["say"])
+	assert.Equal(t, "Checked in part: x-deal-v1 not checked. Update the capsulectl-deal plugin to the one from actionstate 0.54.0 or newer", decodeResult(t, out)["say"])
 }
 
 func contentsChecked(raw []byte, report partReport) map[string]bool {

@@ -78,7 +78,7 @@ func named(kinds []string) []string {
 }
 
 // deliveringRelease is the first release of a plugin that says what it checked.
-var deliveringRelease = map[string]string{dealPlugin: "actionstate 0.53.0"}
+var deliveringRelease = map[string]string{dealPlugin: "actionstate 0.54.0"}
 
 // coreChecked are the kinds of the bundle raw that the core reads itself: the
 // keys it verifies with or that only name a key, a subject statement it could
