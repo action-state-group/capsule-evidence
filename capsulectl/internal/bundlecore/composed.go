@@ -35,14 +35,14 @@ var interopSigRE = regexp.MustCompile(`^[0-9a-f]{128}$`)
 
 // verifyRefusalSignature checks a carried refusal in the profile AAC reads it
 // in (aacbundle.VerifyCarriedRefusal).
-func VerifyRefusalSignature(refusal map[string]interface{}) string {
+func VerifyRefusalSignature(refusal map[string]interface{}) string { //nolint:antislop // matches aacbundle.Options.RefusalSignature on an open carried refusal object
 	return aacbundle.VerifyCarriedRefusal(refusal)
 }
 
 // refusalProfile is the profile a carried refusal is read in, "" for one AAC
 // reads in none of its profiles (a three-member refusal that also carries
 // policy_digest), whose signature stays unverified.
-func RefusalProfile(refusal map[string]interface{}) string {
+func RefusalProfile(refusal map[string]interface{}) string { //nolint:antislop // forwards open carried refusal object to aacbundle.CarriedRefusalProfile
 	return aacbundle.CarriedRefusalProfile(refusal)
 }
 
@@ -55,7 +55,7 @@ const InteropResponseProfile = "evidence-interop-envelope"
 
 // responseProfile is the form a carried response is checked in: one
 // carrying `responder` is an interop envelope.
-func ResponseProfile(response map[string]interface{}) string {
+func ResponseProfile(response map[string]interface{}) string { //nolint:antislop // checks open carried response object for responder before dispatch
 	if _, ok := response["responder"]; ok {
 		return InteropResponseProfile
 	}
@@ -67,7 +67,7 @@ func ResponseProfile(response map[string]interface{}) string {
 // DigestBoundResponseProfile (aacbundle.VerifyDigestBoundArtifactResponse,
 // strict Ed25519). A carried `artifact` or `key_id` is not an interop envelope
 // minus its artifact, so it is invalid.
-func VerifyResponseSignature(response map[string]interface{}) string {
+func VerifyResponseSignature(response map[string]interface{}) string { //nolint:antislop // matches aacbundle.Options.ResponseSignature on an open carried response object
 	if ResponseProfile(response) != InteropResponseProfile {
 		return aacbundle.VerifyDigestBoundArtifactResponse(response)
 	}
@@ -113,7 +113,7 @@ func verifyInteropEnvelope(envelope evidencerequest.Envelope) string {
 
 // interopEnvelope reads a carried interop response as an Envelope with no
 // artifact bytes.
-func InteropEnvelope(response map[string]interface{}) (evidencerequest.Envelope, bool) {
+func InteropEnvelope(response map[string]interface{}) (evidencerequest.Envelope, bool) { //nolint:antislop // clones all members of an open carried response object for evidencerequest.ParseReply
 	withArtifact := make(map[string]interface{}, len(response)+1)
 	for name, member := range response {
 		withArtifact[name] = member
@@ -156,7 +156,7 @@ func interopAnchorBound(envelope evidencerequest.Envelope, encoded string) bool 
 // than its member's observer fails (INVALID), as does an interop response
 // whose anchor.digest is not the member bundle's checkpoint
 // (response_anchor_not_checkpoint).
-func composedOutput(container map[string]interface{}, result *aacbundle.ComposedResult, env *AssessEnv) (map[string]any, []string, int) {
+func composedOutput(container map[string]interface{}, result *aacbundle.ComposedResult, env *AssessEnv) (map[string]any, []string, int) { //nolint:antislop // reads open bundle object and builds entry["composed"] for the report exported bundlecheck.AssessBundleWithKeys and cli.AssessBundleWithKeys return, where callers assert map[string]any
 	out := map[string]any{
 		"status":   result.Status,
 		"findings": nonNilStrings(result.Findings),

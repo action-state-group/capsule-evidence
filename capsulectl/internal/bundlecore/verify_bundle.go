@@ -19,7 +19,7 @@ import (
 // certificate's log_id when stated, must equal the signed statement. A bundle
 // with no checkpoint.cose is not shown ("withheld"). The verified statement's
 // bytes are returned when the claim passes, else nil, for the witness check against it.
-func CheckpointClaim(value map[string]interface{}) (aacbundle.ClaimResult, []byte) {
+func CheckpointClaim(value map[string]interface{}) (aacbundle.ClaimResult, []byte) { //nolint:antislop // wraps aacbundle.VerifyCheckpoint for exported cli.CheckpointClaim
 	claim, _, statement := aacbundle.VerifyCheckpoint(value)
 	return claim, statement
 }
@@ -129,7 +129,7 @@ func onlyEmptyHistoryShortfalls(claims []aacbundle.ClaimResult) bool {
 // draws as refused cases (PageGate); otherwise it equals verdict. It reads
 // served refusals of the top-level composed block only: a composed member's
 // own bundle is assessed for its verdict alone.
-func BundleAssessment(value map[string]interface{}, env *AssessEnv, receiptKindAlone ...*bool) (verdict, pageVerdict string, report map[string]any) {
+func BundleAssessment(value map[string]interface{}, env *AssessEnv, receiptKindAlone ...*bool) (verdict, pageVerdict string, report map[string]any) { //nolint:antislop // backs exported bundlecheck.AssessBundleWithKeys, cli.AssessBundleWithKeys, cli.BundleVerdict, and cli.VerifyBundleFileWith
 	result := aacbundle.VerifyBundleWithOptions(value, env.options())
 	report, verdict, pageVerdict = assessBundle(value, result, env, receiptKindAlone...)
 	// Here, so every caller's report carries it. A report that cannot be
@@ -152,7 +152,7 @@ const (
 	LeafFormatDraft = "draft-mih-zhang-agent-disclosure-bundle-05"
 )
 
-func CoreCheckedAgainstDraft(bundle map[string]interface{}) string {
+func CoreCheckedAgainstDraft(bundle map[string]interface{}) string { //nolint:antislop // reads members of the open bundle object its callers hold
 	extensions, _ := bundle["extensions"].(map[string]interface{})
 	if _, carried := extensions[aacbundle.RecordKeysKind]; carried || len(StatedLeaves(bundle)) != 0 {
 		return LeafFormatDraft
@@ -162,7 +162,7 @@ func CoreCheckedAgainstDraft(bundle map[string]interface{}) string {
 
 // StatedLeaves are the leaf formats a bundle states, of its log and of the
 // parent log. A log whose format is not stated is in the older one.
-func StatedLeaves(bundle map[string]interface{}) (leaves []any) {
+func StatedLeaves(bundle map[string]interface{}) (leaves []any) { //nolint:antislop // reads members of the open bundle object its callers hold
 	certificate, _ := bundle["completeness_certificate"].(map[string]interface{})
 	extensions, _ := bundle["extensions"].(map[string]interface{})
 	witness, _ := extensions["parent-log-witness/v1"].(map[string]interface{})
@@ -198,7 +198,7 @@ func withSelection(selection string, result aacbundle.VerificationResult, strict
 // on their member; their claims are never merged into the containing
 // Bundle's, but a failed member or block fails the verdict, and one with
 // something not shown makes it INCOMPLETE.
-func assessBundle(value map[string]interface{}, result aacbundle.VerificationResult, env *AssessEnv, receiptKindAlone ...*bool) (map[string]any, string, string) {
+func assessBundle(value map[string]interface{}, result aacbundle.VerificationResult, env *AssessEnv, receiptKindAlone ...*bool) (map[string]any, string, string) { //nolint:antislop // assesses open bundle object and builds the report exported bundlecheck.AssessBundleWithKeys, cli.AssessBundleWithKeys, and cli.BundleVerdict return
 	directory := env.Directory
 	strict := aacbundle.VerifyStrict(value, aacbundle.StrictOptions{Options: env.options(), WitnessDirectory: directory})
 	completeness, _ := value["completeness"].(map[string]interface{})
@@ -500,7 +500,7 @@ func nonNilStrings(values []string) []string {
 // parentWitnessReport is a parent-log-witness/v1 result in the report's
 // shape: its status, findings and receipts, and the covered extent when it
 // passed (whole when entries equals of).
-func parentWitnessReport(r aacbundle.ParentWitnessResult) map[string]any {
+func parentWitnessReport(r aacbundle.ParentWitnessResult) map[string]any { //nolint:antislop // builds entry["parent_witness"] for the report exported bundlecheck.AssessBundleWithKeys and cli.AssessBundleWithKeys return, where callers assert map[string]any
 	out := map[string]any{"status": r.Status, "findings": nonNilStrings(r.Findings), "receipts": receiptEntries(r.Receipts)}
 	if r.Extent != nil {
 		out["extent"] = map[string]any{"entries": r.Extent.Entries, "of": r.Extent.Of, "whole": r.Extent.Entries == r.Extent.Of}

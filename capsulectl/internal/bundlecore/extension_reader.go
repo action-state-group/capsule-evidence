@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"reflect"
+	"reflect" //nolint:antislop // deepCopy isolates ExtensionContext fields (open bundle map and aacbundle structs) from ExtensionReader mutations
 	"slices"
 	"strconv"
 
@@ -140,7 +140,7 @@ type ExtensionReaderFactory func() ExtensionReader
 // it reports; every field is read-only for the reader (Value is the caller's
 // own bundle, which the reader must not edit).
 type ExtensionContext struct {
-	Value           map[string]interface{}
+	Value           map[string]interface{} //nolint:antislop // field of exported bundlecheck.ExtensionContext and cli.ExtensionContext holding the open bundle object
 	Result          aacbundle.VerificationResult
 	SignatureStates map[string]string
 	Directory       *witness.Directory
@@ -196,7 +196,7 @@ func (e *AssessEnv) options() aacbundle.Options {
 // noteUnchecked records the signatures of a bundle's records that AAC could
 // not check for want of a key. Composed members may carry one record twice,
 // counted once, or one capsule under two signatures, counted as two.
-func (e *AssessEnv) noteUnchecked(value map[string]interface{}, states map[string]string) {
+func (e *AssessEnv) noteUnchecked(value map[string]interface{}, states map[string]string) { //nolint:antislop // reads members of an open decoded bundle object; []any would be no type
 	records, _ := value["records"].([]interface{})
 	for _, raw := range records {
 		record, _ := raw.(map[string]interface{})
@@ -216,7 +216,7 @@ func (e *AssessEnv) noteUnchecked(value map[string]interface{}, states map[strin
 // verified under an ML-DSA key, by capsule id: the key's source and whether the
 // producer is trusted. It also records, counted as noteUnchecked counts, the
 // signatures that verified only under a key the bundle itself carries.
-func (e *AssessEnv) NoteKeySources(value map[string]interface{}, strict aacbundle.StrictResult) map[string]RecordSigner {
+func (e *AssessEnv) NoteKeySources(value map[string]interface{}, strict aacbundle.StrictResult) map[string]RecordSigner { //nolint:antislop // reads members of the open decoded bundle object assessBundle holds
 	signers := map[string]RecordSigner{}
 	untrusted := map[string]bool{}
 	for _, record := range strict.Records {
@@ -290,7 +290,7 @@ func (e *AssessEnv) fail(format string, args ...any) {
 // members. A record signed with ML-DSA whose key is not among them is not
 // checked. With no keys and a nil factory the verdict and report are
 // BundleVerdict's.
-func AssessBundleWithKeys(value map[string]interface{}, directory *witness.Directory, keys []cosekey.Key, newReader ExtensionReaderFactory) (verdict, pageVerdict string, report map[string]any, err error) {
+func AssessBundleWithKeys(value map[string]interface{}, directory *witness.Directory, keys []cosekey.Key, newReader ExtensionReaderFactory) (verdict, pageVerdict string, report map[string]any, err error) { //nolint:antislop // backs exported bundlecheck.AssessBundleWithKeys, cli.AssessBundle, and cli.AssessBundleWithKeys
 	env := &AssessEnv{Directory: directory, Keys: keys, NewReader: newReader}
 	verdict, pageVerdict, report = BundleAssessment(value, env)
 	return verdict, pageVerdict, report, env.ReaderError
@@ -308,7 +308,7 @@ func readsKind(kind, status string) bool {
 // none) and every reader claim, reported with the reader's name. The context
 // carries copies of what the core reported, so nothing the reader does changes
 // the core's result.
-func applyReader(env *AssessEnv, reader ExtensionReader, ctx *ExtensionContext, listed []aacbundle.ExtensionResult, entries []map[string]any, claims []aacbundle.ClaimResult) ([]map[string]any, []aacbundle.ClaimResult, map[string]any, []map[string]any) {
+func applyReader(env *AssessEnv, reader ExtensionReader, ctx *ExtensionContext, listed []aacbundle.ExtensionResult, entries []map[string]any, claims []aacbundle.ClaimResult) ([]map[string]any, []aacbundle.ClaimResult, map[string]any, []map[string]any) { //nolint:antislop // returns reader_witnesses for the report exported bundlecheck.AssessBundleWithKeys and cli.AssessBundleWithKeys return, where callers assert map[string]any
 	var name string
 	if !env.guard("Name", func() { name = reader.Name() }) {
 		return entries, claims, nil, nil

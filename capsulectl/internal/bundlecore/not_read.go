@@ -44,7 +44,7 @@ var dealReadKinds = []string{DealExtension, "x-deal-report/v0", "x-deal-v1-count
 // NotRead is a report's not_read field: the extensions its line names, for a
 // reader that does not parse the line (capsule-evidence#1395). It reads the
 // report as printed, as the line does.
-func NotRead(report map[string]any, path string) ([]NotReadPart, error) {
+func NotRead(report map[string]any, path string) ([]NotReadPart, error) { //nolint:antislop // reads the open report map built for exported bundlecheck.AssessBundleWithKeys, cli.AssessBundleWithKeys, and cli.BundleVerdict
 	data, err := json.Marshal(report)
 	if err != nil {
 		return nil, err
@@ -69,7 +69,7 @@ func NotRead(report map[string]any, path string) ([]NotReadPart, error) {
 
 // HasUninterpreted reports that the file's own extensions, not a composed
 // member's, list kind as uninterpreted.
-func HasUninterpreted(result map[string]any, kind string) bool {
+func HasUninterpreted(result map[string]any, kind string) bool { //nolint:antislop // reads open report map for NotRead and exported cli.VerifyNarration
 	entries, _ := result["extensions"].([]any)
 	for _, raw := range entries {
 		entry, _ := raw.(map[string]any)
@@ -85,10 +85,10 @@ func HasUninterpreted(result map[string]any, kind string) bool {
 // member bundles of a composed bundle (a valid composition must not hide an
 // unread extension inside a member). Only the report's own extensions and
 // composed members' bundle reports are read, never a producer's body text.
-func UninterpretedKinds(result map[string]any) []string {
+func UninterpretedKinds(result map[string]any) []string { //nolint:antislop // walks open report map for NotRead and exported cli.VerifyNarration
 	var kinds []string
-	var walk func(report map[string]any)
-	walk = func(report map[string]any) {
+	var walk func(report map[string]any) //nolint:antislop // reads members of an open decoded report object; []any would be no type
+	walk = func(report map[string]any) { //nolint:antislop // reads members of an open decoded report object; []any would be no type
 		list, _ := report["extensions"].([]any)
 		for _, raw := range list {
 			entry, _ := raw.(map[string]any)
