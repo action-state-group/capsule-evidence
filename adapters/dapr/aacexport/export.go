@@ -165,7 +165,7 @@ func FromSignedHistory(
 	certs []daprhistory.CertEntry,
 	verifyOpts daprhistory.VerifyOptions,
 	cfg Config,
-) (capsule map[string]interface{}, capsuleID string, err error) {
+) (capsule map[string]interface{}, capsuleID string, err error) { //nolint:antislop // exported function FromSignedHistory returns emit.BuiltPayload.Value as an open Capsule map
 	result, err := daprhistory.VerifyChain(events, sigs, certs, verifyOpts)
 	if err != nil {
 		return nil, "", fmt.Errorf("refusing to export: signed history chain does not verify: %w", err)
