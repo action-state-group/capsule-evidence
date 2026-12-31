@@ -225,7 +225,7 @@ func TestAPersistentContinuityRefusalIsReanchored(t *testing.T) {
 	reason, text := WitnessPendingReason(got, testWitness)
 	assert.Equal(t, "witness_error", reason)
 	assert.Equal(t, fmt.Sprintf("not delivered: the witness refused it again after a retry, as not continuing the checkpoint it last accepted (HTTP 409); capsulectl re-anchored it, proving it again from that checkpoint (mmr_size %d), so later checkpoints are delivered; the receipt for the re-anchor is not kept.", first.MMRSize), text)
-	assert.Equal(t, "re-anchored", witnessResult(testWitness, got)["state"])
+	assert.Equal(t, "re-anchored", witnessResult(testWitness, got).State)
 	assert.NoError(t, deliveryOutcome("", got))
 	for _, size := range l.sizes[3:] {
 		later := row(t, l.store, size)
@@ -283,7 +283,7 @@ func TestAForkIsNeverReanchored(t *testing.T) {
 	assert.False(t, reanchorDue(got))
 	_, text := WitnessPendingReason(got, testWitness)
 	assert.Equal(t, "not delivered: the witness refused it again after a retry, as not continuing the checkpoint it last accepted (HTTP 409); it was not re-anchored: the witness's last accepted checkpoint is not this log's; this delivery is not retried.", text)
-	assert.Equal(t, "failed", witnessResult(testWitness, got)["state"])
+	assert.Equal(t, "failed", witnessResult(testWitness, got).State)
 	assert.Equal(t, 2, len(w.sent)-1, "only the stored checkpoint was sent, twice")
 	_, e := l.store.GetWitness(t.Context(), "service-test", refused)
 	require.NoError(t, e)
@@ -322,7 +322,7 @@ func TestAReanchorThatTimesOutHoldsLaterRows(t *testing.T) {
 		reason, text := WitnessPendingReason(got, testWitness)
 		assert.Equal(t, "witness_error", reason)
 		assert.Equal(t, "pending: the witness refused it again after a retry, as not continuing the checkpoint it last accepted (HTTP 409); capsulectl proves it again from that checkpoint at a later capsulectl run, and later checkpoints wait for it.", text)
-		assert.Equal(t, "pending", witnessResult(testWitness, got)["state"])
+		assert.Equal(t, "pending", witnessResult(testWitness, got).State)
 		assert.ErrorIs(t, deliveryOutcome("", got), ErrPending)
 		for _, size := range l.sizes[3:] {
 			assert.Zero(t, row(t, l.store, size).Attempts, "checkpoint %d waits unsent", size)

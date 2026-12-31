@@ -2,12 +2,6 @@
  "adapters/dapr/aacexport": {
   "nountypedmap": 1
  },
- "capsulectl/cli": {
-  "noanyreturn": 1,
-  "nomonkeypatch": 7,
-  "noreflect": 1,
-  "nountypedmap": 4
- },
  "go/artifact": {
   "nountypedmap": 3
  },

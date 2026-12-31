@@ -312,7 +312,7 @@ func TestSCRAPISuccessShowsNoFailure(t *testing.T) {
 	state, e := store.GetWitness(t.Context(), "service-test", 1)
 	require.NoError(t, e)
 	result := witnessResult(p.Checkpoint.Endpoint, state)
-	assert.Equal(t, "verified", result["state"])
+	assert.Equal(t, "verified", result.State)
 	reason, _ := WitnessFailure("hr", p.Checkpoint.Endpoint, state)
 	assert.Empty(t, reason)
 	assert.NoError(t, deliveryOutcome("", state))

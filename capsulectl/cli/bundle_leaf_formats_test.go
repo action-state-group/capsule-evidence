@@ -206,8 +206,8 @@ func TestBundleAndDiscloseWarnAboutOlderReaders(t *testing.T) {
 
 				// The page is refused: bundle still writes its JSON, disclose nothing.
 				gate := bundlePageGate
-				bundlePageGate = func(map[string]any) error { return Hint(ErrPartial, "no page written") }
-				t.Cleanup(func() { bundlePageGate = gate })
+				bundlePageGate = func(map[string]any) error { return Hint(ErrPartial, "no page written") } //nolint:antislop // stubs the page gate in process and restores it
+				t.Cleanup(func() { bundlePageGate = gate })                                                //nolint:antislop // stubs the page gate in process and restores it
 				code, stdout, stderr = run("--html", path("refused.html"), "--out", path("refused.json"))
 				assert.Equal(t, 3, code)
 				assert.Equal(t, line != "" && verb == "bundle", strings.Contains(stderr, readerNotice), stderr)
@@ -247,8 +247,8 @@ func TestReaderNoticeOnALateFailure(t *testing.T) {
 	t.Run("the store does not close", func(t *testing.T) {
 		r, root := setup(t)
 		backend := logBackends[LogStore]
-		logBackends[LogStore] = unclosableBackend{backend}
-		t.Cleanup(func() { logBackends[LogStore] = backend })
+		logBackends[LogStore] = unclosableBackend{backend}    //nolint:antislop // stands in a store that fails to close, and restores it
+		t.Cleanup(func() { logBackends[LogStore] = backend }) //nolint:antislop // stands in a store that fails to close, and restores it
 		check(t, r, root, filepath.Join(r.dir, "b.json"))
 	})
 }

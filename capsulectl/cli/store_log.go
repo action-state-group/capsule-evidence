@@ -427,7 +427,7 @@ func (s *storeLog) Append(ctx context.Context, record artifact.Record) (uint64, 
 	}))
 }
 
-func (s *storeLog) Checkpoint(ctx context.Context, service string) (map[string]any, error) {
+func (s *storeLog) Checkpoint(ctx context.Context, service string) (map[string]any, error) { //nolint:antislop // the exported LogBackend interface sets the signature
 	if service != "" {
 		return nil, InputError("a --log store profile does not deliver checkpoints to a witness yet")
 	}
@@ -486,7 +486,7 @@ type storeEntry struct {
 // List is `cll list`. It reads the two journals without opening the store: no
 // key, no lock and no repair, so it is safe beside a writer. It is a local
 // listing, not a proof.
-func (storeBackend) List(_ context.Context, p Profile, after, through uint64, limit int, all bool) (any, uint64, error) {
+func (storeBackend) List(_ context.Context, p Profile, after, through uint64, limit int, all bool) (any, uint64, error) { //nolint:antislop // the exported LogBackend interface sets the signature; each backend lists its own entries
 	logLines, err := journalLines(storeLogPath(p))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, 0, errNoStore(p)

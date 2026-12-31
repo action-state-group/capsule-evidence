@@ -83,8 +83,8 @@ func TestBundleOutputChecksKeepThePageRefusalFallback(t *testing.T) {
 	d.checkpoint()
 	refusal := Hint(ErrPartial, "no page written: its report would show 0 of 1 rows, because the records its rows cite are not in this bundle")
 	gate := bundlePageGate
-	bundlePageGate = func(map[string]interface{}) error { return refusal }
-	t.Cleanup(func() { bundlePageGate = gate })
+	bundlePageGate = func(map[string]interface{}) error { return refusal } //nolint:antislop // stubs the page gate in process and restores it
+	t.Cleanup(func() { bundlePageGate = gate })                            //nolint:antislop // stubs the page gate in process and restores it
 	// The gate is the core's and is injected in process, so this part runs
 	// with a stub page builder registered here: the process is then its own
 	// renderer and forwards nothing to the presentation plugin.
@@ -106,7 +106,7 @@ func TestBundleOutputChecksKeepThePageRefusalFallback(t *testing.T) {
 	assert.Equal(t, 3, code)
 	assert.Contains(t, stderr, "no page written")
 	assert.Len(t, d.logIDs(), entries, "no disclosure goes on record")
-	bundlePageGate = gate
+	bundlePageGate = gate //nolint:antislop // stubs the page gate in process and restores it
 	bundleExtensions = extensions
 	installPresentationPlugin(t) // the page below is the plugin's
 

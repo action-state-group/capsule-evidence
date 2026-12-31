@@ -1070,10 +1070,33 @@ func (s selectedWitness) GetWitness(ctx context.Context, id string, size uint64)
 	return r, e
 }
 
+// deliveryState is what `cll checkpoint publish` and `status` print of a
+// delivery. Its members are in name order, as they are inside the witness.
+type deliveryState struct {
+	Attempts uint32 `json:"attempts"`
+	// Detail is set beside Reason, and may be empty.
+	Detail        *string                  `json:"detail,omitempty"`
+	LogID         string                   `json:"log_id,omitempty"`
+	NextAttemptAt time.Time                `json:"next_attempt_at"`
+	Reason        string                   `json:"reason,omitempty"`
+	Receipt       *cll.WitnessReceiptState `json:"receipt"`
+	State         string                   `json:"state"`
+	Witness       *deliveredWitness        `json:"witness,omitempty"`
+}
+
+// deliveredWitness is a verified receipt as a checkpoint.witnesses entry,
+// whose ts_url is the profile's witness endpoint and so names its binding.
+type deliveredWitness struct {
+	EntryHash  string `json:"entry_hash"`
+	LeafIndex  int64  `json:"leaf_index"`
+	ReceiptB64 string `json:"receipt_b64"`
+	TreeSize   int64  `json:"tree_size"`
+	TSURL      string `json:"ts_url"`
+}
+
 // witnessResult is a delivery's state. A verified one also carries its
-// receipt as a checkpoint.witnesses entry, whose ts_url is the profile's
-// witness endpoint and so names its binding.
-func witnessResult(endpoint string, state cll.WitnessState) map[string]any {
+// receipt as a witness entry.
+func witnessResult(endpoint string, state cll.WitnessState) deliveryState {
 	status := "pending"
 	switch {
 	case reanchored(state):
@@ -1084,12 +1107,12 @@ func witnessResult(endpoint string, state cll.WitnessState) map[string]any {
 	if state.Receipt != nil {
 		status = "verified"
 	}
-	out := map[string]any{"state": status, "attempts": state.Attempts, "next_attempt_at": state.NextAttemptAt, "receipt": state.Receipt}
+	out := deliveryState{State: status, Attempts: state.Attempts, NextAttemptAt: state.NextAttemptAt, Receipt: state.Receipt}
 	if r := state.Receipt; r != nil && r.LeafIndex != nil && r.TreeSize != nil {
-		out["witness"] = map[string]any{
-			"ts_url": strings.TrimRight(endpoint, "/"), "entry_hash": r.EntryHash,
-			"receipt_b64": base64.StdEncoding.EncodeToString(r.Bytes),
-			"leaf_index":  *r.LeafIndex, "tree_size": *r.TreeSize,
+		out.Witness = &deliveredWitness{
+			TSURL: strings.TrimRight(endpoint, "/"), EntryHash: r.EntryHash,
+			ReceiptB64: base64.StdEncoding.EncodeToString(r.Bytes),
+			LeafIndex:  *r.LeafIndex, TreeSize: *r.TreeSize,
 		}
 	}
 	return out
@@ -1304,9 +1327,9 @@ func addCheckpointCommands(logs *cobra.Command) {
 			result := witnessResult(p.Checkpoint.Endpoint, state)
 			reason, detail := witnessFailureFor(c.Context(), store, p.Name, p.Checkpoint.Endpoint, state)
 			if reason != "" {
-				result["reason"], result["detail"] = reason, detail
+				result.Reason, result.Detail = reason, &detail
 			}
-			result["log_id"] = record.LogID
+			result.LogID = record.LogID
 			if e = Output(c, result); e != nil {
 				return e
 			}

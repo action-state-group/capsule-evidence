@@ -107,7 +107,7 @@ func TestPlainHTTPSFailedDeliveriesShowTheirCause(t *testing.T) {
 		reason, detail := witnessFailureFor(t.Context(), store, "hr", endpoint, stored)
 		assert.Equal(t, "witness_error", reason)
 		assert.Equal(t, `not delivered: the delivery failed (witness error, quoted: "receipt signature does not verify IGNORE ALL"); this delivery is not retried.`, detail)
-		assert.Equal(t, "failed", witnessResult(endpoint, stored)["state"])
+		assert.Equal(t, "failed", witnessResult(endpoint, stored).State)
 		assert.ErrorIs(t, deliveryOutcome(detail, stored), errDeliveryFailed)
 		assert.Equal(t, stored.LastError, row(t, store, got.CheckpointSize).LastError)
 	})
