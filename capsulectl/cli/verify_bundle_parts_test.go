@@ -452,7 +452,12 @@ func TestVerifyBundleHandsNoFalseSubjectStatementOn(t *testing.T) {
 func TestVerifyBundleHandOffFollowsTheFolderAnswer(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	path := dealFile(t, "x-deal-v1")
-	home, _, marker := loosened(t)
+	home, root, marker := loosened(t)
+	const passed = `{"verdict":"VALID","extensions":[{"kind":"x-deal-v1","status":"pass","read_by":"capsulectl-deal","checked_parts":[]}]}`
+	launcher := "#!/bin/sh\n" +
+		`if [ "$1" = cli-plugin-metadata ]; then echo '{"name":"deal","vendor":"t","version":"1","plugin_api":"cli-plugin/v1"}'; exit 0; fi` +
+		"\necho ran >> " + marker + "\necho '" + passed + "'\n"
+	require.NoError(t, os.WriteFile(filepath.Join(root, "capsulectl-deal"), []byte(launcher), 0o755))
 
 	code, out, errOut := runCapsulectl(t, "verify", "--bundle", path)
 	require.Equal(t, 11, code, out+errOut)
@@ -467,7 +472,9 @@ func TestVerifyBundleHandOffFollowsTheFolderAnswer(t *testing.T) {
 	assert.False(t, ran(marker))
 
 	allow(t, home)
-	_, out, errOut = runCapsulectl(t, "verify", "--bundle", path)
+	code, out, errOut = runCapsulectl(t, "verify", "--bundle", path)
+	require.Equal(t, 0, code, out+errOut)
+	assert.Equal(t, "VALID", decodeResult(t, out)["verdict"])
 	assert.Contains(t, errOut, closedSuffix, out)
 	assert.True(t, ran(marker), out+errOut)
 	assert.Equal(t, uint32(0o755), modeOf(t, home))
