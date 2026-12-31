@@ -771,6 +771,26 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 	checkpoint, _ := result["checkpoint"].(map[string]any)
 	labels, _ := checkpoint["findings"].([]any)
 	earlierForm := result["verdict"] != "INVALID" && key != "say.verify.unable" && slices.Contains(labels, any(bundlecore.EarlierForm))
+	// A reader's witness check of an extension (a deal plugin's `witnessed`
+	// member) never changes the verdict, so the line says when it failed
+	// (#1648), in the file's own report and in a composed member's.
+	witnessFailed := false
+	for reports := []any{result}; len(reports) > 0; {
+		report, _ := reports[0].(map[string]any)
+		reports = reports[1:]
+		entries, _ := report["extensions"].([]any)
+		for _, raw := range entries {
+			entry, _ := raw.(map[string]any)
+			check, _ := entry["witnessed"].(map[string]any)
+			witnessFailed = witnessFailed || check["status"] == "failed"
+			composed, _ := entry["composed"].(map[string]any)
+			members, _ := composed["members"].([]any)
+			for _, raw := range members {
+				member, _ := raw.(map[string]any)
+				reports = append(reports, member["bundle"])
+			}
+		}
+	}
 	return NarrateWith(c, func(w Wording) Narration {
 		say := w.Line(key, vals)
 		if say == "" && key == "say.verify.store_changed" {
@@ -785,6 +805,11 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 			identities, _ := result["record_identity"].(map[string]any)
 			parts, _ := result["not_read"].([]any)
 			say = dealSay(w, len(identities), kinds, key, vals, say, dealCommand(c, parts))
+		}
+		if witnessFailed && say != "" {
+			// A pinned pack may be older than this line, so the built-in words stand in.
+			const key = "say.verify.witness_failed"
+			say += " " + cmp.Or(w.Line(key, nil), BuiltinWording().Line(key, nil))
 		}
 		if earlierForm && say != "" {
 			// A pinned pack may be older than this line, so the built-in words stand in.
