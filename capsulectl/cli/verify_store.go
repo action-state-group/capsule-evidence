@@ -65,7 +65,7 @@ func (e errUnlistedKey) Unwrap() error { return e.error }
 // record is wrong beyond its signer. capsule is the record's, when it was read.
 // A record that cannot be read here was not compared, and the refusal already
 // reported stands.
-func matchesUnderAnySigner(ctx context.Context, store ArtifactStore, id string) (capsule *Capsule, compared, mismatch bool) {
+func matchesUnderAnySigner(ctx context.Context, store ArtifactStore, id string) (capsule *typedCapsule, compared, mismatch bool) {
 	r, err := store.Get(ctx, id)
 	switch {
 	case unresolvedKey(err):
@@ -79,14 +79,14 @@ func matchesUnderAnySigner(ctx context.Context, store ArtifactStore, id string) 
 	if err != nil {
 		return nil, false, true
 	}
-	decoded := CapsuleOf(members)
+	decoded := capsuleOf(members)
 	return &decoded, len(MissingBindings(r)) == 0, false
 }
 
 // recoveredMatch runs the whole-log check again with the refused records that
 // could be read in place of their ids, for the wording alone: mismatch is a
 // failure this finds, and compared stays false if the check could not run.
-func recoveredMatch(capsules []any, read []bool, recovered map[int]*Capsule) (compared, mismatch bool) {
+func recoveredMatch(capsules []any, read []bool, recovered map[int]*typedCapsule) (compared, mismatch bool) {
 	full := slices.Clone(capsules)
 	for i, capsule := range recovered {
 		full[i] = capsule.members
@@ -241,7 +241,7 @@ func verifyStore(c *cobra.Command, p Profile, pageSize int, boundTaken func()) (
 	// The entries that failed for the producer's key alone, and the store that
 	// reads them to say whether they match.
 	signerOnly := map[uint64]bool{}
-	recovered := map[int]*Capsule{}
+	recovered := map[int]*typedCapsule{}
 	compared := true
 	var anySigner ArtifactStore
 	var values [][]byte
@@ -286,7 +286,7 @@ func verifyStore(c *cobra.Command, p Profile, pageSize int, boundTaken func()) (
 					}
 				}
 				// A store that will not open here leaves the record uncompared.
-				var capsule *Capsule
+				var capsule *typedCapsule
 				var full, mismatch bool
 				if anySigner != nil {
 					capsule, full, mismatch = matchesUnderAnySigner(c.Context(), anySigner, at.CapsuleID)

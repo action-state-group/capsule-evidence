@@ -83,7 +83,7 @@ const ProducerKeyExtensionKind = "producer-key/v1"
 // declaredProducerKey reads a bundle's producer-key/v1 public_key, accepting
 // only the form the AAC viewer accepts (64 lowercase hex). Anything else is
 // treated as no declaration.
-func DeclaredProducerKey(bundle map[string]interface{}) (ed25519.PublicKey, bool) { //nolint:antislop // exported signature kept; typed form Bundle.ProducerKey
+func DeclaredProducerKey(bundle map[string]interface{}) (ed25519.PublicKey, bool) { //nolint:antislop // exported signature kept
 	extensions, _ := bundle["extensions"].(map[string]interface{})
 	block, _ := extensions[ProducerKeyExtensionKind].(map[string]interface{})
 	value, _ := block["public_key"].(string)
@@ -140,7 +140,7 @@ func Integer(value uint64) json.Number { return json.Number(fmt.Sprintf("%d", va
 // interval, not merely the graph-closure records. What stays here is the CLI's
 // policy: which originals are disclosed, which records are withheld, and the
 // payloads mode the command claims.
-func AssembleBundle(ctx context.Context, artifacts BundleArtifacts, log cll.Backend, logID string, options BundleOptions) (map[string]interface{}, error) { //nolint:antislop // exported signature kept; typed form BundleOf of the result
+func AssembleBundle(ctx context.Context, artifacts BundleArtifacts, log cll.Backend, logID string, options BundleOptions) (map[string]interface{}, error) { //nolint:antislop // exported signature kept
 	if len(options.Root) != 64 {
 		return nil, InputError("--root is required: the Capsule ID (64 hex) the bundle is built around")
 	}
@@ -201,7 +201,7 @@ func AssembleBundle(ctx context.Context, artifacts BundleArtifacts, log cll.Back
 	if certificate, _ := bundle["completeness_certificate"].(map[string]interface{}); certificate["log_id"] != logID {
 		return nil, fmt.Errorf("the log's checkpoint names log %v, not %s", certificate["log_id"], logID)
 	}
-	if err := verifyProducedBundle(BundleOf(bundle), options.WithDisclosure, options.CandidateKeys); err != nil {
+	if err := verifyProducedBundle(bundleOf(bundle), options.WithDisclosure, options.CandidateKeys); err != nil {
 		return nil, err
 	}
 	return bundle, nil
@@ -314,7 +314,7 @@ func unfollowedCitations(view citationView, root string, depth int) []string {
 // mode the bundle can honestly claim.
 func disclosures(ctx context.Context, artifacts BundleArtifacts, leaves [][]byte, payloads string, options BundleOptions) (string, map[string]map[string]interface{}, error) {
 	ids := make([]string, len(leaves))
-	records := make(map[string]Capsule, len(leaves))
+	records := make(map[string]typedCapsule, len(leaves))
 	for i, leaf := range leaves {
 		ids[i] = hex.EncodeToString(leaf)
 		record, err := getCapsule(ctx, artifacts, ids[i], options.CandidateKeys)
@@ -343,7 +343,7 @@ func disclosures(ctx context.Context, artifacts BundleArtifacts, leaves [][]byte
 		withhold[id] = v
 	}
 	for id, record := range records {
-		if record.ActionID() == disclosureActionID && record.ActionType() == "fyi" {
+		if record.actionID() == disclosureActionID && record.actionType() == "fyi" {
 			withhold[id] = true
 			if payloads == "all" {
 				payloads = "selected"
@@ -521,7 +521,7 @@ func (s *bundleSource) padding(ctx context.Context, id string) (artifact.Record,
 // committedEligibleMembers returns the disclosure-eligible members whose digest
 // the capsule actually commits (under model_attestation.compute_attestation), so
 // payloads=all can require each of them to be disclosed.
-func committedEligibleMembers(capsule Capsule) []string {
+func committedEligibleMembers(capsule typedCapsule) []string {
 	attestation, _ := capsule.members["model_attestation"].(map[string]interface{})
 	compute, _ := attestation["compute_attestation"].(map[string]interface{})
 	var members []string
@@ -536,18 +536,18 @@ func committedEligibleMembers(capsule Capsule) []string {
 
 // GetCapsule reads the Capsule stored under id. A padding record, which a
 // store holds beside Capsules, is refused.
-func GetCapsule(ctx context.Context, artifacts BundleArtifacts, id string) (map[string]interface{}, error) { //nolint:antislop // exported signature kept; typed form CapsuleOf of the result
+func GetCapsule(ctx context.Context, artifacts BundleArtifacts, id string) (map[string]interface{}, error) { //nolint:antislop // exported signature kept
 	return GetCapsuleWithKeys(ctx, artifacts, id, nil)
 }
 
 // GetCapsuleWithKeys is GetCapsule for a record that may be signed with
 // ML-DSA: keys resolve the envelope's kid (see BundleOptions.CandidateKeys).
-func GetCapsuleWithKeys(ctx context.Context, artifacts BundleArtifacts, id string, keys []cosekey.Key) (map[string]interface{}, error) { //nolint:antislop // exported signature kept; typed form CapsuleOf of the result
+func GetCapsuleWithKeys(ctx context.Context, artifacts BundleArtifacts, id string, keys []cosekey.Key) (map[string]interface{}, error) { //nolint:antislop // exported signature kept
 	capsule, err := getCapsule(ctx, artifacts, id, keys)
 	if err != nil {
 		return nil, err
 	}
-	if capsule.RecordType() == artifact.PaddingRecordType {
+	if capsule.recordType() == artifact.PaddingRecordType {
 		return nil, fmt.Errorf("record %s is a padding record, not a capsule", id)
 	}
 	return capsule.members, nil
@@ -556,17 +556,17 @@ func GetCapsuleWithKeys(ctx context.Context, artifacts BundleArtifacts, id strin
 // getCapsule reads any stored record, padding included: a log's leaves hold
 // both, and a bundle reads every leaf.
 
-func getCapsule(ctx context.Context, artifacts BundleArtifacts, id string, keys []cosekey.Key) (Capsule, error) {
+func getCapsule(ctx context.Context, artifacts BundleArtifacts, id string, keys []cosekey.Key) (typedCapsule, error) {
 	record, err := artifacts.Get(ctx, id)
 	if err != nil {
-		return Capsule{}, err
+		return typedCapsule{}, err
 	}
 	var capsule map[string]interface{}
 	if err := unmarshalNumbers(record.Capsule, &capsule); err != nil {
-		return Capsule{}, err
+		return typedCapsule{}, err
 	}
 	if capsule["capsule_id"] != id {
-		return Capsule{}, errors.New("artifact capsule identity does not match requested id")
+		return typedCapsule{}, errors.New("artifact capsule identity does not match requested id")
 	}
 	// The record carries its producer signature inline (signature: the hex
 	// COSE_Sign1 producer envelope; key_id: the signer's raw public key), the
@@ -574,15 +574,15 @@ func getCapsule(ctx context.Context, artifacts BundleArtifacts, id string, keys 
 	if len(record.ProducerEnvelope) != 0 {
 		signed := envelope.VerifyWithKeys(id, record.ProducerEnvelope, keys)
 		if !signed.OK {
-			return Capsule{}, fmt.Errorf("stored producer envelope for %s does not verify", id)
+			return typedCapsule{}, fmt.Errorf("stored producer envelope for %s does not verify", id)
 		}
 		capsule["signature"] = hex.EncodeToString(record.ProducerEnvelope)
 		capsule["key_id"] = hex.EncodeToString(envelope.ProtectedKID(record.ProducerEnvelope))
 	}
-	return Capsule{capsule}, nil
+	return typedCapsule{capsule}, nil
 }
 
-func DisclosureOverlay(ctx context.Context, artifacts BundleArtifacts, ids []string, suppress, withhold map[string]bool) (map[string]interface{}, error) { //nolint:antislop // exported signature kept; typed form DisclosureViewOf of the result
+func DisclosureOverlay(ctx context.Context, artifacts BundleArtifacts, ids []string, suppress, withhold map[string]bool) (map[string]interface{}, error) { //nolint:antislop // exported signature kept
 	// Originals are looked up by the same names seal() persists. A missing or
 	// purged original is intentionally absent, which the verifier reports as WITHHELD.
 	result := make(map[string]interface{})
@@ -626,11 +626,11 @@ func findingsSuffix(c aacbundle.ClaimResult) string {
 	return "(" + strings.Join(c.Findings, ",") + ")"
 }
 
-func VerifyProducedBundle(value map[string]interface{}, disclosuresRequired bool) error { //nolint:antislop // exported signature kept; typed form Bundle.VerifyProduced
-	return verifyProducedBundle(BundleOf(value), disclosuresRequired, nil)
+func VerifyProducedBundle(value map[string]interface{}, disclosuresRequired bool) error { //nolint:antislop // exported signature kept
+	return verifyProducedBundle(bundleOf(value), disclosuresRequired, nil)
 }
 
-func verifyProducedBundle(bundle Bundle, disclosuresRequired bool, keys []cosekey.Key) error {
+func verifyProducedBundle(bundle typedBundle, disclosuresRequired bool, keys []cosekey.Key) error {
 	value := bundle.members
 	result := aacbundle.VerifyBundleWithOptions(value, aacbundle.Options{CandidateKeys: keys})
 	// Coverage and membership must be a clean pass: an unsigned checkpoint
@@ -649,9 +649,9 @@ func verifyProducedBundle(bundle Bundle, disclosuresRequired bool, keys []coseke
 	return nil
 }
 
-// DisclosureRecord is Bundle.DisclosedRecord as a map.
-func DisclosureRecord(bundle map[string]interface{}) (map[string]interface{}, error) { //nolint:antislop // exported signature kept; typed form Bundle.DisclosedRecord
-	record, err := BundleOf(bundle).DisclosedRecord()
+// DisclosureRecord is what a disclose of bundle commits to, as a map.
+func DisclosureRecord(bundle map[string]interface{}) (map[string]interface{}, error) { //nolint:antislop // exported signature kept
+	record, err := bundleOf(bundle).disclosedRecord()
 	if err != nil {
 		return nil, err
 	}
@@ -662,8 +662,8 @@ func DisclosureRecord(bundle map[string]interface{}) (map[string]interface{}, er
 // digests and labels only) sealed as an fyi capsule with the profile's
 // signing key, stored, and appended like any record. A later bundle supplies
 // it as a record, so a checkpoint over it never stops another report.
-func sealDisclosure(ctx context.Context, t *Target, p Profile, bundle Bundle) (Publication, error) {
-	record, err := bundle.DisclosedRecord()
+func sealDisclosure(ctx context.Context, t *Target, p Profile, bundle typedBundle) (Publication, error) {
+	record, err := bundle.disclosedRecord()
 	if err != nil {
 		return Publication{}, err
 	}
@@ -701,7 +701,7 @@ func sealDisclosure(ctx context.Context, t *Target, p Profile, bundle Bundle) (P
 }
 
 // appendRecordDigest appends a disclosure record's own digest as a log entry.
-func AppendRecordDigest(ctx context.Context, log cll.Backend, record map[string]interface{}) (cll.Entry, error) { //nolint:antislop // exported signature kept; typed form DisclosedRecord.AppendDigest
+func AppendRecordDigest(ctx context.Context, log cll.Backend, record map[string]interface{}) (cll.Entry, error) { //nolint:antislop // exported signature kept
 	digest, err := canonical.JSONDigest(record)
 	if err != nil {
 		return cll.Entry{}, err
@@ -956,7 +956,7 @@ func bundleCommands() []*cobra.Command {
 				}
 			}
 			// A permalink opens the same page, hosted.
-			if permalink && hasMLDSARecord(BundleOf(value), cose) {
+			if permalink && hasMLDSARecord(bundleOf(value), cose) {
 				return errMLDSAPage
 			}
 			if disclosure || permalink {
@@ -974,7 +974,7 @@ func bundleCommands() []*cobra.Command {
 			if use == "disclose" && target.Owned == nil {
 				// Every disclose act goes on record: sealed as a capsule and
 				// appended before the bundle is emitted, not merely alongside it.
-				if _, err := sealDisclosure(c.Context(), target, profile, BundleOf(value)); err != nil {
+				if _, err := sealDisclosure(c.Context(), target, profile, bundleOf(value)); err != nil {
 					return err
 				}
 			}

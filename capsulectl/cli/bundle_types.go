@@ -3,61 +3,37 @@
 package cli
 
 import (
-	"context"
-	"crypto/ed25519"
 	"encoding/json"
 	"fmt"
 	"maps"
-	"net/http"
 	"slices"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
-	"github.com/action-state-group/checkpointed-local-log/go/cll"
 )
 
-// Bundle is an Evidence Bundle as DecodeBundleJSON decodes it. A bundle is an
+// typedBundle is an Evidence Bundle as DecodeBundleJSON decodes it. A bundle is an
 // open object: what is digested, signed, written and sent is the whole decoded
 // value, members this package does not read included.
-type Bundle struct {
+type typedBundle struct {
 	members map[string]interface{} //nolint:antislop // a bundle keeps every member, read or not
 }
 
-// BundleOf is the bundle held in a decoded map. It shares the map.
-func BundleOf(members map[string]interface{}) Bundle { //nolint:antislop // a bundle keeps every member, read or not
-	return Bundle{members}
+// bundleOf is the bundle held in a decoded map. It shares the map.
+func bundleOf(members map[string]interface{}) typedBundle { //nolint:antislop // a bundle keeps every member, read or not
+	return typedBundle{members}
 }
 
-// AttachCountersignatures is the function AttachCountersignatures.
-func (b Bundle) AttachCountersignatures(entries []CountersignatureEntry) error {
-	return AttachCountersignatures(b.members, entries)
-}
-
-// VerifyCountersignatures is the function VerifyCountersignatures.
-func (b Bundle) VerifyCountersignatures(ctx context.Context, client *http.Client, directoryURL string, trustedProducerKeys []ed25519.PublicKey) (string, []CountersignatureReport, string, error) {
-	return VerifyCountersignatures(ctx, client, directoryURL, b.members, trustedProducerKeys)
-}
-
-// ProducerKey is DeclaredProducerKey.
-func (b Bundle) ProducerKey() (ed25519.PublicKey, bool) {
-	return DeclaredProducerKey(b.members)
-}
-
-// VerifyProduced is VerifyProducedBundle.
-func (b Bundle) VerifyProduced(disclosuresRequired bool) error {
-	return VerifyProducedBundle(b.members, disclosuresRequired)
-}
-
-// DisclosedRecord is what a disclose of the bundle commits to: the root, the
+// disclosedRecord is what a disclose of the bundle commits to: the root, the
 // payloads mode, the suppressed fields and, for every member revealed, the
 // digest it is bound to and not its content.
-func (b Bundle) DisclosedRecord() (DisclosedRecord, error) {
+func (b typedBundle) disclosedRecord() (disclosureRecord, error) {
 	completeness, _ := b.members["completeness"].(map[string]interface{})
 	overlay, _ := b.members["disclosures"].(map[string]interface{})
-	revealed, err := DisclosureViewOf(overlay).Digests()
+	revealed, err := disclosureViewOf(overlay).digests()
 	if err != nil {
-		return DisclosedRecord{}, err
+		return disclosureRecord{}, err
 	}
-	return DisclosedRecord{
+	return disclosureRecord{
 		PayloadsMode:     completeness["payloads_mode"],
 		Revealed:         revealed,
 		Root:             b.members["root"],
@@ -66,9 +42,9 @@ func (b Bundle) DisclosedRecord() (DisclosedRecord, error) {
 	}, nil
 }
 
-// DisclosedRecord is a disclosure record. The members it copies from a bundle
+// disclosureRecord is a disclosure record. The members it copies from a bundle
 // hold whatever the bundle holds there.
-type DisclosedRecord struct {
+type disclosureRecord struct {
 	// The fields are in the order of their JSON names, which is the order the
 	// sealed payload has.
 	Nonce            string                       `json:"nonce,omitempty"`
@@ -79,14 +55,9 @@ type DisclosedRecord struct {
 	Type             string                       `json:"type"`
 }
 
-// AppendDigest is AppendRecordDigest of the record.
-func (r DisclosedRecord) AppendDigest(ctx context.Context, log cll.Backend) (cll.Entry, error) {
-	return AppendRecordDigest(ctx, log, r.asMap())
-}
-
 // asMap is the record with the values as they are: nothing is re-encoded, so
 // a value the digest refuses stays refused.
-func (r DisclosedRecord) asMap() map[string]interface{} { //nolint:antislop // builds the map DisclosureRecord returns and AppendRecordDigest takes
+func (r disclosureRecord) asMap() map[string]interface{} { //nolint:antislop // builds the map DisclosureRecord returns and AppendRecordDigest takes
 	// A nil map stays null, as the record is written.
 	var revealed any
 	if r.Revealed != nil {
@@ -117,28 +88,19 @@ func (r DisclosedRecord) asMap() map[string]interface{} { //nolint:antislop // b
 	return record
 }
 
-// DisclosureView is a bundle's disclosures: the originals shown, by capsule id
+// disclosureView is a bundle's disclosures: the originals shown, by capsule id
 // and member name.
-type DisclosureView struct {
+type disclosureView struct {
 	overlay map[string]interface{} //nolint:antislop // an original may be any JSON value
 }
 
-// DisclosureViewOf reads a disclosures member, or DisclosureOverlay's result.
-func DisclosureViewOf(overlay map[string]interface{}) DisclosureView { //nolint:antislop // an original may be any JSON value
-	return DisclosureView{overlay}
+// disclosureViewOf reads a disclosures member, or DisclosureOverlay's result.
+func disclosureViewOf(overlay map[string]interface{}) disclosureView { //nolint:antislop // an original may be any JSON value
+	return disclosureView{overlay}
 }
 
-// DisclosureViewOfLeaves reads the result of the function Disclosures.
-func DisclosureViewOfLeaves(overlay map[string]map[string]interface{}) DisclosureView {
-	members := make(map[string]any, len(overlay))
-	for id, originals := range overlay {
-		members[id] = originals
-	}
-	return DisclosureView{members}
-}
-
-// Digests is, for every original shown, the digest DE-3 binds it to.
-func (v DisclosureView) Digests() (map[string]map[string]string, error) {
+// digests is, for every original shown, the digest DE-3 binds it to.
+func (v disclosureView) digests() (map[string]map[string]string, error) {
 	digests := make(map[string]map[string]string, len(v.overlay))
 	for _, id := range slices.Sorted(maps.Keys(v.overlay)) {
 		members, _ := v.overlay[id].(map[string]interface{})
@@ -154,30 +116,30 @@ func (v DisclosureView) Digests() (map[string]map[string]string, error) {
 	return digests, nil
 }
 
-// Capsule is a stored record as GetCapsule reads it. It keeps every member.
-type Capsule struct {
+// typedCapsule is a stored record as GetCapsule reads it. It keeps every member.
+type typedCapsule struct {
 	members map[string]interface{} //nolint:antislop // a capsule keeps every member, read or not
 }
 
-// CapsuleOf is the capsule held in a decoded map. It shares the map.
-func CapsuleOf(members map[string]interface{}) Capsule { //nolint:antislop // a capsule keeps every member, read or not
-	return Capsule{members}
+// capsuleOf is the capsule held in a decoded map. It shares the map.
+func capsuleOf(members map[string]interface{}) typedCapsule { //nolint:antislop // a capsule keeps every member, read or not
+	return typedCapsule{members}
 }
 
-// ActionID is action_id, "" when it is not a string.
-func (c Capsule) ActionID() string {
+// actionID is action_id, "" when it is not a string.
+func (c typedCapsule) actionID() string {
 	id, _ := c.members["action_id"].(string)
 	return id
 }
 
-// ActionType is action_type, "" when it is not a string.
-func (c Capsule) ActionType() string {
+// actionType is action_type, "" when it is not a string.
+func (c typedCapsule) actionType() string {
 	kind, _ := c.members["action_type"].(string)
 	return kind
 }
 
-// RecordType is record_type, "" when it is not a string.
-func (c Capsule) RecordType() string {
+// recordType is record_type, "" when it is not a string.
+func (c typedCapsule) recordType() string {
 	kind, _ := c.members["record_type"].(string)
 	return kind
 }

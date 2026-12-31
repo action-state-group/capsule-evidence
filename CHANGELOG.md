@@ -51,39 +51,17 @@ Both open the contents of the records the one asked for cites, two steps deep by
 
 In `capsulectl/bundlecheck` and `capsulectl/cli` (re-exported from `capsulectl/internal/bundlecore`), `ExtensionReader.Witnesses`, `ExtensionReader.Read`, `ExtensionReader.Finish`, and `ExtensionContext.Receipts` now use typed structs (`ExtensionEntry`, `ExtensionField`, `ReaderReceipt`, and `WitnessReceipt`) with typed field constructors (`StringField`, `BoolField`, `IntField`, `StringsField`, `JSONField`, and `NewWitnessReceipt`) instead of `map[string]any` and `[]map[string]any`. This is a breaking API change: callers implementing `ExtensionReader` or reading `ExtensionContext.Receipts` must change. Reader `Fields` in the returned report map hold `encoding/json` (`UseNumber`) decoded values (`string`, `bool`, `json.Number`, `[]any`, `map[string]any`, or `nil`); JSON report output is unchanged for maps and scalar values, while structs passed through `JSONField` print with their members in sorted key order rather than struct declaration order.
 
-### Added
-
-- `capsulectl/cli`: `FailureOf` returns a command failure as the typed
-  `Failure` and its member types, the members of `FailureResult`'s map.
-- `capsulectl/cli`: `PresentationModule.Document` is the module's manifest as a
-  typed `PresentationManifest` and its member types.
-
 ### Changed
 
 - `capsulectl/cli`: ATIF import, hook records, doctor, profile retire,
   presentation loading, failure results and the HTTP ask manifest build and read their JSON as Go types. Printed and
   recorded bytes are unchanged, and no exported signature changed.
 
-### Added
-
-- `capsulectl/cli`: typed forms beside the functions that take or return a map:
-  `Bundle` (`BundleOf`) with methods, `Capsule` (`CapsuleOf`),
-  `DisclosureView` (`DisclosureViewOf`, `DisclosureViewOfLeaves`),
-  `DisclosedRecord`, and `PageOf` for `BundleExtension.Page`.
-
 ### Changed
 
 - `capsulectl/cli`: `countersign request`, bundling and `disclose` read
   record headers, capsules and disclosure records as Go types. Verdicts and
   written, sealed and sent bytes are unchanged, and no exported signature changed.
-
-### Added
-
-- `capsulectl/cli`: typed forms beside the bundle check's map forms. `Bundle`
-  has `PageGate`, `PageGateWith`, `PageGateWithKeys`, `ReportRowsShown`,
-  `CheckpointClaim`, `Verdict` and `OlderReaderNotice`; `Verdict` returns a
-  `BundleReport`, which marshals as the map `BundleVerdict` returns and has `UnmetClaims`.
-  The map forms keep their signatures. (#1565)
 
 ### Changed
 
@@ -94,6 +72,13 @@ In `capsulectl/bundlecheck` and `capsulectl/cli` (re-exported from `capsulectl/i
 
 - `capsulectl/cli`: the plugin member of `doctor`'s report is a Go type; its
   JSON bytes are unchanged. (#1565)
+
+### Changed (capsulectl): four small things in every run
+
+- `profile show` without a name prints the profile `--profile` selects, or the only one there is; with several and none selected it names them. ([#1646](https://github.com/action-state-group/capsule-evidence/issues/1646))
+- `cli.PlainForm` optionally takes the failure fields a plugin's plain form already says in words, so they are not printed twice. ([#1643](https://github.com/action-state-group/capsule-evidence/issues/1643))
+- A pinned wording pack that lacks a key now speaks every sentence it holds, with the built-in sentence for each key it lacks; before, the whole built-in pack was used. `doctor` no longer warns about missing keys. ([#1637](https://github.com/action-state-group/capsule-evidence/issues/1637))
+- `bundle` and `disclose` no longer print that older readers will call the file invalid, and the `reader_notice` member is gone. A release older than capsulectl v0.1.27 or actionstate v0.47.0 still calls a file from a log in the newer `mmr-profile-01` format invalid although it is not: update it. `cli.OlderReaderNotice` is deprecated. ([#1586](https://github.com/action-state-group/capsule-evidence/issues/1586))
 
 ## 0.32.0 — 2026-12-30
 

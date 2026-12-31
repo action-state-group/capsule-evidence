@@ -112,36 +112,36 @@ type PluginPresentationFile struct {
 type PresentationModule struct {
 	ID         string
 	TrustClass string
-	Manifest   map[string]interface{} //nolint:antislop // exported field kept, page builders read it; typed form Document
-	// Document is the manifest, typed, for reading. Write Manifest, not this:
+	Manifest   map[string]interface{} //nolint:antislop // exported field kept, page builders read it
+	// document is the manifest, typed, for reading. Write Manifest, not this:
 	// this drops an empty list under forbids.
-	Document PresentationManifest `json:"-"`
+	document presentationManifest
 	Script   *PresentationFile
 	Styles   []PresentationFile
 	Wording  *PresentationFile
 	Plugin   string
 }
 
-// PresentationManifest is an aac.presentation-manifest/v0. Its schema, which
+// presentationManifest is an aac.presentation-manifest/v0. Its schema, which
 // a manifest passes before it is read, allows no member that is not here.
-type PresentationManifest struct {
+type presentationManifest struct {
 	SpecVersion     string                   `json:"spec_version"`
 	ID              string                   `json:"id"`
 	PresentationAPI string                   `json:"presentation_api"`
 	RuntimeMin      string                   `json:"runtime_min"`
 	TrustClass      string                   `json:"trust_class"`
-	Requires        PresentationRequires     `json:"requires"`
-	Forbids         *PresentationForbids     `json:"forbids,omitempty"`
+	Requires        presentationRequires     `json:"requires"`
+	Forbids         *presentationForbids     `json:"forbids,omitempty"`
 	Audiences       []string                 `json:"audiences"`
 	Formats         []string                 `json:"formats"`
 	Fallback        bool                     `json:"fallback"`
 	Priority        json.Number              `json:"priority,omitempty"`
-	Executable      *PresentationExecutable  `json:"executable,omitempty"`
-	Declarative     *PresentationDeclarative `json:"declarative,omitempty"`
+	Executable      *presentationExecutable  `json:"executable,omitempty"`
+	Declarative     *presentationDeclarative `json:"declarative,omitempty"`
 }
 
-// PresentationRequires is the bundles a module shows.
-type PresentationRequires struct {
+// presentationRequires is the bundles a module shows.
+type presentationRequires struct {
 	BundleKind string   `json:"bundle_kind"`
 	Profiles   []string `json:"profiles,omitzero"`
 	Extensions *struct {
@@ -149,40 +149,40 @@ type PresentationRequires struct {
 	} `json:"extensions,omitempty"`
 }
 
-// PresentationForbids is the bundles a module does not show.
-type PresentationForbids struct {
+// presentationForbids is the bundles a module does not show.
+type presentationForbids struct {
 	Profiles   []string `json:"profiles,omitempty"`
 	Extensions []string `json:"extensions,omitempty"`
 }
 
-// PresentationExecutable is a trusted-executable module's carrier and pins.
-type PresentationExecutable struct {
+// presentationExecutable is a trusted-executable module's carrier and pins.
+type presentationExecutable struct {
 	Carrier       string   `json:"carrier"`
 	ScriptSHA256  string   `json:"script_sha256,omitempty"`
 	StyleSHA256   []string `json:"style_sha256,omitempty"`
 	WordingSHA256 string   `json:"wording_sha256,omitempty"`
 }
 
-// PresentationDeclarative is a declarative module's body.
-type PresentationDeclarative struct {
+// presentationDeclarative is a declarative module's body.
+type presentationDeclarative struct {
 	Renderer      string              `json:"renderer"`
 	WordingSHA256 string              `json:"wording_sha256"`
-	Fields        []PresentationField `json:"fields"`
+	Fields        []presentationField `json:"fields"`
 }
 
-// PresentationField is one field a declarative module shows.
-type PresentationField struct {
+// presentationField is one field a declarative module shows.
+type presentationField struct {
 	Level          string               `json:"level"`
 	Member         string               `json:"member,omitempty"`
 	Source         string               `json:"source"`
 	Kind           string               `json:"kind"`
 	LabelKey       string               `json:"label_key"`
 	ValueKeyPrefix string               `json:"value_key_prefix,omitempty"`
-	Columns        []PresentationColumn `json:"columns,omitempty"`
+	Columns        []presentationColumn `json:"columns,omitempty"`
 }
 
-// PresentationColumn is one column of a rows field.
-type PresentationColumn struct {
+// presentationColumn is one column of a rows field.
+type presentationColumn struct {
 	Source         string `json:"source"`
 	Kind           string `json:"kind"`
 	LabelKey       string `json:"label_key"`
@@ -276,24 +276,24 @@ func loadPresentation(dir string, p PluginPresentation) (PresentationModule, err
 	if err != nil {
 		return m, err
 	}
-	if err = json.Unmarshal(checked, &m.Document); err != nil {
+	if err = json.Unmarshal(checked, &m.document); err != nil {
 		return m, err
 	}
-	m.ID, m.TrustClass = m.Document.ID, m.Document.TrustClass
+	m.ID, m.TrustClass = m.document.ID, m.document.TrustClass
 	var script string
 	var styles []string
 	var wording string
 	switch m.TrustClass {
 	case "trusted-executable":
-		exec := m.Document.Executable
+		exec := m.document.Executable
 		if exec == nil || exec.Carrier != "module-slot" {
 			return m, refuse("unsupported_carrier", "", "%s: a plugin's module is carried in the module slot; core-runtime modules ship inside the runtime", m.ID)
 		}
 		script, wording = exec.ScriptSHA256, exec.WordingSHA256
 		styles = append(styles, exec.StyleSHA256...)
 	case "declarative":
-		if m.Document.Declarative != nil {
-			wording = m.Document.Declarative.WordingSHA256
+		if m.document.Declarative != nil {
+			wording = m.document.Declarative.WordingSHA256
 		}
 	}
 	byRole := map[string][]PluginPresentationFile{}
