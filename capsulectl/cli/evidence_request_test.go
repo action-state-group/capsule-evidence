@@ -99,8 +99,8 @@ func TestStoreProfilePrintsTheRecordedOutcome(t *testing.T) {
 	require.ErrorIs(t, err, ErrAnswerNotVerified)
 
 	end := time.Now().UTC().Add(time.Hour).Truncate(time.Second)
-	storeNow = func() time.Time { return end.Add(time.Minute) }
-	t.Cleanup(func() { storeNow = nil })
+	storeNow = func() time.Time { return end.Add(time.Minute) } //nolint:antislop // storeNow is the store clock's test seam (store_log.go)
+	t.Cleanup(func() { storeNow = nil })                        //nolint:antislop // restores the test seam
 	closed := end.Format(time.RFC3339)
 	for want, args := range map[string][]string{
 		evidencestore.OutcomeArtifact:                append([]string{"--for", verified, "--response", path("reply")}, keys...),

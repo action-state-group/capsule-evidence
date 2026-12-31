@@ -521,12 +521,12 @@ func TestRefusedPluginNarrationDoesNotBlameTheRequest(t *testing.T) {
 	err := refusedPluginError("deal", []refusedPlugin{{Path: "/p/capsulectl-deal", Reason: "x"}})
 	obj := errorObject(cmd, err)
 	require.NotNil(t, obj)
-	say, _ := obj["say"].(string)
+	say := obj.Say
 	assert.Contains(t, say, w.Entries["say.error.cause.plugin_refused"])
 	assert.NotContains(t, say, "request")
 	// an ordinary input error keeps its own cause line
 	plain := errorObject(cmd, InputError("--x must be set"))
-	assert.Contains(t, plain["say"], w.Entries["say.error.cause.input"])
+	assert.Contains(t, plain.Say, w.Entries["say.error.cause.input"])
 }
 
 // The real handshake failure, through discovery and dispatch: the launcher exits
@@ -545,7 +545,7 @@ func TestAFailingHandshakeIsRefusedWithTheNextStep(t *testing.T) {
 	assert.NotContains(t, msg, "handshake failed")
 	obj := errorObject(&cobra.Command{Use: "deal"}, err)
 	require.NotNil(t, obj)
-	assert.Contains(t, obj["say"], BuiltinWording().Entries["say.error.cause.plugin_refused"])
+	assert.Contains(t, obj.Say, BuiltinWording().Entries["say.error.cause.plugin_refused"])
 }
 
 // shortStartUp shortens the start-up check's limit; its message keeps the

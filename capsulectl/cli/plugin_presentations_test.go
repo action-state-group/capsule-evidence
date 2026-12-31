@@ -98,13 +98,13 @@ func writeFixtureFiles(t *testing.T, root string, p presentationFixture) {
 	}
 }
 
-// trustPresentationsIn makes root a presentation root for the test, as the
+// trustPresentationsIn makes roots the presentation roots for the test, as the
 // built-in roots are outside it.
-func trustPresentationsIn(t *testing.T, root string) {
+func trustPresentationsIn(t *testing.T, roots ...string) {
 	t.Helper()
 	old := PresentationRoots
-	PresentationRoots = func() []string { return []string{root} }
-	t.Cleanup(func() { PresentationRoots = old })
+	PresentationRoots = func() []string { return roots } //nolint:antislop // only tests replace it; this is the one place they do
+	t.Cleanup(func() { PresentationRoots = old })        //nolint:antislop // restores it
 }
 
 func discovered(t *testing.T, name string) pluginInfo {

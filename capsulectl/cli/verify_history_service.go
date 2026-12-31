@@ -273,8 +273,8 @@ func setSnakeDetail(r *FrameReport, v any) {
 	r.Detail, _ = v.(map[string]any)
 }
 
-func snake(v any) any {
-	switch x := v.(type) {
+func snake(v any) any { //nolint:antislop // renames the members of any decoded JSON value, returning its own type
+	switch x := v.(type) { //nolint:antislop // walks any decoded JSON value
 	case map[string]any:
 		out := make(map[string]any, len(x))
 		for k, e := range x {

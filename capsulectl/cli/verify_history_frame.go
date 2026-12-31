@@ -171,7 +171,7 @@ type FrameReport struct {
 	Findings        []string             `json:"findings"`
 	Staples         []StapleRow          `json:"staples,omitempty"`
 	// Detail is the instance's own report members (coverage, claims, ...).
-	Detail map[string]any `json:"detail,omitempty"`
+	Detail map[string]any `json:"detail,omitempty"` //nolint:antislop // the members differ by the instance that reports them
 	NotRun []string       `json:"not_run,omitempty"`
 	// unchecked is a report that is not ACCEPTED although nothing failed.
 	unchecked bool

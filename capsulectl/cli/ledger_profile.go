@@ -686,7 +686,7 @@ func unlistedDisclosureSigner(line []byte, trusted []ed25519.PublicKey) bool {
 }
 
 // A disclosure record's id is the digest of its body without the signature.
-func gradeDisclosure(record map[string]any, id string, cose []cosekey.Key) lineVerdict {
+func gradeDisclosure(record map[string]any, id string, cose []cosekey.Key) lineVerdict { //nolint:antislop // a disclosure record's body is digested whole, whatever members it has
 	body := make(map[string]any, len(record))
 	for k, v := range record {
 		if k != "capsule_id" && k != "signature" && k != "key_id" {
@@ -813,7 +813,7 @@ func plainJSON(raw []byte) bool {
 	}
 	var plain func(any) bool
 	plain = func(value any) bool {
-		switch v := value.(type) {
+		switch v := value.(type) { //nolint:antislop // walks any decoded JSON value
 		case string, bool:
 			return true
 		case json.Number:
@@ -880,7 +880,7 @@ func pythonDigest(raw []byte) (string, error) {
 }
 
 func pythonJSON(b *strings.Builder, value any) error {
-	switch v := value.(type) {
+	switch v := value.(type) { //nolint:antislop // walks any decoded JSON value
 	case nil:
 		b.WriteString("null")
 	case bool:
