@@ -180,9 +180,14 @@ func (c *Cadence) ImportLegacy(ctx context.Context, legacy LegacyCadence) error 
 		// As Witnessed: the copies a newly witnessed tick supersedes go in
 		// this transaction.
 		witness := func(n uint64, tick CadenceTick) error {
-			named, err := indexTickWitnessed(ctx, tx, n, tick.Leaves.Deals)
+			named, err := witnessedTicksBefore(ctx, tx, tick.Leaves.Deals)
 			if err != nil {
 				return err
+			}
+			for id, leaf := range tick.Leaves.Deals {
+				if err := recordWitnessedLeaf(ctx, tx, n, id, leaf); err != nil {
+					return err
+				}
 			}
 			// A strip that fails does not undo the import: the pass goes back
 			// to retry, and the marker says "not pruned" meanwhile.

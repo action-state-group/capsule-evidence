@@ -220,3 +220,41 @@ func TestImportLegacyCrossesMultiTickGapToOldName(t *testing.T) {
 	assert.Equal(t, []uint64{5}, leafCopies(t, l.c, "deal/a"))
 	assert.True(t, inEffect(t, l.shelf))
 }
+
+// G07 (Witnessed): for a tree tick carrying multiple ended deals, Witnessed
+// deletes a deal from cadence_live inside the same per-deal pass as its
+// cadence_witnessed upsert, before upserting the next deal. With a trigger
+// aborting the first cadence_live delete and another aborting the second
+// cadence_witnessed insert, the delete trigger fires first regardless of map
+// iteration order.
+func TestWitnessedWriteOrderPerDeal(t *testing.T) {
+	ctx := t.Context()
+	shelf := newShelfFixture(t).open(t)
+	c, e := newCadence(t, shelf)
+	a := mustOpenBook(t, shelf, "deal/a")
+	b := mustOpenBook(t, shelf, "deal/b")
+	mustAppend(t, a, observation("s", "1"))
+	mustAppend(t, b, observation("s", "2"))
+	tick := mustTick(t, c, tickTime)
+	e.logs["deal/a"] = true
+	e.logs["deal/b"] = true
+
+	_, err := shelf.db.ExecContext(ctx, `
+		CREATE TRIGGER fail_live_delete BEFORE DELETE ON cadence_live
+		BEGIN
+			SELECT RAISE(ABORT, 'live_delete_trigger');
+		END;
+		CREATE TRIGGER fail_second_witnessed_insert BEFORE INSERT ON cadence_witnessed
+		WHEN (SELECT COUNT(*) FROM cadence_witnessed) >= 1
+		BEGIN
+			SELECT RAISE(ABORT, 'second_witnessed_insert_trigger');
+		END;
+	`)
+	require.NoError(t, err)
+
+	r := receiptAt(t, tick.Checkpoint, testWitnessURL, tickTime.Add(2*time.Minute).Truncate(time.Second))
+	_, err = c.Witnessed(ctx, tick.N, r)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "live_delete_trigger")
+	assert.NotContains(t, err.Error(), "second_witnessed_insert_trigger")
+}

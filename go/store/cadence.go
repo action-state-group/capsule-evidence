@@ -955,11 +955,14 @@ func (c *Cadence) Witnessed(ctx context.Context, n uint64, receipt WitnessReceip
 		if tick.Leaves.Stamp != nil {
 			return nil
 		}
-		named, err := indexTickWitnessed(ctx, tx, n, tick.Leaves.Deals)
+		named, err := witnessedTicksBefore(ctx, tx, tick.Leaves.Deals)
 		if err != nil {
 			return err
 		}
-		for id := range tick.Leaves.Deals {
+		for id, leaf := range tick.Leaves.Deals {
+			if err := recordWitnessedLeaf(ctx, tx, n, id, leaf); err != nil {
+				return err
+			}
 			var witnessed uint64
 			if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(mmr_size), 0) FROM cadence_witnessed WHERE log_id = ?`, id).Scan(&witnessed); err != nil {
 				return err
@@ -992,10 +995,10 @@ func (c *Cadence) Witnessed(ctx context.Context, n uint64, receipt WitnessReceip
 	return check, nil
 }
 
-// indexTickWitnessed snapshots the tick that previously held each leaf's name
-// (0 for absent), upserts cadence_witnessed for tick n, and returns the
-// snapshot for pruning (cadence_prune.go).
-func indexTickWitnessed(ctx context.Context, tx *sql.Tx, n uint64, deals map[string]TickLeaf) (map[string]uint64, error) {
+// witnessedTicksBefore snapshots the tick that previously held each leaf's
+// name (0 for absent), so pruning strips superseded copies in the same
+// transaction (cadence_prune.go).
+func witnessedTicksBefore(ctx context.Context, tx *sql.Tx, deals map[string]TickLeaf) (map[string]uint64, error) {
 	named := map[string]uint64{}
 	for id, leaf := range deals {
 		var old uint64
@@ -1004,12 +1007,12 @@ func indexTickWitnessed(ctx context.Context, tx *sql.Tx, n uint64, deals map[str
 		}
 		named[id] = old
 	}
-	for id, leaf := range deals {
-		if _, err := tx.ExecContext(ctx, indexWitnessed, id, leaf.CheckpointSHA256, leaf.Size, n); err != nil {
-			return nil, err
-		}
-	}
 	return named, nil
+}
+
+func recordWitnessedLeaf(ctx context.Context, tx *sql.Tx, n uint64, id string, leaf TickLeaf) error {
+	_, err := tx.ExecContext(ctx, indexWitnessed, id, leaf.CheckpointSHA256, leaf.Size, n)
+	return err
 }
 
 // heldSizeTx is the MMR size of everything a log holds, read in tx: a
