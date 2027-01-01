@@ -83,7 +83,7 @@ def _verified_for(checkpoint: Any, cose_hex: str | None, record: Any, directory:
 def _sent_for(checkpoint: Any, cose_hex: str | None, record: Any, directory: Any) -> bool:
     """Whether ``record``'s receipt shows the checkpoint was registered, counted or not."""
     result = _bindings.verify_witnesses(checkpoint, [record], directory=directory, checkpoint_cose_hex=cose_hex)
-    return bool(result.counted) or any(v.reason == _bindings.OLD_SCRAPI_ENTRY_HASH_REASON for v in result.receipts)
+    return bool(result.counted) or any(v.reason == _bindings._OLD_SCRAPI_ENTRY_HASH_REASON for v in result.receipts)
 
 
 def _verified(state: Any, record: Any, directory: Any) -> bool:

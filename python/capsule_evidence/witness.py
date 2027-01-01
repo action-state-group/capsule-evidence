@@ -938,8 +938,8 @@ def stamp_verdict(
 
     if wb.binding_of(witness.ts_url) == wb.BINDING_SCRAPI and not getattr(witness, "is_stub", False):
         # cll's check reads entry_hash as the checkpoint digest's hash, which a SCRAPI service does not log.
-        if wb.is_old_scrapi_record(checkpoint, witness):
-            return _emit.StampVerdict.INVALID, [wb.OLD_SCRAPI_ENTRY_HASH_REASON]
+        if wb._is_old_scrapi_record(checkpoint, witness):
+            return _emit.StampVerdict.INVALID, [wb._OLD_SCRAPI_ENTRY_HASH_REASON]
         return _emit.StampVerdict.UNVERIFIED, [
             "a SCRAPI record is checked against the signed statement and the witness directory, not here"
         ]
@@ -1255,7 +1255,7 @@ def verified_witnesses(state: CheckpointWitnessState, directory: Any = None) -> 
     from . import witness_bindings as wb
 
     receipts = tuple(
-        w for w in state.receipts if isinstance(w.ts_url, str) and not wb.is_old_scrapi_record(state.checkpoint, w)
+        w for w in state.receipts if isinstance(w.ts_url, str) and not wb._is_old_scrapi_record(state.checkpoint, w)
     )
     return _under_directory(
         state.checkpoint,

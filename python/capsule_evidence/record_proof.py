@@ -111,7 +111,7 @@ def _without_old_scrapi_records(entries: list[dict]) -> list[dict]:
     from cll.checkpoint import CheckpointRecord, WitnessRecord
 
     from .ledger import CHECKPOINT_STAMP_KIND
-    from .witness_bindings import BINDING_SCRAPI, binding_of, is_old_scrapi_record
+    from .witness_bindings import BINDING_SCRAPI, binding_of, _is_old_scrapi_record
 
     kept = []
     for entry in entries:
@@ -121,7 +121,7 @@ def _without_old_scrapi_records(entries: list[dict]) -> list[dict]:
             isinstance(r, dict) and binding_of(str(r.get("ts_url"))) == BINDING_SCRAPI for r in records
         ):
             checkpoint = CheckpointRecord.from_dict(stamp)
-            current = [r for r in records if not is_old_scrapi_record(checkpoint, WitnessRecord.from_dict(r))]
+            current = [r for r in records if not _is_old_scrapi_record(checkpoint, WitnessRecord.from_dict(r))]
             entry = {**entry, "checkpoint": {**stamp, "witnesses": current}}
         kept.append(entry)
     return kept

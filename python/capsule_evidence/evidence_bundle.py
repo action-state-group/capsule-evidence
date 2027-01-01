@@ -238,10 +238,10 @@ class MeshLedgerLog:
     def checkpoint_witnesses(self, signed: Mapping[str, Any]) -> list[dict]:
         """The witness receipts the directory's ``checkpoints.jsonl`` holds for
         the checkpoint ``signed`` (a bundle's ``checkpoint`` member)."""
-        from .witness_bindings import is_old_scrapi_record
+        from .witness_bindings import _is_old_scrapi_record
 
         return _merge_witnesses(
-            [w for w in cp.witnesses if not is_old_scrapi_record(cp, w)]
+            [w for w in cp.witnesses if not _is_old_scrapi_record(cp, w)]
             for cp, _ in self._checkpoints
             if _is_checkpoint(cp, signed)
         )

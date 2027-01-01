@@ -79,10 +79,6 @@ __all__ = [
     "build_rekor_dsse_entry",
     "register_rekor",
     "register_scrapi",
-    "rewrite_scrapi_record",
-    "is_old_scrapi_record",
-    "scrapi_entry_hash",
-    "OLD_SCRAPI_ENTRY_HASH_REASON",
     "verify_rekor_receipt",
     "verify_scrapi_receipt",
     "WitnessPolicy",
@@ -339,40 +335,40 @@ def register_scrapi(
     leaf_index, tree_size = _scrapi_position(raw)
     return WitnessRecord(
         ts_url=url,
-        entry_hash=scrapi_entry_hash(checkpoint_cose),
+        entry_hash=_scrapi_entry_hash(checkpoint_cose),
         receipt_b64=base64.b64encode(raw).decode("ascii"),
         leaf_index=leaf_index,
         tree_size=tree_size,
     )
 
 
-def scrapi_entry_hash(checkpoint_cose: bytes) -> str:
+def _scrapi_entry_hash(checkpoint_cose: bytes) -> str:
     """What a SCRAPI service logs for a registration: SHA-256 of the signed statement."""
     return hashlib.sha256(checkpoint_cose).hexdigest()
 
 
 #: Why a SCRAPI record an earlier release stored is not counted.
-OLD_SCRAPI_ENTRY_HASH_REASON = (
+_OLD_SCRAPI_ENTRY_HASH_REASON = (
     "stored with an older entry_hash (of the checkpoint digest, not of the signed statement the "
     "service logged); not counted. The checkpoint and the log are not invalid because of it, and "
-    "rewrite_scrapi_record writes a new record from the receipt and the statement"
+    "register_scrapi on the signed statement writes a new record"
 )
 
 
-def is_old_scrapi_record(checkpoint: Any, record: Any) -> bool:
+def _is_old_scrapi_record(checkpoint: Any, record: Any) -> bool:
     """Whether ``record`` is a SCRAPI record in the form earlier releases stored."""
     if binding_of(record.ts_url) != BINDING_SCRAPI or getattr(record, "is_stub", False):
         return False
     return record.entry_hash == hashlib.sha256(bytes.fromhex(checkpoint.digest())).hexdigest()
 
 
-def rewrite_scrapi_record(record: Any, checkpoint_cose: bytes) -> Any:
+def _rewrite_scrapi_record(record: Any, checkpoint_cose: bytes) -> Any:
     """A new record for ``record``'s receipt and the signed statement it was
     made for, leaving ``record`` as it is. Nothing is verified here: the new
     record counts only where its receipt verifies."""
     leaf_index, tree_size = _scrapi_position(base64.b64decode(record.receipt_b64))
     return replace(
-        record, entry_hash=scrapi_entry_hash(checkpoint_cose), leaf_index=leaf_index, tree_size=tree_size
+        record, entry_hash=_scrapi_entry_hash(checkpoint_cose), leaf_index=leaf_index, tree_size=tree_size
     )
 
 
@@ -534,11 +530,11 @@ def verify_witnesses(
                 if ok:
                     break
             # Only after the receipt verified: the reason also says the record was genuinely sent.
-            if ok and binding == BINDING_SCRAPI and w.entry_hash != scrapi_entry_hash(cose):
+            if ok and binding == BINDING_SCRAPI and w.entry_hash != _scrapi_entry_hash(cose):
                 ok, grade = False, None
                 reason = (
-                    OLD_SCRAPI_ENTRY_HASH_REASON
-                    if is_old_scrapi_record(checkpoint, w)
+                    _OLD_SCRAPI_ENTRY_HASH_REASON
+                    if _is_old_scrapi_record(checkpoint, w)
                     else "entry_hash is not the hash of the signed statement; not counted"
                 )
         verdicts.append(ReceiptVerdict(w.ts_url, binding, operator, ok, grade if ok else None, reason))

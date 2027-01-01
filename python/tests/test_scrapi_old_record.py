@@ -76,12 +76,12 @@ def test_each_reader_rejects_an_old_record(old_ledger, monkeypatch, tmp_path, li
         state.checkpoint, [record], checkpoint_cose_hex=state.checkpoint_cose_hex,
         directory=_dir(_row("s", url, TEST_TS_PUBLIC_KEY_PEM)),
     )
-    assert result.counted == 0 and result.receipts[0].reason == wb.OLD_SCRAPI_ENTRY_HASH_REASON
+    assert result.counted == 0 and result.receipts[0].reason == wb._OLD_SCRAPI_ENTRY_HASH_REASON
 
     # The stamp verdict, the state's grade and the receipt grades.
     for key in (TEST_TS_PUBLIC_KEY_PEM, None):
         assert witness.stamp_verdict(state.checkpoint, record, ts_pubkey_pem=key) == (
-            StampVerdict.INVALID, [wb.OLD_SCRAPI_ENTRY_HASH_REASON])
+            StampVerdict.INVALID, [wb._OLD_SCRAPI_ENTRY_HASH_REASON])
         assert state.grade(ts_pubkey_pem=key) is Grade.SELF_ATTESTED
         assert set(state.receipt_grades(ts_pubkey_pem=key).values()) <= {None}
 
@@ -99,7 +99,7 @@ def test_each_reader_rejects_an_old_record(old_ledger, monkeypatch, tmp_path, li
     assert report["old_scrapi_records"] == 1
     out = io.StringIO()
     status.render_status(report, out=out)
-    assert wb.OLD_SCRAPI_ENTRY_HASH_REASON in out.getvalue()
+    assert wb._OLD_SCRAPI_ENTRY_HASH_REASON in out.getvalue()
 
 
 def test_another_witness_does_not_hide_an_old_record(old_ledger):
@@ -121,7 +121,7 @@ def test_a_mesh_ledger_export_carries_no_old_record(old_ledger):
     ledger, url, _posts = old_ledger
     state = witness.checkpoint_witness_states(ledger)[-1]
     (record,) = state.receipts
-    new = wb.rewrite_scrapi_record(record, bytes.fromhex(state.checkpoint_cose_hex))
+    new = wb._rewrite_scrapi_record(record, bytes.fromhex(state.checkpoint_cose_hex))
     checkpoint = state.checkpoint
     signed = {n: getattr(checkpoint, n) for n in ("log_id", "mmr_size", "root", "prev_size", "prev_root", "key_id", "timestamp")}
     for stored, carried in ((record, 0), (new, 1)):
@@ -146,7 +146,7 @@ def test_a_new_record_is_written_from_the_receipt_and_the_statement(old_ledger):
     ledger, url, posts = old_ledger
     state = witness.checkpoint_witness_states(ledger)[-1]
     (record,) = state.receipts
-    new = wb.rewrite_scrapi_record(record, bytes.fromhex(state.checkpoint_cose_hex))
+    new = wb._rewrite_scrapi_record(record, bytes.fromhex(state.checkpoint_cose_hex))
     assert new.receipt_b64 == record.receipt_b64 and (new.leaf_index, new.tree_size) == (0, 1)
     result = wb.verify_witnesses(
         state.checkpoint, [new], checkpoint_cose_hex=state.checkpoint_cose_hex,
