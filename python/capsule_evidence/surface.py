@@ -104,6 +104,7 @@ from .core import (
     _emit_capsule,
     _emit_log_entry,
     _refuse_builder_members,
+    _refuse_lone_authority,
     check_decision_id,
 )
 
@@ -219,8 +220,7 @@ def _state_nothing(kwargs: dict[str, Any]) -> None:
     if kwargs.get("approver") is not None and kwargs.get("decision") is None:
         raise ValueError("approver needs a decision to be recorded with: state decision, e.g. 'accept' or 'reject'")
     if all(kwargs.get(name) is None for name in ("decision", "approver", "verdict")):
-        if kwargs.get("disposition_authority") is not None:
-            raise ValueError("disposition_authority needs a decision or verdict to be recorded with")
+        _refuse_lone_authority(kwargs.get("disposition_authority"))
         kwargs.pop("decision", None)
         kwargs.pop("approver", None)
         kwargs.update(verdict=None, _states_nothing=_NOTHING_STATED)

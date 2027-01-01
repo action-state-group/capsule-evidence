@@ -661,6 +661,13 @@ class LogEntry:
         return f"LogEntry(capsule_id={self.capsule_id!r}) #logged @ leaf {self.seq}"
 
 
+def _refuse_lone_authority(authority: Any, *stated: Any) -> None:
+    """Refuse a disposition_authority when *stated* (decision, approver and
+    verdict) are all None: no disposition is written, so it would be lost."""
+    if authority is not None and all(value is None for value in stated):
+        raise ValueError("disposition_authority needs a decision or verdict to be recorded with")
+
+
 #: What seal() passes as _states_nothing; no caller's own value equals it.
 _NOTHING_STATED = object()
 
@@ -950,7 +957,7 @@ def _emit_capsule_at(
             in this list only for callers that still pass them. capsule-emit's
             own helpers no longer write either.
         extra_compute: Extra key/value pairs merged into ``compute_attestation``.
-            Use for framework-specific context (MCP request ID, host info, etc.).
+            Use for framework-specific context (host info, etc.).
         disposition_authority: Opaque grant reference stored in
             ``disposition.authority`` (e.g. an AAuth JTI). Never the token body —
             only the stable identifier that lets a verifier confirm the authorization
@@ -1069,6 +1076,7 @@ def _emit_capsule_at(
             compute_att.update(extra_chip)
 
     _require_errored_status(verdict, effect)
+    _refuse_lone_authority(disposition_authority, decision, approver, verdict)
 
     effect_record: EffectRecord | None = None
     if effect is not None:

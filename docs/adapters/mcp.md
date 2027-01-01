@@ -316,6 +316,9 @@ Paste this into Claude Code (or any coding agent) in your repo:
   with `emit_capsule("write_order", ..., effect={"type": "write_order", "status": "dispatched"},
   extra_compute={"subject_digest": digest})`. Never fill in your own time: the digest would not match
   the caller's.
+- **Naming the grant behind a call.** With Option B, `emit_capsule(..., disposition_authority="grant-1")`
+  writes a reference to the grant, such as an approval's id, into `disposition.authority` as given.
+  Every reader of the record sees it, so never pass the token itself or a person's name.
 - `model=` is **not** auto-captured here — MCP wraps the *tool*, not the LLM, so the
   adapter can't see which model decided. Pass it explicitly via `emit_capsule(...,
   model={...})` (Option B) if you want it sealed.

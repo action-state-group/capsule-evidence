@@ -26,10 +26,11 @@ import json
 import platform
 import socket
 
+import pytest
 from _mcp_compat import fastmcp
 from agent_action_capsule import json_digest
 
-from capsule_evidence import read_ledger
+from capsule_evidence import read_ledger, seal
 from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
 from capsule_evidence.verification import verify_capsule as verify
 
@@ -174,6 +175,29 @@ def test_mcp_record_joins_on_tool_name_and_arguments_digest(tmp_path):
     ca = _ca(emitter)
     assert ca["agent_input_digest"] == "ba130ec454da763aa003aa89fe62cc94d99f98ee7017176d891f9eb4bf0a8f1d"
     assert "subject_digest" not in ca
+
+
+def test_mcp_emit_capsule_records_the_grant_reference(tmp_path):
+    emitter = _emitter(tmp_path)
+    emitter.emit_capsule("pay", tool_input={"amount": "5"}, disposition_authority="grant-1")
+    assert emitter.last.capsule["disposition"]["authority"] == "grant-1"
+    assert verify(emitter.last.capsule).ok
+
+    emitter.emit_capsule("pay", tool_input={"amount": "5"})
+    assert "authority" not in emitter.last.capsule["disposition"]
+
+
+def test_mcp_emit_capsule_refuses_a_lone_grant_reference_as_seal_does(tmp_path):
+    """With nothing decided there is no disposition to record the grant in."""
+    emitter = _emitter(tmp_path)
+    nothing = {"verdict": None, "decision": None, "approver": None}
+    with pytest.raises(ValueError) as by_adapter:
+        emitter.emit_capsule("pay", disposition_authority="grant-1", **nothing)
+    with pytest.raises(ValueError) as by_seal:
+        seal({"a": "1"}, ledger=tmp_path / "seal.jsonl", anchor=False, disposition_authority="grant-1")
+    assert str(by_adapter.value) == str(by_seal.value)
+    assert "needs a decision or verdict" in str(by_seal.value)
+    assert not (tmp_path / "ledger.jsonl").exists()
 
 
 def test_mcp_arguments_digest_covers_the_defaults(tmp_path):

@@ -27,6 +27,11 @@ covers that member only. The same holds, for the same reason, for the optional
 schema copies must match Go's byte for byte, so a Rust or Python reader that
 took the schema without the type would refuse an intent its own schema admits.
 
+Outside this table: Python's `seal()` and adapters take `disposition_authority`,
+written as the record's `disposition.authority`. The Go and TypeScript packages
+lack it: neither `emit.Disposition` nor TypeScript's `Disposition` has the member
+([#1666](https://github.com/action-state-group/capsule-evidence/issues/1666)).
+
 The table records which twins exist, not their behaviour. A contract change to a
 ported call lands in both languages at once: since
 [capsule-evidence#862](https://github.com/action-state-group/capsule-evidence/issues/862),
