@@ -2,9 +2,10 @@
 """The one-word outcome label the ledger views show for a capsule.
 
 ``disposition.verdict_class`` when the capsule carries one. Adjudications and
-log entries carry none (the registry has no value for either), and their
-``disposition.decision`` is always ``"accept"``, which would misstate them, so
-they are labelled by record type instead:
+log entries carry none (the registry has no value for either). An adjudication,
+and a log entry of an earlier release, has the ``disposition.decision``
+``"accept"``, which would misstate it; a log entry has no ``disposition``. Both
+are labelled by record type instead:
 
 - an adjudication shows the verdict it records
   (``compute_attestation.adjudication.verdict``: ``corroborated``,

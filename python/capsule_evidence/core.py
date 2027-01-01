@@ -1435,15 +1435,8 @@ def _emit_log_entry_at(
     if extra_compute:
         compute_att.update(extra_compute)
 
-    # No verdict_class: a log entry records that something happened, not a
-    # gate verdict, and the registry has no value for that. Releases before
-    # this one wrote the unregistered "logged".
-    disposition = Disposition(
-        decision="accept",
-        approver="policy",
-        human_disposed=False,
-    )
-
+    # No disposition: a log entry records that something happened, and its
+    # caller states no decision, approver or verdict.
     entry = _base_emit(
         action_id=None,
         action_type="fyi",
@@ -1451,7 +1444,6 @@ def _emit_log_entry_at(
         operator=operator,
         developer=developer,
         compute_attestation=compute_att,
-        disposition=disposition,
         tool_name=action,
     )
     entry["canonicalization_id"] = canonicalization_id

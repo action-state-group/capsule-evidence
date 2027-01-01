@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Adjudications and log entries carry no verdict_class, and their decision is
-always "accept". The three readers that fall back to the decision (terminal
+"""Adjudications and log entries carry no verdict_class. An adjudication's
+decision, and that of a log entry of an earlier release, is "accept"; a log
+entry has none now. The three readers that fall back to the decision (terminal
 table, verification-comment row, permalink summary) must label them by record
 type instead, never "accept"."""
 from __future__ import annotations
@@ -33,16 +34,18 @@ def records(tmp_path_factory):
     ).capsule
     log_entry = log(b"an event", ledger=ledger, witness=False).capsule
     plain = half_a.capsule
-    for cap in (adjudication, log_entry):
+    earlier_log = dict(log_entry, disposition={"decision": "accept", "approver": "policy", "human_disposed": False})
+    for cap in (adjudication, earlier_log):
         assert "verdict_class" not in cap["disposition"]
         assert cap["disposition"]["decision"] == "accept"
-    return {"adjudication": adjudication, "log": log_entry, "plain": plain}
+    assert "disposition" not in log_entry
+    return {"adjudication": adjudication, "log": log_entry, "earlier log": earlier_log, "plain": plain}
 
 
-EXPECTED = {"adjudication": CONTRADICTED, "log": "logged"}
+EXPECTED = {"adjudication": CONTRADICTED, "log": "logged", "earlier log": "logged"}
 
 
-@pytest.mark.parametrize("kind", ["adjudication", "log"])
+@pytest.mark.parametrize("kind", list(EXPECTED))
 def test_viewer_labels_by_record_type(records, kind):
     out = io.StringIO()
     render_table([records[kind]], out=out)
@@ -51,14 +54,14 @@ def test_viewer_labels_by_record_type(records, kind):
     assert "accept" not in out.getvalue()
 
 
-@pytest.mark.parametrize("kind", ["adjudication", "log"])
+@pytest.mark.parametrize("kind", list(EXPECTED))
 def test_comment_row_labels_by_record_type(records, kind):
     row = comment_row(1, records[kind])
     assert f"| {EXPECTED[kind]} |" in row
     assert "accept" not in row
 
 
-@pytest.mark.parametrize("kind", ["adjudication", "log"])
+@pytest.mark.parametrize("kind", list(EXPECTED))
 def test_permalink_summary_labels_by_record_type(records, kind):
     line = summarize([records[kind]])
     assert EXPECTED[kind] in line

@@ -586,7 +586,8 @@ def log(
     authorship not claimed"), never
     :attr:`~capsule_evidence.signing.AuthorshipVerdict.INVALID` — absence of a
     claim is never treated as forgery. Upgrade to a producer-signed capsule
-    any time via :func:`seal`.
+    any time via :func:`seal`. The entry has no ``disposition`` block: this
+    call takes no decision, approver or verdict.
 
     Returns a :class:`~capsule_evidence.core.LogEntry`, never a :data:`Capsule`
     — see that type's docstring for why the distinct shape matters.

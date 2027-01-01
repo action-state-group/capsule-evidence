@@ -9,7 +9,7 @@ import pytest
 from agent_action_capsule.contracts import InvariantError
 from agent_action_capsule.verify import verify
 
-from capsule_evidence import did, received, seal
+from capsule_evidence import did, log, received, seal
 from capsule_evidence import ledger as ledger_module
 from capsule_evidence.builder import build_capsule
 from capsule_evidence.core import _emit_capsule
@@ -122,6 +122,15 @@ def test_other_callers_of_the_same_code_are_unchanged(tmp_path):
     emitted = _emit_capsule("tool", ledger=tmp_path / "ledger.jsonl", anchor=False).capsule
     assert emitted["disposition"] == ACCEPTED
     assert build_capsule(operator="o", developer="d", default_disposition=True)["disposition"] == ACCEPTED
+
+
+def test_a_log_entry_records_no_disposition(tmp_path):
+    ledger = tmp_path / "ledger.jsonl"
+    entry = log(b"a line", ledger=ledger, operator="o", developer="d").capsule
+    assert "disposition" not in entry
+    assert entry["action_type"] == "fyi"
+    assert verify(entry).ok
+    assert '"disposition"' not in ledger.read_text()
 
 
 @pytest.mark.parametrize("read", ["view", "view_chains", "show"])
