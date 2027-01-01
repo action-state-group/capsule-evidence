@@ -110,6 +110,11 @@ def test_another_witness_does_not_hide_an_old_record(old_ledger):
         out.write(json.dumps(witness._backfill_entry(state.checkpoint, other)) + "\n")
     report = status.compute_status(ledger, ts_url=url, offline=True)
     assert report["old_scrapi_records"] == 1
+    # A second old record at another URL is a second record.
+    with open(ledger, "a", encoding="utf-8") as out:
+        second = replace(state.receipts[0], ts_url="scrapi+http://second.example")
+        out.write(json.dumps(witness._backfill_entry(state.checkpoint, second)) + "\n")
+    assert status.compute_status(ledger, ts_url=url, offline=True)["old_scrapi_records"] == 2
 
 
 def test_a_mesh_ledger_export_carries_no_old_record(old_ledger):
