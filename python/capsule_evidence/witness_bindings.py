@@ -332,13 +332,29 @@ def register_scrapi(
         status, headers, raw = _http(get, left())
     if status not in (200, 201) or not raw:
         raise WitnessBindingError(f"SCRAPI returned HTTP {status}: {raw[:300].decode(errors='replace')}")
+    leaf_index, tree_size = _scrapi_position(raw)
     return WitnessRecord(
         ts_url=url,
         entry_hash=entry_hash,
         receipt_b64=base64.b64encode(raw).decode("ascii"),
-        leaf_index=0,
-        tree_size=0,
+        leaf_index=leaf_index,
+        tree_size=tree_size,
     )
+
+
+def _scrapi_position(receipt: bytes) -> tuple[int, int]:
+    """``(leaf_index, tree_size)`` of a COSE Receipt's first RFC 9162 inclusion
+    proof. The signature is not checked here: ``verify_scrapi_receipt`` does."""
+    import cbor2
+
+    try:
+        proof = cbor2.loads(cbor2.loads(receipt).value[1][396][-1][0])
+        tree_size, leaf_index, _path = proof
+        if type(tree_size) is not int or type(leaf_index) is not int or not 0 <= leaf_index < tree_size:
+            raise ValueError("position out of range")
+    except Exception as exc:  # any malformed shape: cbor2's errors share no narrower base
+        raise WitnessBindingError(f"SCRAPI receipt carries no readable inclusion proof: {exc}") from exc
+    return leaf_index, tree_size
 
 
 def verify_scrapi_receipt(

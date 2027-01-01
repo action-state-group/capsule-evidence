@@ -701,3 +701,21 @@ def test_stub_receipts_never_count(tmp_path):
 def test_summary_is_counts_never_names():
     r = wb.PluralityResult(policy=wb.WitnessPolicy(), counted=1, operators=1, policy_met=True)
     assert r.summary() == "1 witness · 1 operator"
+
+
+def test_a_scrapi_record_carries_the_positions_of_its_proof(monkeypatch):
+    # The third leaf of three: a record that says 0 or 1 here is not the proof's.
+    entries = [hashlib.sha256(bytes([n])).hexdigest() for n in range(3)]
+    receipt = build_receipt(
+        leaf_entry_hex=entries[2], leaf_index=2, tree_entries_hex=entries,
+        alg="EdDSA", log_private_key_pem=TEST_TS_PRIVATE_KEY_PEM,
+    )
+    monkeypatch.setattr(wb, "_http", lambda *_a: (201, {}, receipt))
+    record = wb.register_scrapi(b"statement", "scrapi+http://ts.example", entry_hash="ab" * 32)
+    assert (record.leaf_index, record.tree_size) == (2, 3)
+
+
+def test_a_scrapi_answer_without_a_readable_proof_is_refused(monkeypatch):
+    monkeypatch.setattr(wb, "_http", lambda *_a: (201, {}, b"not a receipt"))
+    with pytest.raises(wb.WitnessBindingError, match="inclusion proof"):
+        wb.register_scrapi(b"statement", "scrapi+http://ts.example", entry_hash="ab" * 32)
