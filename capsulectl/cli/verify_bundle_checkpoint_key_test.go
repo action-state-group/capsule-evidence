@@ -79,8 +79,9 @@ func TestTheLineNamesAMissingLogKey(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	key, logID := pythonSignerKey(t), pythonLogID(t)
 	words := BuiltinWording().Entries
-	require.NotEmpty(t, words["say.verify.log_key"])
-	require.NotEmpty(t, words["say.verify.signer_key"])
+	// Who to ask for each key: a sender may pass on another signer's records.
+	assert.Contains(t, words["say.verify.log_key"], "from the sender, not from the file")
+	assert.Contains(t, words["say.verify.signer_key"], "from the signer")
 	withVendorPart := func() string {
 		raw, err := os.ReadFile(pythonBundle)
 		require.NoError(t, err)
