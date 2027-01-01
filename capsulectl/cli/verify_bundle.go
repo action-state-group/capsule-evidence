@@ -182,13 +182,27 @@ func checkBundleFile(c *cobra.Command, path string, newReader ExtensionReaderFac
 		if len(env.Untrusted) > 0 {
 			hints = append(hints, untrustedSignersHint(profile))
 		}
-		return Hint(ErrPartial, strings.Join(hints, ". "))
+		hint := Hint(ErrPartial, strings.Join(hints, ". "))
+		if len(uncovered) > 0 {
+			return errLogKey{error: hint, signers: len(env.Unchecked)+len(env.Untrusted) > 0}
+		}
+		return hint
 	}
 	if receiptKindAlone {
 		return errReceiptKind{verdictError(verdict)}
 	}
 	return verdictError(verdict)
 }
+
+// errLogKey is a Bundle with an ML-DSA checkpoint that no named key checks, so
+// its report line names that key and who has it (#1707). signers is set when a
+// record's signature needs a key too. The verdict, exit and hint are ErrPartial's.
+type errLogKey struct {
+	error
+	signers bool
+}
+
+func (e errLogKey) Unwrap() error { return e.error }
 
 // errReceiptKind is a Bundle that fails only for witness receipts of a kind
 // the format does not allow, so its report line says that and not that the

@@ -742,7 +742,9 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 	// not interpret: VALID is what it checked, not everything the file
 	// carries, and a reader of an INCOMPLETE one must know what was never
 	// looked at (capsule-cli#428).
-	kinds := uninterpretedKinds(result)
+	// The parts the core reads itself are never among them: their entry stays
+	// uninterpreted, but another gap is why the file was not checked (#1707).
+	kinds := slices.DeleteFunc(uninterpretedKinds(result), func(kind string) bool { return coreKinds[kind] })
 	// A deal file holds records in its x-deal-v1 part, which this verifier
 	// does not read, so its line says which records were checked and which
 	// command checks the rest (capsule-evidence#1395).
@@ -761,7 +763,7 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 	// says so, in the words of the Python package's evidence-file check.
 	checkpoint, _ := result["checkpoint"].(map[string]any)
 	labels, _ := checkpoint["findings"].([]any)
-	earlierForm := result["verdict"] != "INVALID" && key != "say.verify.unable" && slices.Contains(labels, any(bundlecore.EarlierForm))
+	earlierForm := result["verdict"] != "INVALID" && key != "say.verify.unable" && key != "say.verify.log_key" && slices.Contains(labels, any(bundlecore.EarlierForm))
 	// A reader's witness check of an extension (a deal plugin's `witnessed`
 	// member) never changes the verdict, so the line says when it failed
 	// (#1648), in the file's own report and in a composed member's.
@@ -786,6 +788,15 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 		say := w.Line(key, vals)
 		if say == "" && key == "say.verify.store_changed" {
 			say = w.Line("say.verify.changed", nil)
+		}
+		var logKey errLogKey
+		if errors.As(err, &logKey) {
+			// A pinned pack may be older than these lines, so the built-in words stand in.
+			line := func(key string) string { return cmp.Or(w.Line(key, nil), BuiltinWording().Line(key, nil)) }
+			say = line(key)
+			if logKey.signers {
+				say += " " + line("say.verify.signer_key")
+			}
 		}
 		if noWitness && say != "" {
 			if more := w.Line("say.verify.receipt_no_witness", nil); more != "" {
@@ -931,6 +942,8 @@ func verifyKey(checkpoint, entries any, err error) (string, V) {
 	case errors.As(err, &partly):
 		key = "say.verify.in_part"
 		vals["kinds"] = strings.Join(named(partly.kinds), ", ")
+	case errors.As(err, &errLogKey{}):
+		key = "say.verify.log_key"
 	case errors.Is(err, ErrPartial):
 		key = "say.verify.unable"
 	case errors.Is(err, ErrHistoryNotAccepted):
