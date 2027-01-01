@@ -326,3 +326,22 @@ def test_a_run_of_unreadable_answers_ends_a_drain(monkeypatch, answers, sent):
     with pytest.warns(RuntimeWarning, match="no readable inclusion proof"):
         sql_ledger_witness._deliver(ledger, "x", ["scrapi+http://w"], None, None)
     assert len(asked) == sent
+
+
+def test_a_record_proof_keeps_the_new_record_whatever_follows_it(old_ledger):
+    ledger, url, _posts = old_ledger
+    assert wb.rewrite_scrapi_record(ledger) == 1
+    state = witness.checkpoint_witness_states(ledger)[-1]
+    new = state.effective_witnesses[url]
+    with open(ledger, "a", encoding="utf-8") as out:
+        out.write(json.dumps(witness._backfill_entry(state.checkpoint, _old(state.checkpoint, new))) + "\n")
+    entries = [json.loads(line) for line in open(ledger, encoding="utf-8")]
+
+    def carried(items):
+        return [w for e in record_proof._without_old_scrapi_records(items) if "checkpoint" in e
+                for w in e["checkpoint"].get("witnesses", [])]
+
+    assert carried(entries) == [new.to_dict()]
+    # A stamp the readers skip loses its old record and does not stop the proof.
+    unreadable = [{**e, "checkpoint_cose": None} if "checkpoint" in e else e for e in entries]
+    assert carried(unreadable) == []

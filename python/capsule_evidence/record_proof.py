@@ -111,7 +111,7 @@ def _without_old_scrapi_records(entries: list[dict]) -> list[dict]:
     from cll.checkpoint import CheckpointRecord, WitnessRecord
 
     from .ledger import CHECKPOINT_STAMP_KIND, WITNESS_BACKFILL_KIND
-    from .witness import checkpoint_witness_states
+    from .witness import checkpoint_witness_states, verified_witnesses
     from .witness_bindings import BINDING_SCRAPI, _is_old_scrapi_record, binding_of
 
     backfills: dict = {}
@@ -140,8 +140,10 @@ def _without_old_scrapi_records(entries: list[dict]) -> list[dict]:
             if replaced and not states:
                 states = {s.entry_digest: s for s in checkpoint_witness_states("", entries=entries)}
             # The record the other readers count, not just the last one written.
-            counted = states[entry["capsule_id"]].effective_witnesses if replaced else {}
-            new = {u: counted[u].to_dict() for u in replaced if u in counted and not old(counted[u].to_dict())}
+            # A stamp those readers skip has no state, and gets nothing added.
+            state = states.get(entry.get("capsule_id"))
+            counted = verified_witnesses(state) if replaced and state else {}
+            new = {u: counted[u].to_dict() for u in replaced if u in counted}
             current = [r for r in current if r.get("ts_url") not in new] + list(new.values())
             entry = {**entry, "checkpoint": {**stamp, "witnesses": current}}
         kept.append(entry)
