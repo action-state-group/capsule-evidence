@@ -79,6 +79,7 @@ __all__ = [
     "build_rekor_dsse_entry",
     "register_rekor",
     "register_scrapi",
+    "rewrite_scrapi_record",
     "verify_rekor_receipt",
     "verify_scrapi_receipt",
     "WitnessPolicy",
@@ -351,7 +352,7 @@ def _scrapi_entry_hash(checkpoint_cose: bytes) -> str:
 _OLD_SCRAPI_ENTRY_HASH_REASON = (
     "stored with an older entry_hash (of the checkpoint digest, not of the signed statement the "
     "service logged); not counted. The checkpoint and the log are not invalid because of it, and "
-    "register_scrapi on the signed statement writes a new record"
+    "rewrite_scrapi_record writes a new record from the receipt and the statement"
 )
 
 
@@ -362,7 +363,7 @@ def _is_old_scrapi_record(checkpoint: Any, record: Any) -> bool:
     return record.entry_hash == hashlib.sha256(bytes.fromhex(checkpoint.digest())).hexdigest()
 
 
-def _rewrite_scrapi_record(record: Any, checkpoint_cose: bytes) -> Any:
+def rewrite_scrapi_record(record: Any, checkpoint_cose: bytes) -> Any:
     """A new record for ``record``'s receipt and the signed statement it was
     made for, leaving ``record`` as it is. Nothing is verified here: the new
     record counts only where its receipt verifies."""

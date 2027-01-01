@@ -8,7 +8,7 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ### Fixed: a SCRAPI witness record names the entry the service logged
 
-A SCRAPI record's `entry_hash` is now SHA-256 of the signed statement, the entry the service logs (it was the checkpoint digest's hash). A record an earlier release stored is no longer counted and is not carried in a bundle or a record proof; it says so by its own reason, and neither the checkpoint nor the log is invalid because of it. It is not sent again, and `witness_bindings.register_scrapi` on the signed statement writes a new record. `register_scrapi` no longer takes `entry_hash`.
+A SCRAPI record's `entry_hash` is now SHA-256 of the signed statement, the entry the service logs (it was the checkpoint digest's hash). A record an earlier release stored is no longer counted and is not carried in a bundle or a record proof; it says so by its own reason, and neither the checkpoint nor the log is invalid because of it. It is not sent again, and `witness_bindings.rewrite_scrapi_record` writes a new record from its receipt and the signed statement. `register_scrapi` no longer takes `entry_hash`.
 
 ### Fixed: a SCRAPI witness record carries the Receipt's own positions
 

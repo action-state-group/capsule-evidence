@@ -121,7 +121,7 @@ def test_a_mesh_ledger_export_carries_no_old_record(old_ledger):
     ledger, url, _posts = old_ledger
     state = witness.checkpoint_witness_states(ledger)[-1]
     (record,) = state.receipts
-    new = wb._rewrite_scrapi_record(record, bytes.fromhex(state.checkpoint_cose_hex))
+    new = wb.rewrite_scrapi_record(record, bytes.fromhex(state.checkpoint_cose_hex))
     checkpoint = state.checkpoint
     signed = {n: getattr(checkpoint, n) for n in ("log_id", "mmr_size", "root", "prev_size", "prev_root", "key_id", "timestamp")}
     for stored, carried in ((record, 0), (new, 1)):
@@ -146,7 +146,7 @@ def test_a_new_record_is_written_from_the_receipt_and_the_statement(old_ledger):
     ledger, url, posts = old_ledger
     state = witness.checkpoint_witness_states(ledger)[-1]
     (record,) = state.receipts
-    new = wb._rewrite_scrapi_record(record, bytes.fromhex(state.checkpoint_cose_hex))
+    new = wb.rewrite_scrapi_record(record, bytes.fromhex(state.checkpoint_cose_hex))
     assert new.receipt_b64 == record.receipt_b64 and (new.leaf_index, new.tree_size) == (0, 1)
     result = wb.verify_witnesses(
         state.checkpoint, [new], checkpoint_cose_hex=state.checkpoint_cose_hex,
