@@ -86,11 +86,8 @@ func (c *Cadence) ImportLegacy(ctx context.Context, legacy LegacyCadence) error 
 			if tick.Receipt == nil {
 				return fmt.Errorf("%w: witnessed legacy tick at entry %d has no receipt", ErrInvalid, tick.EntrySeq)
 			}
-			receipt := *tick.Receipt
-			for len(receipt.TSURL) > 0 && receipt.TSURL[len(receipt.TSURL)-1] == '/' {
-				receipt.TSURL = receipt.TSURL[:len(receipt.TSURL)-1]
-			}
-			if receipt.TSURL == "" || receipt.EntryHash == "" || len(receipt.Receipt) == 0 {
+			receipt, ok := normalizeWitnessReceipt(*tick.Receipt)
+			if !ok {
 				return fmt.Errorf("%w: witnessed legacy tick at entry %d needs its receipt, its entry hash and its witness's URL", ErrInvalid, tick.EntrySeq)
 			}
 			tick.Receipt = &receipt
@@ -183,20 +180,9 @@ func (c *Cadence) ImportLegacy(ctx context.Context, legacy LegacyCadence) error 
 		// As Witnessed: the copies a newly witnessed tick supersedes go in
 		// this transaction.
 		witness := func(n uint64, tick CadenceTick) error {
-			named := map[string]uint64{}
-			for id, leaf := range tick.Leaves.Deals {
-				var old uint64
-				if err := tx.QueryRowContext(ctx, `SELECT tick FROM cadence_witnessed WHERE log_id = ? AND checkpoint_sha256 = ?`, id, leaf.CheckpointSHA256).Scan(&old); err != nil && !errors.Is(err, sql.ErrNoRows) {
-					return err
-				}
-				named[id] = old
-			}
-			for id, leaf := range tick.Leaves.Deals {
-				if _, err := tx.ExecContext(ctx,
-					indexWitnessed,
-					id, leaf.CheckpointSHA256, leaf.Size, n); err != nil {
-					return err
-				}
+			named, err := indexTickWitnessed(ctx, tx, n, tick.Leaves.Deals)
+			if err != nil {
+				return err
 			}
 			// A strip that fails does not undo the import: the pass goes back
 			// to retry, and the marker says "not pruned" meanwhile.

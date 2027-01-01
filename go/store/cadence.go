@@ -769,21 +769,35 @@ func (c *Cadence) tick(ctx context.Context, now time.Time) (TickResult, error) {
 		jitter = time.Duration(r) - c.cfg.Jitter
 	}
 	tick := CadenceTick{N: n, At: at, DueNext: now.UTC().Add(c.cfg.Interval + jitter).Truncate(time.Second), Leaves: leaves}
-	encoded, err := json.Marshal(leaves)
-	if err != nil {
-		return TickResult{}, err
-	}
-	// The tick is stored before its root reaches the cadence log, so a
-	// failure after this point resumes this tick (finishLocked) rather than
-	// cutting another: its leaves, salts and positions are not lost, and the
-	// cadence log never grows by more than one tick's entries per tick. A
-	// zero checkpoint size marks it unfinished.
-	if _, err := s.db.ExecContext(ctx,
-		`INSERT INTO cadence_ticks (tick, at, due_next, entry_seq, checkpoint_size, checkpoint, leaves) VALUES (?, ?, ?, 0, 0, x'', ?)`,
-		tick.N, tick.At.Format(time.RFC3339), tick.DueNext.Format(time.RFC3339), string(encoded)); err != nil {
+	if err := c.storeUnfinishedTickLocked(ctx, tick); err != nil {
 		return TickResult{}, err
 	}
 	return c.finishLocked(ctx, tick)
+}
+
+// storeUnfinishedTickLocked records a tick before its entries reach the
+// cadence log, with checkpoint_size = 0 so a failure resumes this tick rather
+// than cutting another.
+func (c *Cadence) storeUnfinishedTickLocked(ctx context.Context, tick CadenceTick) error {
+	encoded, err := json.Marshal(tick.Leaves)
+	if err != nil {
+		return err
+	}
+	_, err = c.shelf.db.ExecContext(ctx,
+		`INSERT INTO cadence_ticks (tick, at, due_next, entry_seq, checkpoint_size, checkpoint, leaves) VALUES (?, ?, ?, 0, 0, x'', ?)`,
+		tick.N, tick.At.Format(time.RFC3339), tick.DueNext.Format(time.RFC3339), string(encoded))
+	return err
+}
+
+func (c *Cadence) completeTickLocked(ctx context.Context, tick CadenceTick, entrySeq uint64, cp Checkpoint) (TickResult, error) {
+	tick.EntrySeq, tick.CheckpointSize, tick.Checkpoint = entrySeq, cp.TreeSize, cp.Statement
+	if _, err := c.shelf.db.ExecContext(ctx,
+		`UPDATE cadence_ticks SET entry_seq = ?, checkpoint_size = ?, checkpoint = ? WHERE tick = ?`,
+		tick.EntrySeq, tick.CheckpointSize, tick.Checkpoint, tick.N); err != nil {
+		return TickResult{}, err
+	}
+	c.shelf.pruneBacklogLocked(ctx, tick.N)
+	return TickResult{Ticked: true, Tick: tick, DueNext: tick.DueNext}, nil
 }
 
 // finishLocked puts a stored tick's root in the cadence log (once: a root
@@ -844,14 +858,7 @@ func (c *Cadence) finishLocked(ctx context.Context, tick CadenceTick) (TickResul
 	if err != nil {
 		return TickResult{}, err
 	}
-	tick.EntrySeq, tick.CheckpointSize, tick.Checkpoint = entrySeq, cp.TreeSize, cp.Statement
-	if _, err := s.db.ExecContext(ctx,
-		`UPDATE cadence_ticks SET entry_seq = ?, checkpoint_size = ?, checkpoint = ? WHERE tick = ?`,
-		tick.EntrySeq, tick.CheckpointSize, tick.Checkpoint, tick.N); err != nil {
-		return TickResult{}, err
-	}
-	s.pruneBacklogLocked(ctx, tick.N)
-	return TickResult{Ticked: true, Tick: tick, DueNext: tick.DueNext}, nil
+	return c.completeTickLocked(ctx, tick, entrySeq, cp)
 }
 
 // paddingRecordID is the id of an Evidence Layer padding record, as
@@ -894,12 +901,8 @@ ON CONFLICT (log_id, checkpoint_sha256) DO UPDATE SET tick = excluded.tick WHERE
 // directory; one that is INVALID changes nothing and is an ErrInvalid
 // naming the reason.
 func (c *Cadence) Witnessed(ctx context.Context, n uint64, receipt WitnessReceipt) (WitnessCheck, error) {
-	// capsule-cli carries the witness's URL without a trailing slash
-	// (trimEndpoint), and a verifier finds the witness's row by it.
-	for len(receipt.TSURL) > 0 && receipt.TSURL[len(receipt.TSURL)-1] == '/' {
-		receipt.TSURL = receipt.TSURL[:len(receipt.TSURL)-1]
-	}
-	if receipt.TSURL == "" || receipt.EntryHash == "" || len(receipt.Receipt) == 0 {
+	receipt, ok := normalizeWitnessReceipt(receipt)
+	if !ok {
 		reason := "a witnessed tick needs its receipt, its entry hash and its witness's URL"
 		return WitnessCheck{State: WitnessInvalid, Reason: reason}, fmt.Errorf("%w: %s", ErrInvalid, reason)
 	}
@@ -929,27 +932,13 @@ func (c *Cadence) Witnessed(ctx context.Context, n uint64, receipt WitnessReceip
 	case check.State != WitnessVerified:
 		return check, nil
 	}
-	if tick.Leaves.Stamp != nil {
-		// A witnessed stamp is the tick's own state only: cadence_witnessed
-		// and the live set index the tree's ticks, which a cadence chain
-		// (Chain) proves a checkpoint by; a stamp's proof is the stamp proof
-		// (evidencebook#461).
-		err := s.inTx(ctx, func(tx *sql.Tx) error {
-			if _, err := tx.ExecContext(ctx, `UPDATE cadence_ticks SET witnessed = 1, receipt = COALESCE(receipt, ?) WHERE tick = ?`, string(encodedReceipt), n); err != nil {
-				return err
+	var ended map[string]bool
+	if tick.Leaves.Stamp == nil {
+		ended = map[string]bool{}
+		for id := range tick.Leaves.Deals {
+			if ended[id], err = c.cfg.Ended(ctx, id); err != nil {
+				return WitnessCheck{}, err
 			}
-			return keepReceipt(ctx, tx, tick.Checkpoint, receipt, string(encodedReceipt), verified)
-		})
-		if err != nil {
-			return WitnessCheck{}, err
-		}
-		s.pruneBacklogLocked(ctx, 0)
-		return check, nil
-	}
-	ended := map[string]bool{}
-	for id := range tick.Leaves.Deals {
-		if ended[id], err = c.cfg.Ended(ctx, id); err != nil {
-			return WitnessCheck{}, err
 		}
 	}
 	err = s.inTx(ctx, func(tx *sql.Tx) error {
@@ -959,23 +948,18 @@ func (c *Cadence) Witnessed(ctx context.Context, n uint64, receipt WitnessReceip
 		if err := keepReceipt(ctx, tx, tick.Checkpoint, receipt, string(encodedReceipt), verified); err != nil {
 			return err
 		}
-		// The tick that held each name before this receipt (none: absent), so
-		// the copies this receipt supersedes are pruned in this transaction
-		// (cadence_prune.go).
-		named := map[string]uint64{}
-		for id, leaf := range tick.Leaves.Deals {
-			var old uint64
-			if err := tx.QueryRowContext(ctx, `SELECT tick FROM cadence_witnessed WHERE log_id = ? AND checkpoint_sha256 = ?`, id, leaf.CheckpointSHA256).Scan(&old); err != nil && !errors.Is(err, sql.ErrNoRows) {
-				return err
-			}
-			named[id] = old
+		// A witnessed stamp is the tick's own state only: cadence_witnessed
+		// and the live set index the tree's ticks, which a cadence chain
+		// (Chain) proves a checkpoint by; a stamp's proof is the stamp proof
+		// (evidencebook#461).
+		if tick.Leaves.Stamp != nil {
+			return nil
 		}
-		for id, leaf := range tick.Leaves.Deals {
-			if _, err := tx.ExecContext(ctx,
-				indexWitnessed,
-				id, leaf.CheckpointSHA256, leaf.Size, n); err != nil {
-				return err
-			}
+		named, err := indexTickWitnessed(ctx, tx, n, tick.Leaves.Deals)
+		if err != nil {
+			return err
+		}
+		for id := range tick.Leaves.Deals {
 			var witnessed uint64
 			if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(mmr_size), 0) FROM cadence_witnessed WHERE log_id = ?`, id).Scan(&witnessed); err != nil {
 				return err
@@ -1006,6 +990,26 @@ func (c *Cadence) Witnessed(ctx context.Context, n uint64, receipt WitnessReceip
 	}
 	s.pruneBacklogLocked(ctx, 0)
 	return check, nil
+}
+
+// indexTickWitnessed snapshots the tick that previously held each leaf's name
+// (0 for absent), upserts cadence_witnessed for tick n, and returns the
+// snapshot for pruning (cadence_prune.go).
+func indexTickWitnessed(ctx context.Context, tx *sql.Tx, n uint64, deals map[string]TickLeaf) (map[string]uint64, error) {
+	named := map[string]uint64{}
+	for id, leaf := range deals {
+		var old uint64
+		if err := tx.QueryRowContext(ctx, `SELECT tick FROM cadence_witnessed WHERE log_id = ? AND checkpoint_sha256 = ?`, id, leaf.CheckpointSHA256).Scan(&old); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
+		named[id] = old
+	}
+	for id, leaf := range deals {
+		if _, err := tx.ExecContext(ctx, indexWitnessed, id, leaf.CheckpointSHA256, leaf.Size, n); err != nil {
+			return nil, err
+		}
+	}
+	return named, nil
 }
 
 // heldSizeTx is the MMR size of everything a log holds, read in tx: a

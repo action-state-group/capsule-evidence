@@ -4,10 +4,18 @@ package store
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	aacwitness "github.com/action-state-group/agent-action-capsule/go/witness"
 )
+
+// normalizeWitnessReceipt strips trailing slashes from TSURL (capsule-cli's
+// trimEndpoint) and reports whether all three receipt parts are present.
+func normalizeWitnessReceipt(r WitnessReceipt) (WitnessReceipt, bool) {
+	r.TSURL = strings.TrimRight(r.TSURL, "/")
+	return r, r.TSURL != "" && r.EntryHash != "" && len(r.Receipt) > 0
+}
 
 // VerifyWitnessReceipt verifies a witness receipt for a signed cadence
 // checkpoint statement under directory, with the check Cadence.Witnessed
@@ -28,12 +36,8 @@ func VerifyWitnessReceipt(statement []byte, receipt WitnessReceipt, directory aa
 // among receipts from the witnesses an agreement names, as the time of the
 // stamp the statement belongs to (x-deal-v1's ruling, evidencebook#819).
 func VerifyWitnessReceiptTime(statement []byte, receipt WitnessReceipt, directory aacwitness.Directory) (check WitnessCheck, keyID string, at time.Time, ok bool, err error) {
-	// As Cadence.Witnessed: the witness's URL without a trailing slash, and
-	// a receipt with all three parts.
-	for len(receipt.TSURL) > 0 && receipt.TSURL[len(receipt.TSURL)-1] == '/' {
-		receipt.TSURL = receipt.TSURL[:len(receipt.TSURL)-1]
-	}
-	if receipt.TSURL == "" || receipt.EntryHash == "" || len(receipt.Receipt) == 0 {
+	receipt, valid := normalizeWitnessReceipt(receipt)
+	if !valid {
 		return WitnessCheck{State: WitnessInvalid, Reason: "a receipt needs its receipt, its entry hash and its witness's URL"}, "", time.Time{}, false, nil
 	}
 	check, v, err := verifyWitnessReceipt(statement, receipt, directory)
