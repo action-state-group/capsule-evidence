@@ -80,11 +80,14 @@ def test_a_rejected_receipt_in_the_stamp_is_left_out_and_named_only_for_its_proo
     (carried,) = _carried(record_proof(ledger, first.capsule_id))
     second = seal(None, action="b", operator="acme", anchor=False, ledger=ledger, witness=False)
     witness.push(ledger, ts_url=[url], witness=True)
+    latest = witness.checkpoint_witness_states(ledger)[-1].effective_witnesses[url]
+    third = seal(None, action="c", operator="acme", anchor=False, ledger=ledger, witness=False)
+    witness.push(ledger, ts_url=[url], witness=True)
 
+    # Nothing is sent after this, so no retry can replace the broken receipt.
     path = tmp_path / "witnesses.json"
     path.write_text(json.dumps(_dir(_row("s", url, TEST_TS_PUBLIC_KEY_PEM))))
     monkeypatch.setenv("CAPSULE_WITNESS_DIRECTORY", str(path))
-    latest = witness.checkpoint_witness_states(ledger)[-1].effective_witnesses[url]
     lines = open(ledger, encoding="utf-8").read()
     with open(ledger, "w", encoding="utf-8") as out:
         out.write(lines.replace(json.dumps(latest.receipt_b64), json.dumps("AAAA")))
@@ -95,8 +98,6 @@ def test_a_rejected_receipt_in_the_stamp_is_left_out_and_named_only_for_its_proo
     with pytest.warns(RuntimeWarning, match="leaves out the receipt of witness"):
         assert _carried(record_proof(ledger, second.capsule_id)) == []
     # The second checkpoint is the third's predecessor, which its proof carries too.
-    third = seal(None, action="c", operator="acme", anchor=False, ledger=ledger, witness=False)
-    witness.push(ledger, ts_url=[url], witness=True)
     with pytest.warns(RuntimeWarning, match="leaves out the receipt of witness"):
         proof = record_proof(ledger, third.capsule_id)
     assert proof.prior_checkpoint.witnesses == []
