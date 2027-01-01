@@ -249,7 +249,7 @@ func logKeys(c *cobra.Command, p Profile) ([]bundlecore.LogKey, error) {
 			named = append(named, bundlecore.LogKey{LogID: value[:i], Key: keys[0]})
 		}
 	}
-	_, listed, err := ParseCheckpointKeys(p.Checkpoint.TrustedKeys)
+	_, listed, err := parseCheckpointKeys(p.Checkpoint.TrustedKeys)
 	if err != nil {
 		return nil, err
 	}
