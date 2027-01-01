@@ -4,6 +4,8 @@ package bundlecore
 
 import (
 	"bytes"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +17,7 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
+	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 )
 
 // ExtensionField is one reader-defined JSON member on an ExtensionEntry or
@@ -180,17 +183,112 @@ type AssessEnv struct {
 	// NoHistory: the assessed bundle is a well-formed empty-history Bundle
 	// whose only shortfalls are the ones an empty history always has.
 	NoHistory bool
+	// LogKeys are the ML-DSA keys the reader names for a log, the only ones
+	// that check an ML-DSA checkpoint. A key given for records is not one.
+	LogKeys []LogKey
 }
 
-// options are the AAC verifier options of this assessment. The only ML-DSA
+// options are the AAC verifier options of assessing value. The only ML-DSA
 // keys it trusts are the caller's: AAC also verifies a record under a key the
 // bundle carries, which signaturesClaim's caller reports and never trusts.
-func (e *AssessEnv) options() aacbundle.Options {
+func (e *AssessEnv) options(value map[string]interface{}) aacbundle.Options { //nolint:antislop // reads members of the open decoded bundle object; []any would be no type
 	options := CoreBundleOptions
 	if e != nil {
 		options.CandidateKeys = e.Keys
+		options.CheckpointKeys = e.checkpointSigners(value)
 	}
 	return options
+}
+
+// LogKey is a key the reader names for the log LogID.
+type LogKey struct {
+	LogID string
+	Key   cosekey.Key
+}
+
+// checkpointSigners are the signers of the checkpoints value states, its
+// composed members' and parent log's included. It is nil, which leaves AAC's
+// own reading, unless one of them is signed with ML-DSA and the reader named a
+// key: each key is trusted for its own log only. A non-nil list is the only
+// thing AAC accepts, so each Ed25519 checkpoint is listed under the key it
+// names, which is how nil reads it.
+func (e *AssessEnv) checkpointSigners(value map[string]interface{}) []checkpoint.TrustedSigner { //nolint:antislop // reads members of the open decoded bundle object; []any would be no type
+	if len(e.LogKeys) == 0 {
+		return nil
+	}
+	var signers []checkpoint.TrustedSigner
+	needed := false
+	for _, record := range statedCheckpoints(value) {
+		if !isMLDSA(record) {
+			public, err := hex.DecodeString(record.KeyID)
+			if err != nil {
+				continue
+			}
+			trusted, err := checkpoint.RawTrustedKey(public)
+			if err != nil {
+				continue
+			}
+			if signer, err := checkpoint.NewTrustedSigner(record.LogID, trusted, checkpoint.ProfileDefault); err == nil {
+				signers = append(signers, signer)
+			}
+			continue
+		}
+		needed = true
+	}
+	if !needed {
+		return nil
+	}
+	for _, named := range e.LogKeys {
+		if signer, err := checkpointSigner(named.LogID, named.Key); err == nil {
+			signers = append(signers, signer)
+		}
+	}
+	return signers
+}
+
+func isMLDSA(record checkpoint.Record) bool {
+	return record.Alg == checkpoint.AlgMLDSA65 || record.Alg == checkpoint.AlgMLDSA87
+}
+
+// statedCheckpoints are the checkpoints the verifier reads in the Bundle
+// value: its own, its parent log's two (parent and earlier), and those of its composed members. A
+// "cose" member anywhere else is not one.
+func statedCheckpoints(value map[string]interface{}) (records []checkpoint.Record) { //nolint:antislop // reads members of the open decoded bundle object; []any would be no type
+	records = checkpointAt(records, value["checkpoint"])
+	extensions, _ := value["extensions"].(map[string]interface{})
+	witnessed, _ := extensions[aacbundle.ParentLogWitnessKind].(map[string]interface{})
+	parent, _ := witnessed["parent"].(map[string]interface{})
+	records = checkpointAt(records, parent["checkpoint"])
+	earlier, _ := witnessed["earlier"].(map[string]interface{})
+	records = checkpointAt(records, earlier["checkpoint"])
+	composed, _ := extensions[aacbundle.ComposedKind].(map[string]interface{})
+	members, _ := composed["members"].([]interface{})
+	for _, item := range members {
+		member, _ := item.(map[string]interface{})
+		if body, ok := member["bundle"].(map[string]interface{}); ok {
+			records = append(records, statedCheckpoints(body)...)
+		}
+	}
+	return records
+}
+
+func checkpointAt(records []checkpoint.Record, stated any) []checkpoint.Record {
+	object, _ := stated.(map[string]interface{})
+	text, _ := object["cose"].(string)
+	raw, err := base64.RawURLEncoding.DecodeString(text)
+	if err != nil {
+		return records
+	}
+	record, err := checkpoint.ParseRecord(raw)
+	if err != nil {
+		return records
+	}
+	return append(records, record)
+}
+
+func checkpointSigner(logID string, key cosekey.Key) (checkpoint.TrustedSigner, error) {
+	trusted := checkpoint.TrustedKey{Kty: key.Kty, Alg: key.Alg, Pub: key.Pub}
+	return checkpoint.NewTrustedSigner(logID, trusted, checkpoint.ProfileDefault)
 }
 
 // noteUnchecked records the signatures of a bundle's records that AAC could
@@ -528,4 +626,43 @@ func readerClaims(name string, claims []aacbundle.ClaimResult, into *[]aacbundle
 		reported = append(reported, map[string]any{"read_by": name, "status": c.Status, "findings": nonNilStrings(c.Findings)})
 	}
 	return reported
+}
+
+// Uncovered is an ML-DSA checkpoint a value states that no named key checks.
+type Uncovered struct {
+	LogID  string
+	record checkpoint.Record
+}
+
+// Signs reports whether key signed the checkpoint.
+func (u Uncovered) Signs(key cosekey.Key) bool {
+	signer, err := checkpointSigner(u.LogID, key)
+	if err != nil {
+		return false
+	}
+	// A draft -01 checkpoint is read the earlier way, as AAC reads it.
+	if u.record.EarlierForm() {
+		return u.record.VerifyEarlierFormSignatureWith(signer) == nil
+	}
+	return u.record.VerifySignatureWith(signer) == nil
+}
+
+// UncoveredCheckpoints are the logs and keys, once each, of the ML-DSA checkpoints
+// value states (its composed members' and parent log's included) that no key
+// in LogKeys, named for that log, signed.
+func (e *AssessEnv) UncoveredCheckpoints(value map[string]interface{}) []Uncovered { //nolint:antislop // reads members of the open decoded bundle object; []any would be no type
+	var uncovered []Uncovered
+	seen := map[[2]string]bool{}
+	for _, record := range statedCheckpoints(value) {
+		found := Uncovered{LogID: record.LogID, record: record}
+		covered := slices.ContainsFunc(e.LogKeys, func(named LogKey) bool {
+			return named.LogID == record.LogID && found.Signs(named.Key)
+		})
+		id := [2]string{record.LogID, record.KeyID}
+		if isMLDSA(record) && !covered && !seen[id] {
+			seen[id] = true
+			uncovered = append(uncovered, found)
+		}
+	}
+	return uncovered
 }

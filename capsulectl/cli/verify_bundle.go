@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -92,6 +93,9 @@ func checkBundleFile(c *cobra.Command, path string, newReader ExtensionReaderFac
 		return InputError("--bundle is not an evidence-bundle/v2 file (bundle_kind \"evidence-bundle/v2\", bundle_version \"2\")")
 	}
 	env := &bundlecore.AssessEnv{Directory: directory, Keys: keys, NewReader: newReader, Path: path}
+	if env.LogKeys, err = logKeys(c, profile); err != nil {
+		return err
+	}
 	var receiptKindAlone bool
 	verdict, pageVerdict, report := bundlecore.BundleAssessment(value, env, &receiptKindAlone)
 	if env.ReaderError != nil {
@@ -163,8 +167,15 @@ func checkBundleFile(c *cobra.Command, path string, newReader ExtensionReaderFac
 	if verdict == "INCOMPLETE" && pageVerdict == "VALID" {
 		return errServedRefusalsOnly{}
 	}
-	if verdict == "INCOMPLETE" && len(env.Unchecked)+len(env.Untrusted) > 0 {
+	var uncovered []bundlecore.Uncovered
+	if verdict == "INCOMPLETE" {
+		uncovered = env.UncoveredCheckpoints(value)
+	}
+	if verdict == "INCOMPLETE" && len(uncovered)+len(env.Unchecked)+len(env.Untrusted) > 0 {
 		var hints []string
+		if len(uncovered) > 0 {
+			hints = append(hints, logKeyHint(c, path, uncovered, profile))
+		}
 		if len(env.Unchecked) > 0 {
 			hints = append(hints, uncheckedSignaturesHint(len(env.Unchecked), profile))
 		}
@@ -211,6 +222,102 @@ func bundleKeys(c *cobra.Command) ([]cosekey.Key, Profile, error) {
 	}
 	keys, err := ParseCOSEKeys(values)
 	return keys, profile, err
+}
+
+const trustedLogKeyFlag = "trusted-log-key"
+
+// logKeys are the ML-DSA log keys the reader names: each --trusted-log-key
+// for the log it says, and the selected profile's checkpoint keys for the
+// profile's log.
+func logKeys(c *cobra.Command, p Profile) ([]bundlecore.LogKey, error) {
+	var named []bundlecore.LogKey
+	if c.Flags().Lookup(trustedLogKeyFlag) != nil {
+		given, err := c.Flags().GetStringArray(trustedLogKeyFlag)
+		if err != nil {
+			return nil, err
+		}
+		for _, value := range given {
+			// A hex key holds no "=", so the last one ends the log id.
+			i := strings.LastIndex(value, "=")
+			if i < 1 {
+				return nil, InputError("--" + trustedLogKeyFlag + " takes <log_id>=<hex COSE_Key>")
+			}
+			keys, err := ParseCOSEKeys([]string{value[i+1:]})
+			if err != nil {
+				return nil, err
+			}
+			named = append(named, bundlecore.LogKey{LogID: value[:i], Key: keys[0]})
+		}
+	}
+	_, listed, err := parseCheckpointKeys(p.Checkpoint.TrustedKeys)
+	if err != nil {
+		return nil, err
+	}
+	for _, key := range listed {
+		if p.LogID != "" {
+			named = append(named, bundlecore.LogKey{LogID: p.LogID, Key: key})
+		}
+	}
+	return named, nil
+}
+
+// logKeyHint says which logs' ML-DSA checkpoints no named key checks, and
+// prints the whole command that names them. It carries every key already
+// given, and for a log whose checkpoint one of the reader's record keys signed
+// it fills that key in, so the reader is the one who says it is the log's. A
+// log id comes from the file: one that a terminal would not show as it is gets
+// quoted, and no command is printed with it.
+func logKeyHint(c *cobra.Command, path string, uncovered []bundlecore.Uncovered, p Profile) string {
+	printable := func(s string) bool { return s == terminalSafe(s) }
+	logs := make([]string, len(uncovered))
+	copyable := c.Flags().Lookup(trustedLogKeyFlag) != nil && printable(path)
+	for i, log := range uncovered {
+		logs[i] = log.LogID
+		if !printable(log.LogID) {
+			logs[i], copyable = strconv.QuoteToASCII(log.LogID), false
+		}
+	}
+	hint := "no key named for log " + strings.Join(logs, ", ") + " checks its ML-DSA checkpoint. The log is the one this file names: give a key for it only if that is the sender's log, and get the key from the sender, not from this file"
+	if !copyable {
+		return hint
+	}
+	records, err := c.Flags().GetStringSlice(trustedCOSEKeyFlag)
+	if err != nil {
+		return hint
+	}
+	named, err := c.Flags().GetStringArray(trustedLogKeyFlag)
+	if err != nil {
+		return hint
+	}
+	command := c.CommandPath() + " --bundle " + shellWord(path)
+	for _, value := range records {
+		command += " --" + trustedCOSEKeyFlag + " " + shellWord(value)
+	}
+	for _, name := range []string{"profile", "witness-directory"} {
+		if flag := c.Flags().Lookup(name); flag != nil && flag.Changed {
+			command += " --" + name + " " + shellWord(flag.Value.String())
+		}
+	}
+	for _, value := range named {
+		command += " --" + trustedLogKeyFlag + " " + shellWord(value)
+	}
+	if command != terminalSafe(command) {
+		return hint
+	}
+	for _, log := range uncovered {
+		key := "<hex COSE_Key>"
+		for _, text := range slices.Concat(records, p.TrustedCOSEKeys) {
+			if parsed, err := ParseCOSEKeys([]string{text}); err == nil && log.Signs(parsed[0]) {
+				key = text
+				break
+			}
+		}
+		command += " --" + trustedLogKeyFlag + " " + shellWord(log.LogID+"="+key)
+	}
+	if command != terminalSafe(command) {
+		return hint
+	}
+	return hint + ", and name it: " + command
 }
 
 // uncheckedSignaturesHint says that n record signatures were not checked for

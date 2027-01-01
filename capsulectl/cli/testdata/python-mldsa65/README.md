@@ -1,0 +1,1 @@
+`bundle.json` was written by `capsule-evidence bundle LEDGER --all` of the released `capsule-evidence` 0.32.0 (PyPI) over two test records, with a stub witness. `signer.cose.hex` is the public COSE_Key of the ledger's ML-DSA-65 signing key, which signed both the records and the checkpoint.
