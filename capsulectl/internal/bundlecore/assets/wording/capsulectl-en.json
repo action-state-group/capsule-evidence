@@ -89,7 +89,7 @@
     "say.verify.history_not_accepted": "This history wasn't accepted. The findings list the checks that didn't pass.",
     "say.verify.in_part": "Checked in part: {kinds} not checked.",
     "say.verify.ledger": "Checked: every check capsulectl ran on this ledger passed. Only signed capsules count as verified evidence.",
-    "say.verify.log_key": "Not checked: no key I was given checks the log this file names. Get that log's key from the sender, not from the file, and I can check it again.",
+    "say.verify.log_key": "I couldn't check this file's log: I wasn't given its key. Get the key from the sender, not from the file, and I can check it again.",
     "say.verify.no_checkpoint": "Checked: the records match this log's store. This log has no checkpoint, so nothing is locked yet.",
     "say.verify.no_history": "This file shows no history as of {since}.",
     "say.verify.no_history_undated": "This file shows no history.",
