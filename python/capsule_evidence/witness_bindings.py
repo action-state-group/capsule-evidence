@@ -56,15 +56,12 @@ registers checkpoints and counts the receipts that verifier passes.
 from __future__ import annotations
 
 import base64
-import hashlib
 import json
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-import warnings
-from collections.abc import Iterable, Iterator
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import Any
 
 __all__ = [
@@ -81,7 +78,6 @@ __all__ = [
     "build_rekor_dsse_entry",
     "register_rekor",
     "register_scrapi",
-    "rewrite_scrapi_record",
     "verify_rekor_receipt",
     "verify_scrapi_receipt",
     "WitnessPolicy",
@@ -289,6 +285,7 @@ def register_scrapi(
     checkpoint_cose: bytes,
     url: str,
     *,
+    entry_hash: str,
     timeout: float = 30.0,
     poll_interval: float = 1.0,
     max_polls: int = 10,
@@ -338,106 +335,10 @@ def register_scrapi(
     leaf_index, tree_size = _scrapi_position(raw)  # an empty answer too
     return WitnessRecord(
         ts_url=url,
-        entry_hash=_scrapi_entry_hash(checkpoint_cose),
+        entry_hash=entry_hash,
         receipt_b64=base64.b64encode(raw).decode("ascii"),
         leaf_index=leaf_index,
         tree_size=tree_size,
-    )
-
-
-def _scrapi_entry_hash(checkpoint_cose: bytes) -> str:
-    """What a SCRAPI service logs for a registration: SHA-256 of the signed statement."""
-    return hashlib.sha256(checkpoint_cose).hexdigest()
-
-
-#: Why a SCRAPI record an earlier release stored is not counted.
-_OLD_SCRAPI_ENTRY_HASH_REASON = (
-    "stored with an older entry_hash (of the checkpoint digest, not of the signed statement the "
-    "service logged); not counted. The checkpoint and the log are not invalid because of it, and "
-    "rewrite_scrapi_record(ledger_path) stores a new record made from the receipt and the statement"
-)
-
-
-def _is_old_scrapi_record(checkpoint: Any, record: Any) -> bool:
-    """Whether ``record`` is a SCRAPI record in the form earlier releases stored."""
-    if binding_of(record.ts_url) != BINDING_SCRAPI or getattr(record, "is_stub", False):
-        return False
-    return record.entry_hash == hashlib.sha256(bytes.fromhex(checkpoint.digest())).hexdigest()
-
-
-def rewrite_scrapi_record(ledger_path: str, *, keys: Iterable[bytes] = ()) -> int:
-    """For each SCRAPI record in ``ledger_path`` (a file or SQL ledger) that an
-    earlier release stored, writes a new record from its receipt and the signed
-    statement and stores it in the ledger. Nothing is sent and no stored line is
-    changed. A new record that the witness directory's key rejects is not stored.
-    ``keys`` are as for ``witness.checkpoint_witness_states``. Returns how many
-    records were stored."""
-    from . import witness
-    from .sql_ledger_read import is_sql_ledger
-
-    keys = tuple(keys)
-    if is_sql_ledger(ledger_path):
-        from . import sql_ledger_witness
-        from .sql_ledger_read import open_for_read
-        from .sql_ledger_write import record_for
-
-        with open_for_read(ledger_path, keys=keys) as ledger:
-            states = sql_ledger_witness._states(ledger_path, ledger)
-            return sum(ledger.append(record_for(e)).inserted for e in _rewritten_entries(states))
-    from .ledger import append_to_ledger
-
-    entries = list(_rewritten_entries(witness.checkpoint_witness_states(ledger_path, keys=keys)))
-    for entry in entries:
-        append_to_ledger(entry, ledger_path)
-    return len(entries)
-
-
-def _rewritten_entries(states: Iterable[Any]) -> Iterator[dict]:
-    """The backfill entries that replace the old SCRAPI records of ``states``."""
-    from . import witness
-
-    for state in states:
-        if state.checkpoint_cose_hex is None:
-            continue
-        records = [r for r in state.receipts if isinstance(r.ts_url, str)]
-        # A current record stands in the way only if the readers would count it.
-        done = {
-            r.ts_url
-            for r in records
-            if not getattr(r, "is_stub", False)
-            and not _is_old_scrapi_record(state.checkpoint, r)
-            and r.ts_url
-            in witness._under_directory(state.checkpoint, {r.ts_url: r}, (r,), state.checkpoint_cose_hex)
-        }
-        for record in records:
-            url = record.ts_url
-            if url in done or not _is_old_scrapi_record(state.checkpoint, record):
-                continue
-            try:
-                new = _rewrite_scrapi_record(record, bytes.fromhex(state.checkpoint_cose_hex))
-            except (WitnessBindingError, ValueError) as exc:
-                why = str(exc)
-            else:
-                if url in witness._under_directory(state.checkpoint, {url: new}, (new,), state.checkpoint_cose_hex):
-                    done.add(url)
-                    yield witness._backfill_entry(state.checkpoint, new)
-                    continue
-                why = "the receipt does not verify under the witness directory's key"
-            warnings.warn(
-                f"capsule-evidence: no new record for witness {url} at checkpoint "
-                f"mmr_size={state.checkpoint.mmr_size}: {why}",
-                RuntimeWarning,
-                stacklevel=1,
-            )
-
-
-def _rewrite_scrapi_record(record: Any, checkpoint_cose: bytes) -> Any:
-    """A new record for ``record``'s receipt and the signed statement it was
-    made for, leaving ``record`` as it is. Nothing is verified here: the new
-    record counts only where its receipt verifies."""
-    leaf_index, tree_size = _scrapi_position(base64.b64decode(record.receipt_b64))
-    return replace(
-        record, entry_hash=_scrapi_entry_hash(checkpoint_cose), leaf_index=leaf_index, tree_size=tree_size
     )
 
 
@@ -609,14 +510,6 @@ def verify_witnesses(
                 ok, reason, grade = _verify_one(checkpoint, w, pem, cose)
                 if ok:
                     break
-            # Only after the receipt verified: the reason also says the record was genuinely sent.
-            if ok and binding == BINDING_SCRAPI and w.entry_hash != _scrapi_entry_hash(cose):
-                ok, grade = False, None
-                reason = (
-                    _OLD_SCRAPI_ENTRY_HASH_REASON
-                    if _is_old_scrapi_record(checkpoint, w)
-                    else "entry_hash is not the hash of the signed statement; not counted"
-                )
         verdicts.append(ReceiptVerdict(w.ts_url, binding, operator, ok, grade if ok else None, reason))
 
     good = [v for v in verdicts if v.verified]

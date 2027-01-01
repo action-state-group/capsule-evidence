@@ -21,6 +21,7 @@ import http.server
 import json
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from _stub_receipt import (
@@ -711,14 +712,14 @@ def test_a_scrapi_record_carries_the_positions_of_its_proof(monkeypatch):
         alg="EdDSA", log_private_key_pem=TEST_TS_PRIVATE_KEY_PEM,
     )
     monkeypatch.setattr(wb, "_http", lambda *_a: (201, {}, receipt))
-    record = wb.register_scrapi(b"statement", "scrapi+http://ts.example")
+    record = wb.register_scrapi(b"statement", "scrapi+http://ts.example", entry_hash="ab" * 32)
     assert (record.leaf_index, record.tree_size) == (2, 3)
 
 
 def test_a_scrapi_answer_without_a_readable_proof_is_refused(monkeypatch):
     monkeypatch.setattr(wb, "_http", lambda *_a: (201, {}, b"not a receipt"))
     with pytest.raises(wb.WitnessBindingError, match="inclusion proof"):
-        wb.register_scrapi(b"statement", "scrapi+http://ts.example")
+        wb.register_scrapi(b"statement", "scrapi+http://ts.example", entry_hash="ab" * 32)
 
 
 @pytest.mark.parametrize("path", [None, b"x" * 32, [b"short"], [1], [], [b"x" * 32] * 2])
@@ -729,7 +730,7 @@ def test_a_scrapi_proof_with_an_unreadable_path_is_refused(monkeypatch, path):
     receipt = cbor2.dumps(cbor2.CBORTag(18, [b"", {396: {-1: [proof]}}, None, b"sig"]))
     monkeypatch.setattr(wb, "_http", lambda *_a: (201, {}, receipt))
     with pytest.raises(wb.WitnessBindingError, match="inclusion proof"):
-        wb.register_scrapi(b"statement", "scrapi+http://ts.example")
+        wb.register_scrapi(b"statement", "scrapi+http://ts.example", entry_hash="ab" * 32)
 
 
 @pytest.mark.parametrize("size", [(1 << 62) + 1, 1 << 4000])
@@ -740,4 +741,58 @@ def test_a_scrapi_proof_of_an_impossible_tree_is_refused(monkeypatch, size):
     receipt = cbor2.dumps(cbor2.CBORTag(18, [b"", {396: {-1: [proof]}}, None, b"sig"]))
     monkeypatch.setattr(wb, "_http", lambda *_a: (201, {}, receipt))
     with pytest.raises(wb.WitnessBindingError, match="position out of range"):
-        wb.register_scrapi(b"statement", "scrapi+http://ts.example")
+        wb.register_scrapi(b"statement", "scrapi+http://ts.example", entry_hash="ab" * 32)
+
+
+def test_an_unreadable_answer_is_named_and_the_next_checkpoint_is_sent(tmp_path, servers, monkeypatch):  # noqa: F811
+    url = "scrapi+" + servers(_ScrapiHandler, pending={})
+    ledger, _cp, state = _pushed(tmp_path, [url])
+    lines = [line for line in open(ledger, encoding="utf-8")]
+    stamp = json.loads(next(line for line in lines if '"checkpoint_cose"' in line))
+    stamp["checkpoint"]["witnesses"] = []
+    second = json.loads(json.dumps(stamp))
+    second["capsule_id"] = "cd" * 32
+    with open(ledger, "w", encoding="utf-8") as out:
+        out.writelines(line for line in lines if '"checkpoint_cose"' not in line)
+        out.write(json.dumps(stamp) + "\n" + json.dumps(second) + "\n")
+    sent = []
+
+    def unreadable(cose, target, checkpoint, **kwargs):
+        sent.append(1)
+        raise wb._UnreadableScrapiProof("no readable inclusion proof")
+
+    monkeypatch.setattr(witness, "_register_with", unreadable)
+    with pytest.warns(RuntimeWarning, match="no readable inclusion proof"):
+        witness.retry_pending_witness_stamps(ledger, ts_url=url, enabled=True)
+    assert len(sent) == 2
+
+
+def test_an_empty_answer_is_an_unreadable_one(monkeypatch):
+    monkeypatch.setattr(wb, "_http", lambda *a, **k: (201, {}, b""))
+    with pytest.raises(wb._UnreadableScrapiProof):
+        wb.register_scrapi(b"statement", "scrapi+http://witness.example", entry_hash="ab" * 32)
+
+
+@pytest.mark.parametrize(("answers", "sent"), [("bbbbb", 3), ("bbgbb", 5)])
+def test_a_run_of_unreadable_answers_ends_a_drain(monkeypatch, answers, sent):
+    from capsule_evidence import sql_ledger_witness
+
+    states = [SimpleNamespace(checkpoint=SimpleNamespace(mmr_size=n), checkpoint_cose_hex="00", receipts=())
+              for n in range(len(answers))]
+    asked = []
+
+    def answer(cose, url, checkpoint, **kwargs):
+        asked.append(1)
+        if answers[checkpoint.mmr_size] == "b":
+            raise wb._UnreadableScrapiProof("no readable inclusion proof")
+        return object()
+
+    monkeypatch.setattr(witness, "_register_with", answer)
+    monkeypatch.setattr(sql_ledger_witness, "_chain", lambda ledger, locator: states)
+    monkeypatch.setattr(sql_ledger_witness, "_verified", lambda *a: True)
+    monkeypatch.setattr(witness, "_backfill_entry", lambda *a: {})
+    monkeypatch.setattr("capsule_evidence.sql_ledger_write.record_for", lambda e: e)
+    ledger = SimpleNamespace(keys=(), append=lambda r: SimpleNamespace(inserted=1))
+    with pytest.warns(RuntimeWarning, match="stops after 3 unreadable answers in a row"):
+        sql_ledger_witness._deliver(ledger, "x", ["scrapi+http://w"], None, None)
+    assert len(asked) == sent

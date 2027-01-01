@@ -229,23 +229,13 @@ def compute_status(
     # in the grade (it still lists the receipts that verify under it).
     listing_directory = _resolve_directory(witness_directory)
     witness_directory = listing_directory if (witness_directory is not None or trust_anchor is None) else None
-    from .witness_bindings import _is_old_scrapi_record
-
     shown = {id(s): witness.verified_witnesses(s, listing_directory) for s in states}
     checkpoints_awaiting_stamp = sum(1 for s in states if not shown[id(s)])
     witnessing_enabled_now = witness.witness_enabled(None)
 
     configured_urls = witness.resolved_witness_urls(ts_url)
     witness_backlog = {
-        # An old SCRAPI record is not counted above, and was sent: it is not waiting to be.
-        url: sum(
-            1
-            for s in states
-            if url not in shown[id(s)]
-            # Only one the drain holds as sent: a receipt it would resend is still waiting.
-            and not (url in s.effective_witnesses and _is_old_scrapi_record(s.checkpoint, s.effective_witnesses[url]))
-        )
-        for url in configured_urls
+        url: sum(1 for s in states if url not in shown[id(s)]) for url in configured_urls
     }
 
     result: dict[str, Any] = {
@@ -265,13 +255,6 @@ def compute_status(
         "witnessing_mode_now": witness.witness_mode(None),
         "configured_witness_urls": configured_urls,
         "witness_backlog": witness_backlog,
-        # SCRAPI records an earlier release stored, one per checkpoint and URL with none counted there.
-        "old_scrapi_records": sum(
-            len(
-                {r.ts_url for r in s.receipts if r.ts_url not in shown[id(s)] and _is_old_scrapi_record(s.checkpoint, r)}
-            )
-            for s in states
-        ),
         "witness_keys": _keys_label(witness_directory, trust_anchor),
         "latest_checkpoint": None,
     }
@@ -461,10 +444,6 @@ def render_status(status: dict, *, out: Any = None, verbose: bool = False) -> No
             file=out,
         )
     print(f"  {'awaiting witness':<30}{sealed - witnessed}", file=out)
-    if status.get("old_scrapi_records"):
-        from .witness_bindings import _OLD_SCRAPI_ENTRY_HASH_REASON
-
-        print(f"  {'old witness records':<30}{status['old_scrapi_records']}: {_OLD_SCRAPI_ENTRY_HASH_REASON}", file=out)
     mode = status.get("witnessing_mode_now", "on" if status["witnessing_enabled_now"] else "off")
     mode_display = "STUB (proves nothing beyond self-attested)" if mode == "stub" else mode
     print(f"  {'witnessing (this process)':<30}{mode_display}", file=out)

@@ -6,13 +6,6 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
-### Fixed, breaking (python): a SCRAPI witness record names the entry the service logged
-
-A SCRAPI record's `entry_hash` is now SHA-256 of the signed statement, the entry the service logs (it was the checkpoint digest's hash). A record an earlier release stored is no longer counted and is not carried in a bundle or a record proof; it says so by its own reason, and neither the checkpoint nor the log is invalid because of it. It is not sent again.
-
-- **Breaking:** `register_scrapi` no longer takes `entry_hash`.
-- `witness_bindings.rewrite_scrapi_record(ledger_path)` repairs a file or SQL ledger: for each such record it stores a new one made from the kept receipt and the signed statement, and sends nothing.
-
 ### Fixed: a SCRAPI witness record carries the Receipt's own positions
 
 `register_scrapi` wrote `leaf_index: 0` and `tree_size: 0` whatever the Receipt said. It now writes the positions of the Receipt's first inclusion proof, and refuses an answer that carries no readable RFC 9162 proof. Sending a ledger's backlog warns with the witness and the reason, and goes on to the later checkpoints (it stops after three such answers in a row). A record written before this keeps its zeros, which differ from its proof's.

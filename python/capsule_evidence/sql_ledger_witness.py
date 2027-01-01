@@ -80,12 +80,6 @@ def _verified_for(checkpoint: Any, cose_hex: str | None, record: Any, directory:
     )
 
 
-def _sent_for(checkpoint: Any, cose_hex: str | None, record: Any, directory: Any) -> bool:
-    """Whether ``record``'s receipt shows the checkpoint was registered, counted or not."""
-    result = _bindings.verify_witnesses(checkpoint, [record], directory=directory, checkpoint_cose_hex=cose_hex)
-    return bool(result.counted) or any(v.reason == _bindings._OLD_SCRAPI_ENTRY_HASH_REASON for v in result.receipts)
-
-
 def _verified(state: Any, record: Any, directory: Any) -> bool:
     return _verified_for(state.checkpoint, state.checkpoint_cose_hex, record, directory)
 
@@ -153,8 +147,7 @@ def _deliver(
         unreadable = 0
         for state in states:
             if state.checkpoint_cose_hex is None or any(
-                r.ts_url == url and _sent_for(state.checkpoint, state.checkpoint_cose_hex, r, directory)
-                for r in state.receipts
+                r.ts_url == url and _verified(state, r, directory) for r in state.receipts
             ):
                 continue
             timeout = _REQUEST_TIMEOUT

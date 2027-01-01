@@ -934,15 +934,6 @@ def stamp_verdict(
     """
     from cll.checkpoint import emit as _emit
 
-    from . import witness_bindings as wb
-
-    if wb.binding_of(witness.ts_url) == wb.BINDING_SCRAPI and not getattr(witness, "is_stub", False):
-        # cll's check reads entry_hash as the checkpoint digest's hash, which a SCRAPI service does not log.
-        if wb._is_old_scrapi_record(checkpoint, witness):
-            return _emit.StampVerdict.INVALID, [wb._OLD_SCRAPI_ENTRY_HASH_REASON]
-        return _emit.StampVerdict.UNVERIFIED, [
-            "a SCRAPI record is checked against the signed statement and the witness directory, not here"
-        ]
     verdict, errors = _emit.verify_witness_stamp_tristate(checkpoint, witness, ts_pubkey_pem=ts_pubkey_pem)
     if ts_pubkey_pem is None and verdict is _emit.StampVerdict.UNVERIFIED:
         errors = [f"witnessed by {witness.ts_url}, no key supplied by the caller — unverified stamp"]
@@ -1194,7 +1185,7 @@ def checkpoint_witness_states(
 
 
 def _under_directory(
-    checkpoint: Any, effective: dict, receipts: tuple, cose_hex: str | None, directory: Any = None, *, sent: bool = True
+    checkpoint: Any, effective: dict, receipts: tuple, cose_hex: str | None, directory: Any = None
 ) -> dict:
     """``effective`` as a witness directory allows: for a URL whose key it
     holds, the first receipt that verifies, or none, so one that does not
@@ -1216,13 +1207,13 @@ def _under_directory(
         except (ValueError, TypeError, KeyError, AttributeError):
             return effective
 
-    def verifies(receipt: Any, check: Any) -> bool:
+    def verifies(receipt: Any) -> bool:
         # A stored COSE that is not hex (or not a string) fails the check before any receipt is
         # read; a receipt that does not bind to it (a ``cll`` one does not) can
         # still stand without it.
         for cose in (cose_hex, None) if cose_hex else (None,):
             try:
-                return check(checkpoint, cose, receipt, directory)
+                return sql_ledger_witness._verified_for(checkpoint, cose, receipt, directory)
             except (ValueError, TypeError):
                 continue
             except (KeyError, AttributeError):
@@ -1230,10 +1221,7 @@ def _under_directory(
         return False
 
     for url in trusted:
-        found = next((r for r in receipts if r.ts_url == url and verifies(r, sql_ledger_witness._verified_for)), None)
-        if found is None and sent:
-            # Sent and receipted, though not counted: sending it again would not be a first delivery.
-            found = next((r for r in receipts if r.ts_url == url and verifies(r, sql_ledger_witness._sent_for)), None)
+        found = next((r for r in receipts if r.ts_url == url and verifies(r)), None)
         if found is None:
             del effective[url]
         else:
@@ -1252,18 +1240,13 @@ def verified_witnesses(state: CheckpointWitnessState, directory: Any = None) -> 
     applies, and with neither a URL has no key to check against and its last
     receipt stands."""
     # A receipt whose URL is not a string (a hand-written line) is no receipt.
-    from . import witness_bindings as wb
-
-    receipts = tuple(
-        w for w in state.receipts if isinstance(w.ts_url, str) and not wb._is_old_scrapi_record(state.checkpoint, w)
-    )
+    receipts = tuple(w for w in state.receipts if isinstance(w.ts_url, str))
     return _under_directory(
         state.checkpoint,
         {w.ts_url: w for w in receipts},
         receipts,
         state.checkpoint_cose_hex,
         directory,
-        sent=False,
     )
 
 
@@ -1373,7 +1356,7 @@ def _register_with(
         if sign is None:
             raise wb.WitnessBindingError("rekor binding needs the checkpoint signer; none in scope")
         return wb.register_rekor(checkpoint_cose, url, entry_hash=entry_hash, sign=sign, **limit)
-    return wb.register_scrapi(checkpoint_cose, url, **limit)
+    return wb.register_scrapi(checkpoint_cose, url, entry_hash=entry_hash, **limit)
 
 
 def retry_pending_witness_stamps(
