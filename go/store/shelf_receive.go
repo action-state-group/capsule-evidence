@@ -86,6 +86,24 @@ type AfterReceiveProfile interface {
 	AfterReceive(ctx context.Context, result ReceiveResult, at time.Time) error
 }
 
+// HealingProfile is a ReceiveProfile that can tell when a record sent again is
+// the original of a held one that is no longer as it was received, so that
+// Receive puts it back in its place. Without it, or where Heals names none, a
+// record sent again is a duplicate or refused, as ever.
+type HealingProfile interface {
+	ReceiveProfile
+	// Heals returns the held record, as the store's readers give it now, that
+	// r, read from record, is the original of; nil for none. The profile alone
+	// judges that the held one no longer checks and that r is its original: a
+	// record that still checks is never named. Receive asks before it looks for
+	// a duplicate, and replaces only the very row named here. An error that is
+	// ErrRefused refuses the record; any other fails the call. The row must be
+	// held under r's digest or hold record's very bytes, and be the only one that
+	// does: otherwise nothing is written and the record is refused, as it is where
+	// the store's bounds leave it no room in its own place.
+	Heals(ctx context.Context, r ReceivedRecord, record []byte) (*HeldRecord, error)
+}
+
 // ReceivedRecord is what the store needs of a received record.
 type ReceivedRecord struct {
 	// Digest is the record's entry in its sender's book log (for a book
@@ -210,6 +228,10 @@ type RecordOutcome struct {
 	DealID string
 	// Stored is a record stored by this call.
 	Stored bool
+	// Replaced is a held record that was no longer as it was received and is
+	// now the one given (HealingProfile): the time it was first received and
+	// the mark of an answered offer stay.
+	Replaced bool
 	// Duplicate is a record already held: acknowledged, not stored again.
 	Duplicate bool
 	// Deleted is a record held once and deleted under the holder's
@@ -421,25 +443,24 @@ func readLogState(ctx context.Context, q queryer, k logKey) (logState, error) {
 // records that entered or left the counted prefix, and deals with counted
 // records the verified coverage newly reaches.
 func report(before, after logState, changes changeSet) {
-	was := map[string]bool{}
-	for _, c := range before.prefix.counted {
-		was[c.digest] = true
+	was, covered := map[countedRecord]bool{}, map[countedRecord]bool{}
+	for i, c := range before.prefix.counted {
+		was[c] = true
+		covered[c] = uint64(i) < before.coverage
 	}
-	now := map[string]bool{}
-	for _, c := range after.prefix.counted {
-		now[c.digest] = true
-		if !was[c.digest] {
+	now := map[countedRecord]bool{}
+	for i, c := range after.prefix.counted {
+		now[c] = true
+		if !was[c] {
 			changes.grew[c.deal] = true
 		}
-	}
-	for _, c := range before.prefix.counted {
-		if !now[c.digest] {
-			changes.shrank[c.deal] = true
+		if uint64(i) < after.coverage && !covered[c] {
+			changes.covered[c.deal] = true
 		}
 	}
-	if after.coverage > before.coverage {
-		for i := before.coverage; i < after.coverage; i++ {
-			changes.covered[after.prefix.counted[i].deal] = true
+	for _, c := range before.prefix.counted {
+		if !now[c] {
+			changes.shrank[c.deal] = true
 		}
 	}
 }
@@ -469,6 +490,24 @@ func (s *Shelf) receiveRecord(ctx context.Context, profile ReceiveProfile, recor
 	} else if deleted {
 		out.Deleted = true
 		return out, nil
+	}
+	if healing, ok := profile.(HealingProfile); ok {
+		damaged, err := healing.Heals(ctx, r, record)
+		if errors.Is(err, ErrRefused) {
+			return refuse(err)
+		} else if err != nil {
+			return RecordOutcome{}, err
+		}
+		if damaged != nil && !isAsGiven(*damaged, r, record) {
+			err := s.replaceRecordTx(ctx, r, record, *damaged, bounds, s.receiveNow(), &out, changes)
+			var refusal errRefusal
+			if errors.As(err, &refusal) {
+				return refuse(refusal.err)
+			} else if err != nil {
+				return RecordOutcome{}, err
+			}
+			return out, nil
+		}
 	}
 	var held []byte
 	switch err := s.db.QueryRowContext(ctx, `SELECT record FROM shelf_received WHERE digest = ?`, r.Digest).Scan(&held); {
@@ -566,12 +605,8 @@ func (s *Shelf) receiveRecordTx(ctx context.Context, r ReceivedRecord, record []
 				return errStaleMark
 			}
 		}
-		var count int64
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM shelf_received WHERE sender_key = ? AND log_id = ?`, r.SenderKey, r.LogID).Scan(&count); err != nil {
+		if err := roomInLog(ctx, tx, key, bounds); err != nil {
 			return err
-		}
-		if count >= bounds.MaxRecordsPerLog {
-			return errRefusal{fmt.Errorf("%w: %d records held from %s in %s, the store's bound", ErrOverLimit, count, r.SenderKey, r.LogID)}
 		}
 		before := map[logKey]logState{}
 		remember := func(k logKey) error {
@@ -610,56 +645,192 @@ func (s *Shelf) receiveRecordTx(ctx context.Context, r ReceivedRecord, record []
 			r.Digest, r.SenderKey, r.LogID, r.Position, r.Prev, r.DealID, r.Offer, record, now); err != nil {
 			return err
 		}
-		// A conflict in a log of offers alone counts under the offer bounds;
-		// one in a log that holds, or held, any other record is kept for good.
-		offersOnly := false
-		if len(forks) > 0 && r.Offer {
-			var others int
-			if err := tx.QueryRowContext(ctx,
-				`SELECT (SELECT COUNT(*) FROM shelf_received WHERE sender_key = ? AND log_id = ? AND offer = 0) + (SELECT COUNT(*) FROM shelf_received_vacated WHERE sender_key = ? AND log_id = ? AND offer = 0)`,
-				r.SenderKey, r.LogID, r.SenderKey, r.LogID).Scan(&others); err != nil {
-				return err
-			}
-			offersOnly = others == 0
+		if err := noteForks(ctx, tx, r, record, forks, now, bounds, changes); err != nil {
+			return err
 		}
-		for _, f := range forks {
-			fresh, err := noteConflict(ctx, tx, key, EvidenceFork, f.position, f.held, record, now, offersOnly, bounds)
-			if err != nil {
-				return err
-			}
-			if fresh {
-				changes.forked[r.DealID] = true
-				if f.deal != "" {
-					changes.forked[f.deal] = true
-				}
-			}
+		after, err := settleLogs(ctx, tx, before, now, changes)
+		if err != nil {
+			return err
 		}
-		keys := make([]logKey, 0, len(before))
-		for k := range before {
-			keys = append(keys, k)
-		}
-		sort.Slice(keys, func(i, j int) bool {
-			return keys[i].sender < keys[j].sender || (keys[i].sender == keys[j].sender && keys[i].log < keys[j].log)
-		})
-		for _, k := range keys {
-			prefix, err := receivedPrefix(ctx, tx, k)
-			if err != nil {
-				return err
-			}
-			// Held proofs the prefix now reaches are checked against it.
-			if err := checkHeldProofs(ctx, tx, k, prefix, now, changes); err != nil {
-				return err
-			}
-			after, err := readLogState(ctx, tx, k)
-			if err != nil {
-				return err
-			}
-			report(before[k], after, changes)
-			if k == key {
-				out.Counted = after.prefix.counts(r.Position, r.Digest)
-			}
-		}
+		out.Counted = after[key].prefix.counts(r.Position, r.Digest)
 		out.Stored = true
+		out.AskForBook = !out.Counted
+		s.runBeforeCommit(ctx, "record")
+		return nil
+	})
+}
+
+// roomInLog refuses a record more in k past MaxRecordsPerLog.
+func roomInLog(ctx context.Context, tx *sql.Tx, k logKey, bounds ReceiveBounds) error {
+	var count int64
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM shelf_received WHERE sender_key = ? AND log_id = ?`, k.sender, k.log).Scan(&count); err != nil {
+		return err
+	}
+	if count >= bounds.MaxRecordsPerLog {
+		return errRefusal{fmt.Errorf("%w: %d records held from %s in %s, the store's bound", ErrOverLimit, count, k.sender, k.log)}
+	}
+	return nil
+}
+
+// offerFits refuses an unanswered offer of size bytes from sender, in the place
+// of the row id, past the offer bounds: a healing drops no other offer for it.
+func offerFits(ctx context.Context, tx *sql.Tx, sender string, id, size int64, b ReceiveBounds) error {
+	var mine, mineBytes, all, allBytes int64
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(sender_key = ?), 0), COALESCE(SUM((sender_key = ?) * length(record)), 0), COUNT(*), COALESCE(SUM(length(record)), 0) FROM shelf_received WHERE offer = 1 AND rowid != ?`,
+		sender, sender, id).Scan(&mine, &mineBytes, &all, &allBytes); err != nil {
+		return err
+	}
+	if mine+1 > b.MaxOffersPerSender || mineBytes+size > b.MaxOfferBytesPerSender || all+1 > b.MaxOffers || allBytes+size > b.MaxOfferBytes {
+		return errRefusal{fmt.Errorf("%w: the unanswered offers held leave no room for this one", ErrOverLimit)}
+	}
+	return nil
+}
+
+// noteForks keeps the evidence of the held records that r, whose bytes are
+// record, contradicts (forkEvidence).
+func noteForks(ctx context.Context, tx *sql.Tx, r ReceivedRecord, record []byte, forks []heldFork, now string, bounds ReceiveBounds, changes changeSet) error {
+	// A conflict in a log of offers alone counts under the offer bounds; one in
+	// a log that holds, or held, any other record is kept for good.
+	offersOnly := false
+	if len(forks) > 0 && r.Offer {
+		var others int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT (SELECT COUNT(*) FROM shelf_received WHERE sender_key = ? AND log_id = ? AND offer = 0) + (SELECT COUNT(*) FROM shelf_received_vacated WHERE sender_key = ? AND log_id = ? AND offer = 0)`,
+			r.SenderKey, r.LogID, r.SenderKey, r.LogID).Scan(&others); err != nil {
+			return err
+		}
+		offersOnly = others == 0
+	}
+	for _, f := range forks {
+		fresh, err := noteConflict(ctx, tx, logKey{r.SenderKey, r.LogID}, EvidenceFork, f.position, f.held, record, now, offersOnly, bounds)
+		if err != nil {
+			return err
+		}
+		if fresh {
+			changes.forked[r.DealID] = true
+			if f.deal != "" {
+				changes.forked[f.deal] = true
+			}
+		}
+	}
+	return nil
+}
+
+// settleLogs checks the held proofs of each log of before that its prefix now
+// reaches, adds what changed to changes, and returns the logs as they now are.
+func settleLogs(ctx context.Context, tx *sql.Tx, before map[logKey]logState, now string, changes changeSet) (map[logKey]logState, error) {
+	keys := make([]logKey, 0, len(before))
+	for k := range before {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		return keys[i].sender < keys[j].sender || (keys[i].sender == keys[j].sender && keys[i].log < keys[j].log)
+	})
+	after := make(map[logKey]logState, len(keys))
+	for _, k := range keys {
+		prefix, err := receivedPrefix(ctx, tx, k)
+		if err != nil {
+			return nil, err
+		}
+		// Held proofs the prefix now reaches are checked against it.
+		if err := checkHeldProofs(ctx, tx, k, prefix, now, changes); err != nil {
+			return nil, err
+		}
+		if after[k], err = readLogState(ctx, tx, k); err != nil {
+			return nil, err
+		}
+		report(before[k], after[k], changes)
+	}
+	return after, nil
+}
+
+// isAsGiven is whether the held record is r with the bytes record, its offer
+// mark aside, which the store takes off an answered offer.
+func isAsGiven(held HeldRecord, r ReceivedRecord, record []byte) bool {
+	r.Offer = held.Offer
+	return held.ReceivedRecord == r && bytes.Equal(held.Record, record)
+}
+
+// replaceRecordTx puts r, the original, in the place of the held row damaged,
+// in one write transaction. The row must still be exactly the one the profile
+// judged, and the only one that holds r's digest or its very bytes: otherwise
+// nothing is written, and nor is it where the bounds leave r no room. What only
+// this store knows of the row stays: when it was first received, and the mark of
+// an answered offer. Every proof of both logs, the one
+// it was held in and the one it belongs to, that reaches it is checked again.
+// Evidence kept before stays.
+func (s *Shelf) replaceRecordTx(ctx context.Context, r ReceivedRecord, record []byte, damaged HeldRecord, bounds ReceiveBounds, now string, out *RecordOutcome, changes changeSet) error {
+	r.Offer = damaged.Offer
+	was, is := logKey{damaged.SenderKey, damaged.LogID}, logKey{r.SenderKey, r.LogID}
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		type row struct {
+			id   int64
+			at   string
+			held HeldRecord
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT rowid, received_at, `+receivedColumns+`, record FROM shelf_received WHERE digest = ? OR record = ?`, r.Digest, record)
+		found, err := queryRowsClosed(rows, err, func(rows *sql.Rows) (f row, err error) {
+			h := &f.held
+			if err := rows.Scan(&f.id, &f.at, &h.Digest, &h.SenderKey, &h.LogID, &h.Position, &h.Prev, &h.DealID, &h.Offer, &h.Record); err != nil {
+				return f, err
+			}
+			if h.ReceivedAt, err = time.Parse(receivedTimeFormat, f.at); err != nil {
+				return f, fmt.Errorf("%w: received record %s's time: %v", ErrCorrupt, h.Digest, err)
+			}
+			return f, nil
+		})
+		if err != nil {
+			return err
+		}
+		if len(found) != 1 || found[0].held.ReceivedRecord != damaged.ReceivedRecord || !bytes.Equal(found[0].held.Record, damaged.Record) || !found[0].held.ReceivedAt.Equal(damaged.ReceivedAt) {
+			return errRefusal{fmt.Errorf("%w: the held records are not the one this record would replace alone", ErrRefused)}
+		}
+		if was != is {
+			if err := roomInLog(ctx, tx, is, bounds); err != nil {
+				return err
+			}
+		}
+		if r.Offer {
+			if err := offerFits(ctx, tx, r.SenderKey, found[0].id, int64(len(record)), bounds); err != nil {
+				return err
+			}
+		}
+		before := map[logKey]logState{}
+		for _, k := range []logKey{was, is} {
+			if before[k], err = readLogState(ctx, tx, k); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM shelf_received WHERE rowid = ?`, found[0].id); err != nil {
+			return err
+		}
+		forks, err := forkEvidence(ctx, tx, r)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO shelf_received (rowid, digest, sender_key, log_id, position, prev, deal_id, offer, record, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			found[0].id, r.Digest, r.SenderKey, r.LogID, r.Position, r.Prev, r.DealID, r.Offer, record, found[0].at); err != nil {
+			return err
+		}
+		if err := noteForks(ctx, tx, r, record, forks, now, bounds, changes); err != nil {
+			return err
+		}
+		lowest := map[logKey]uint64{was: damaged.Position}
+		if p, ok := lowest[is]; !ok || r.Position < p {
+			lowest[is] = r.Position
+		}
+		for k, position := range lowest {
+			if err := recheckProofs(ctx, tx, k, position, proofRecomputed, proofContradicted); err != nil {
+				return err
+			}
+		}
+		after, err := settleLogs(ctx, tx, before, now, changes)
+		if err != nil {
+			return err
+		}
+		out.Replaced = true
+		out.Counted = after[is].prefix.counts(r.Position, r.Digest)
 		out.AskForBook = !out.Counted
 		s.runBeforeCommit(ctx, "record")
 		return nil
@@ -877,7 +1048,18 @@ func vacate(ctx context.Context, tx *sql.Tx, rows []receivedRow, offers bool, bo
 		}
 	}
 	for k, position := range lowest {
-		sizes, err := queryColumnClosed[uint64](ctx, tx, `SELECT DISTINCT size FROM shelf_received_proofs WHERE sender_key = ? AND log_id = ? AND verified = ?`, k.sender, k.log, proofRecomputed)
+		if err := recheckProofs(ctx, tx, k, position, proofRecomputed); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// recheckProofs returns the proofs of k in one of states that reach position to
+// unchecked, so that they are checked against the records held now.
+func recheckProofs(ctx context.Context, tx *sql.Tx, k logKey, position uint64, states ...int) error {
+	for _, state := range states {
+		sizes, err := queryColumnClosed[uint64](ctx, tx, `SELECT DISTINCT size FROM shelf_received_proofs WHERE sender_key = ? AND log_id = ? AND verified = ?`, k.sender, k.log, state)
 		if err != nil {
 			return err
 		}
