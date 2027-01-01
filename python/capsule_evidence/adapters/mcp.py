@@ -54,8 +54,9 @@ No MCP SDK dependency required — the wrapper works with any callable.
     #
     # ── MCP Context provenance ───────────────────────────────────────────
     # If a tool parameter is typed as mcp.server.fastmcp.Context the
-    # adapter automatically extracts request_id, client_id, and clientInfo
-    # (name/version) and stores them in compute_attestation.  The Context
+    # adapter automatically extracts client_id and clientInfo (name/version)
+    # and stores them in compute_attestation.  The JSON-RPC request id is not
+    # recorded: it is the transport's, and no draft defines it.  The Context
     # param is excluded from the input digest (it is infrastructure, not
     # tool input).  Degrades gracefully when mcp is not installed or when
     # called outside a real MCP request.
@@ -209,12 +210,6 @@ def _extract_mcp_context(ctx: Any) -> dict[str, Any]:
     that call the tool directly).  Returns an empty dict on any failure.
     """
     out: dict[str, Any] = {}
-    try:
-        request_id = ctx.request_id
-        if request_id is not None:
-            out["mcp_request_id"] = str(request_id)
-    except Exception:
-        pass
     try:
         client_id = ctx.client_id
         if client_id is not None:

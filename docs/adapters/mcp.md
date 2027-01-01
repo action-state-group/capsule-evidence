@@ -294,6 +294,28 @@ Paste this into Claude Code (or any coding agent) in your repo:
 
 - `tool_input`/`tool_output` are digest-committed automatically (see
   [anatomy](../anatomy.md)).
+- **Matching a record with the caller's.** A `tools/call` gives both sides the tool name and the
+  arguments, so the two records join on those.
+  - In this adapter's record they are `effect.type` and
+    `model_attestation.compute_attestation.agent_input_digest`, the SHA-256 of the arguments'
+    canonical JSON, in hex.
+  - In a caller's record written by `capsulectl hook` they are `tool` and `input_digest` in the
+    record's payload, the digest with the prefix `jcs-sha256:` before the same hex. Do not compare
+    with that record's own `agent_input_digest`: there it covers the whole payload.
+  - The digests are equal when the tool got the arguments as the caller sent them. This adapter fills
+    in the default of an argument the caller left out, and digests a float as its decimal string
+    (`1240.19` as `"1240.19"`). In both cases the caller's digest can differ.
+  - Two calls of the same tool with the same arguments share one join value.
+    [examples/mcp-tool-call-go](../../examples/mcp-tool-call-go/) runs this join between a hook
+    record and a tool host's record.
+- **The JSON-RPC request id is not recorded.** It belongs to the transport, and no draft defines it
+  as a record member. Up to 0.32.0 a tool with a `Context` parameter recorded it as `mcp_request_id`.
+- **No `subject_digest` is written.** It is the SHA-256 of the canonical JSON of `{action_type, tool,
+  arguments, requested_at}`, and a `tools/call` does not carry the caller's `requested_at`. If the
+  caller gave you the whole action, compute the digest over it and seal the call yourself (Option B)
+  with `emit_capsule("write_order", ..., effect={"type": "write_order", "status": "dispatched"},
+  extra_compute={"subject_digest": digest})`. Never fill in your own time: the digest would not match
+  the caller's.
 - `model=` is **not** auto-captured here — MCP wraps the *tool*, not the LLM, so the
   adapter can't see which model decided. Pass it explicitly via `emit_capsule(...,
   model={...})` (Option B) if you want it sealed.
