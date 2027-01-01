@@ -265,9 +265,11 @@ def compute_status(
         "witnessing_mode_now": witness.witness_mode(None),
         "configured_witness_urls": configured_urls,
         "witness_backlog": witness_backlog,
-        # Checkpoints whose receipt is a SCRAPI record an earlier release stored, and no counted one.
+        # Checkpoints holding a SCRAPI record an earlier release stored, with none counted from its URL.
         "old_scrapi_records": sum(
-            1 for s in states if not shown[id(s)] and any(is_old_scrapi_record(s.checkpoint, r) for r in s.receipts)
+            1
+            for s in states
+            if any(r.ts_url not in shown[id(s)] and is_old_scrapi_record(s.checkpoint, r) for r in s.receipts)
         ),
         "witness_keys": _keys_label(witness_directory, trust_anchor),
         "latest_checkpoint": None,

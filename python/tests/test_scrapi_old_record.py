@@ -102,6 +102,16 @@ def test_each_reader_rejects_an_old_record(old_ledger, monkeypatch, tmp_path, li
     assert wb.OLD_SCRAPI_ENTRY_HASH_REASON in out.getvalue()
 
 
+def test_another_witness_does_not_hide_an_old_record(old_ledger):
+    ledger, url, _posts = old_ledger
+    state = witness.checkpoint_witness_states(ledger)[-1]
+    other = replace(state.receipts[0], ts_url="https://other.example", entry_hash="ab" * 32)
+    with open(ledger, "a", encoding="utf-8") as out:
+        out.write(json.dumps(witness._backfill_entry(state.checkpoint, other)) + "\n")
+    report = status.compute_status(ledger, ts_url=url, offline=True)
+    assert report["old_scrapi_records"] == 1
+
+
 def test_a_mesh_ledger_export_carries_no_old_record(old_ledger):
     ledger, url, _posts = old_ledger
     state = witness.checkpoint_witness_states(ledger)[-1]
