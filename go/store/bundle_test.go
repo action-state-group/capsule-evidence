@@ -470,9 +470,12 @@ func TestBundleDiscloseRootOnlyNamesInlineHeadersItCannotWithhold(t *testing.T) 
 	entry.Links = []Link{{Type: Cites, Target: own.RecordID}}
 	root := mustAppend(t, book, entry)
 
-	bundle, err := book.Bundle(ctx, BundleRequest{Root: root.RecordID, DiscloseRootOnly: true})
+	bundle, err := book.Bundle(ctx, BundleRequest{Root: root.RecordID, Payloads: PayloadsAll, DiscloseRootOnly: true})
 	require.NoError(t, err)
 	assert.Equal(t, []string{own.RecordID}, bundle.InlineHeaders)
+	var statement DisclosureStatement
+	require.NoError(t, json.Unmarshal(bundle.Disclosure.Header.Statement, &statement))
+	assert.Equal(t, PayloadsSelected, statement.Payloads, "a cited record is not opened, so the claim is not all")
 	_, err = book.Bundle(ctx, BundleRequest{Root: root.RecordID, DiscloseRootOnly: true, RefuseInlineHeaders: true})
 	require.ErrorIs(t, err, ErrInvalid)
 	assert.Contains(t, err.Error(), own.RecordID)

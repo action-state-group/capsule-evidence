@@ -433,13 +433,14 @@ func (b *Book) bundleLocked(ctx context.Context, req BundleRequest) (Bundle, err
 			return Bundle{}, err
 		}
 		if req.DiscloseRootOnly && id != req.Root {
+			// Whatever the record holds, it is not opened, so the bundle
+			// cannot claim all.
+			rootAloneWithheld = true
 			if !inline[id] {
 				statement.Withheld = append(statement.Withheld, WithheldItem{RecordID: id, Member: HeaderMember, Digest: digestBytes(stored.Header)})
-				rootAloneWithheld = true
 			}
 			for _, digest := range b.records[id].Header.PayloadCommitments {
 				statement.Withheld = append(statement.Withheld, WithheldItem{RecordID: id, PayloadCommitment: digest, Digest: digest})
-				rootAloneWithheld = true
 			}
 			continue
 		}
@@ -522,8 +523,8 @@ func (b *Book) bundleLocked(ctx context.Context, req BundleRequest) (Bundle, err
 	for key, value := range req.Extensions {
 		wire.Extensions[key] = value
 	}
-	// "all" held Root to every original; a bundle that withholds another
-	// selected record's claims selected.
+	// "all" held Root to every original; a bundle that leaves another
+	// selected record closed claims selected.
 	if rootAloneWithheld {
 		req.Payloads, statement.Payloads = PayloadsSelected, PayloadsSelected
 	}
