@@ -4,3 +4,5 @@
   only. The records it cites travel closed; `--closure-depth N` opens them too.
   A plugin built on an earlier capsulectl is not handed either command without
   `--closure-depth`.
+
+`capsulectl` now builds on `capsule-evidence/go` v0.23.0.

@@ -6,7 +6,7 @@ toolchain go1.27.5
 
 require (
 	github.com/action-state-group/agent-action-capsule/go v0.40.0
-	github.com/action-state-group/capsule-evidence/go v0.21.1
+	github.com/action-state-group/capsule-evidence/go v0.23.0
 	github.com/action-state-group/checkpointed-local-log/go v0.18.0
 	github.com/btcsuite/btcd/btcec/v2 v2.5.1
 	github.com/fxamacker/cbor/v2 v2.10.0
@@ -21,6 +21,7 @@ require (
 	github.com/theupdateframework/go-tuf/v2 v2.6.0
 	github.com/veraison/go-cose v1.3.0
 	go.yaml.in/yaml/v3 v3.0.6
+	golang.org/x/mod v0.44.0
 	golang.org/x/net v0.64.0
 	golang.org/x/sys v0.51.0
 	golang.org/x/text v0.45.0
@@ -105,7 +106,6 @@ require (
 	go.opentelemetry.io/otel/metric v1.48.0 // indirect
 	go.opentelemetry.io/otel/trace v1.48.0 // indirect
 	golang.org/x/crypto v0.61.0 // indirect
-	golang.org/x/mod v0.44.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/term v0.49.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20261118221215-c8830f628b3f // indirect
