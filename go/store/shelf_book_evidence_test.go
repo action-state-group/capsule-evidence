@@ -219,3 +219,18 @@ func TestBookEvidenceFirstRowError(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 	assert.Equal(t, BookEvidence{}, got)
 }
+
+// As Handover, BookEvidence refuses a named tick that is not a finished
+// stamp (capsule-evidence#1662).
+func TestBookEvidenceRefusesATickThatIsNoStamp(t *testing.T) {
+	ctx := context.Background()
+	_, _, c, bookID, _, second := recordTimeShelf(t)
+	_, err := c.BookEvidence(ctx, bookID, 1)
+	require.ErrorIs(t, err, ErrInvalid)
+	assert.ErrorContains(t, err, "tick 1 is not a finished stamp")
+	_, err = c.BookEvidence(ctx, bookID, second.N+1)
+	require.ErrorIs(t, err, ErrNotFound)
+	e, err := c.BookEvidence(ctx, bookID, 0)
+	require.NoError(t, err)
+	assert.Len(t, e.Facts, 2)
+}

@@ -252,8 +252,8 @@ func earliestNamedTime(ctx context.Context, tx *sql.Tx, seq uint64, witnesses []
 // from the witnesses named (their URLs), of the shelf checkpoint of tick n or
 // of a later one. It is the time RecordTime gives a record that stamp is the
 // first to cover. ok is false when no such receipt is held yet (the time is
-// not known), and when n is a tick with no checkpoint and none later has
-// one. It takes no lock and reads in one transaction, as RecordTime.
+// not known), when n is a tree tick, which is no stamp, and when n is a tick
+// with no checkpoint and none later has one. It takes no lock and reads in one transaction, as RecordTime.
 //
 // A stamp index is local to the shelf that cut it: n resolves only in facts
 // of this shelf's own books. A counterparty's fact names a stamp of the
@@ -284,8 +284,29 @@ func (s *Shelf) stampTime(ctx context.Context, n uint64, witnesses []string, by 
 		return time.Time{}, false, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if tree, err := isTreeTick(ctx, tx, n); err != nil || tree {
+		return time.Time{}, false, err
+	}
 	// A tick not yet cut (checkpoint_size 0) has no checkpoint to witness.
 	return earliestNamedTimeOf(ctx, tx, `SELECT checkpoint FROM cadence_ticks WHERE tick >= ? AND checkpoint_size > 0 ORDER BY tick`, n, witnesses, by)
+}
+
+// isTreeTick reports whether tick n was cut and is no stamp. A tick not
+// cut yet is not one.
+func isTreeTick(ctx context.Context, tx *sql.Tx, n uint64) (bool, error) {
+	var encoded string
+	err := tx.QueryRowContext(ctx, `SELECT leaves FROM cadence_ticks WHERE tick = ?`, n).Scan(&encoded)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	var leaves TickLeaves
+	if err := json.Unmarshal([]byte(encoded), &leaves); err != nil {
+		return false, fmt.Errorf("%w: tick %d leaves: %v", ErrCorrupt, n, err)
+	}
+	return leaves.Stamp == nil, nil
 }
 
 // earliestNamedTimeOf is earliestNamedTime over the checkpoints coverQuery

@@ -486,3 +486,18 @@ func TestAStampTimeIsTheEarliestNamedReceiptFromThatStampOn(t *testing.T) {
 	_, _, err = shelf.StampTime(ctx, first.N, []string{testWitnessURL})
 	assert.ErrorIs(t, err, ErrReleased)
 }
+
+// A tree tick is no stamp, so it has no stamp time, though a witness holds
+// its checkpoint (capsule-evidence#1662).
+func TestAStampTimeIsNotKnownForATreeTick(t *testing.T) {
+	ctx := context.Background()
+	_, shelf, c, _, _, _ := recordTimeShelf(t)
+	tree, err := c.Get(ctx, 1)
+	require.NoError(t, err)
+	require.Nil(t, tree.Leaves.Stamp)
+	witnessAt(t, c, tree, testWitnessURL, tickTime.Add(time.Hour))
+	at, ok, err := shelf.StampTime(ctx, tree.N, []string{testWitnessURL})
+	require.NoError(t, err)
+	assert.False(t, ok)
+	assert.Zero(t, at)
+}
