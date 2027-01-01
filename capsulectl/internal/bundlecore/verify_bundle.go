@@ -10,8 +10,10 @@ import (
 	"strings"
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/disclosure"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
+	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 )
 
 // CheckpointClaim is AAC strict's checkpoint claim (bundle.VerifyCheckpoint):
@@ -130,7 +132,7 @@ func onlyEmptyHistoryShortfalls(claims []aacbundle.ClaimResult) bool {
 // served refusals of the top-level composed block only: a composed member's
 // own bundle is assessed for its verdict alone.
 func BundleAssessment(value map[string]interface{}, env *AssessEnv, receiptKindAlone ...*bool) (verdict, pageVerdict string, report map[string]any) { //nolint:antislop // backs exported bundlecheck.AssessBundleWithKeys, cli.AssessBundleWithKeys, cli.BundleVerdict, and cli.VerifyBundleFileWith
-	result := aacbundle.VerifyBundleWithOptions(value, env.options())
+	result := aacbundle.VerifyBundleWithOptions(value, env.options(value))
 	report, verdict, pageVerdict = assessBundle(value, result, env, receiptKindAlone...)
 	// Here, so every caller's report carries it. A report that cannot be
 	// read back cannot be printed either, and printing says why.
@@ -200,7 +202,8 @@ func withSelection(selection string, result aacbundle.VerificationResult, strict
 // something not shown makes it INCOMPLETE.
 func assessBundle(value map[string]interface{}, result aacbundle.VerificationResult, env *AssessEnv, receiptKindAlone ...*bool) (map[string]any, string, string) { //nolint:antislop // assesses open bundle object and builds the report exported bundlecheck.AssessBundleWithKeys, cli.AssessBundleWithKeys, and cli.BundleVerdict return
 	directory := env.Directory
-	strict := aacbundle.VerifyStrict(value, aacbundle.StrictOptions{Options: env.options(), WitnessDirectory: directory})
+	options := env.options(value)
+	strict := aacbundle.VerifyStrict(value, aacbundle.StrictOptions{Options: options, WitnessDirectory: directory})
 	completeness, _ := value["completeness"].(map[string]interface{})
 	selection, _ := completeness["selection"].(string)
 	result = withSelection(selection, result, strict)
@@ -255,7 +258,7 @@ func assessBundle(value map[string]interface{}, result aacbundle.VerificationRes
 	signatures, signatureStates := SignaturesClaim(strict)
 	env.noteUnchecked(value, signatureStates)
 	signers := env.NoteKeySources(value, strict)
-	signedCheckpoint, parsedCheckpoint, statement := aacbundle.VerifyCheckpoint(value)
+	signedCheckpoint, parsedCheckpoint, statement := aacbundle.VerifyCheckpointWithKeys(value, options.CheckpointKeys)
 	if statement == nil {
 		parsedCheckpoint = nil
 	}
@@ -399,6 +402,11 @@ func assessBundle(value map[string]interface{}, result aacbundle.VerificationRes
 	if len(earlier) > 0 {
 		report["not_independently_verified"] = earlier
 	}
+	// With a key the caller gave for the records checking the checkpoint too,
+	// the log vouches for itself: the report says so.
+	if signedCheckpoint.Status == "pass" && len(options.CheckpointKeys) > 0 && signsARecord(value, env.Keys) {
+		report["checkpoint_key"] = "same_as_record_signer"
+	}
 	if trust.Status != "" {
 		report["producer_trust"] = claim(trust)
 	}
@@ -506,4 +514,25 @@ func parentWitnessReport(r aacbundle.ParentWitnessResult) map[string]any { //nol
 		out["extent"] = map[string]any{"entries": r.Extent.Entries, "of": r.Extent.Of, "whole": r.Extent.Entries == r.Extent.Of}
 	}
 	return out
+}
+
+// signsARecord reports whether the key that verifies value's checkpoint, one
+// of keys, also verifies one of its records.
+func signsARecord(value map[string]interface{}, keys []cosekey.Key) bool {
+	stated, _ := value["checkpoint"].(map[string]interface{})
+	logID, _ := stated["log_id"].(string)
+	for _, key := range keys {
+		signer, err := checkpointSigner(logID, key)
+		if err != nil {
+			continue
+		}
+		claim, _, _ := aacbundle.VerifyCheckpointWithKeys(value, []checkpoint.TrustedSigner{signer})
+		if claim.Status != "pass" {
+			continue
+		}
+		options := aacbundle.Options{CandidateKeys: []cosekey.Key{key}}
+		records := aacbundle.VerifyStrict(value, aacbundle.StrictOptions{Options: options}).Records
+		return slices.ContainsFunc(records, func(r aacbundle.RecordResult) bool { return r.KeySource == aacbundle.KeyFromCaller })
+	}
+	return false
 }

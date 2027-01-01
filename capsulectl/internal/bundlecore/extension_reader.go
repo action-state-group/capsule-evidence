@@ -4,9 +4,12 @@ package bundlecore
 
 import (
 	"bytes"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect" //nolint:antislop // deepCopy isolates ExtensionContext fields (open bundle map and aacbundle structs) from ExtensionReader mutations
 	"slices"
 	"strconv"
@@ -15,6 +18,7 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
+	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 )
 
 // ExtensionField is one reader-defined JSON member on an ExtensionEntry or
@@ -180,17 +184,110 @@ type AssessEnv struct {
 	// NoHistory: the assessed bundle is a well-formed empty-history Bundle
 	// whose only shortfalls are the ones an empty history always has.
 	NoHistory bool
+	// LogKeys are the ML-DSA keys the reader names for a log, the only ones
+	// that check an ML-DSA checkpoint. A key given for records is not one.
+	LogKeys []LogKey
 }
 
-// options are the AAC verifier options of this assessment. The only ML-DSA
+// options are the AAC verifier options of assessing value. The only ML-DSA
 // keys it trusts are the caller's: AAC also verifies a record under a key the
 // bundle carries, which signaturesClaim's caller reports and never trusts.
-func (e *AssessEnv) options() aacbundle.Options {
+func (e *AssessEnv) options(value map[string]interface{}) aacbundle.Options {
 	options := CoreBundleOptions
 	if e != nil {
 		options.CandidateKeys = e.Keys
+		options.CheckpointKeys = e.checkpointSigners(value)
 	}
 	return options
+}
+
+// LogKey is a key the reader names for the log LogID.
+type LogKey struct {
+	LogID string
+	Key   cosekey.Key
+}
+
+// checkpointSigners are the signers of the checkpoints value states, its
+// composed members' and parent log's included. It is nil, which leaves AAC's
+// own reading, unless one of them is signed with ML-DSA and the reader named a
+// key: each key is trusted for its own log only. A non-nil list is the only
+// thing AAC accepts, so each Ed25519 checkpoint is listed under the key it
+// names, which is how nil reads it.
+func (e *AssessEnv) checkpointSigners(value map[string]interface{}) []checkpoint.TrustedSigner {
+	if len(e.LogKeys) == 0 {
+		return nil
+	}
+	var signers []checkpoint.TrustedSigner
+	needed := false
+	for _, record := range statedCheckpoints(value) {
+		if !isMLDSA(record) {
+			public, err := hex.DecodeString(record.KeyID)
+			if err != nil {
+				continue
+			}
+			trusted, err := checkpoint.RawTrustedKey(public)
+			if err != nil {
+				continue
+			}
+			if signer, err := checkpoint.NewTrustedSigner(record.LogID, trusted, checkpoint.ProfileDefault); err == nil {
+				signers = append(signers, signer)
+			}
+			continue
+		}
+		needed = true
+	}
+	if !needed {
+		return nil
+	}
+	for _, named := range e.LogKeys {
+		if signer, err := checkpointSigner(named.LogID, named.Key); err == nil {
+			signers = append(signers, signer)
+		}
+	}
+	return signers
+}
+
+func isMLDSA(record checkpoint.Record) bool {
+	return record.Alg == checkpoint.AlgMLDSA65 || record.Alg == checkpoint.AlgMLDSA87
+}
+
+// MLDSACheckpointLog is the log of value's own checkpoint when that is signed
+// with ML-DSA.
+func MLDSACheckpointLog(value map[string]interface{}) (string, bool) {
+	stated, _ := value["checkpoint"].(map[string]interface{})
+	own := statedCheckpoints(map[string]interface{}{"cose": stated["cose"]})
+	if len(own) != 1 || !isMLDSA(own[0]) {
+		return "", false
+	}
+	return own[0].LogID, true
+}
+
+// statedCheckpoints are the checkpoints stated anywhere in value, as the
+// base64url "cose" members that parse as one.
+func statedCheckpoints(value any) (records []checkpoint.Record) {
+	switch v := value.(type) {
+	case map[string]interface{}:
+		if text, ok := v["cose"].(string); ok {
+			if raw, err := base64.RawURLEncoding.DecodeString(text); err == nil {
+				if record, err := checkpoint.ParseRecord(raw); err == nil {
+					records = append(records, record)
+				}
+			}
+		}
+		for _, name := range slices.Sorted(maps.Keys(v)) {
+			records = append(records, statedCheckpoints(v[name])...)
+		}
+	case []interface{}:
+		for _, item := range v {
+			records = append(records, statedCheckpoints(item)...)
+		}
+	}
+	return records
+}
+
+func checkpointSigner(logID string, key cosekey.Key) (checkpoint.TrustedSigner, error) {
+	trusted := checkpoint.TrustedKey{Kty: key.Kty, Alg: key.Alg, Pub: key.Pub}
+	return checkpoint.NewTrustedSigner(logID, trusted, checkpoint.ProfileDefault)
 }
 
 // noteUnchecked records the signatures of a bundle's records that AAC could
@@ -528,4 +625,14 @@ func readerClaims(name string, claims []aacbundle.ClaimResult, into *[]aacbundle
 		reported = append(reported, map[string]any{"read_by": name, "status": c.Status, "findings": nonNilStrings(c.Findings)})
 	}
 	return reported
+}
+
+// Covers reports whether key is the signer of the checkpoint value states.
+func Covers(value map[string]interface{}, logID string, key cosekey.Key) bool {
+	signer, err := checkpointSigner(logID, key)
+	if err != nil {
+		return false
+	}
+	claim, _, _ := aacbundle.VerifyCheckpointWithKeys(value, []checkpoint.TrustedSigner{signer})
+	return claim.Status == "pass"
 }

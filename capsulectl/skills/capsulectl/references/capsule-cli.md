@@ -181,6 +181,7 @@ with `--trusted-cose-key` or the profile) or `bundle` (a key the file carries),
 and `producer_trust` is `passed` or `not_performed: no trusted key`. A `bundle`
 key is never trusted: the verdict is INCOMPLETE and `producer_trust` (the claim)
 is withheld with `record_signer_untrusted`.
+An ML-DSA checkpoint needs a key named for its log (`--trusted-log-key <log_id>=<hex COSE_Key>`, or the `checkpoint.trusted_keys` of a profile for that log); `--trusted-cose-key` alone does not check it.
 `verify --history` reads the file's `history` or `profile` member and takes the
 matching keys: a stapled card (`history_card/1`, `history_card/2` or
 `evidence-commitment/1`; the [Ask](#ask) round makes one) takes

@@ -302,7 +302,7 @@ Verify the store, then cut a checkpoint before bundling: a bundle needs one. Che
     capsulectl bundle --profile demo --root RECORD_CAPSULE_ID --out bundle.json
     capsulectl verify --bundle bundle.json
 
-A record signed with ML-DSA can carry its public key in the bundle. `verify --bundle` checks the signature under it and never trusts it: without the producer's key from `--trusted-cose-key` or the profile the verdict is INCOMPLETE and `record_signers` shows the record's key source as `bundle`.
+A record signed with ML-DSA can carry its public key in the bundle. `verify --bundle` checks the signature under it and never trusts it: without the producer's key from `--trusted-cose-key` or the profile the verdict is INCOMPLETE and `record_signers` shows the record's key source as `bundle`. That option is for record signers only. An ML-DSA checkpoint is checked by a key named for its log: `--trusted-log-key <log_id>=<hex COSE_Key>`, or an ML-DSA COSE_Key in the `checkpoint.trusted_keys` of a profile for that log; without one the error prints the command. Where that key also signed the records, the report says `checkpoint_key: same_as_record_signer`: the log vouches for itself.
 
 ### Common mistakes
 

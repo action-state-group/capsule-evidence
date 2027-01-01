@@ -40,6 +40,17 @@ func (r oneRecord) GetRecord(context.Context, string) ([]byte, []byte, error) {
 // that key.
 func mldsaBundle(t *testing.T, name string) (map[string]interface{}, mldsaCase) {
 	t.Helper()
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	signer, err := checkpoint.NewEd25519Signer(key)
+	require.NoError(t, err)
+	return mldsaBundleSigned(t, name, signer)
+}
+
+// mldsaBundleSigned is mldsaBundle with the log's checkpoint signed by signer;
+// checkpointKeys are the signers the build needs to read an ML-DSA one.
+func mldsaBundleSigned(t *testing.T, name string, signer checkpoint.Signer, checkpointKeys ...checkpoint.TrustedSigner) (map[string]interface{}, mldsaCase) {
+	t.Helper()
 	c := mldsaVector(t, name)
 	record, err := DecodeBundleJSON(c.Record)
 	require.NoError(t, err)
@@ -57,10 +68,6 @@ func mldsaBundle(t *testing.T, name string) (map[string]interface{}, mldsaCase) 
 	require.NoError(t, err)
 	_, err = log.Append(t.Context(), cll.AppendInput{Value: leaf, AppendedAt: time.Now().UTC()})
 	require.NoError(t, err)
-	_, key, err := ed25519.GenerateKey(rand.Reader)
-	require.NoError(t, err)
-	signer, err := checkpoint.NewEd25519Signer(key)
-	require.NoError(t, err)
 	config := checkpoint.DefaultRunnerConfig("test-log")
 	config.Cadence.CadenceEntries = 1
 	runner, err := checkpoint.NewRunner(config, log, signer)
@@ -74,7 +81,7 @@ func mldsaBundle(t *testing.T, name string) (map[string]interface{}, mldsaCase) 
 	keys, err := ParseCOSEKeys(c.Keys)
 	require.NoError(t, err)
 	built, err := aacbundle.BuildEvidenceBundle(t.Context(), aacbundle.ProofSourceFromCLL(log, oneRecord{capsule, envelope}),
-		aacbundle.BuildOptions{Root: id, IntervalFrom: 1, CandidateKeys: keys})
+		aacbundle.BuildOptions{Root: id, IntervalFrom: 1, CandidateKeys: keys, CheckpointKeys: checkpointKeys})
 	require.NoError(t, err)
 	encoded, err := json.Marshal(built)
 	require.NoError(t, err)

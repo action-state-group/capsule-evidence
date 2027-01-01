@@ -436,7 +436,7 @@ func (p Profile) validate() error {
 	if _, e := ParseCOSEKeys(p.TrustedCOSEKeys); e != nil {
 		return e
 	}
-	if _, e := ParseKeys(p.Checkpoint.TrustedKeys); e != nil {
+	if _, _, e := ParseCheckpointKeys(p.Checkpoint.TrustedKeys); e != nil {
 		return e
 	}
 	if len(p.RulesChecker.DefinitionDigests) > 0 && p.RulesChecker.DefinitionDigest != "" {
@@ -490,6 +490,28 @@ func ParseKeys(values []string) ([]ed25519.PublicKey, error) {
 		keys = append(keys, ed25519.PublicKey(b))
 	}
 	return keys, nil
+}
+
+// ParseCheckpointKeys reads checkpoint.trusted_keys, each entry by its form:
+// 64 hex characters are an Ed25519 public key, anything else the hex of an
+// ML-DSA COSE_Key.
+func ParseCheckpointKeys(values []string) (ed []ed25519.PublicKey, mldsa []cosekey.Key, err error) {
+	for _, v := range values {
+		if len(v) == 2*ed25519.PublicKeySize {
+			keys, e := ParseKeys([]string{v})
+			if e != nil {
+				return nil, nil, e
+			}
+			ed = append(ed, keys...)
+			continue
+		}
+		keys, e := ParseCOSEKeys([]string{v})
+		if e != nil {
+			return nil, nil, InputError("checkpoint.trusted_keys takes a 64-hex Ed25519 public key or an ML-DSA public COSE_Key in hex")
+		}
+		mldsa = append(mldsa, keys...)
+	}
+	return ed, mldsa, nil
 }
 
 // ParseCOSEKeys reads a profile's trusted ML-DSA producer keys: each the hex
@@ -1328,7 +1350,7 @@ func checkGivenKeysTrusted(p Profile) error {
 
 // trustsKey compares keys as bytes: a list may spell them in capitals.
 func trustsKey(trusted []string, public ed25519.PublicKey) bool {
-	keys, e := ParseKeys(trusted)
+	keys, _, e := ParseCheckpointKeys(trusted)
 	return e == nil && slices.ContainsFunc(keys, func(k ed25519.PublicKey) bool { return k.Equal(public) })
 }
 
