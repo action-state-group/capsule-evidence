@@ -174,11 +174,7 @@ func newBookFact(in FactInput, random randomSource) (BookFact, FactOpening, Fact
 	if err != nil {
 		return BookFact{}, FactOpening{}, FactOpening{}, err
 	}
-	link, err := linkValue(in.Link)
-	if err != nil {
-		return BookFact{}, FactOpening{}, FactOpening{}, err
-	}
-	linkC, linkO, statusC, statusO, err := commitBoth(link, status, random)
+	linkC, linkO, statusC, statusO, err := commitBoth(in.Link, status, random)
 	if err != nil {
 		return BookFact{}, FactOpening{}, FactOpening{}, err
 	}
@@ -194,11 +190,7 @@ func newJournalFact(logID string, status JournalStatus, random randomSource) (Bo
 	if logID == "" || !utf8.ValidString(logID) || !isDigest(status.CheckpointSHA256) || status.Size < status.PrevFactSize {
 		return BookFact{}, FactOpening{}, FactOpening{}, fmt.Errorf("%w: a journal fact needs its log, checkpoint and sizes", ErrInvalid)
 	}
-	link, err := linkValue(LinkValue{})
-	if err != nil {
-		return BookFact{}, FactOpening{}, FactOpening{}, err
-	}
-	linkC, linkO, statusC, statusO, err := commitBoth(link, status, random)
+	linkC, linkO, statusC, statusO, err := commitBoth(LinkValue{}, status, random)
 	if err != nil {
 		return BookFact{}, FactOpening{}, FactOpening{}, err
 	}
@@ -206,7 +198,11 @@ func newJournalFact(logID string, status JournalStatus, random randomSource) (Bo
 		LinkCommitment: linkC, StatusCommitment: statusC}, linkO, statusO, nil
 }
 
-func commitBoth(link, status any, random randomSource) (string, FactOpening, string, FactOpening, error) {
+func commitBoth(rawLink LinkValue, status any, random randomSource) (string, FactOpening, string, FactOpening, error) {
+	link, err := linkValue(rawLink)
+	if err != nil {
+		return "", FactOpening{}, "", FactOpening{}, err
+	}
 	linkSalt, err := random.bytes(32)
 	if err != nil {
 		return "", FactOpening{}, "", FactOpening{}, err

@@ -211,10 +211,6 @@ func OpenSQLiteShelf(ctx context.Context, cfg ShelfConfig) (*Shelf, error) {
 			return nil, err
 		}
 	}
-	absolute, err := filepath.Abs(cfg.Path)
-	if err != nil {
-		return nil, errors.Join(err, unlock())
-	}
 	// Every transaction on the shelf's handle begins IMMEDIATE: most read
 	// and then write, and under WAL a deferred one reads a snapshot, so a
 	// commit by another connection to the file (a book's CLL log, another
@@ -230,11 +226,7 @@ func OpenSQLiteShelf(ctx context.Context, cfg ShelfConfig) (*Shelf, error) {
 	// inside a StatusProvider or ReceiveProfile callback (shelf_receive.go),
 	// and a profile's reads from inside Receive's transaction. Writers still
 	// serialize on SQLite's write lock, under the busy timeout.
-	query := url.Values{
-		"_txlock": {"immediate"},
-		"_pragma": {"busy_timeout(5000)", "journal_mode(WAL)", "synchronous(FULL)"},
-	}
-	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", Path: absolute, RawQuery: query.Encode()}).String())
+	db, _, err := openSQLiteFile(cfg.Path)
 	if err != nil {
 		return nil, errors.Join(err, unlock())
 	}
@@ -257,6 +249,16 @@ func OpenSQLiteShelf(ctx context.Context, cfg ShelfConfig) (*Shelf, error) {
 		shelf.windowRegistry = &Book{derivations: make(map[string]derivationEntry)}
 	}
 	return shelf, nil
+}
+
+func openSQLiteFile(path string) (*sql.DB, string, error) {
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return nil, "", err
+	}
+	query := url.Values{"_txlock": {"immediate"}, "_pragma": {"busy_timeout(5000)", "journal_mode(WAL)", "synchronous(FULL)"}}
+	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", Path: absolute, RawQuery: query.Encode()}).String())
+	return db, absolute, err
 }
 
 // Open returns the book whose log id is logID, creating it on first use. It

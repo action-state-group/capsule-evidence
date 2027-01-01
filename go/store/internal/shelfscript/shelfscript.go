@@ -141,6 +141,19 @@ func vacuumCopy(ctx context.Context, src, dst string) error {
 	return errors.Join(err, original.Close())
 }
 
+func withTempCopy(ctx context.Context, dir, pattern string, fn func(path string) ([]byte, error)) ([]byte, error) {
+	scratch, err := os.MkdirTemp("", pattern)
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(scratch)
+	path := filepath.Join(scratch, FileName)
+	if err := vacuumCopy(ctx, filepath.Join(dir, FileName), path); err != nil {
+		return nil, err
+	}
+	return fn(path)
+}
+
 // Directory is the cadence's witness directory: the script's one witness.
 func Directory() (aacwitness.Directory, error) {
 	raw := fmt.Sprintf(`{"witnesses": [{"name": "test witness", "endpoint": %q, "key_ids": [%q]}]}`,

@@ -13,8 +13,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/url"
-	"path/filepath"
 	"sync"
 	"time"
 
@@ -95,12 +93,7 @@ func OpenStampHost(ctx context.Context, cfg StampHostConfig) (*StampHost, error)
 	if err != nil {
 		return nil, err
 	}
-	absolute, err := filepath.Abs(cfg.Path)
-	if err != nil {
-		return nil, errors.Join(err, unlock())
-	}
-	query := url.Values{"_txlock": {"immediate"}, "_pragma": {"busy_timeout(5000)", "journal_mode(WAL)", "synchronous(FULL)"}}
-	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", Path: absolute, RawQuery: query.Encode()}).String())
+	db, absolute, err := openSQLiteFile(cfg.Path)
 	if err != nil {
 		return nil, errors.Join(err, unlock())
 	}

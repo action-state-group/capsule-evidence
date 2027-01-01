@@ -33,10 +33,9 @@ func PruningInEffect(ctx context.Context, dir string) (bool, error) {
 	return in, errors.Join(err, e.release())
 }
 
-// checkSuperseded fails if a tree tick's leaf still holds a statement copy of
-// a checkpoint cadence_witnessed names for a newer tick, as the Python and
-// Rust prune-state do.
-func (e *env) checkSuperseded(ctx context.Context) error {
+// forEachTreeLeaf visits every deal leaf of every tree tick (1..last.N),
+// skipping stamp ticks and, when witnessedOnly is set, unwitnessed ticks.
+func (e *env) forEachTreeLeaf(ctx context.Context, witnessedOnly bool, fn func(n uint64, id string, leaf store.TickLeaf) error) error {
 	last, ok, err := e.cadence.Last(ctx)
 	if err != nil || !ok {
 		return err
@@ -46,24 +45,36 @@ func (e *env) checkSuperseded(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if tick.Leaves.Stamp != nil {
+		if tick.Leaves.Stamp != nil || (witnessedOnly && !tick.Witnessed) {
 			continue
 		}
 		for id, leaf := range tick.Leaves.Deals {
-			if leaf.Statement == "" {
-				continue
-			}
-			var named uint64
-			err := e.db.QueryRowContext(ctx, `SELECT tick FROM cadence_witnessed WHERE log_id = ? AND checkpoint_sha256 = ?`, id, leaf.CheckpointSHA256).Scan(&named)
-			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			if err := fn(n, id, leaf); err != nil {
 				return err
-			}
-			if named > n {
-				return fmt.Errorf("tick %d holds a copy of %s's checkpoint tick %d names", n, id, named)
 			}
 		}
 	}
 	return nil
+}
+
+// checkSuperseded fails if a tree tick's leaf still holds a statement copy of
+// a checkpoint cadence_witnessed names for a newer tick, as the Python and
+// Rust prune-state do.
+func (e *env) checkSuperseded(ctx context.Context) error {
+	return e.forEachTreeLeaf(ctx, false, func(n uint64, id string, leaf store.TickLeaf) error {
+		if leaf.Statement == "" {
+			return nil
+		}
+		var named uint64
+		err := e.db.QueryRowContext(ctx, `SELECT tick FROM cadence_witnessed WHERE log_id = ? AND checkpoint_sha256 = ?`, id, leaf.CheckpointSHA256).Scan(&named)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if named > n {
+			return fmt.Errorf("tick %d holds a copy of %s's checkpoint tick %d names", n, id, named)
+		}
+		return nil
+	})
 }
 
 // PruneImport imports a legacy cadence cut on a scratch shelf into the pruned
@@ -224,24 +235,11 @@ func (e *env) checkChains(ctx context.Context) error {
 // checkIndex requires a cadence_witnessed row for every leaf of every
 // witnessed tree tick.
 func (e *env) checkIndex(ctx context.Context) error {
-	last, ok, err := e.cadence.Last(ctx)
-	if err != nil || !ok {
-		return err
-	}
-	for n := uint64(1); n <= last.N; n++ {
-		tick, err := e.cadence.Get(ctx, n)
-		if err != nil {
-			return err
+	return e.forEachTreeLeaf(ctx, true, func(n uint64, id string, leaf store.TickLeaf) error {
+		var named uint64
+		if err := e.db.QueryRowContext(ctx, `SELECT tick FROM cadence_witnessed WHERE log_id = ? AND checkpoint_sha256 = ?`, id, leaf.CheckpointSHA256).Scan(&named); err != nil {
+			return fmt.Errorf("witnessed tick %d: cadence_witnessed row of %s: %w", n, id, err)
 		}
-		if !tick.Witnessed || tick.Leaves.Stamp != nil {
-			continue
-		}
-		for id, leaf := range tick.Leaves.Deals {
-			var named uint64
-			if err := e.db.QueryRowContext(ctx, `SELECT tick FROM cadence_witnessed WHERE log_id = ? AND checkpoint_sha256 = ?`, id, leaf.CheckpointSHA256).Scan(&named); err != nil {
-				return fmt.Errorf("witnessed tick %d: cadence_witnessed row of %s: %w", n, id, err)
-			}
-		}
-	}
-	return nil
+		return nil
+	})
 }

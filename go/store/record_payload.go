@@ -72,11 +72,7 @@ const (
 func (b *Book) recordPayload(ctx context.Context, view *bookView, leaf uint64, anchor Checkpoint) (builtArtifact, error) {
 	record := view.log[leaf]
 	commitments := record.Header.PayloadCommitments
-	stored, err := b.storedLocked(ctx, record.RecordID)
-	if err != nil {
-		return builtArtifact{}, err
-	}
-	preimage, err := capsulePreimage(stored.Capsule, record.RecordID)
+	stored, preimage, err := b.leafPreimageLocked(ctx, view, leaf)
 	if err != nil {
 		return builtArtifact{}, err
 	}
@@ -102,7 +98,7 @@ func (b *Book) recordPayload(ctx context.Context, view *bookView, leaf uint64, a
 	if err != nil {
 		return builtArtifact{}, err
 	}
-	verification, material, err := cllMaterial(prover, leaf+1)
+	verification, material, err := cllSetMaterial(prover, []uint64{leaf})
 	if err != nil {
 		return builtArtifact{}, err
 	}

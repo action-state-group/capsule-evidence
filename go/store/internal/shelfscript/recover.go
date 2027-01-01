@@ -48,30 +48,39 @@ const (
 	plantStream = "evidencebook shelf vectors/plant"
 )
 
+func runOnPlant(ctx context.Context, path string, fn func(*env) error) error {
+	c, err := open(ctx, path, plantStream, Start.Add(plantAt*time.Second))
+	if err != nil {
+		return err
+	}
+	if err := fn(c); err != nil {
+		return errors.Join(err, c.release())
+	}
+	return c.release()
+}
+
+func migratePlant(ctx context.Context, copyPath string) error {
+	return runOnPlant(ctx, copyPath, func(c *env) error {
+		return c.cadence.Migrate(ctx, c.clock.Now())
+	})
+}
+
 // PlantTick leaves an empty host log in the cadence and a tree tick stored
 // but not finished, as a crash after the tick's row and before its root
 // leaves them (the version 1 shelf §7 names).
 func PlantTick(ctx context.Context, dir string) error {
 	path := filepath.Join(dir, FileName)
-	e, err := open(ctx, path, plantStream, Start.Add(plantAt*time.Second))
-	if err != nil {
+	if err := runOnPlant(ctx, path, func(e *env) error {
+		_, err := e.shelf.HostLog(ctx, "legacy/empty", true)
 		return err
-	}
-	if _, err := e.shelf.HostLog(ctx, "legacy/empty", true); err != nil {
-		return errors.Join(err, e.release())
-	}
-	if err := e.release(); err != nil {
+	}); err != nil {
 		return err
 	}
 	return onCopy(ctx, path, "plant-", func(copyPath string) error {
-		c, err := open(ctx, copyPath, plantStream, Start.Add(plantAt*time.Second))
-		if err != nil {
+		return runOnPlant(ctx, copyPath, func(c *env) error {
+			_, err := c.tick(ctx)
 			return err
-		}
-		if _, err := c.tick(ctx); err != nil {
-			return errors.Join(err, c.release())
-		}
-		return c.release()
+		})
 	}, func(ctx context.Context, original, copied *sql.DB) error {
 		return copyLastTick(ctx, path, original, copied, 0)
 	})
@@ -84,14 +93,7 @@ func PlantTick(ctx context.Context, dir string) error {
 func PlantMigration(ctx context.Context, dir string, appended int) error {
 	path := filepath.Join(dir, FileName)
 	return onCopy(ctx, path, "plant-", func(copyPath string) error {
-		c, err := open(ctx, copyPath, plantStream, Start.Add(plantAt*time.Second))
-		if err != nil {
-			return err
-		}
-		if err := c.cadence.Migrate(ctx, c.clock.Now()); err != nil {
-			return errors.Join(err, c.release())
-		}
-		if err := c.release(); err != nil {
+		if err := migratePlant(ctx, copyPath); err != nil {
 			return err
 		}
 		return copyFile(copyPath+".v1.bak", path+".v1.bak")
@@ -238,14 +240,7 @@ func PlantMigrationCheckpointed(ctx context.Context, dir string) error {
 	if err := vacuumCopy(ctx, path, copyPath); err != nil {
 		return err
 	}
-	c, err := open(ctx, copyPath, plantStream, Start.Add(plantAt*time.Second))
-	if err != nil {
-		return err
-	}
-	if err := c.cadence.Migrate(ctx, c.clock.Now()); err != nil {
-		return errors.Join(err, c.release())
-	}
-	if err := c.release(); err != nil {
+	if err := migratePlant(ctx, copyPath); err != nil {
 		return err
 	}
 	copied, err := openDB(copyPath)
