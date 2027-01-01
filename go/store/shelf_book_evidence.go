@@ -44,7 +44,8 @@ type BookFactEvidence struct {
 // finished stamp when n is 0): each fact proved under the checkpoint of the
 // stamp that wrote it, with its link opening and that checkpoint's receipts.
 // It is what an adjudicator's full answer carries beside its bundle; a
-// journal is never handed over.
+// journal is never handed over. As Handover, it refuses a named tick that is
+// not a finished stamp (ErrInvalid; ErrNotFound for one not cut).
 func (c *Cadence) BookEvidence(ctx context.Context, bookID string, n uint64) (BookEvidence, error) {
 	s := c.shelf
 	s.mu.Lock()
@@ -56,6 +57,10 @@ func (c *Cadence) BookEvidence(ctx context.Context, bookID string, n uint64) (Bo
 		if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(tick), 0) FROM cadence_ticks WHERE checkpoint_size > 0`).Scan(&n); err != nil {
 			return BookEvidence{}, err
 		}
+	} else if tick, err := c.tickLocked(ctx, n); err != nil {
+		return BookEvidence{}, err
+	} else if tick.Leaves.Stamp == nil || tick.CheckpointSize == 0 {
+		return BookEvidence{}, fmt.Errorf("%w: tick %d is not a finished stamp", ErrInvalid, n)
 	}
 	type fact struct {
 		seq, tick uint64

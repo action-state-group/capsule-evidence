@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql/driver"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -199,8 +200,8 @@ type firstRowError struct {
 
 func (c firstRowConn) QueryContext(ctx context.Context, q string, args []driver.NamedValue) (driver.Rows, error) {
 	rows, err := c.Conn.(driver.QueryerContext).QueryContext(ctx, q, args)
-	if err != nil {
-		return nil, err
+	if err != nil || !strings.Contains(q, "FROM shelf_entries") {
+		return rows, err
 	}
 	return firstRowError{rows, c.failed}, nil
 }
@@ -213,9 +214,33 @@ func (r firstRowError) Next([]driver.Value) error {
 func TestBookEvidenceFirstRowError(t *testing.T) {
 	var failed bool
 	db := faultDB(t, sqliteStoreSchema, func(c driver.Conn) driver.Conn { return firstRowConn{c, &failed} })
+	// A finished stamp, so the call reaches the read of the book's facts.
+	_, err := db.Exec(`INSERT INTO cadence_ticks (tick, at, due_next, entry_seq, checkpoint_size, checkpoint, leaves) VALUES (1, '2026-10-19T12:00:00Z', '2026-10-19T13:00:00Z', 1, 1, x'00', '{"stamp":{}}')`)
+	require.NoError(t, err)
 	c := Cadence{shelf: &Shelf{db: db}}
 	got, err := c.BookEvidence(t.Context(), "b", 1)
 	require.True(t, failed, "the injected row error fired")
 	require.ErrorIs(t, err, context.Canceled)
 	assert.Equal(t, BookEvidence{}, got)
+}
+
+// As Handover, BookEvidence refuses a named tick that is not a finished
+// stamp (capsule-evidence#1662).
+func TestBookEvidenceRefusesATickThatIsNoStamp(t *testing.T) {
+	ctx := context.Background()
+	_, shelf, c, bookID, _, second := recordTimeShelf(t)
+	_, err := c.BookEvidence(ctx, bookID, 1)
+	require.ErrorIs(t, err, ErrInvalid)
+	assert.ErrorContains(t, err, "tick 1 is not a finished stamp")
+	_, err = c.BookEvidence(ctx, bookID, second.N+1)
+	require.ErrorIs(t, err, ErrNotFound)
+	e, err := c.BookEvidence(ctx, bookID, 0)
+	require.NoError(t, err)
+	assert.Len(t, e.Facts, 2)
+
+	// A stamp stored and not finished, asked of a book with no fact in it.
+	_, err = shelf.db.Exec(`INSERT INTO cadence_ticks (tick, at, due_next, entry_seq, checkpoint_size, checkpoint, leaves) VALUES (?, '2026-10-19T12:00:00Z', '2026-10-19T13:00:00Z', 0, 0, x'', '{"stamp":{}}')`, second.N+1)
+	require.NoError(t, err)
+	_, err = c.BookEvidence(ctx, "no-such-book", second.N+1)
+	require.ErrorIs(t, err, ErrInvalid)
 }
