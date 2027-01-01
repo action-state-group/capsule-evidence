@@ -58,6 +58,11 @@ Records already written do not change and still verify. If you use the everyday 
 
 - The `received_at` of a held record or a held stamp proof and the `noted_at` of evidence were cut to the microsecond, so two times the store holds in order could compare equal, and a caller that picks the first record could pick another one than in Go. They are still `datetime` values and print as before. One with nanoseconds now compares by all nine stored digits, also after `astimezone`; it is later than a plain `datetime` of the same microsecond, and not equal to it. Arithmetic and `replace` give a time without the nanoseconds. Such a value is a subclass of `datetime`: code that asks for the exact type (`type(t) is datetime`) needs `isinstance`. A store written by Python alone has no such times. (#1630)
 
+### Changed (capsulectl): `verify --bundle` says in its `say` line when a log's key is missing
+
+- When no key named for the log checks a file's ML-DSA checkpoint, `say` was "I couldn't check this file here. Not checked here: record-keys/v1, …", which named a part that was not the reason. It now says that it wasn't given the key of the file's log, and to get that key from the sender, not from the file. If a record's signature needs its signer's key too, it says so, and to get that one from the signer. The verdict, the exit code and the `error` are as before. ([#1707](https://github.com/action-state-group/capsule-evidence/issues/1707))
+- `say` no longer lists `record-keys/v1` or `parent-log-witness/v1` as not checked: capsulectl reads both itself. `extensions` in the report lists them as before.
+
 ### Changed (share-one-action): the recorded line can name the operator
 
 - The recorded line takes an optional `operator=`, the organisation accountable for the app; the setup text says the name goes into the record and to whoever receives it. Nothing is derived when it is left out, and `python -m one_action check` then says `operator: not given` ([#1564](https://github.com/action-state-group/capsule-evidence/issues/1564)).
@@ -82,13 +87,13 @@ A change to how a capsule, a log entry or a checkpoint is built or checked follo
 
 `examples/mcp-tool-call-go/` runs one MCP `tools/call` offline with one command: `capsulectl hook` records it on the caller's side, and the other side's evidence book answers three evidence requests over the MCP carriage, with the record's payload, with a signed `policy_declined` and, after the payload was erased under a lapsed retention commitment (the record and its digests stay), with a signed `retention_expired`. The requester verifies each answer offline and records a fourth request, built and recorded but not delivered (a simulated loss), as an absence. The README says what the two sides join on (the tool name and the digest of the arguments) and that the hook record carries no `subject_digest`: that digest covers the caller's `requested_at`, which the tool side does not receive. It also says that a host such as goose records the tool under a name of its own, so the name to compare is the one that was sent. ([#1667](https://github.com/action-state-group/capsule-evidence/issues/1667))
 
-### Added (go/store): a bundle can open its root alone
+## go 0.23.0 — 2027-01-01
 
-- `go/store`: `BundleRequest.DiscloseRootOnly` carries the cited records with
-  their proofs and keeps their headers and payloads closed, opening the root
-  alone. What travels inside a record's capsule still travels (its `Members`,
-  and a caller-sealed record's header, listed in `InlineHeaders`, or refused
-  with `RefuseInlineHeaders`), as does a payload the root also commits to.
+### Added (`go/store`): a bundle can open one record and keep the records it cites closed
+
+- `BundleRequest.DiscloseRootOnly` carries the cited records with their proofs, but opens the header and payloads of no record except the root. The others are listed in the disclosure statement's `withheld`, with their digests. When the request selects another record besides the root, by citation or `Include`, a request for `PayloadsAll` is stated as `selected`. ([#1617](https://github.com/action-state-group/capsule-evidence/issues/1617))
+- What travels inside a record's capsule cannot be kept closed: its `Members`, and the header of a record its caller sealed. `InlineHeaders` lists the records with such a header, except the root; `RefuseInlineHeaders` refuses the bundle instead. A payload that the root also commits to travels if the root's does, and is then not listed.
+- `Suppress`, `Withhold` and `WithholdPayloads` work as before and apply to the root too: with a suppressed header, a root its caller sealed is listed or refused like the others. Without the option a bundle is built as before.
 
 ## capsulectl 0.1.35 — 2027-01-01
 

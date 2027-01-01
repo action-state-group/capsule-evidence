@@ -1,7 +1,5 @@
-### Added
+### Added (`go/store`): a bundle can open one record and keep the records it cites closed
 
-- `go/store`: `BundleRequest.DiscloseRootOnly` carries the cited records with
-  their proofs and keeps their headers and payloads closed, opening the root
-  alone. What travels inside a record's capsule still travels (its `Members`,
-  and a caller-sealed record's header, listed in `InlineHeaders`, or refused
-  with `RefuseInlineHeaders`), as does a payload the root also commits to.
+- `BundleRequest.DiscloseRootOnly` carries the cited records with their proofs, but opens the header and payloads of no record except the root. The others are listed in the disclosure statement's `withheld`, with their digests. When the request selects another record besides the root, by citation or `Include`, a request for `PayloadsAll` is stated as `selected`. ([#1617](https://github.com/action-state-group/capsule-evidence/issues/1617))
+- What travels inside a record's capsule cannot be kept closed: its `Members`, and the header of a record its caller sealed. `InlineHeaders` lists the records with such a header, except the root; `RefuseInlineHeaders` refuses the bundle instead. A payload that the root also commits to travels if the root's does, and is then not listed.
+- `Suppress`, `Withhold` and `WithholdPayloads` work as before and apply to the root too: with a suppressed header, a root its caller sealed is listed or refused like the others. Without the option a bundle is built as before.
