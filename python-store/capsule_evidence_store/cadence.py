@@ -32,6 +32,7 @@ from cll.checkpoint import core
 from . import shelf_stamp
 from ._cll import LOG_FORMAT_OLDER, read_checkpoint, verify_checkpoint
 from ._gojson import Ordered, go_json
+from ._limits import _receipt_int
 from ._random import RandomSource
 from ._time import profile_time, utc
 from .shelf_record_time import backfill_receipts_locked, keep_receipt
@@ -325,7 +326,7 @@ class WitnessReceipt:
         try:
             value = json.loads(text)
             return cls(value["ts_url"], value["entry_hash"], base64.b64decode(value["receipt"], validate=True),
-                       int(value["leaf_index"]), int(value["tree_size"]))
+                       _receipt_int(value["leaf_index"]), _receipt_int(value["tree_size"]))
         except (ValueError, TypeError, KeyError) as exc:
             raise CorruptError(f"tick receipt: {exc}") from None
 

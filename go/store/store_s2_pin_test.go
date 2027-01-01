@@ -151,6 +151,7 @@ func TestStoreS2Pins(t *testing.T) {
 			{"bool leaf_index", `{"ts_url":"https://w","entry_hash":"a","receipt_b64":"` + b64 + `","leaf_index":true,"tree_size":1}`, "evidencerequest: invalid: witness receipt: leaf_index must be an unsigned integer"},
 			{"null tree_size", `{"ts_url":"https://w","entry_hash":"a","receipt_b64":"` + b64 + `","leaf_index":0,"tree_size":null}`, "evidencerequest: invalid: witness receipt: tree_size must be an unsigned integer"},
 			{"text leaf_index", `{"ts_url":"https://w","entry_hash":"a","receipt_b64":"` + b64 + `","leaf_index":"0","tree_size":1}`, "evidencerequest: invalid: witness receipt: leaf_index must be an unsigned integer"},
+			{"minus one leaf_index", `{"ts_url":"https://w","entry_hash":"a","receipt_b64":"` + b64 + `","leaf_index":-1,"tree_size":1}`, "evidencerequest: invalid: witness receipt: leaf_index must be an unsigned integer"},
 			{"negative tree_size", `{"ts_url":"https://w","entry_hash":"a","receipt_b64":"` + b64 + `","leaf_index":0,"tree_size":-1}`, "evidencerequest: invalid: witness receipt: tree_size must be an unsigned integer"},
 			{"extra member", `{"ts_url":"https://w","entry_hash":"a","receipt_b64":"` + b64 + `","leaf_index":0,"tree_size":1,"extra":1}`, "evidencerequest: invalid: witness receipt has a member besides ts_url, entry_hash, receipt_b64, leaf_index and tree_size"},
 			{"case member", `{"TS_URL":"https://w","ts_url":"https://w","entry_hash":"a","receipt_b64":"` + b64 + `","leaf_index":0,"tree_size":1}`, "evidencerequest: invalid: witness receipt has a member besides ts_url, entry_hash, receipt_b64, leaf_index and tree_size"},
@@ -160,6 +161,9 @@ func TestStoreS2Pins(t *testing.T) {
 			require.ErrorIs(t, err, ErrInvalid, tc.name)
 			require.EqualError(t, err, tc.want, tc.name)
 		}
+
+		_, err := exactBundleReceipt(json.RawMessage(`{"ts_url":"https://w","entry_hash":"a","receipt_b64":"` + b64 + `","leaf_index":-0,"tree_size":1}`))
+		require.NoError(t, err)
 
 		// carriedReceipts skips malformed entries, preserves exact bytes (HTML escaping, large integer as string, key order), ignores wrong-type positions.
 		reply := Message{

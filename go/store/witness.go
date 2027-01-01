@@ -4,6 +4,7 @@ package store
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"crypto/x509"
 	"encoding/base64"
@@ -205,6 +206,10 @@ func receiptInt(raw json.RawMessage) (int64, error) {
 	if len(raw) == 0 {
 		return 0, fmt.Errorf("missing")
 	}
+	// JSON's -0 is the integer zero, as the Python store reads it.
+	if string(raw) == "-0" {
+		return 0, nil
+	}
 	n, err := strconv.ParseUint(string(raw), 10, 63)
 	if err != nil {
 		return 0, fmt.Errorf("not an unsigned integer")
@@ -218,6 +223,21 @@ type carriedReceiptWire struct {
 	ReceiptB64 string          `json:"receipt_b64"`
 	TreeSize   json.RawMessage `json:"tree_size,omitempty"`
 	TSURL      string          `json:"ts_url"`
+}
+
+// hostReceipts asks the host's callback for cp's receipts and refuses one this
+// package cannot read, so a chain never carries a receipt its own check refuses.
+func hostReceipts(ctx context.Context, receipts func(context.Context, Checkpoint) ([]json.RawMessage, error), cp Checkpoint) ([]json.RawMessage, error) {
+	out, err := receipts(ctx, cp)
+	if err != nil {
+		return nil, err
+	}
+	for i, raw := range out {
+		if _, _, err := decodeWitnessReceipt(raw); err != nil {
+			return nil, fmt.Errorf("%w: witness receipt %d: %v", ErrInvalid, i, err)
+		}
+	}
+	return out, nil
 }
 
 // exactBundleReceipt is a receipt a caller gave for checkpoint.witnesses,
