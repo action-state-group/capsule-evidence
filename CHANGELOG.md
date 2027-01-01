@@ -6,6 +6,43 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+### Changed (Python): the caller says whether an action can be undone
+
+- **Break:** `seal()` refuses an `effect` without `irreversibility_class`: only the caller knows whether its action can be undone. Give `two_way`, `one_way_recoverable`, `one_way_consequential` or `one_way_terminal`, or `None` if you do not know. With `None` the record does not state a class. Records already written verify as before.
+
+  Before: `seal(..., effect={"type": "write_order", "status": "dispatched"})`
+
+  After: `seal(..., effect={"type": "write_order", "status": "dispatched", "irreversibility_class": "two_way"})`
+- **Break:** `builder.build_capsule` refuses an effect without `irreversibility_class`, unless you pass `irreversibility_not_stated=True`. It also refuses a `ConstraintRecord` without `blocking=True` or `blocking=False`, which says whether a failed check stops the action.
+
+  Before: `ConstraintRecord(id="spend_cap", result="fail")`
+
+  After: `ConstraintRecord(id="spend_cap", result="fail", blocking=True)`
+- The framework adapters, `gate.gate_and_emit`, the `bilateral` calls and the MCP server's `capsule_record` still seal when no class is given: the record does not state one, and a warning names the action once per process. Give an adapter its tools' classes with `irreversibility_classes`; `None` there means you do not know, without a warning.
+- `approval.seal_approval` carries the `irreversibility_class` of the action it approves, when that record states one.
+- `produce.Effect` takes `irreversibility_class=None` if you do not know the class; the Capsule is then sealed without it.
+
+### Changed (python): an adapter records a refused call as rejected
+
+- **Breaking:** a record with the verdict `blocked` or `denied` whose caller states no decision says `decision: "reject"`. It said `"accept"`. This covers every adapter built on `CapsuleEmitterBase`, `emit_refused` included. The one exception is the Microsoft Agent Framework adapter: a middleware that ends a call may have served it from a cache, so those records stay as they were. A decision the caller states is written as given. Records already written do not change, so a reader that counts refusals still looks at the verdict for older ones (#1563).
+- **Breaking:** `emit_refused` needs `approver`; there is no default. Pass `"policy"` when a rule refused, as the record said until now, and `"human"` for a person's no: the record then also has `human_disposed: true`, and `list_pending()` does not list it as open (#1563).
+
+### Changed (Rust, TypeScript): the effect states its class, or that it is not known
+
+- **Break:** Rust `capsule::seal` and `capsule::seal_body` write the effect's `irreversibility_class`. `CapsuleInput` has a new field for it, `effect_irreversibility_class`, and an empty one is refused: only the caller knows whether its action can be undone. These calls sealed records without the member before; records already written verify as before.
+
+  Before: `CapsuleInput { effect_type: "write_order".into(), .. }`
+
+  After: `CapsuleInput { effect_type: "write_order".into(), effect_irreversibility_class: Some("one_way_recoverable".into()), .. }`
+- **Break:** Rust `capsule::finish_seal` and the `seal_local_record` calls refuse an `effect` member without a non-empty `irreversibility_class`.
+- **Break:** the same Rust calls, and every TypeScript call that builds a Capsule from an `effect` (`build`, `received`, `carry`, `buildComposition`, `seal`) when it is made without type checking, refuse an effect status other than `planned`, `dispatched`, `confirmed`, `failed` or `reverted`. Rust `produce::build`, Go and Python refuse it already.
+- A caller that does not know the class says so: `None` in Rust's `CapsuleInput`, null in a local record's or finished body's `effect`, `null` in TypeScript. The record is then sealed without `irreversibility_class`, which a reader takes as "not stated". Leaving the member out is refused.
+- **Break:** Rust `produce::Effect::irreversibility_class` is an `Option<String>`. `None` says that you do not know the class; the Capsule is then sealed without it. An empty class, also one left out through `Effect::default()`, is still refused.
+
+  Before: `Effect { irreversibility_class: "two_way".into(), .. }`
+
+  After: `Effect { irreversibility_class: Some("two_way".into()), .. }`
+
 ### Changed (python): a record says only what was stated
 
 - **Breaking:** `seal_request`, `seal_action`, `seal_bilateral` and `seal_ghost` refuse an `extra_compute` member named for one they write, such as `action_digest` or `role`, instead of letting it replace theirs (#1457).
@@ -16,6 +53,31 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 - `emit_capsule()` of the adapters built on `CapsuleEmitterBase` takes `disposition_authority`, a reference to the grant a policy acted under, and writes it into `disposition.authority` as `seal()` does. When `decision`, `approver` and `verdict` are all passed as `None` it is refused, with the same message as in `seal()` (#1666).
 
 Records already written do not change and still verify. If you use the everyday rules: on the everyday rule set 0.4.0, the changed-account check does not compare with a record without a decision, such as one written with `build_capsule()` and none of these arguments ([actionstate#4166](https://github.com/action-state-group/actionstate/issues/4166)).
+
+### Added (capsulectl): name an ML-DSA log key for `verify --bundle`
+
+`verify --bundle` had no way to take the public key of an ML-DSA checkpoint, so
+every file of the current Python package was INCOMPLETE.
+`--trusted-log-key <log_id>=<hex COSE_Key>` names the key for a log, and the
+error prints the whole command. A profile's `checkpoint.trusted_keys` also takes
+an ML-DSA COSE_Key, for that profile's log. `--trusted-cose-key` stays for record
+signers
+([#1677](https://github.com/action-state-group/capsule-evidence/issues/1677),
+[#1681](https://github.com/action-state-group/capsule-evidence/issues/1681)).
+
+### Changed (capsulectl, Dapr): no irreversibility class that is not known
+
+- `capsulectl hook` and `capsulectl import atif` no longer write `irreversibility_class`: neither a hook nor an ATIF file says whether an action can be undone. They wrote `one_way_consequential` for every tool before. Records already written stay valid, and importing the same file again still adds nothing.
+- The Dapr adapter leaves `irreversibility_class` out unless you set `Config.IrreversibilityClass`. `DefaultIrreversibilityClass` is now `emit.IrreversibilityNotStated`; it was `one_way_consequential`.
+- The Dapr adapter takes `capsule-evidence/go` v0.21.1; it took v0.19.0.
+
+### Fixed (capsulectl): the "Next:" lines at a terminal name a step you can take, as you would type it
+
+- `profile update` names no next step. It named `store init`, also for a profile whose store was made already. (#1685)
+- `store init` names no next step. It named `publish`, which needs a request file you may not have. (#1686)
+- A "Next:" line, and the lines `profile create --interactive` prints to paste, name the program as you ran it, such as `./capsulectl`. They named `capsulectl`, which the shell doesn't find when it is not on your `PATH`. (#1686)
+
+JSON output does not change.
 
 ### Changed (share-one-action): the recorded line can name the operator
 
@@ -40,6 +102,16 @@ A change to how a capsule, a log entry or a checkpoint is built or checked follo
 ### Added (examples): one MCP tool call in Go, from the caller's record to a refusal and retention
 
 `examples/mcp-tool-call-go/` runs one MCP `tools/call` offline with one command: `capsulectl hook` records it on the caller's side, and the other side's evidence book answers three evidence requests over the MCP carriage, with the record's payload, with a signed `policy_declined` and, after the payload was erased under a lapsed retention commitment (the record and its digests stay), with a signed `retention_expired`. The requester verifies each answer offline and records a fourth request, built and recorded but not delivered (a simulated loss), as an absence. The README says what the two sides join on (the tool name and the digest of the arguments) and that the hook record carries no `subject_digest`: that digest covers the caller's `requested_at`, which the tool side does not receive. It also says that a host such as goose records the tool under a name of its own, so the name to compare is the one that was sent. ([#1667](https://github.com/action-state-group/capsule-evidence/issues/1667))
+
+## go 0.22.0 — 2027-01-01
+
+### Added (go/store): a held record that is no longer as it was received can be put back from its original
+
+A `ReceiveProfile` that also has `Heals` (`HealingProfile`) names the held row that a record given again is the original of, and `Shelf.Receive` puts the record back in that row, with the new `RecordOutcome.Replaced`. The time it was first received and the mark of an answered offer stay, evidence kept before stays, and every held proof that reaches it is checked again once the records before its end are held without a gap. Only the very row the profile judged is replaced, and never one that is as it was received; if the held rows changed meanwhile, or another holds the same record, no record is changed and this one is refused (`ErrRefused`); a stamp proof given in the same call is still taken on its own. A profile without `Heals` sees no change. Go only. ([actionstate#4583](https://github.com/action-state-group/actionstate/issues/4583))
+
+### Fixed (`go/store`): a tick number above 2^63-1 is a tick that was never cut, not a database error
+
+- The `Cadence` calls that take a tick number (`BookEvidence`, `Handover`, `Get`, `StandardHistoryAnchor` and the others) return `ErrNotFound` for it. `Shelf.StampTime` and `StampTimeByKey` give no time and no error, and `StampHost.MemberProofs` no proofs for an `afterTick` like it. All of them returned `uint64 values with high bit set are not supported`. (#1688)
 
 ## go 0.21.1, python-store 0.0.18 — 2027-01-01
 
