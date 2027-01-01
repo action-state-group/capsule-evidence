@@ -36,8 +36,8 @@ var coreForms = map[string]func(*cobra.Command, []byte) string{
 		return "Public key: " + r.Public
 	},
 	"profile create": savedProfile,
-	"profile update": savedProfile,
-	"profile list": func(_ *cobra.Command, result []byte) string {
+	"profile update": updatedProfile,
+	"profile list": func(c *cobra.Command, result []byte) string {
 		var r struct {
 			Profiles *[]string `json:"profiles"`
 		}
@@ -45,7 +45,7 @@ var coreForms = map[string]func(*cobra.Command, []byte) string{
 			return ""
 		}
 		if len(*r.Profiles) == 0 {
-			return "No profiles yet.\nNext: capsulectl profile create --help"
+			return "No profiles yet.\nNext: " + programName(c) + " profile create --help"
 		}
 		return strings.Join(*r.Profiles, "\n")
 	},
@@ -60,7 +60,7 @@ var coreForms = map[string]func(*cobra.Command, []byte) string{
 		}
 		return "No plugins installed.\n" + genericForm(result)
 	},
-	"store init": func(c *cobra.Command, result []byte) string {
+	"store init": func(_ *cobra.Command, result []byte) string {
 		var r struct {
 			Status string `json:"status"`
 			LogID  string `json:"log_id"`
@@ -68,7 +68,7 @@ var coreForms = map[string]func(*cobra.Command, []byte) string{
 		if !readOnly(result, &r) || r.Status != "initialized" || r.LogID == "" {
 			return ""
 		}
-		return "The store is ready (log " + r.LogID + ").\nNext: capsulectl publish " + profileArg(c) + " --request FILE"
+		return "The store is ready (log " + r.LogID + ")."
 	},
 	"publish": func(c *cobra.Command, result []byte) string {
 		var r struct {
@@ -82,7 +82,7 @@ var coreForms = map[string]func(*cobra.Command, []byte) string{
 		if json.Unmarshal(result, &r) != nil || r.ID == "" || r.State != "appended" || !empty(r.Warning) {
 			return ""
 		}
-		return fmt.Sprintf("Recorded %s\nEntry %s of log %s.\nNext: capsulectl cll checkpoint create %s", r.ID, r.Sequence, r.LogID, profileArg(c))
+		return fmt.Sprintf("Recorded %s\nEntry %s of log %s.\nNext: %s cll checkpoint create %s", r.ID, r.Sequence, r.LogID, programName(c), profileArg(c))
 	},
 	"cll checkpoint create": func(c *cobra.Command, result []byte) string {
 		var r struct {
@@ -93,7 +93,7 @@ var coreForms = map[string]func(*cobra.Command, []byte) string{
 		if json.Unmarshal(result, &r) != nil || r.Checkpoint == "" || r.Statement == "" {
 			return ""
 		}
-		return fmt.Sprintf("Checkpoint %s of log %s is signed.\nNext: capsulectl bundle %s --root CAPSULE_ID --out FILE", r.Checkpoint, r.LogID, profileArg(c))
+		return fmt.Sprintf("Checkpoint %s of log %s is signed.\nNext: %s bundle %s --root CAPSULE_ID --out FILE", r.Checkpoint, r.LogID, programName(c), profileArg(c))
 	},
 	"bundle":   wroteBundle,
 	"disclose": wroteBundle,
@@ -119,7 +119,7 @@ func wroteBundle(c *cobra.Command, result []byte) string {
 	if out == "" || out != terminalSafe(out) || !readOnly(result, &r) {
 		return ""
 	}
-	return "Next: capsulectl verify --bundle " + shellWord(out)
+	return "Next: " + programName(c) + " verify --bundle " + shellWord(out)
 }
 
 // shellWord is s as one word of a printed command line.
@@ -136,17 +136,53 @@ var plainWord = regexp.MustCompile(`^[A-Za-z0-9_./][A-Za-z0-9_./-]*$`)
 const stepsPrinted = "capsulectl/next-steps-printed"
 
 func savedProfile(c *cobra.Command, result []byte) string {
+	said, name := savedName(result)
+	if said == "" || c.Annotations[stepsPrinted] != "" {
+		return said
+	}
+	return said + "\nNext: " + programName(c) + " store init --profile " + name
+}
+
+// updatedProfile names no next step: the profile's store may be made already.
+func updatedProfile(_ *cobra.Command, result []byte) string {
+	said, _ := savedName(result)
+	return said
+}
+
+// savedName says that a profile was saved, and its name.
+func savedName(result []byte) (said, name string) {
 	var r struct {
 		Name   string `json:"profile"`
 		Status string `json:"status"`
 	}
 	if !readOnly(result, &r) || r.Name == "" || r.Status != "saved" {
-		return ""
+		return "", ""
 	}
-	if c.Annotations[stepsPrinted] != "" {
-		return "Saved profile " + r.Name + "."
+	return "Saved profile " + r.Name + ".", r.Name
+}
+
+// runAs is the root's annotation for the program as it was run.
+const runAs = "capsulectl/run-as"
+
+// noteRunAs keeps arg0, the path or name capsulectl was started by. Only
+// capsulectl's own: a plugin that runs these commands was started by
+// capsulectl, not by the person.
+func noteRunAs(root *cobra.Command, name, arg0 string) {
+	if name != "capsulectl" || arg0 == "" || arg0 != terminalSafe(arg0) {
+		return
 	}
-	return "Saved profile " + r.Name + ".\nNext: capsulectl store init --profile " + r.Name
+	if root.Annotations == nil {
+		root.Annotations = map[string]string{}
+	}
+	root.Annotations[runAs] = arg0
+}
+
+// programName is capsulectl as the person runs it, as one shell word.
+func programName(c *cobra.Command) string {
+	if arg0 := c.Root().Annotations[runAs]; arg0 != "" {
+		return shellWord(arg0)
+	}
+	return "capsulectl"
 }
 
 // profileArg names the profile the command ran with, as typed.

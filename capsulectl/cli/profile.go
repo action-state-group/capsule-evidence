@@ -1195,7 +1195,7 @@ func profileCommands(retire retireOps) *cobra.Command {
 				}
 			}
 			if interactive && !update {
-				if next := guidedNextSteps(p, time.Now()); next != "" {
+				if next := guidedNextSteps(programName(c), p, time.Now()); next != "" {
 					if _, e := fmt.Fprint(c.ErrOrStderr(), next); e != nil {
 						return e
 					}
@@ -1372,7 +1372,7 @@ func checkNewCheckpointKeyAllowed(p Profile, logID string) error {
 // set-up saved to a record that verifies; empty for a profile that cannot
 // record. The lines paste into bash and zsh: no comments, and the request
 // file is written literally.
-func guidedNextSteps(p Profile, now time.Time) string {
+func guidedNextSteps(program string, p Profile, now time.Time) string {
 	local := p.Type == "jsonl" || p.Type == "sqlite" || p.Type == "mysql"
 	if !local || p.ReadOnly || p.LogID == "" || p.LogPlugin() != "" {
 		return ""
@@ -1394,14 +1394,14 @@ func guidedNextSteps(p Profile, now time.Time) string {
 	// never verified in place of a record that was not made. The files go in
 	// a new directory: nothing of the person's is written over.
 	return "Next, paste these lines to make a first record and verify it. They add one test record to your log:\n\n" +
-		"capsulectl store init --profile " + p.Name + " &&\n" +
+		program + " store init --profile " + p.Name + " &&\n" +
 		"FIRST=$(mktemp -d \"$PWD/first-record.XXXXXX\") &&\n" +
 		"cat > \"$FIRST/request.json\" <<'JSON' &&\n" + string(request) + "\nJSON\n" +
-		"PUBLISHED=$(capsulectl publish --profile " + p.Name + " --request \"$FIRST/request.json\") &&\n" +
+		"PUBLISHED=$(" + program + " publish --profile " + p.Name + " --request \"$FIRST/request.json\") &&\n" +
 		"CAPSULE_ID=$(printf '%s' \"$PUBLISHED\" | sed -n 's/.*\"capsule_id\":\"\\([0-9a-f]*\\)\".*/\\1/p') && [ -n \"$CAPSULE_ID\" ] &&\n" +
-		"capsulectl cll checkpoint create --profile " + p.Name + " &&\n" +
-		"capsulectl bundle --profile " + p.Name + " --root \"$CAPSULE_ID\" --out \"$FIRST/bundle.json\" &&\n" +
-		"capsulectl verify --bundle \"$FIRST/bundle.json\"\n\n"
+		program + " cll checkpoint create --profile " + p.Name + " &&\n" +
+		program + " bundle --profile " + p.Name + " --root \"$CAPSULE_ID\" --out \"$FIRST/bundle.json\" &&\n" +
+		program + " verify --bundle \"$FIRST/bundle.json\"\n\n"
 }
 
 // guidedKeys gives a new local profile the keys its next commands need: the

@@ -605,6 +605,9 @@ func errorCause(err error) string {
 // the exit code, writing the error line and, when nothing was printed, the
 // error object.
 func Run(ctx context.Context, root *cobra.Command, name string) int {
+	if len(os.Args) > 0 {
+		noteRunAs(root, name, os.Args[0])
+	}
 	return runTo(ctx, root, name, os.Stdout, os.Stderr)
 }
 

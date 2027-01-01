@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -104,7 +105,9 @@ func TestAFirstRecordAtATerminal(t *testing.T) {
 	step("p", "profile", "list")
 	shown := step("Type: jsonl", "profile", "show", "p")
 	assert.NotContains(t, shown, "Token:")
-	step("Next: capsulectl publish --profile p --request FILE", "store", "init", "--profile", "p")
+	assert.Equal(t, "The store is ready (log l).\n", step("", "store", "init", "--profile", "p"))
+	// The store is made: a changed setting does not ask for it again.
+	assert.Equal(t, "Saved profile p.\n", step("", "profile", "update", "--profile", "p", "--operator", "Me"))
 	recorded := step("Next: capsulectl cll checkpoint create --profile p", "publish", "--profile", "p", "--request", "r.json")
 	id := strings.Fields(recorded)[1]
 	step("Next: capsulectl bundle --profile p", "cll", "checkpoint", "create", "--profile", "p")
@@ -350,4 +353,37 @@ func TestHeldStdoutIsStillTheTerminal(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = device.Close() })
 	assert.True(t, stdoutIsTerminal(&heldStdout{File: device}), "a character device")
+}
+
+// A next step names the program as the person ran it: by the path or the
+// name it was started by, and as capsulectl when a plugin runs the command
+// (capsule-evidence#1686).
+func TestNextStepsNameTheProgramAsItWasRun(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(resultJSONEnv, "")
+	for _, c := range []struct{ name, arg0, want string }{
+		{"capsulectl", "./capsulectl", "./capsulectl"},
+		{"capsulectl", "/a b/capsulectl", "'/a b/capsulectl'"},
+		{"capsulectl", "capsulectl", "capsulectl"},
+		{"capsulectl", "capsulectl-dev", "capsulectl-dev"},
+		{"capsulectl", "", "capsulectl"},
+		{"capsulectl", "./x\x1b[2J", "capsulectl"},
+		{"capsulectl-deal", "/plugins/capsulectl-deal", "capsulectl"},
+	} {
+		out, err := os.CreateTemp(t.TempDir(), "stdout")
+		require.NoError(t, err)
+		args := []string{"profile", "list"}
+		root := NewCommandFor(args)
+		noteRunAs(root, c.name, c.arg0)
+		root.SetArgs(args)
+		var stderr strings.Builder
+		require.Equal(t, 0, runTo((&shell{terminal: true}).context(), root, c.name, out, &stderr), stderr.String())
+		require.NoError(t, out.Close())
+		printed, err := os.ReadFile(out.Name())
+		require.NoError(t, err)
+		assert.Equal(t, "No profiles yet.\nNext: "+c.want+" profile create --help\n", string(printed), "%q", c.arg0)
+	}
+	steps := guidedNextSteps("./capsulectl", Profile{Name: "me", Type: "jsonl", LogID: "l", Log: "cll"}, time.Unix(0, 0))
+	assert.Equal(t, 5, strings.Count(steps, "./capsulectl "), steps)
+	assert.NotContains(t, strings.ReplaceAll(steps, "./capsulectl", ""), "capsulectl")
 }
