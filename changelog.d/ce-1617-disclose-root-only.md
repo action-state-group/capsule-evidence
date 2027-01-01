@@ -1,4 +1,4 @@
-### Changed
+### Changed (capsulectl): disclose and permalink open only the named record
 
 - **Change in behaviour.** `capsulectl disclose` and `permalink` open the contents of the record named
   only. The records it cites travel closed; `--closure-depth N` opens them too.

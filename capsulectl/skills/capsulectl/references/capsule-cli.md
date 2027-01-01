@@ -417,7 +417,7 @@ cited records too, give `--closure-depth N` (2 covers a record, what it cites an
 what those cite; a `--log store` profile needs at least 1). With a depth given, the command names each other record it opened on
 stderr, and with `--out` in `also_opened` on stdout; show the person those names
 before the file leaves the machine. A plugin built on a capsulectl older than
-v0.1.35 is not handed either command without `--closure-depth`.
+v0.1.36 is not handed either command without `--closure-depth`.
 
 `disclose` writes an Evidence Bundle rooted on CAPSULE_ID that holds the whole
 log up to the latest checkpoint, **with the originals of the root**, and of the
