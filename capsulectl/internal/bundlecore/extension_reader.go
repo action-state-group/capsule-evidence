@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"reflect" //nolint:antislop // deepCopy isolates ExtensionContext fields (open bundle map and aacbundle structs) from ExtensionReader mutations
 	"slices"
 	"strconv"
@@ -251,27 +250,38 @@ func isMLDSA(record checkpoint.Record) bool {
 	return record.Alg == checkpoint.AlgMLDSA65 || record.Alg == checkpoint.AlgMLDSA87
 }
 
-// statedCheckpoints are the checkpoints stated anywhere in value, as the
-// base64url "cose" members that parse as one.
-func statedCheckpoints(value any) (records []checkpoint.Record) {
-	switch v := value.(type) {
-	case map[string]interface{}:
-		if text, ok := v["cose"].(string); ok {
-			if raw, err := base64.RawURLEncoding.DecodeString(text); err == nil {
-				if record, err := checkpoint.ParseRecord(raw); err == nil {
-					records = append(records, record)
-				}
-			}
-		}
-		for _, name := range slices.Sorted(maps.Keys(v)) {
-			records = append(records, statedCheckpoints(v[name])...)
-		}
-	case []interface{}:
-		for _, item := range v {
-			records = append(records, statedCheckpoints(item)...)
+// statedCheckpoints are the checkpoints the verifier reads in the Bundle
+// value: its own, its parent log's, and those of its composed members. A
+// "cose" member anywhere else is not one.
+func statedCheckpoints(value map[string]interface{}) (records []checkpoint.Record) {
+	records = checkpointAt(records, value["checkpoint"])
+	extensions, _ := value["extensions"].(map[string]interface{})
+	witnessed, _ := extensions[aacbundle.ParentLogWitnessKind].(map[string]interface{})
+	parent, _ := witnessed["parent"].(map[string]interface{})
+	records = checkpointAt(records, parent["checkpoint"])
+	composed, _ := extensions[aacbundle.ComposedKind].(map[string]interface{})
+	members, _ := composed["members"].([]interface{})
+	for _, item := range members {
+		member, _ := item.(map[string]interface{})
+		if body, ok := member["bundle"].(map[string]interface{}); ok {
+			records = append(records, statedCheckpoints(body)...)
 		}
 	}
 	return records
+}
+
+func checkpointAt(records []checkpoint.Record, stated any) []checkpoint.Record {
+	object, _ := stated.(map[string]interface{})
+	text, _ := object["cose"].(string)
+	raw, err := base64.RawURLEncoding.DecodeString(text)
+	if err != nil {
+		return records
+	}
+	record, err := checkpoint.ParseRecord(raw)
+	if err != nil {
+		return records
+	}
+	return append(records, record)
 }
 
 func checkpointSigner(logID string, key cosekey.Key) (checkpoint.TrustedSigner, error) {
@@ -625,22 +635,30 @@ type Uncovered struct {
 // Signs reports whether key signed the checkpoint.
 func (u Uncovered) Signs(key cosekey.Key) bool {
 	signer, err := checkpointSigner(u.LogID, key)
-	return err == nil && u.record.VerifySignatureWith(signer) == nil
+	if err != nil {
+		return false
+	}
+	// A draft -01 checkpoint is read the earlier way, as AAC reads it.
+	if u.record.EarlierForm() {
+		return u.record.VerifyEarlierFormSignatureWith(signer) == nil
+	}
+	return u.record.VerifySignatureWith(signer) == nil
 }
 
-// UncoveredCheckpoints are the logs, once each, of the ML-DSA checkpoints
+// UncoveredCheckpoints are the logs and keys, once each, of the ML-DSA checkpoints
 // value states (its composed members' and parent log's included) that no key
 // in LogKeys, named for that log, signed.
 func (e *AssessEnv) UncoveredCheckpoints(value map[string]interface{}) []Uncovered {
 	var uncovered []Uncovered
-	seen := map[string]bool{}
+	seen := map[[2]string]bool{}
 	for _, record := range statedCheckpoints(value) {
 		found := Uncovered{LogID: record.LogID, record: record}
 		covered := slices.ContainsFunc(e.LogKeys, func(named LogKey) bool {
 			return named.LogID == record.LogID && found.Signs(named.Key)
 		})
-		if isMLDSA(record) && !covered && !seen[record.LogID] {
-			seen[record.LogID] = true
+		id := [2]string{record.LogID, record.KeyID}
+		if isMLDSA(record) && !covered && !seen[id] {
+			seen[id] = true
 			uncovered = append(uncovered, found)
 		}
 	}

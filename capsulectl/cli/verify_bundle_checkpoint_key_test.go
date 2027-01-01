@@ -4,6 +4,7 @@ package cli
 
 import (
 	"crypto/mldsa"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"os"
@@ -205,6 +206,78 @@ func TestTheLogKeyHintQuotesAnUnsafeLogID(t *testing.T) {
 	c.Flags().StringArray(trustedLogKeyFlag, nil, "")
 	hint := logKeyHint(c, "bundle.json", []bundlecore.Uncovered{{LogID: "a\x1b[2Kb"}}, Profile{})
 	assert.Contains(t, hint, `"a\x1b[2Kb"`)
+	assert.NotContains(t, hint, "\x1b")
+	assert.NotContains(t, hint, "name it:")
+}
+
+// A log is its (iss, sub). A checkpoint of another log of the same issuer,
+// signed by the same key, is not checked by a key named for the issuer's log.
+func TestAnotherSubOfTheSameIssuerIsNotThatLog(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	private, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	require.NoError(t, err)
+	signer, err := checkpoint.NewMLDSASigner(private, checkpoint.ProfileDefault)
+	require.NoError(t, err)
+	public := private.PublicKey().Bytes()
+	trusted, err := checkpoint.NewTrustedSigner("test-log", checkpoint.TrustedKey{Kty: cosekey.KtyAKP, Alg: -49, Pub: public}, checkpoint.ProfileDefault)
+	require.NoError(t, err)
+	encoded, err := cbor.Marshal(map[int]any{1: cosekey.KtyAKP, 3: -49, -1: public})
+	require.NoError(t, err)
+	value, c := mldsaBundleSigned(t, vector65, signer, trusted)
+	args := []string{"--trusted-cose-key", c.Keys[0], "--trusted-log-key", "test-log=" + hex.EncodeToString(encoded)}
+	report, message, err := verifyBundleWith(t, writeBundle(t, value), args...)
+	require.NoError(t, err, message)
+	require.Equal(t, "VALID", report["verdict"])
+
+	// The same checkpoint with another sub, signed again.
+	stated := value["checkpoint"].(map[string]interface{})
+	raw, err := base64.RawURLEncoding.DecodeString(stated["cose"].(string))
+	require.NoError(t, err)
+	var signed cbor.Tag
+	require.NoError(t, cbor.Unmarshal(raw, &signed))
+	parts := signed.Content.([]any)
+	var header map[any]any
+	require.NoError(t, cbor.Unmarshal(parts[0].([]byte), &header))
+	claims := header[uint64(15)].(map[any]any)
+	require.Equal(t, "test-log", claims[uint64(2)])
+	claims[uint64(2)] = "test-log/other"
+	deterministic, err := cbor.CoreDetEncOptions().EncMode()
+	require.NoError(t, err)
+	parts[0], err = deterministic.Marshal(header)
+	require.NoError(t, err)
+	toBeSigned, err := deterministic.Marshal([]any{"Signature1", parts[0], []byte{}, parts[2]})
+	require.NoError(t, err)
+	parts[3], err = private.Sign(nil, toBeSigned, &mldsa.Options{})
+	require.NoError(t, err)
+	raw, err = deterministic.Marshal(signed)
+	require.NoError(t, err)
+	stated["cose"] = base64.RawURLEncoding.EncodeToString(raw)
+
+	report, _, err = verifyBundleWith(t, writeBundle(t, value), args...)
+	require.Error(t, err)
+	assert.NotEqual(t, "VALID", report["verdict"])
+	assert.NotEqual(t, "pass", claimStatus(report, "checkpoint"))
+}
+
+// Only the checkpoints the verifier reads are asked about, one per log and
+// key, and no given argument that a terminal would not show is printed back.
+func TestTheLogKeyHintAsksOnlyForCheckpointsRead(t *testing.T) {
+	raw, err := os.ReadFile(pythonBundle)
+	require.NoError(t, err)
+	value, err := DecodeBundleJSON(raw)
+	require.NoError(t, err)
+	env := &bundlecore.AssessEnv{}
+	stated := value["checkpoint"]
+	require.Len(t, env.UncoveredCheckpoints(value), 1)
+	delete(value, "checkpoint")
+	value["extensions"].(map[string]interface{})["other/v1"] = map[string]interface{}{"checkpoint": stated}
+	assert.Empty(t, env.UncoveredCheckpoints(value))
+
+	c := &cobra.Command{Use: "verify"}
+	c.Flags().StringArray(trustedLogKeyFlag, nil, "")
+	c.Flags().StringSlice(trustedCOSEKeyFlag, nil, "")
+	require.NoError(t, c.Flags().Set(trustedLogKeyFlag, "a\x1b[2Kb=00"))
+	hint := logKeyHint(c, "bundle.json", []bundlecore.Uncovered{{LogID: "test-log"}}, Profile{})
 	assert.NotContains(t, hint, "\x1b")
 	assert.NotContains(t, hint, "name it:")
 }

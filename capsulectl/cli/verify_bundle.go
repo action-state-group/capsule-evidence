@@ -277,7 +277,7 @@ func logKeyHint(c *cobra.Command, path string, uncovered []bundlecore.Uncovered,
 			logs[i], copyable = strconv.QuoteToASCII(log.LogID), false
 		}
 	}
-	hint := "no key named for log " + strings.Join(logs, ", ") + " checks its ML-DSA checkpoint; get the log's public key from its holder, not from this file"
+	hint := "no key named for log " + strings.Join(logs, ", ") + " checks its ML-DSA checkpoint. The log is the one this file names: give a key for it only if that is the sender's log, and get the key from the sender, not from this file"
 	if !copyable {
 		return hint
 	}
@@ -301,6 +301,9 @@ func logKeyHint(c *cobra.Command, path string, uncovered []bundlecore.Uncovered,
 	for _, value := range named {
 		command += " --" + trustedLogKeyFlag + " " + shellWord(value)
 	}
+	if command != terminalSafe(command) {
+		return hint
+	}
 	for _, log := range uncovered {
 		key := "<hex COSE_Key>"
 		for _, text := range slices.Concat(records, p.TrustedCOSEKeys) {
@@ -310,6 +313,9 @@ func logKeyHint(c *cobra.Command, path string, uncovered []bundlecore.Uncovered,
 			}
 		}
 		command += " --" + trustedLogKeyFlag + " " + shellWord(log.LogID+"="+key)
+	}
+	if command != terminalSafe(command) {
+		return hint
 	}
 	return hint + ", and name it: " + command
 }

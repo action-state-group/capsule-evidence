@@ -976,7 +976,7 @@ func verifyCommand(pageSize int, boundTaken func()) *cobra.Command {
 	verify.Flags().String("capsule", "", "A capsule file: an artifact.Record (as `seal --output` and `get --raw` write) or a bare Agent Action Capsule with an inline signature and key_id (as capsule-evidence seals); its shape is read from its members and named in the output")
 	verify.Flags().String("bundle", "", "Evidence Bundle (evidence-bundle/v2) JSON file, or an HTML receipt page that carries one, verified offline from the file; an ML-DSA record signer is trusted only under a key you give (--trusted-cose-key, --profile), never a key the file carries")
 	verify.Flags().StringSlice(trustedCOSEKeyFlag, nil, "With --bundle: a producer's ML-DSA public key to trust, as COSE_Key hex (repeatable); added to the trusted_cose_keys of --profile, never replacing them")
-	verify.Flags().StringArray(trustedLogKeyFlag, nil, "With --bundle: a log's ML-DSA public key, as <log_id>=<hex COSE_Key> (repeatable); it checks that log's checkpoint and no other")
+	verify.Flags().StringArray(trustedLogKeyFlag, nil, "With --bundle: a log's ML-DSA public key, as <log_id>=<hex COSE_Key> (repeatable); <log_id> is the checkpoint's iss and sub, which must be the same; it checks that log's checkpoint and no other")
 	// A PreRunE, so a plugin that replaces RunE keeps the refusal.
 	verify.PreRunE = func(c *cobra.Command, _ []string) error {
 		if bundle, _ := c.Flags().GetString("bundle"); bundle == "" && c.Flags().Changed(trustedCOSEKeyFlag) {
