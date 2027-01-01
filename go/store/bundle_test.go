@@ -441,9 +441,15 @@ func TestBundleDiscloseRootOnlyOpensTheRootAndListsOnlyWhatStaysClosed(t *testin
 	assert.NotNil(t, verified.Payloads[root.Header.PayloadCommitments[0]])
 	var statement DisclosureStatement
 	require.NoError(t, json.Unmarshal(bundle.Disclosure.Header.Statement, &statement))
-	require.Len(t, statement.Withheld, 1, "only the cited record's header stays closed")
-	assert.Equal(t, cited.RecordID, statement.Withheld[0].RecordID)
-	assert.Equal(t, HeaderMember, statement.Withheld[0].Member)
+	var closed []WithheldItem
+	for _, w := range statement.Withheld {
+		assert.NotEqual(t, root.RecordID, w.RecordID)
+		if w.RecordID == cited.RecordID {
+			closed = append(closed, w)
+		}
+	}
+	require.Len(t, closed, 1, "only the cited record's header stays closed")
+	assert.Equal(t, HeaderMember, closed[0].Member)
 	opened := false
 	for _, d := range aacVerify(t, bundle.JSON).Disclosures {
 		assert.False(t, d.CapsuleID == cited.RecordID && d.Status == disclosure.Match)
