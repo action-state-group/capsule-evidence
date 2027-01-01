@@ -151,6 +151,54 @@ func TestFixedBytesAssessBundleWithKeys(t *testing.T) {
 	}
 }
 
+// TestFixedBytesWitnessCasesThroughAssessBundle pins the four cases from the
+// removed ReceiptsClaim check that were not already in TestFixedBytesAssessBundleWithKeys
+// (verified-with-iat, untrusted-nil-dir, forged, and disallowed-alg already have
+// full-bundle cases above). Each runs as a whole bundle through AssessBundleWithKeys
+// against capsulectl/v0.1.33 expected bytes in assess-witness-moved-cases.json;
+// receipts-claim.json stays untouched under frozen testdata/.
+func TestFixedBytesWitnessCasesThroughAssessBundle(t *testing.T) {
+	witnessDir := loadFixedWitnessDirectory(t, "witness-directory.json")
+
+	verifiedNoIAT, err := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, "bundle-witness-verified-no-iat.json"))
+	require.NoError(t, err)
+
+	malformed, err := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, "bundle-modern-valid.json"))
+	require.NoError(t, err)
+	malformedCP, ok := malformed["checkpoint"].(map[string]any)
+	require.True(t, ok)
+	malformedCP["witnesses"] = []any{"not-an-object"}
+
+	unverifiedCP, err := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, "bundle-witness-verified-iat.json"))
+	require.NoError(t, err)
+	unverifiedCPMap, ok := unverifiedCP["checkpoint"].(map[string]any)
+	require.True(t, ok)
+	delete(unverifiedCPMap, "cose")
+
+	absentNil, err := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, "bundle-modern-valid.json"))
+	require.NoError(t, err)
+
+	got := map[string]any{}
+	for _, tc := range []struct {
+		name string
+		val  map[string]any
+	}{
+		{"verified-no-iat", verifiedNoIAT},
+		{"malformed-entry", malformed},
+		{"unverified-checkpoint", unverifiedCP},
+		{"absent-nil", absentNil},
+	} {
+		verdict, pageVerdict, report, err := bundlecore.AssessBundleWithKeys(tc.val, witnessDir, nil, nil)
+		got[tc.name] = map[string]any{
+			"verdict":      verdict,
+			"page_verdict": pageVerdict,
+			"report":       report,
+			"error":        errText(err),
+		}
+	}
+	assertMatchesExpectedJSON(t, "assess-witness-moved-cases.json", got)
+}
+
 func TestFixedBytesBundleAssessmentEnv(t *testing.T) {
 	witnessDir := loadFixedWitnessDirectory(t, "witness-directory.json")
 	got := map[string]any{}
@@ -297,7 +345,7 @@ func TestFixedBytesDecodeBundleJSON(t *testing.T) {
 	assertMatchesExpectedJSON(t, "decode-bundle-json.json", got)
 }
 
-func TestFixedBytesCheckpointAndReceiptsClaims(t *testing.T) {
+func TestFixedBytesCheckpointAndWitnessHelpers(t *testing.T) {
 	earlierRaw, err := os.ReadFile("testdata/fixed-bundle.json")
 	require.NoError(t, err)
 	earlierVal, err := bundlecore.DecodeBundleJSON(earlierRaw)
@@ -325,52 +373,6 @@ func TestFixedBytesCheckpointAndReceiptsClaims(t *testing.T) {
 		}
 	}
 	assertMatchesExpectedJSON(t, "checkpoint-claim.json", cpGot)
-
-	witnessDir := loadFixedWitnessDirectory(t, "witness-directory.json")
-	_, validStmt := bundlecore.CheckpointClaim(modernValid)
-	witVerified, err := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, "bundle-witness-verified-iat.json"))
-	require.NoError(t, err)
-	witNoIAT, err := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, "bundle-witness-verified-no-iat.json"))
-	require.NoError(t, err)
-	witForged, err := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, "bundle-witness-forged.json"))
-	require.NoError(t, err)
-	witBadAlg, err := bundlecore.DecodeBundleJSON(readFixedInputBytes(t, "bundle-witness-disallowed-alg.json"))
-	require.NoError(t, err)
-
-	witVerifiedCP, ok := witVerified["checkpoint"].(map[string]any)
-	require.True(t, ok)
-	witNoIATCP, ok := witNoIAT["checkpoint"].(map[string]any)
-	require.True(t, ok)
-	witForgedCP, ok := witForged["checkpoint"].(map[string]any)
-	require.True(t, ok)
-	witBadAlgCP, ok := witBadAlg["checkpoint"].(map[string]any)
-	require.True(t, ok)
-
-	receiptsGot := map[string]any{}
-	for _, rc := range []struct {
-		name    string
-		entries any
-		stmt    []byte
-		dir     *witness.Directory
-	}{
-		{"verified-with-iat", witVerifiedCP["witnesses"], validStmt, witnessDir},
-		{"verified-no-iat", witNoIATCP["witnesses"], validStmt, witnessDir},
-		{"untrusted-nil-dir", witVerifiedCP["witnesses"], validStmt, nil},
-		{"forged", witForgedCP["witnesses"], validStmt, witnessDir},
-		{"disallowed-alg", witBadAlgCP["witnesses"], validStmt, witnessDir},
-		{"malformed-entry", []any{"not-an-object"}, validStmt, witnessDir},
-		{"absent-nil", nil, validStmt, witnessDir},
-		{"unverified-checkpoint", witVerifiedCP["witnesses"], nil, witnessDir},
-	} {
-		cl, recs := bundlecore.ReceiptsClaim(rc.entries, rc.stmt, rc.dir)
-		receiptsGot[rc.name] = map[string]any{
-			"status":            cl.Status,
-			"findings":          nonNilSlice(cl.Findings),
-			"receipts":          recs,
-			"only_receipt_kind": bundlecore.OnlyReceiptKind(cl.Findings, recs),
-		}
-	}
-	assertMatchesExpectedJSON(t, "receipts-claim.json", receiptsGot)
 
 	iat := int64(1767225600)
 	rekorReason := witness.ReasonBindingWithoutIat

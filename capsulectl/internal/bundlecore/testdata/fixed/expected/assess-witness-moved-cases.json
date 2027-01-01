@@ -1,0 +1,285 @@
+{
+  "absent-nil": {
+    "error": "",
+    "page_verdict": "VALID",
+    "report": {
+      "bundle_digest": "69e3dbadc8d9e7f7024bb091cfe099f237647f55227844e22146b4eb0eb9aacd",
+      "checked_against": {
+        "bundle_draft": "draft-mih-zhang-agent-disclosure-bundle-05",
+        "checks": "aac-strict"
+      },
+      "checkpoint": {
+        "status": "pass",
+        "findings": []
+      },
+      "countersignatures": [],
+      "disclosures": [
+        {
+          "capsule_id": "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5",
+          "member": "agent_input",
+          "status": "disclosure_match"
+        },
+        {
+          "capsule_id": "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826",
+          "member": "agent_input",
+          "status": "disclosure_match"
+        },
+        {
+          "capsule_id": "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826",
+          "member": "agent_output",
+          "status": "disclosure_match"
+        }
+      ],
+      "extensions": [],
+      "graph_closure": {
+        "status": "pass",
+        "findings": []
+      },
+      "interval_coverage": {
+        "status": "pass",
+        "findings": []
+      },
+      "per_record_membership": {
+        "status": "pass",
+        "findings": []
+      },
+      "producer_signatures": {
+        "status": "pass",
+        "findings": []
+      },
+      "record_identity": {
+        "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5": "passed",
+        "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826": "passed"
+      },
+      "record_signatures": {
+        "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5": "authored",
+        "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826": "authored"
+      },
+      "verdict": "VALID",
+      "witnesses": {
+        "findings": [
+          "witness_receipt_absent"
+        ],
+        "receipts": [],
+        "status": "withheld"
+      }
+    },
+    "verdict": "VALID"
+  },
+  "malformed-entry": {
+    "error": "",
+    "page_verdict": "INVALID",
+    "report": {
+      "bundle_digest": "c30d64ab253f4e15080a7eb004f890d07ba468e79e5429c75656e54932028de7",
+      "checked_against": {
+        "bundle_draft": "draft-mih-zhang-agent-disclosure-bundle-05",
+        "checks": "aac-strict"
+      },
+      "checkpoint": {
+        "status": "pass",
+        "findings": []
+      },
+      "countersignatures": [],
+      "disclosures": [
+        {
+          "capsule_id": "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5",
+          "member": "agent_input",
+          "status": "disclosure_match"
+        },
+        {
+          "capsule_id": "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826",
+          "member": "agent_input",
+          "status": "disclosure_match"
+        },
+        {
+          "capsule_id": "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826",
+          "member": "agent_output",
+          "status": "disclosure_match"
+        }
+      ],
+      "extensions": [],
+      "graph_closure": {
+        "status": "pass",
+        "findings": []
+      },
+      "interval_coverage": {
+        "status": "pass",
+        "findings": []
+      },
+      "per_record_membership": {
+        "status": "pass",
+        "findings": []
+      },
+      "producer_signatures": {
+        "status": "pass",
+        "findings": []
+      },
+      "record_identity": {
+        "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5": "passed",
+        "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826": "passed"
+      },
+      "record_signatures": {
+        "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5": "authored",
+        "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826": "authored"
+      },
+      "verdict": "INVALID",
+      "witnesses": {
+        "findings": [
+          "witness_receipt_malformed:0"
+        ],
+        "receipts": [],
+        "status": "fail"
+      }
+    },
+    "verdict": "INVALID"
+  },
+  "unverified-checkpoint": {
+    "error": "",
+    "page_verdict": "INCOMPLETE",
+    "report": {
+      "bundle_digest": "f2341ff300d931c67ded097d513b2652f16fbde956523f8a465db5afaea6ebf1",
+      "checked_against": {
+        "bundle_draft": "draft-mih-zhang-agent-disclosure-bundle-05",
+        "checks": "aac-strict"
+      },
+      "checkpoint": {
+        "status": "withheld",
+        "findings": [
+          "checkpoint_signature_absent"
+        ]
+      },
+      "countersignatures": [],
+      "disclosures": [
+        {
+          "capsule_id": "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5",
+          "member": "agent_input",
+          "status": "disclosure_match"
+        },
+        {
+          "capsule_id": "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826",
+          "member": "agent_input",
+          "status": "disclosure_match"
+        },
+        {
+          "capsule_id": "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826",
+          "member": "agent_output",
+          "status": "disclosure_match"
+        }
+      ],
+      "extensions": [],
+      "graph_closure": {
+        "status": "pass",
+        "findings": []
+      },
+      "interval_coverage": {
+        "status": "withheld",
+        "findings": [
+          "checkpoint_unverified"
+        ]
+      },
+      "per_record_membership": {
+        "status": "withheld",
+        "findings": [
+          "checkpoint_unverified"
+        ]
+      },
+      "producer_signatures": {
+        "status": "pass",
+        "findings": []
+      },
+      "record_identity": {
+        "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5": "passed",
+        "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826": "passed"
+      },
+      "record_signatures": {
+        "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5": "authored",
+        "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826": "authored"
+      },
+      "verdict": "INCOMPLETE",
+      "witnesses": {
+        "findings": [
+          "checkpoint_unverified"
+        ],
+        "receipts": [],
+        "status": "withheld"
+      }
+    },
+    "verdict": "INCOMPLETE"
+  },
+  "verified-no-iat": {
+    "error": "",
+    "page_verdict": "VALID",
+    "report": {
+      "bundle_digest": "98226b2ffb5e47d60aebd29cf0f60f5fa57021cac67710f0ac5f93615a283f4a",
+      "checked_against": {
+        "bundle_draft": "draft-mih-zhang-agent-disclosure-bundle-05",
+        "checks": "aac-strict"
+      },
+      "checkpoint": {
+        "status": "pass",
+        "findings": []
+      },
+      "countersignatures": [],
+      "disclosures": [
+        {
+          "capsule_id": "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5",
+          "member": "agent_input",
+          "status": "disclosure_match"
+        },
+        {
+          "capsule_id": "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826",
+          "member": "agent_input",
+          "status": "disclosure_match"
+        },
+        {
+          "capsule_id": "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826",
+          "member": "agent_output",
+          "status": "disclosure_match"
+        }
+      ],
+      "extensions": [],
+      "graph_closure": {
+        "status": "pass",
+        "findings": []
+      },
+      "interval_coverage": {
+        "status": "pass",
+        "findings": []
+      },
+      "per_record_membership": {
+        "status": "pass",
+        "findings": []
+      },
+      "producer_signatures": {
+        "status": "pass",
+        "findings": []
+      },
+      "record_identity": {
+        "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5": "passed",
+        "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826": "passed"
+      },
+      "record_signatures": {
+        "1141be053e7d28b1dc56fe567703c9876b8baa753dc3302de3c6e53b80772ed5": "authored",
+        "75c2a7c91ea3bba7b7ea4e5018c5d26bf6451ff65e5c2fa670e4997467a28826": "authored"
+      },
+      "verdict": "VALID",
+      "witnesses": {
+        "findings": [],
+        "receipts": [
+          {
+            "binding": "cll",
+            "key_id": "6d547f73408e4806051163d305c21c60b77b65ad3034a6621ef665c1460eb1ab",
+            "reason": "ok (receipt carries no grade label)",
+            "registration_time": null,
+            "registration_time_reason": "iat_absent",
+            "registration_time_text": "no signed time (iat_absent)",
+            "status": "pass",
+            "ts_url": "https://witness.test.invalid"
+          }
+        ],
+        "status": "pass"
+      }
+    },
+    "verdict": "VALID"
+  }
+}

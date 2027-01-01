@@ -634,16 +634,6 @@ func TestVerifyBundleCheckpointFieldsKeepTheirJSONType(t *testing.T) {
 	}
 }
 
-func TestSameJSONValue(t *testing.T) {
-	assert.True(t, sameJSONValue(json.Number("5"), json.Number("5")))
-	assert.True(t, sameJSONValue(json.Number("5"), json.Number("5.0")))
-	assert.False(t, sameJSONValue("5", json.Number("5")))
-	assert.False(t, sameJSONValue(json.Number("5"), "5"))
-	assert.True(t, sameJSONValue("a", "a"))
-	assert.False(t, sameJSONValue("a", "b"))
-	assert.False(t, sameJSONValue(nil, ""))
-}
-
 // A disclosed payload that does not match what its record sealed fails the
 // bundle: the verdict is INVALID, not VALID with the mismatch listed. Only a
 // matching disclosure, or a member withheld, leaves the verdict as it was.

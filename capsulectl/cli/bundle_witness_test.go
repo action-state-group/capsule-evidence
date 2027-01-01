@@ -18,7 +18,6 @@ import (
 
 	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
 
-	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/fxamacker/cbor/v2"
@@ -631,43 +630,55 @@ func TestVerifyBundleFailsANonCanonicalReceiptWithoutARow(t *testing.T) {
 	assert.Empty(t, result["witnesses"].(map[string]interface{})["receipts"])
 }
 
-// A checkpoint's receipts are AAC's witness.VerifyReceipts results:
-// with no verified statement, or no receipts, nothing is checked.
-func TestReceiptsClaimIsAACsVerifyReceipts(t *testing.T) {
-	entries := []interface{}{map[string]interface{}{"ts_url": testWitness, "entry_hash": "ab", "receipt_b64": "AA==", "leaf_index": 0, "tree_size": 1}}
-	claim, receipts := bundlecore.ReceiptsClaim(entries, nil, nil)
-	assert.Equal(t, aacbundle.ClaimResult{Status: "withheld", Findings: []string{"checkpoint_unverified"}}, claim)
-	assert.Empty(t, receipts)
-
-	claim, receipts = bundlecore.ReceiptsClaim(nil, nil, nil)
-	assert.Equal(t, aacbundle.ClaimResult{Status: "withheld", Findings: []string{"witness_receipt_absent"}}, claim)
-	assert.Empty(t, receipts)
-}
-
-// A checkpoint's receipts go through the same mapping of AAC's
-// witness.VerifyReceipts: against a verified statement, a receipt whose
-// receipt_b64 is not canonical base64 is malformed and fails with no
-// directory at all, and is not listed (capsule-cli#438, AAC go/v0.13.1).
-func TestReceiptsClaimFailsANonCanonicalReceiptWithoutADirectory(t *testing.T) {
+// Without a verified checkpoint statement, verify --bundle takes AAC's
+// witness.VerifyReceipts result without a directory: receipts present are
+// withheld as checkpoint_unverified, and no receipts (unsigned or absent
+// checkpoint) are withheld as witness_receipt_absent, all with empty receipts.
+func TestVerifyBundleWithholdsReceiptsWithoutAVerifiedStatement(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	_, private, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
-	raw, err := os.ReadFile(producedBundle(t, witnessed(t, private)))
-	require.NoError(t, err)
-	value, err := DecodeBundleJSON(raw)
-	require.NoError(t, err)
-	_, statement := CheckpointClaim(value)
-	require.NotNil(t, statement)
-	entry := witnessEntry(value)
-	encoded := entry["receipt_b64"].(string)
 
-	claim, _ := bundlecore.ReceiptsClaim([]interface{}{entry}, statement, nil)
-	assert.Equal(t, aacbundle.ClaimResult{Status: "withheld", Findings: []string{"witness_unverified:" + testWitness}}, claim, "a canonical receipt with no directory is only not checked")
+	withReceipts := producedBundle(t, func(b map[string]interface{}) {
+		witnessed(t, private)(b)
+		cp, ok := b["checkpoint"].(map[string]interface{})
+		require.True(t, ok)
+		delete(cp, "cose")
+	})
+	result, err := verifyWithDirectory(t, withReceipts, "")
+	assert.ErrorIs(t, err, ErrPartial)
+	state, findings := bundleWitnesses(result)
+	assert.Equal(t, "withheld", state)
+	assert.Equal(t, []interface{}{"checkpoint_unverified"}, findings)
+	w, ok := result["witnesses"].(map[string]interface{})
+	require.True(t, ok)
+	assert.Empty(t, w["receipts"])
 
-	entry["receipt_b64"] = encoded[:16] + "\n" + encoded[16:]
-	claim, receipts := bundlecore.ReceiptsClaim([]interface{}{entry}, statement, nil)
-	assert.Equal(t, aacbundle.ClaimResult{Status: "fail", Findings: []string{"witness_receipt_malformed:0"}}, claim)
-	assert.Empty(t, receipts)
+	withoutReceipts := producedBundle(t, func(b map[string]interface{}) {
+		cp, ok := b["checkpoint"].(map[string]interface{})
+		require.True(t, ok)
+		delete(cp, "cose")
+	})
+	result, err = verifyWithDirectory(t, withoutReceipts, "")
+	assert.ErrorIs(t, err, ErrPartial)
+	state, findings = bundleWitnesses(result)
+	assert.Equal(t, "withheld", state)
+	assert.Equal(t, []interface{}{"witness_receipt_absent"}, findings)
+	w, ok = result["witnesses"].(map[string]interface{})
+	require.True(t, ok)
+	assert.Empty(t, w["receipts"])
+
+	withoutCheckpoint := producedBundle(t, func(b map[string]interface{}) {
+		delete(b, "checkpoint")
+	})
+	result, err = verifyWithDirectory(t, withoutCheckpoint, "")
+	assert.ErrorIs(t, err, ErrPartial)
+	state, findings = bundleWitnesses(result)
+	assert.Equal(t, "withheld", state)
+	assert.Equal(t, []interface{}{"witness_receipt_absent"}, findings)
+	w, ok = result["witnesses"].(map[string]interface{})
+	require.True(t, ok)
+	assert.Empty(t, w["receipts"])
 }
 
 // witnessedAt is witnessed with the receipt's signed time set to iat (nil for
@@ -749,28 +760,6 @@ func TestVerifyBundleReportsNoRegistrationTimeUnderAKeyNotInTheDirectory(t *test
 		assert.Equal(t, "receipt_not_passed", receipt["registration_time_reason"], name)
 		assert.Equal(t, "no signed time (receipt_not_passed)", receipt["registration_time_text"], name)
 	}
-}
-
-// A receipt carries the same fields in a bundle's report.
-func TestReceiptsClaimReportsTheRegistrationTimeOfACadenceReceipt(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	public, private, err := ed25519.GenerateKey(rand.Reader)
-	require.NoError(t, err)
-	iat := int64(1792022400)
-	raw, err := os.ReadFile(producedBundle(t, witnessedAt(t, private, &iat)))
-	require.NoError(t, err)
-	value, err := DecodeBundleJSON(raw)
-	require.NoError(t, err)
-	_, statement := CheckpointClaim(value)
-	require.NotNil(t, statement)
-	directory, err := LoadWitnessDirectory(writeDirectory(t, rawKeyRow(testWitness, public)))
-	require.NoError(t, err)
-
-	claim, receipts := bundlecore.ReceiptsClaim([]interface{}{witnessEntry(value)}, statement, &directory)
-	assert.Equal(t, "pass", claim.Status)
-	require.Len(t, receipts, 1)
-	require.NotNil(t, receipts[0]["registration_time"])
-	assert.Equal(t, iat, *receipts[0]["registration_time"].(*int64))
 }
 
 func TestRegistrationTimeTextNamesARekorEntryWithoutIatApart(t *testing.T) {
