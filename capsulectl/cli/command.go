@@ -109,9 +109,15 @@ func keyCommands() *cobra.Command {
 
 // Selected is the profile the command line selects, for a command that works
 // on its log: one whose owner it does not declare is refused with the fix.
+//
+// A command of capsulectl calls it before it opens, writes or sends anything;
+// when a plugin's command does is the plugin's to say (ErrorPhase).
 func Selected(c *cobra.Command) (Profile, error) {
 	p, err := selectedProfile(c)
 	if err != nil {
+		if !strings.HasPrefix(c.Root().Use, pluginLauncherPrefix) {
+			err = beforeWork(err)
+		}
 		return p, err
 	}
 	if p.OwnerUndeclared() {
@@ -130,7 +136,7 @@ func selectedProfile(c *cobra.Command) (Profile, error) {
 		name = inheritedProfile()
 	}
 	if name == "" {
-		return Profile{}, InputErrorActions(refusedCommand(c)+" needs --profile NAME (see `capsulectl profile list`)", actionProfileList)
+		return Profile{}, missingOption("--profile", InputErrorActions(refusedCommand(c)+" needs --profile NAME (see `capsulectl profile list`)", actionProfileList))
 	}
 	p, err := LoadProfile(name)
 	if err != nil {
@@ -164,12 +170,17 @@ func unknownCommandError(root *cobra.Command, name string, err error) error {
 	if m == nil {
 		return err
 	}
+	return beforeWork(requestFault{unknownCommandHint(root, name, m[1]), "unknown", ""})
+}
+
+// unknownCommandHint is unknownCommandError for the quoted word cobra named.
+func unknownCommandHint(root *cobra.Command, name, quoted string) error {
 	help := "run `" + name + " --help` for the commands"
 	plugin := strings.HasPrefix(root.Use, pluginLauncherPrefix)
 	if plugin {
 		help = "run `" + root.DisplayName() + " --help` for the commands"
 	}
-	word, e := strconv.Unquote(m[1])
+	word, e := strconv.Unquote(quoted)
 	if e != nil || !commandWord.MatchString(word) {
 		if plugin {
 			// The word is not echoed, but the plugin's verbs are still the answer.
@@ -217,12 +228,16 @@ func pluginVerbsHint(root *cobra.Command) string {
 
 // flagError names the flag a command line got wrong, never its value.
 func flagError(c *cobra.Command, err error) error {
+	return beforeWork(flagHint(c, err))
+}
+
+func flagHint(c *cobra.Command, err error) error {
 	msg := err.Error()
 	switch {
 	case flagUnknown.MatchString(msg):
-		return InputErrorActions(fmt.Sprintf("%s has no flag %s; see --help", refusedCommand(c), flagUnknown.FindStringSubmatch(msg)[1]), actionHelp)
+		return requestFault{InputErrorActions(fmt.Sprintf("%s has no flag %s; see --help", refusedCommand(c), flagUnknown.FindStringSubmatch(msg)[1]), actionHelp), "unknown", ""}
 	case flagNoValue.MatchString(msg):
-		return InputError(fmt.Sprintf("flag %s needs a value", flagNoValue.FindStringSubmatch(msg)[1]))
+		return requestFault{InputError(fmt.Sprintf("flag %s needs a value", flagNoValue.FindStringSubmatch(msg)[1])), "option", ""}
 	case flagBadValue.MatchString(msg):
 		return InputErrorActions(fmt.Sprintf("flag %s has a value of the wrong type; see --help for what it takes", flagBadValue.FindStringSubmatch(msg)[1]), actionHelp)
 	default:
@@ -262,14 +277,14 @@ The request is a capsule-seal-request/v1 file. It may carry a top-level "decisio
 		request, _ := c.Flags().GetString("request")
 		path, _ := c.Flags().GetString(outputFlag)
 		if path == "" {
-			return InputError("--" + outputFlag + " is required")
+			return beforeWork(missingOption("--"+outputFlag, InputError("--"+outputFlag+" is required")))
 		}
 		if e := requirePath("--request", request); e != nil {
-			return e
+			return beforeWork(missingOption("--request", e))
 		}
 		raw, e := ReadInput(request)
 		if e != nil {
-			return e
+			return beforeWork(e)
 		}
 		r, e := ParseRequest(raw)
 		if e != nil {
@@ -384,13 +399,13 @@ func refusedCommand(c *cobra.Command) string {
 
 func NoArgs(c *cobra.Command, args []string) error {
 	if len(args) != 0 {
-		return InputErrorActions(fmt.Sprintf("%s takes no positional arguments (got %d); every input is a --flag, see --help", refusedCommand(c), len(args)), actionHelp)
+		return beforeWork(InputErrorActions(fmt.Sprintf("%s takes no positional arguments (got %d); every input is a --flag, see --help", refusedCommand(c), len(args)), actionHelp))
 	}
 	return nil
 }
 func OneArg(c *cobra.Command, args []string) error {
 	if len(args) != 1 {
-		return InputError(fmt.Sprintf("%s takes exactly one positional argument (got %d): %s", refusedCommand(c), len(args), c.Use))
+		return beforeWork(InputError(fmt.Sprintf("%s takes exactly one positional argument (got %d): %s", refusedCommand(c), len(args), c.Use)))
 	}
 	return nil
 }
@@ -672,11 +687,11 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 		}
 		path, _ := c.Flags().GetString("request")
 		if path == "" {
-			return InputErrorActions("publish needs --request FILE, a JSON file as in the example of `capsulectl profile create --help`; run `capsulectl store init --profile "+p.Name+"` once first", actionHelp)
+			return beforeWork(missingOption("--request", InputErrorActions("publish needs --request FILE, a JSON file as in the example of `capsulectl profile create --help`; run `capsulectl store init --profile "+p.Name+"` once first", actionHelp)))
 		}
 		raw, e := ReadInput(path)
 		if e != nil {
-			return e
+			return beforeWork(e)
 		}
 		r, e := ParseRequest(raw)
 		if e != nil {
@@ -795,7 +810,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 		}
 		path, _ := c.Flags().GetString("capsule")
 		if e := requirePath("--capsule", path); e != nil {
-			return e
+			return beforeWork(missingOption("--capsule", e))
 		}
 		r, e := readRecord(path)
 		if e != nil {

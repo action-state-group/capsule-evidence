@@ -1222,7 +1222,7 @@ func addCheckpointCommands(logs *cobra.Command) {
 		}
 		key, e := checkpointKey(p)
 		if e != nil {
-			return e
+			return beforeWork(e)
 		}
 		signer, e := newCheckpointSigner(key)
 		if e != nil {
@@ -1367,7 +1367,7 @@ func checkpointKey(p Profile) (ed25519.PrivateKey, error) {
 		return nil, ErrPluginStoreWrite
 	}
 	if p.Checkpoint.Signing == (Secret{}) {
-		return nil, InputError("profile " + p.Name + " has no checkpoint signing key: set one with `capsulectl profile update --profile " + p.Name + " --checkpoint-signing-key-file FILE` (a key from `capsulectl key generate`) and trust its public key with --checkpoint-trusted-key")
+		return nil, requestFault{InputError("profile " + p.Name + " has no checkpoint signing key: set one with `capsulectl profile update --profile " + p.Name + " --checkpoint-signing-key-file FILE` (a key from `capsulectl key generate`) and trust its public key with --checkpoint-trusted-key"), "key", ""}
 	}
 	return PrivateKey(p.Checkpoint.Signing)
 }

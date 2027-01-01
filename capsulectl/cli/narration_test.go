@@ -82,6 +82,9 @@ func TestEveryWordingKeyTheCodeNamesIsInThePack(t *testing.T) {
 	assert.Empty(t, missing)
 	// Families the code completes at run time.
 	for _, family := range []string{"say.error.before", "say.error.after", "say.error.other",
+		"say.error.input.cause.exists", "say.error.input.cause.exists.named", "say.error.input.cause.file", "say.error.input.cause.file.named",
+		"say.error.input.cause.option", "say.error.input.cause.option.named", "say.error.input.cause.profile", "say.error.input.cause.profile.named",
+		"say.error.input.cause.key", "say.error.input.cause.unknown",
 		"say.error.cause.input", "say.error.cause.conflict", "say.error.cause.pending", "say.error.cause.partial",
 		"say.error.cause.paused", "say.error.cause.refused", "say.error.cause.you_refused", "say.error.cause.check_no_answer", "say.error.refused", "say.verify.store_changed", "say.error.cause.no_answer", "say.error.cause.other", "say.error.cause.plugin_refused",
 		"say.error.cause.not_set_up", "say.error.cause.untrusted_signer", "say.error.cause.own_key_untrusted",
@@ -485,7 +488,7 @@ func TestTheErrorObjectSpeaksOnlyWhenNothingWasPrinted(t *testing.T) {
 	assert.Equal(t, "capsule-cli-result/v1", obj["spec_version"])
 	assert.Equal(t, "--deal is required", obj["error"], "the hint is for the agent, in error")
 	w := BuiltinWording()
-	assert.Equal(t, w.Entries["say.error.before"]+"\n"+w.Entries["say.error.cause.input"], obj["say"])
+	assert.Equal(t, w.Entries["say.error.input.before"]+"\n"+w.Entries["say.error.cause.input"], obj["say"])
 	AssertPlainWords(t, "error say", obj["say"].(string))
 
 	// Something already printed (a result, or a text report): no object.

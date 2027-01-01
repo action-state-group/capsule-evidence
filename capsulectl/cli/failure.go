@@ -41,6 +41,103 @@ type reasonedError struct {
 
 func (e reasonedError) Unwrap() error { return e.error }
 
+// notStarted marks a request refused before any work: nothing was recorded,
+// changed or sent, and the spoken line says so. Only a refusal a test shows to
+// be one is marked (#1122).
+type notStarted struct{ error }
+
+func (n notStarted) Unwrap() error { return n.error }
+
+// beforeWork marks err, a refused request, as notStarted; nil stays nil.
+func beforeWork(err error) error {
+	if err == nil {
+		return nil
+	}
+	return notStarted{err}
+}
+
+// requestFault is a refused request with what was wrong in it, for the spoken
+// line: cause is a say.error.input.cause.* key, and name the option, file or
+// profile it is about, or "" when that is not said.
+type requestFault struct {
+	error
+	cause, name string
+}
+
+func (f requestFault) Unwrap() error { return f.error }
+
+// missingOption is err with the option a request left out.
+func missingOption(option string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return requestFault{err, "option", option}
+}
+
+// existingFile is err with the file a request would have written over.
+func existingFile(path string, err error) error {
+	return requestFault{err, "exists", saidPath(path)}
+}
+
+// missingProfile is err with the profile a request names that is not there.
+func missingProfile(name string, err error) error {
+	if len(name) > saidLength {
+		name = ""
+	}
+	return requestFault{err, "profile", name}
+}
+
+// saidLength is the longest name that is said back as it is: a longer one can
+// be a key or a token typed where the name goes.
+const saidLength = 24
+
+// saidPath is the file name of path as it is said back, safe to print, without
+// its folders. It is "" for a name over saidLength, and for one without a file
+// extension in a path over it: a pasted key or token with a slash in it.
+func saidPath(path string) string {
+	name := filepath.Base(path)
+	if len(name) > saidLength || len(path) > saidLength && filepath.Ext(name) == "" {
+		return ""
+	}
+	return shownPath(name)
+}
+
+// requestSay is what a refused request (ErrInput) says: that nothing was done
+// where that is certain, else that it is checked, and then what was wrong.
+// "" for a pack without the lines.
+func requestSay(w Wording, phase string, err error) string {
+	opening := w.Line("say.error.input.other", nil)
+	var unstarted notStarted
+	switch {
+	case phase == "after":
+		// The user's step happened outside, whatever this command did.
+		opening = w.Line("say.error.after", nil)
+	case phase == "before", errors.As(err, &unstarted):
+		opening = w.Line("say.error.input.before", nil)
+	}
+	if opening == "" {
+		return ""
+	}
+	return Lines(opening, faultLine(w, err))
+}
+
+// faultLine is w's sentence for what was wrong in a refused request.
+func faultLine(w Wording, err error) string {
+	var fault requestFault
+	if !errors.As(err, &fault) {
+		var file *InputFileError
+		if !errors.As(err, &file) {
+			return causeLine(w, "input")
+		}
+		fault = requestFault{cause: "file", name: saidPath(file.Path)}
+	}
+	key, named := "say.error.input.cause."+fault.cause, ""
+	if fault.name != "" {
+		named = w.Line(key+".named", V{"name": fault.name})
+	}
+	return cmp.Or(named, w.Line(key, nil), causeLine(w, "input"))
+}
+
 // noRule marks a refusal no rule made (a person said no, the checker could not
 // answer, a release or a checkout did not pass): it keeps the exit and class of
 // ErrRefused without saying the rules did not allow it. cause is its sentence's

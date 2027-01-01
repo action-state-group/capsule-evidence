@@ -207,8 +207,8 @@ func TestMonkeypatch1PinHTTPAsk(t *testing.T) {
 		wantErr := outPath + " exists: --output is a new file, the reply is never written over another"
 		assert.Equal(t, "capsulectl: "+wantErr+"\n", stderr)
 		wantOut := fmt.Sprintf(
-			`{"available_actions":[],"error":%q,"error_class":"invalid_input","hold":true,"reason":"Something in the request was not right.","requirement":"input","retryable":false,"say":"That step didn't finish. I'll check what happened before I try it again.\nSomething in the request was not right.","spec_version":"capsule-cli-result/v1","voice":"error"}`+"\n",
-			wantErr,
+			`{"available_actions":[],"error":%q,"error_class":"invalid_input","hold":true,"reason":"Something in the request was not right.","requirement":"input","retryable":false,"say":"I didn't do that, and nothing was recorded, changed or sent.\nThere is already a file named %s, and I don't write over files. Choose another name.","spec_version":"capsule-cli-result/v1","voice":"error"}`+"\n",
+			wantErr, filepath.Base(outPath),
 		)
 		assert.Equal(t, wantOut, stdout)
 		assert.Empty(t, r.posted)
@@ -517,7 +517,7 @@ func TestMonkeypatch1PinRespondSigned(t *testing.T) {
 	wantErrEx := existing + " exists: --output is a new file, never written over another"
 	assert.Equal(t, "capsulectl: "+wantErrEx+"\n", stderrEx)
 	wantExOut := fmt.Sprintf(
-		`{"available_actions":[],"error":%q,"error_class":"invalid_input","hold":true,"reason":"Something in the request was not right.","requirement":"input","retryable":false,"say":"That step didn't finish. I'll check what happened before I try it again.\nSomething in the request was not right.","spec_version":"capsule-cli-result/v1","voice":"error"}`+"\n",
+		`{"available_actions":[],"error":%q,"error_class":"invalid_input","hold":true,"reason":"Something in the request was not right.","requirement":"input","retryable":false,"say":"I couldn't do that the way it was asked. I'll check whether any part of it was done before I try again.\nSomething in the request was not right.","spec_version":"capsule-cli-result/v1","voice":"error"}`+"\n",
 		wantErrEx,
 	)
 	assert.Equal(t, wantExOut, stdoutEx)
@@ -692,7 +692,7 @@ func TestMonkeypatch1PinVerifyUCPCheckout(t *testing.T) {
 		stdout, stderr, code := runPinCLI(t, t.Context(), ucpArgs(map[string]string{"--checkout": ""})...)
 		assert.Equal(t, 2, code)
 		assert.Equal(t, "capsulectl: --checkout is required\n", stderr)
-		want := `{"available_actions":[],"error":"--checkout is required","error_class":"invalid_input","hold":true,"reason":"Something in the request was not right.","requirement":"input","retryable":false,"say":"That step didn't finish. I'll check what happened before I try it again.\nSomething in the request was not right.","spec_version":"capsule-cli-result/v1","voice":"error"}` + "\n"
+		want := `{"available_actions":[],"error":"--checkout is required","error_class":"invalid_input","hold":true,"reason":"Something in the request was not right.","requirement":"input","retryable":false,"say":"I couldn't do that the way it was asked. I'll check whether any part of it was done before I try again.\nSomething in the request was not right.","spec_version":"capsule-cli-result/v1","voice":"error"}` + "\n"
 		assert.Equal(t, want, stdout)
 	})
 }

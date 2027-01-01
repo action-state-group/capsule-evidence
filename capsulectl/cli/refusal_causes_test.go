@@ -5,6 +5,7 @@ package cli
 import (
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -187,7 +189,7 @@ func TestInputRefusalLeadsWithItsCause(t *testing.T) {
 	assert.Equal(t, "capsulectl: "+want+"\n", stderr)
 	obj := printedErrorObject(t, out)
 	assert.Equal(t, want, obj["error"])
-	assert.True(t, strings.HasSuffix(obj["say"].(string), "\n"+BuiltinWording().Entries["say.error.cause.input"]), obj["say"])
+	assert.Equal(t, "I didn't do that, and nothing was recorded, changed or sent.\nThe request needs --profile, and it was left out.", obj["say"])
 
 	// A configuration error with no safe hint prints the class alone: no
 	// underlying error text.
@@ -277,4 +279,146 @@ func TestProfileUpdateWithoutProfileKeepsItsError(t *testing.T) {
 	code, _, stderr := runCapsulectl(t, "profile", "update", "--name", "x")
 	assert.Equal(t, 2, code)
 	assert.Contains(t, stderr, "profile update needs --profile NAME")
+}
+
+const (
+	nothingDone = "I didn't do that, and nothing was recorded, changed or sent.\n"
+	notSure     = "I couldn't do that the way it was asked. I'll check whether any part of it was done before I try again.\n"
+)
+
+// filesUnder is every file under the directories, with its bytes.
+func filesUnder(t *testing.T, dirs ...string) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	for _, dir := range dirs {
+		require.NoError(t, filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			raw, err := os.ReadFile(path)
+			files[path] = string(raw)
+			return err
+		}))
+	}
+	return files
+}
+
+// A refused request says what was wrong in it and that nothing was done, and
+// then nothing was: no file of the profiles, the store or the work directory
+// is made or changed (#1122). That nothing is sent over HTTP either is in
+// TestMonkeypatch1PinHTTPAsk.
+func TestARefusedRequestSaysNothingWasDoneOnlyWhereThatIsSo(t *testing.T) {
+	config, work := t.TempDir(), t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", config)
+	t.Setenv("CAPSULECTL_PLUGIN_API", "")
+	p, _ := profileFixture(t)
+	p.Type = "sqlite"
+	p.Connection.Database = filepath.Join(work, "store.db")
+	p.Checkpoint.Signing = Secret{}
+	require.NoError(t, SaveProfile(p, false))
+	code, _, stderr := runCapsulectl(t, "store", "init", "--profile", p.Name)
+	require.Equal(t, 0, code, stderr)
+	taken := filepath.Join(work, "taken.json")
+	require.NoError(t, os.WriteFile(taken, []byte("mine"), 0o600))
+	request := filepath.Join(work, "request.json")
+	require.NoError(t, os.WriteFile(request, requestFixture(t), 0o600))
+	gone := filepath.Join(work, "gone.json")
+	pasted := strings.Repeat("5e", 32)
+	keyed := filepath.Join(work, pasted+".json")
+	require.NoError(t, os.WriteFile(keyed, []byte("mine"), 0o600))
+
+	for name, tc := range map[string]struct {
+		args []string
+		say  string
+	}{
+		"unknown option":             {[]string{"publish", "--" + pasted, "x"}, "I don't know that command or option."},
+		"unknown command":            {[]string{pasted}, "I don't know that command or option."},
+		"option without a value":     {[]string{"publish", "--request"}, "Something the request needs was left out."},
+		"a word too many":            {[]string{"publish", pasted}, "Something in the request was not right."},
+		"no profile":                 {[]string{"publish", "--request", request}, "The request needs --profile, and it was left out."},
+		"no such profile":            {[]string{"publish", "--profile", "acme", "--request", request}, "There is no profile named acme on this device."},
+		"a key as the profile":       {[]string{"publish", "--profile", pasted, "--request", request}, "There is no profile with that name on this device."},
+		"publish, no request":        {[]string{"publish", "--profile", p.Name}, "The request needs --request, and it was left out."},
+		"a key as the file":          {[]string{"publish", "--profile", p.Name, "--request", pasted}, "A file it names could not be read."},
+		"a key in the file name":     {[]string{"publish", "--profile", p.Name, "--request", pasted + ".json"}, "A file it names could not be read."},
+		"a key in a file name there": {[]string{"mailbox", "key", "new", "--output", keyed}, "There is already a file with that name, and I don't write over files. Choose another name."},
+		"publish, no such file":      {[]string{"publish", "--profile", p.Name, "--request", gone}, "I couldn't read the file gone.json."},
+		"seal, no output":            {[]string{"seal", "--profile", p.Name, "--request", request}, "The request needs --output, and it was left out."},
+		"seal, no request":           {[]string{"seal", "--profile", p.Name, "--output", gone}, "The request needs --request, and it was left out."},
+		"seal, no such file":         {[]string{"seal", "--profile", p.Name, "--output", gone, "--request", gone}, "I couldn't read the file gone.json."},
+		"append, no Capsule":         {[]string{"cll", "append", "--profile", p.Name}, "The request needs --capsule, and it was left out."},
+		"no checkpoint key":          {[]string{"cll", "checkpoint", "create", "--profile", p.Name}, "No signing key is set up for this yet."},
+		"mailbox key, no output":     {[]string{"mailbox", "key", "new"}, "The request needs --output, and it was left out."},
+		"mailbox key, file there": {[]string{"mailbox", "key", "new", "--output", taken},
+			"There is already a file named taken.json, and I don't write over files. Choose another name."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			before := filesUnder(t, config, work)
+			code, stdout, _ := runCapsulectl(t, tc.args...)
+			assert.Equal(t, 2, code)
+			obj := printedErrorObject(t, stdout)
+			assert.Equal(t, nothingDone+tc.say, obj["say"])
+			assert.NotContains(t, obj["say"], pasted, "what may be a pasted key is not said back")
+			assert.Equal(t, "Something in the request was not right.", obj["reason"])
+			assert.Equal(t, "input", obj["requirement"])
+			assert.Equal(t, before, filesUnder(t, config, work))
+		})
+	}
+}
+
+// Where it is not certain that nothing was done, the line says it is checked;
+// a plugin says itself how far its command was (ErrorPhase).
+func TestARefusedRequestThatMayHaveDoneSomethingSaysItIsChecked(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	say := func(c *cobra.Command, err error) string { return errorObject(c, err).Say }
+	wrong := "Something in the request was not right."
+	assert.Equal(t, notSure+wrong, say(nil, InputError("no relay took the message")))
+	assert.Equal(t, notSure+wrong, say(nil, &PluginExit{Code: 2}), "a plugin that ran and said nothing")
+	assert.Equal(t, notSure+"I couldn't read the file \"a\\nb\".", say(nil, errors.Join(ErrInput, &InputFileError{Path: "a\nb"})), "a name made safe to print")
+
+	// A plugin may have worked before it selects its profile.
+	plugin := &cobra.Command{Use: pluginLauncherPrefix + "deal"}
+	plugin.PersistentFlags().String("profile", "", "")
+	sub := &cobra.Command{Use: "x"}
+	plugin.AddCommand(sub)
+	_, err := Selected(sub)
+	require.Error(t, err)
+	missing := "The request needs --profile, and it was left out."
+	assert.Equal(t, notSure+missing, say(sub, err))
+
+	phase := ErrorPhase
+	t.Cleanup(func() { ErrorPhase = phase })                     //nolint:antislop // ErrorPhase is the exported variable a plugin sets
+	ErrorPhase = func(*cobra.Command) string { return "before" } //nolint:antislop // ErrorPhase is the exported variable a plugin sets
+	assert.Equal(t, nothingDone+missing, say(sub, err))
+	ErrorPhase = func(*cobra.Command) string { return "after" } //nolint:antislop // ErrorPhase is the exported variable a plugin sets
+	assert.Equal(t, BuiltinWording().Entries["say.error.after"]+"\n"+missing, say(sub, beforeWork(err)), "the step did happen")
+	assert.Equal(t, BuiltinWording().Entries["say.error.after"]+"\nIt clashes with what is already recorded.", say(sub, ErrConflict), "another cause keeps its words")
+}
+
+// `profile update` holds the profiles' lock before it reads the profile, and
+// the lock leaves a file behind: it does not say that nothing was changed.
+func TestAnUpdateOfNoProfileDoesNotSayNothingWasChanged(t *testing.T) {
+	config := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", config)
+	t.Setenv("CAPSULECTL_PLUGIN_API", "")
+	code, stdout, _ := runCapsulectl(t, "profile", "update", "--profile", "acme", "--operator", "Acme")
+	assert.Equal(t, 2, code)
+	assert.Equal(t, notSure+"There is no profile named acme on this device.", printedErrorObject(t, stdout)["say"])
+	assert.NotEmpty(t, filesUnder(t, config))
+}
+
+func TestANameIsSaidBackOnlyWhenItCannotBeAPastedKey(t *testing.T) {
+	for path, want := range map[string]string{
+		"/a/long/folder/of/requests/request.json": "request.json",
+		"request":                          "request",
+		"a\nb":                             `"a\nb"`,
+		strings.Repeat("5e", 32):           "",
+		strings.Repeat("5e", 32) + ".json": "",
+		"/keys/" + strings.Repeat("5e", 32) + "/request.json":                    "request.json",
+		"sk-live-" + strings.Repeat("Zx9", 12) + ".json":                         "",
+		strings.Repeat("Zx9q", 10) + "/Zx9q+Zx9q==":                              "",
+		"eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiIxMjM0NTYifQ." + strings.Repeat("s", 86): "",
+	} {
+		assert.Equal(t, want, saidPath(path), path)
+	}
 }

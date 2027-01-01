@@ -618,7 +618,11 @@ func LoadProfile(name string) (Profile, error) {
 	}
 	raw, e := readProtected(path)
 	if e != nil {
-		return Profile{}, InputErrorActions("profile "+name+" was not found, or its file is readable by others than its owner (chmod 600): see `capsulectl profile list`, or create it with `capsulectl profile create`", actionProfileList)
+		notFound := InputErrorActions("profile "+name+" was not found, or its file is readable by others than its owner (chmod 600): see `capsulectl profile list`, or create it with `capsulectl profile create`", actionProfileList)
+		if errors.Is(e, os.ErrNotExist) {
+			return Profile{}, missingProfile(name, notFound)
+		}
+		return Profile{}, notFound
 	}
 	var p Profile
 	d := yaml.NewDecoder(bytes.NewReader(raw))

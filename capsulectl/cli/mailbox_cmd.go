@@ -24,7 +24,7 @@ func mailboxKeyCommand() *cobra.Command {
 	newKey := &cobra.Command{Use: "new", Short: "Make a mailbox key and print its public key; the secret goes to a file only you can read", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		out, _ := c.Flags().GetString("output")
 		if out == "" {
-			return InputError("--output is required: the file the secret is written to (mode 600)")
+			return beforeWork(missingOption("--output", InputError("--output is required: the file the secret is written to (mode 600)")))
 		}
 		secret, err := newNostrKey()
 		if err != nil {
@@ -32,7 +32,7 @@ func mailboxKeyCommand() *cobra.Command {
 		}
 		f, err := os.OpenFile(out, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 		if errors.Is(err, os.ErrExist) {
-			return InputError(out + " exists: a mailbox key is never overwritten")
+			return beforeWork(existingFile(out, InputError(out+" exists: a mailbox key is never overwritten")))
 		} else if err != nil {
 			return err
 		}
