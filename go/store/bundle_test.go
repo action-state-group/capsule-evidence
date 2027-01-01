@@ -13,6 +13,8 @@ import (
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/disclosure"
 	aacverify "github.com/action-state-group/agent-action-capsule/go/verify"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // linkedBook is three records: an observation, a claim citing it, and an
@@ -419,4 +421,57 @@ func TestBundleDiscloseRootOnlyKeepsTheCitedRecordsClosed(t *testing.T) {
 	if statement.Payloads != PayloadsAll {
 		t.Fatalf("a root that cites nothing keeps the claim all, got %s", statement.Payloads)
 	}
+}
+
+// The record named stays open: its header and payload travel. A payload it
+// shares with a cited record travels with it and is not listed as withheld.
+func TestBundleDiscloseRootOnlyOpensTheRootAndListsOnlyWhatStaysClosed(t *testing.T) {
+	ctx := context.Background()
+	book := newFixture(t, "book-a", 1).open(t)
+	cited := mustAppend(t, book, observation("order-1", `{"status":"approved"}`))
+	entry := observation("order-1", `{"status":"approved"}`)
+	entry.Links = []Link{{Type: Cites, Target: cited.RecordID}}
+	root := mustAppend(t, book, entry)
+	require.Equal(t, cited.Header.PayloadCommitments, root.Header.PayloadCommitments)
+
+	bundle, err := book.Bundle(ctx, BundleRequest{Root: root.RecordID, DiscloseRootOnly: true})
+	require.NoError(t, err)
+	verified, err := VerifyBundle(bundle.JSON)
+	require.NoError(t, err)
+	assert.NotNil(t, verified.Payloads[root.Header.PayloadCommitments[0]])
+	var statement DisclosureStatement
+	require.NoError(t, json.Unmarshal(bundle.Disclosure.Header.Statement, &statement))
+	require.Len(t, statement.Withheld, 1, "only the cited record's header stays closed")
+	assert.Equal(t, cited.RecordID, statement.Withheld[0].RecordID)
+	assert.Equal(t, HeaderMember, statement.Withheld[0].Member)
+	opened := false
+	for _, d := range aacVerify(t, bundle.JSON).Disclosures {
+		assert.False(t, d.CapsuleID == cited.RecordID && d.Status == disclosure.Match)
+		opened = opened || d.CapsuleID == root.RecordID && d.Status == disclosure.Match
+	}
+	assert.True(t, opened, "the named record is open")
+}
+
+// A caller-sealed cited record's header travels inside its capsule: the bundle
+// names it, never the named record, and the strict request refuses it.
+func TestBundleDiscloseRootOnlyNamesInlineHeadersItCannotWithhold(t *testing.T) {
+	ctx := context.Background()
+	book := newFixture(t, "book-a", 1).open(t)
+	payload := `{"order":17}`
+	own, err := book.AppendCapsule(ctx, publishedEntry(), boundPayload(payload), ownSealer(t, 1, payload, nil))
+	require.NoError(t, err)
+	entry := observation("s", "x")
+	entry.Links = []Link{{Type: Cites, Target: own.RecordID}}
+	root := mustAppend(t, book, entry)
+
+	bundle, err := book.Bundle(ctx, BundleRequest{Root: root.RecordID, DiscloseRootOnly: true})
+	require.NoError(t, err)
+	assert.Equal(t, []string{own.RecordID}, bundle.InlineHeaders)
+	_, err = book.Bundle(ctx, BundleRequest{Root: root.RecordID, DiscloseRootOnly: true, RefuseInlineHeaders: true})
+	require.ErrorIs(t, err, ErrInvalid)
+	assert.Contains(t, err.Error(), own.RecordID)
+
+	alone, err := book.Bundle(ctx, BundleRequest{Root: own.RecordID, DiscloseRootOnly: true, RefuseInlineHeaders: true})
+	require.NoError(t, err)
+	assert.Empty(t, alone.InlineHeaders)
 }

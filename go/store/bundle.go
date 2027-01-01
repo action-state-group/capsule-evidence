@@ -74,7 +74,10 @@ type BundleRequest struct {
 	// DiscloseRootOnly carries the selected set and its proofs but discloses
 	// Root alone: every other selected record's header and payloads are
 	// withheld with their digests, and the bundle then states payloads
-	// selected.
+	// selected. What travels inside a record's capsule cannot be withheld: its
+	// Members, and the header of a caller-sealed record, which InlineHeaders
+	// then lists for every carried record but Root (RefuseInlineHeaders
+	// refuses instead). A payload Root also commits to travels with Root.
 	DiscloseRootOnly bool
 	// DiscloseHeld carries the payload of a selected held_bundle record (a
 	// peer bundle a Close relied on: the counterparty's own account).
@@ -92,10 +95,11 @@ type BundleRequest struct {
 	// the original bound to it (unless another, unsuppressed member is bound
 	// to the same bytes).
 	Suppress []string
-	// RefuseInlineHeaders refuses a bundle that suppresses HeaderMember while
-	// carrying a record its caller sealed (AppendCapsule), whose header
-	// travels inside its capsule whatever Suppress says (evidencebook#1334):
-	// the refusal names those records. Without it the bundle is built and its
+	// RefuseInlineHeaders refuses a bundle that suppresses HeaderMember, or
+	// sets DiscloseRootOnly, while carrying a record its caller sealed
+	// (AppendCapsule), other than Root under DiscloseRootOnly alone, whose
+	// header travels inside its capsule whatever the request says
+	// (evidencebook#1334): the refusal names those records. Without it the bundle is built and its
 	// disclosure statement and Bundle.InlineHeaders list them.
 	RefuseInlineHeaders bool
 	// Withhold names payload digests this disclosure does not carry.
@@ -157,8 +161,8 @@ type Bundle struct {
 	Anchor     Checkpoint
 	Disclosure Record
 	// InlineHeaders are the carried records whose header travels inline
-	// despite a suppressed HeaderMember (see DisclosureStatement); empty when
-	// the request did not suppress it.
+	// despite a suppressed HeaderMember or DiscloseRootOnly (see
+	// DisclosureStatement); empty when the request asked for neither.
 	InlineHeaders []string
 	// DisclosureEntry is, for a request with DisclosureRecordedElsewhere,
 	// the disclosure record this book would have appended: the host appends
@@ -189,9 +193,9 @@ type DisclosureStatement struct {
 	Payloads         PayloadsMode   `json:"payloads"`
 	SuppressedFields []string       `json:"suppressed_fields"`
 	Withheld         []WithheldItem `json:"withheld"`
-	// InlineHeaders lists, when the request suppresses HeaderMember, every
-	// carried record whose header travels inline in its capsule despite the
-	// suppress (a caller-sealed record), so a bundle that looks withheld is
+	// InlineHeaders lists, when the request suppresses HeaderMember or sets
+	// DiscloseRootOnly (Root then excepted), every carried record whose header
+	// travels inline in its capsule despite that (a caller-sealed record), so a bundle that looks withheld is
 	// never read as content-free (evidencebook#1334).
 	InlineHeaders []string `json:"inline_headers,omitempty"`
 }
@@ -398,11 +402,24 @@ func (b *Book) bundleLocked(ctx context.Context, req BundleRequest) (Bundle, err
 			statement.Withheld = append(statement.Withheld, WithheldItem{RecordID: id, Member: HeaderMember, Digest: digestBytes(stored.Header)})
 		}
 	}
-	if slices.Contains(req.Suppress, HeaderMember) && len(inlineIDs) > 0 {
-		if req.RefuseInlineHeaders {
-			return Bundle{}, fmt.Errorf("%w: suppressing %s cannot withhold the header of a record its caller sealed, which travels inside its capsule: %s", ErrInvalid, HeaderMember, strings.Join(inlineIDs, ", "))
+	// The records whose inline header the request asks to keep closed: all of
+	// them under a suppressed header, all but Root under DiscloseRootOnly.
+	stillOpen := inlineIDs
+	if !slices.Contains(req.Suppress, HeaderMember) {
+		stillOpen = nil
+		if req.DiscloseRootOnly {
+			stillOpen = slices.DeleteFunc(slices.Clone(inlineIDs), func(id string) bool { return id == req.Root })
 		}
-		statement.InlineHeaders = inlineIDs
+	}
+	if len(stillOpen) > 0 {
+		if req.RefuseInlineHeaders {
+			asked := "disclosing the root alone"
+			if slices.Contains(req.Suppress, HeaderMember) {
+				asked = "suppressing " + HeaderMember
+			}
+			return Bundle{}, fmt.Errorf("%w: %s cannot withhold the header of a record its caller sealed, which travels inside its capsule: %s", ErrInvalid, asked, strings.Join(stillOpen, ", "))
+		}
+		statement.InlineHeaders = stillOpen
 	}
 	bound := make(map[string]map[string][]string)
 	// What is opened is the selected set, or Root alone.
@@ -484,6 +501,13 @@ func (b *Book) bundleLocked(ctx context.Context, req BundleRequest) (Bundle, err
 				wire.Disclosures[id][member] = data
 			}
 		}
+	}
+	// A payload Root also commits to travels with it, so it is not withheld.
+	if req.DiscloseRootOnly {
+		statement.Withheld = slices.DeleteFunc(statement.Withheld, func(w WithheldItem) bool {
+			_, travels := payloads[w.Digest]
+			return w.RecordID != req.Root && w.PayloadCommitment != "" && travels
+		})
 	}
 	if req.Payloads == PayloadsAll {
 		if err := revealsEveryMember(opened, capsules, wire.Disclosures, bound, req.Suppress); err != nil {
