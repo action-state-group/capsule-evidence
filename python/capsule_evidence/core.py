@@ -1128,7 +1128,6 @@ def _emit_capsule_at(
     capsule = _base_emit(
         action_id=action_id,
         action_type=_action_type,
-        default_disposition=stated,
         spec_version=SPEC_VERSION,
         operator=operator,
         developer=developer,

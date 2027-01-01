@@ -6,8 +6,8 @@ Producing Capsules is capsule-evidence's job (agent-action-capsule#281). This is
 the builder agent-action-capsule shipped as ``agent_action_capsule.emit()``
 up to 0.8.1, moved here unchanged in behaviour so every Capsule this package
 seals stays byte-for-byte the same; agent-action-capsule 0.9.0 deprecates its
-copy. It builds the ``model_attestation``, ``assurance``, default
-``disposition`` and ``chain`` blocks and seals with
+copy. One thing differs since: it writes no ``disposition`` nobody stated. It
+builds the ``model_attestation``, ``assurance`` and ``chain`` blocks and seals with
 ``agent_action_capsule.Capsule.seal()``, AAC's public boundary.
 :func:`capsule_evidence.core.seal` calls it.
 
@@ -92,7 +92,7 @@ def build_capsule(
     prior_capsule_id: str | None = None,
     chain_relation: str | None = None,
     disposition: Disposition | None = None,
-    default_disposition: bool = True,
+    default_disposition: bool = False,
     constraints: tuple[ConstraintRecord, ...] = (),
     references: tuple[ReferenceEntry, ...] | None = None,
     domain: str | None = None,
@@ -135,10 +135,11 @@ def build_capsule(
         prior_capsule_id: 64-hex capsule_id of the capsule this one follows.
         chain_relation: Registry-governed chain.relation value (default
             ``"follows"``). Ignored when ``prior_capsule_id`` is None.
-        disposition: Optional disposition block (§5.4). When omitted on an
-            ``"fyi"`` action a sensible default is applied automatically.
-        default_disposition: ``False`` leaves an ``"fyi"`` record without a
-            disposition block when none is given.
+        disposition: Optional disposition block (§5.4). When omitted the record
+            has none.
+        default_disposition: ``True`` writes one for an ``"fyi"`` record given
+            none: decision ``"accept"``, approver ``"policy"``, verdict
+            ``"executed"``. Pass it only when that is what happened.
         constraints: Constraint records (§8.1); defaults to empty tuple.
         references: Cross-record citations to a record outside this Capsule's
             own ``chain`` scope (§5.5.5, {{xref}}). ``None`` (default) omits
@@ -238,7 +239,7 @@ def build_capsule(
         ledger_mode=ledger_mode,
     )
 
-    # Default disposition for fyi/observer calls: accept, policy-approved, executed.
+    # Only when the caller asks for it: accept, policy-approved, executed.
     if disposition is None and action_type == "fyi" and default_disposition:
         disposition = Disposition(
             decision="accept",

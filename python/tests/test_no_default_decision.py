@@ -103,7 +103,7 @@ def test_a_plain_slot_composition_records_no_disposition(tmp_path):
 def test_other_callers_of_the_same_code_are_unchanged(tmp_path):
     emitted = _emit_capsule("tool", ledger=tmp_path / "ledger.jsonl", anchor=False).capsule
     assert emitted["disposition"] == ACCEPTED
-    assert build_capsule(operator="o", developer="d")["disposition"] == ACCEPTED
+    assert build_capsule(operator="o", developer="d", default_disposition=True)["disposition"] == ACCEPTED
 
 
 @pytest.mark.parametrize("read", ["view", "view_chains", "show"])

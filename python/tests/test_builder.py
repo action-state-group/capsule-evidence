@@ -17,7 +17,7 @@ from agent_action_capsule import (
     json_digest,
     verify,
 )
-from agent_action_capsule.contracts import InvariantError
+from agent_action_capsule.contracts import Disposition, InvariantError
 from agent_action_capsule.versions import FORMAT_VERSION, SPEC_VERSION
 
 from capsule_evidence.builder import build_capsule as emit
@@ -220,8 +220,21 @@ def test_emit_simple_required_fields():
     assert "timestamp" in capsule
 
 
-def test_emit_simple_disposition_is_accept():
-    capsule = emit(operator="ACME-CO", developer="agent@v1", tool_name="search_web")
+@pytest.mark.parametrize("asked", [{}, {"default_disposition": False}])
+def test_emit_simple_states_no_disposition(asked):
+    capsule = emit(operator="ACME-CO", developer="agent@v1", tool_name="search_web", **asked)
+    assert "disposition" not in capsule
+
+
+def test_emit_writes_the_disposition_it_is_given():
+    capsule = emit(
+        operator="ACME-CO", developer="agent@v1", disposition=Disposition(decision="reject", approver="human", human_disposed=True)
+    )
+    assert capsule["disposition"] == {"decision": "reject", "approver": "human", "human_disposed": True}
+
+
+def test_emit_simple_default_disposition_when_asked_for():
+    capsule = emit(operator="ACME-CO", developer="agent@v1", tool_name="search_web", default_disposition=True)
     assert capsule["disposition"]["decision"] == "accept"
     assert capsule["disposition"]["approver"] == "policy"
     assert capsule["disposition"]["human_disposed"] is False

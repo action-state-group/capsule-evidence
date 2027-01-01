@@ -6,9 +6,9 @@ an Agent Action Capsule (format 4, -05) of action type ``fyi`` whose
 ``model_attestation.compute_attestation.agent_input_digest`` is the SHA-256
 of the header's JCS, with each link also a ``references[]`` entry. Its id,
 computed with ``agent_action_capsule.canonical``, is the record id the log
-commits. capsule-evidence's Python ``build_capsule`` is not used: it attaches
-``compute_attestation`` only beside a model and adds a default
-``disposition`` to an ``fyi`` action, so its capsule is not Go's.
+commits. capsule-evidence's Python ``build_capsule`` is not used: it has no
+parameter for the further top-level members a book seals (Go
+``Entry.Members``).
 """
 from __future__ import annotations
 
