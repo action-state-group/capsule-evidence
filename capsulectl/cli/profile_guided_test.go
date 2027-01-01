@@ -426,7 +426,7 @@ func TestTheGuidedSetUpsNextStepsVerify(t *testing.T) {
 				require.NoError(t, os.WriteFile(keep, []byte("keep"), 0o600))
 				fake := t.TempDir()
 				require.NoError(t, os.WriteFile(filepath.Join(fake, "capsulectl"), []byte("#!/bin/sh\necho \"ran $1 $2\" >&2\n[ \"$1\" = publish ] && { echo '{\"capsule_id\":\"ab12\"}'; exit 1; }\nexit 0\n"), 0o755))
-				again := exec.Command(path, "-c", next)
+				again := exec.Command(path, "-c", strings.ReplaceAll(next, shellWord(bin)+" ", "capsulectl "))
 				again.Dir, again.Env = dir, append(env, "PATH="+fake+string(os.PathListSeparator)+os.Getenv("PATH"))
 				out, err = again.CombinedOutput()
 				require.Error(t, err, string(out))
