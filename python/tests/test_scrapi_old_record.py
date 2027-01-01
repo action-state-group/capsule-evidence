@@ -121,7 +121,7 @@ def test_a_mesh_ledger_export_carries_no_old_record(old_ledger):
     ledger, url, _posts = old_ledger
     state = witness.checkpoint_witness_states(ledger)[-1]
     (record,) = state.receipts
-    new = wb.rewrite_scrapi_record(record, bytes.fromhex(state.checkpoint_cose_hex))
+    new = wb._rewrite_scrapi_record(record, bytes.fromhex(state.checkpoint_cose_hex))
     checkpoint = state.checkpoint
     signed = {n: getattr(checkpoint, n) for n in ("log_id", "mmr_size", "root", "prev_size", "prev_root", "key_id", "timestamp")}
     for stored, carried in ((record, 0), (new, 1)):
@@ -146,7 +146,7 @@ def test_a_new_record_is_written_from_the_receipt_and_the_statement(old_ledger):
     ledger, url, posts = old_ledger
     state = witness.checkpoint_witness_states(ledger)[-1]
     (record,) = state.receipts
-    new = wb.rewrite_scrapi_record(record, bytes.fromhex(state.checkpoint_cose_hex))
+    new = wb._rewrite_scrapi_record(record, bytes.fromhex(state.checkpoint_cose_hex))
     assert new.receipt_b64 == record.receipt_b64 and (new.leaf_index, new.tree_size) == (0, 1)
     result = wb.verify_witnesses(
         state.checkpoint, [new], checkpoint_cose_hex=state.checkpoint_cose_hex,
@@ -186,5 +186,89 @@ def test_a_sql_ledger_does_not_send_an_old_record_again(at, start, monkeypatch):
     with at.open() as ledger:
         ledger.append(record_for(witness._backfill_entry(state.checkpoint, old)))
     sent = len(posts)
+    assert witness.retry_pending_witness_stamps(at.writer, sign=at.signer.sign) == {url: 0}
+    assert len(posts) == sent
+
+
+@pytest.mark.parametrize("listed", [True, False])
+def test_a_repair_stores_the_new_record_in_a_file_ledger(old_ledger, monkeypatch, tmp_path, listed):
+    ledger, url, posts = old_ledger
+    if listed:
+        path = tmp_path / "witnesses.json"
+        path.write_text(json.dumps(_dir(_row("s", url, TEST_TS_PUBLIC_KEY_PEM))))
+        monkeypatch.setenv("CAPSULE_WITNESS_DIRECTORY", str(path))
+    assert wb.rewrite_scrapi_record(ledger) == 1
+    assert wb.rewrite_scrapi_record(ledger) == 0
+
+    state = witness.checkpoint_witness_states(ledger)[-1]
+    new = state.effective_witnesses[url]
+    assert new.entry_hash == hashlib.sha256(bytes.fromhex(state.checkpoint_cose_hex)).hexdigest()
+    directory = _dir(_row("s", url, TEST_TS_PUBLIC_KEY_PEM)) if listed else None
+    report = status.compute_status(ledger, ts_url=url, offline=True, witness_directory=directory)
+    assert report["old_scrapi_records"] == 0 and report["witness_backlog"] == {url: 0}
+    assert report["checkpoints_awaiting_stamp"] == 0
+
+    signed = {n: getattr(state.checkpoint, n)
+              for n in ("log_id", "mmr_size", "root", "prev_size", "prev_root", "key_id", "timestamp")}
+    assert evidence_bundle.checkpoint_witnesses(ledger, None, signed) == [new.to_dict()]
+    entries = [json.loads(line) for line in open(ledger, encoding="utf-8")]
+    carried = [w for e in record_proof._without_old_scrapi_records(entries) if "checkpoint" in e
+               for w in e["checkpoint"].get("witnesses", [])]
+    assert carried == [new.to_dict()]
+
+    assert witness.retry_pending_witness_stamps(ledger, ts_url=url, enabled=True) == {url: 0}
+    assert len(posts) == 1
+
+
+def test_a_repair_stores_nothing_the_directory_rejects(old_ledger, monkeypatch, tmp_path):
+    ledger, url, _posts = old_ledger
+    path = tmp_path / "witnesses.json"
+    path.write_text(json.dumps(_dir(_row("s", url, TEST_TS_PUBLIC_KEY_PEM))))
+    monkeypatch.setenv("CAPSULE_WITNESS_DIRECTORY", str(path))
+    monkeypatch.setattr(witness, "_under_directory", lambda *a, **k: {})
+    with pytest.warns(RuntimeWarning, match="does not verify"):
+        assert wb.rewrite_scrapi_record(ledger) == 0
+
+
+def test_an_unreadable_answer_is_named_and_the_next_checkpoint_is_sent(tmp_path, servers, monkeypatch):  # noqa: F811
+    url = "scrapi+" + servers(_ScrapiHandler, pending={})
+    ledger, _cp, state = _pushed(tmp_path, [url])
+    lines = [line for line in open(ledger, encoding="utf-8")]
+    stamp = json.loads(next(line for line in lines if '"checkpoint_cose"' in line))
+    stamp["checkpoint"]["witnesses"] = []
+    second = json.loads(json.dumps(stamp))
+    second["capsule_id"] = "cd" * 32
+    with open(ledger, "w", encoding="utf-8") as out:
+        out.writelines(line for line in lines if '"checkpoint_cose"' not in line)
+        out.write(json.dumps(stamp) + "\n" + json.dumps(second) + "\n")
+    sent = []
+
+    def unreadable(cose, target, checkpoint, **kwargs):
+        sent.append(1)
+        raise wb._UnreadableScrapiProof("no readable inclusion proof")
+
+    monkeypatch.setattr(witness, "_register_with", unreadable)
+    with pytest.warns(RuntimeWarning, match="no readable inclusion proof"):
+        witness.retry_pending_witness_stamps(ledger, ts_url=url, enabled=True)
+    assert len(sent) == 2
+
+
+def test_a_repair_stores_the_new_record_in_a_sql_ledger(at, start, monkeypatch):  # noqa: F811
+    posts: list = []
+    url = start("scrapi", handler=_Counted, posts=posts)
+    _seal(at, witness=False)
+    with at.open() as ledger:
+        ledger.publish_checkpoint(at.signer, force=True)
+    state = witness.checkpoint_witness_states(at.writer)[-1]
+    from capsule_evidence.sql_ledger_write import record_for
+
+    old = _old(state.checkpoint, wb.register_scrapi(bytes.fromhex(state.checkpoint_cose_hex), url))
+    with at.open() as ledger:
+        ledger.append(record_for(witness._backfill_entry(state.checkpoint, old)))
+    sent = len(posts)
+    assert wb.rewrite_scrapi_record(at.writer) == 1
+    assert wb.rewrite_scrapi_record(at.writer) == 0
+    new = witness.checkpoint_witness_states(at.writer)[-1].effective_witnesses[url]
+    assert new.entry_hash == hashlib.sha256(bytes.fromhex(state.checkpoint_cose_hex)).hexdigest()
     assert witness.retry_pending_witness_stamps(at.writer, sign=at.signer.sign) == {url: 0}
     assert len(posts) == sent

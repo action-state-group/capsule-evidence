@@ -62,6 +62,8 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import warnings
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -352,7 +354,7 @@ def _scrapi_entry_hash(checkpoint_cose: bytes) -> str:
 _OLD_SCRAPI_ENTRY_HASH_REASON = (
     "stored with an older entry_hash (of the checkpoint digest, not of the signed statement the "
     "service logged); not counted. The checkpoint and the log are not invalid because of it, and "
-    "rewrite_scrapi_record writes a new record from the receipt and the statement"
+    "rewrite_scrapi_record(ledger_path) stores a new record made from the receipt and the statement"
 )
 
 
@@ -363,7 +365,69 @@ def _is_old_scrapi_record(checkpoint: Any, record: Any) -> bool:
     return record.entry_hash == hashlib.sha256(bytes.fromhex(checkpoint.digest())).hexdigest()
 
 
-def rewrite_scrapi_record(record: Any, checkpoint_cose: bytes) -> Any:
+def rewrite_scrapi_record(ledger_path: str, *, keys: Iterable[bytes] = ()) -> int:
+    """For each SCRAPI record in ``ledger_path`` (a file or SQL ledger) that an
+    earlier release stored, writes a new record from its receipt and the signed
+    statement and stores it in the ledger. Nothing is sent and no stored line is
+    changed. A new record that the witness directory's key rejects is not stored.
+    ``keys`` are as for ``witness.checkpoint_witness_states``. Returns how many
+    records were stored."""
+    from . import witness
+    from .sql_ledger_read import is_sql_ledger
+
+    keys = tuple(keys)
+    if is_sql_ledger(ledger_path):
+        from . import sql_ledger_witness
+        from .sql_ledger_read import open_for_read
+        from .sql_ledger_write import record_for
+
+        with open_for_read(ledger_path, keys=keys) as ledger:
+            states = sql_ledger_witness._states(ledger_path, ledger)
+            return sum(ledger.append(record_for(e)).inserted for e in _rewritten_entries(states))
+    from .ledger import append_to_ledger
+
+    entries = list(_rewritten_entries(witness.checkpoint_witness_states(ledger_path, keys=keys)))
+    for entry in entries:
+        append_to_ledger(entry, ledger_path)
+    return len(entries)
+
+
+def _rewritten_entries(states: Iterable[Any]) -> Iterator[dict]:
+    """The backfill entries that replace the old SCRAPI records of ``states``."""
+    from . import witness
+
+    for state in states:
+        if state.checkpoint_cose_hex is None:
+            continue
+        records = [r for r in state.receipts if isinstance(r.ts_url, str)]
+        done = {
+            r.ts_url
+            for r in records
+            if not getattr(r, "is_stub", False) and not _is_old_scrapi_record(state.checkpoint, r)
+        }
+        for record in records:
+            url = record.ts_url
+            if url in done or not _is_old_scrapi_record(state.checkpoint, record):
+                continue
+            try:
+                new = _rewrite_scrapi_record(record, bytes.fromhex(state.checkpoint_cose_hex))
+            except (WitnessBindingError, ValueError) as exc:
+                why = str(exc)
+            else:
+                if url in witness._under_directory(state.checkpoint, {url: new}, (new,), state.checkpoint_cose_hex):
+                    done.add(url)
+                    yield witness._backfill_entry(state.checkpoint, new)
+                    continue
+                why = "the receipt does not verify under the witness directory's key"
+            warnings.warn(
+                f"capsule-evidence: no new record for witness {url} at checkpoint "
+                f"mmr_size={state.checkpoint.mmr_size}: {why}",
+                RuntimeWarning,
+                stacklevel=1,
+            )
+
+
+def _rewrite_scrapi_record(record: Any, checkpoint_cose: bytes) -> Any:
     """A new record for ``record``'s receipt and the signed statement it was
     made for, leaving ``record`` as it is. Nothing is verified here: the new
     record counts only where its receipt verifies."""
@@ -371,6 +435,14 @@ def rewrite_scrapi_record(record: Any, checkpoint_cose: bytes) -> Any:
     return replace(
         record, entry_hash=_scrapi_entry_hash(checkpoint_cose), leaf_index=leaf_index, tree_size=tree_size
     )
+
+
+#: How many unreadable answers in a row end one drain of a witness.
+_MAX_UNREADABLE_IN_A_ROW = 3
+
+
+class _UnreadableScrapiProof(WitnessBindingError):
+    """The service answered, but its answer carries no readable inclusion proof."""
 
 
 def _path_length(size: int, index: int) -> int:
@@ -402,7 +474,7 @@ def _scrapi_position(receipt: bytes) -> tuple[int, int]:
         if len(path) != _path_length(tree_size, leaf_index):
             raise ValueError("inclusion path does not fit its tree")
     except Exception as exc:  # any malformed shape: cbor2's errors share no narrower base
-        raise WitnessBindingError(f"SCRAPI receipt carries no readable inclusion proof: {exc}") from exc
+        raise _UnreadableScrapiProof(f"SCRAPI receipt carries no readable inclusion proof: {exc}") from exc
     return leaf_index, tree_size
 
 

@@ -110,18 +110,33 @@ def _without_old_scrapi_records(entries: list[dict]) -> list[dict]:
     not changed."""
     from cll.checkpoint import CheckpointRecord, WitnessRecord
 
-    from .ledger import CHECKPOINT_STAMP_KIND
+    from .ledger import CHECKPOINT_STAMP_KIND, WITNESS_BACKFILL_KIND
     from .witness_bindings import BINDING_SCRAPI, _is_old_scrapi_record, binding_of
+
+    backfills: dict = {}
+    for entry in entries:
+        if entry.get("kind") == WITNESS_BACKFILL_KIND and isinstance(entry.get("witness"), dict):
+            backfills.setdefault(entry.get("checkpoint_entry_digest"), []).append(entry["witness"])
 
     kept = []
     for entry in entries:
         stamp = entry.get("checkpoint") if entry.get("kind") == CHECKPOINT_STAMP_KIND else None
         records = stamp.get("witnesses") if isinstance(stamp, dict) else None
+        later = backfills.get(entry.get("capsule_id"), []) if isinstance(stamp, dict) else []
         if isinstance(records, list) and any(
-            isinstance(r, dict) and binding_of(str(r.get("ts_url"))) == BINDING_SCRAPI for r in records
+            isinstance(r, dict) and binding_of(str(r.get("ts_url"))) == BINDING_SCRAPI for r in [*records, *later]
         ):
             checkpoint = CheckpointRecord.from_dict(stamp)
-            current = [r for r in records if not _is_old_scrapi_record(checkpoint, WitnessRecord.from_dict(r))]
+
+            def old(r: dict, checkpoint: CheckpointRecord = checkpoint) -> bool:
+                return _is_old_scrapi_record(checkpoint, WitnessRecord.from_dict(r))
+
+            current = [r for r in records if not old(r)]
+            # A file ledger's stamp is never rewritten, so a record that
+            # replaces an old one is a backfill entry.
+            replaced = {r.get("ts_url") for r in [*records, *later] if old(r)}
+            new = {r["ts_url"]: r for r in later if r.get("ts_url") in replaced and not old(r)}
+            current = [r for r in current if r.get("ts_url") not in new] + list(new.values())
             entry = {**entry, "checkpoint": {**stamp, "witnesses": current}}
         kept.append(entry)
     return kept
