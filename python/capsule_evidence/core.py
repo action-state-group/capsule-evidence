@@ -1023,7 +1023,7 @@ def _emit_capsule_at(
     if human_disposed and approver != "human":
         raise InvariantError(
             "human_disposed=True requires approver='human' — "
-            "pass approver='human' or set human_disposed=False"
+            "state the person's decision with approver='human', or set human_disposed=False"
         )
     if relation is not None and relation not in REGISTERED_RELATIONS:
         raise ValueError(
@@ -1124,7 +1124,7 @@ def _emit_capsule_at(
         "decide" if verdict in ("executed", "confirmed", "denied", "blocked", "assessed") else "fyi"
     )
     if _action_type == "decide" and not stated:
-        raise ValueError("decide action requires a disposition: state a decision, approver or verdict")
+        raise ValueError("decide action requires a disposition: state a decision or verdict")
     capsule = _base_emit(
         action_id=action_id,
         action_type=_action_type,
