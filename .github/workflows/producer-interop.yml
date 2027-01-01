@@ -128,7 +128,7 @@ jobs:
 
   report-failure:
     # A red run on main or the nightly opens or comments on one ci-red issue
-    # (asg-agent-team-ethan#409). A dispatch or a cancelled run is not reported.
+    #. A dispatch or a cancelled run is not reported.
     name: report a red main or nightly run
     if: failure() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'schedule')
     needs: [interoperability]

@@ -254,7 +254,7 @@ jobs:
 
   report-failure:
     # A red run on main opens or comments on one ci-red issue
-    # (asg-agent-team-ethan#409). A cancelled run is not reported.
+    #. A cancelled run is not reported.
     name: report a red main run
     if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [quality, test, race, fuzz]
