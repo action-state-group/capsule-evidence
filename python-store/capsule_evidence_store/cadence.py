@@ -317,6 +317,10 @@ class WitnessReceipt:
 
     def encode(self) -> str:
         """Go's ``json.Marshal`` of its ``WitnessReceipt``."""
+        try:
+            _receipt_int(self.leaf_index), _receipt_int(self.tree_size)
+        except ValueError as exc:
+            raise InvalidError(f"tick receipt: {exc}") from None
         return go_json(Ordered(ts_url=self.ts_url, entry_hash=self.entry_hash,
                                receipt=base64.b64encode(self.receipt).decode(), leaf_index=self.leaf_index,
                                tree_size=self.tree_size))

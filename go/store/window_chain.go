@@ -238,6 +238,9 @@ func (s *Shelf) WindowChain(ctx context.Context, from, to string, opts WindowCha
 			if opts.Predecessor == nil {
 				return WindowChain{}, fmt.Errorf("%w: a chain from window %s, the store's first, carries the predecessor book it continues; pass it in WindowChainOptions", ErrInvalid, first.Label)
 			}
+			if err := readableReceipts(opts.Predecessor.Receipts); err != nil {
+				return WindowChain{}, fmt.Errorf("predecessor: %w", err)
+			}
 			chain.Predecessor = opts.Predecessor
 		}
 	}

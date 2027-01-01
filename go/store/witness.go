@@ -232,12 +232,20 @@ func hostReceipts(ctx context.Context, receipts func(context.Context, Checkpoint
 	if err != nil {
 		return nil, err
 	}
-	for i, raw := range out {
-		if _, _, err := decodeWitnessReceipt(raw); err != nil {
-			return nil, fmt.Errorf("%w: witness receipt %d: %v", ErrInvalid, i, err)
-		}
+	if err := readableReceipts(out); err != nil {
+		return nil, err
 	}
 	return out, nil
+}
+
+// readableReceipts refuses a receipt decodeWitnessReceipt cannot read.
+func readableReceipts(receipts []json.RawMessage) error {
+	for i, raw := range receipts {
+		if _, _, err := decodeWitnessReceipt(raw); err != nil {
+			return fmt.Errorf("%w: witness receipt %d: %v", ErrInvalid, i, err)
+		}
+	}
+	return nil
 }
 
 // exactBundleReceipt is a receipt a caller gave for checkpoint.witnesses,

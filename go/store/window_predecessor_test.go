@@ -8,6 +8,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 // convertedShelf closes a JSONL book of two records into a month-windowed
@@ -629,4 +631,16 @@ func TestTheFinalCheckpointOfAClosedBookIsItsFirst(t *testing.T) {
 	if string(again.FinalCheckpoint) != string(first.FinalCheckpoint) {
 		t.Fatal("a later checkpoint replaced the final one")
 	}
+}
+
+// A predecessor entry the host made earlier, with a receipt this package cannot
+// read, is refused when the chain is made.
+func TestAPredecessorReceiptWithATextPositionIsRefused(t *testing.T) {
+	ctx := context.Background()
+	old, _, shelf, chain := convertedChain(t, nil)
+	predecessor, err := ChainPredecessorFromBook(ctx, old, nil)
+	require.NoError(t, err)
+	predecessor.Receipts = []json.RawMessage{[]byte(`{"ts_url":"https://w","entry_hash":"a","receipt_b64":"cg==","leaf_index":"0","tree_size":1}`)}
+	_, err = shelf.WindowChain(ctx, chain.From, chain.To, WindowChainOptions{Predecessor: predecessor})
+	require.ErrorIs(t, err, ErrInvalid)
 }

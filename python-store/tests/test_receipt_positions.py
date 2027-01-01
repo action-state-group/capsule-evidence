@@ -4,7 +4,7 @@ import json
 
 import pytest
 from capsule_evidence_store.cadence import WitnessReceipt
-from capsule_evidence_store.errors import CorruptError
+from capsule_evidence_store.errors import CorruptError, InvalidError
 
 STORED = {"ts_url": "https://w", "entry_hash": "a", "receipt": "cg==", "leaf_index": 0, "tree_size": 1}
 
@@ -17,3 +17,8 @@ def test_a_stored_receipt_reads():
 def test_a_position_that_is_not_an_unsigned_integer_is_corrupt(position):
     with pytest.raises(CorruptError):
         WitnessReceipt.decode(json.dumps({**STORED, "leaf_index": position}))
+
+
+def test_a_position_written_as_text_is_not_stored():
+    with pytest.raises(InvalidError):
+        WitnessReceipt("https://w", "a", b"r", "0", 1).encode()
