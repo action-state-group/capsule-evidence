@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
@@ -272,6 +273,11 @@ func TestTheLogKeyHintAsksOnlyForCheckpointsRead(t *testing.T) {
 	delete(value, "checkpoint")
 	value["extensions"].(map[string]interface{})["other/v1"] = map[string]interface{}{"checkpoint": stated}
 	assert.Empty(t, env.UncoveredCheckpoints(value))
+	// The parent log's two checkpoints are read too.
+	for _, name := range []string{"parent", "earlier"} {
+		value["extensions"] = map[string]interface{}{aacbundle.ParentLogWitnessKind: map[string]interface{}{name: map[string]interface{}{"checkpoint": stated}}}
+		assert.Len(t, env.UncoveredCheckpoints(value), 1, name)
+	}
 
 	c := &cobra.Command{Use: "verify"}
 	c.Flags().StringArray(trustedLogKeyFlag, nil, "")

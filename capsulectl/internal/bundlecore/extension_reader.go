@@ -251,7 +251,7 @@ func isMLDSA(record checkpoint.Record) bool {
 }
 
 // statedCheckpoints are the checkpoints the verifier reads in the Bundle
-// value: its own, its parent log's, and those of its composed members. A
+// value: its own, its parent log's two (parent and earlier), and those of its composed members. A
 // "cose" member anywhere else is not one.
 func statedCheckpoints(value map[string]interface{}) (records []checkpoint.Record) {
 	records = checkpointAt(records, value["checkpoint"])
@@ -259,6 +259,8 @@ func statedCheckpoints(value map[string]interface{}) (records []checkpoint.Recor
 	witnessed, _ := extensions[aacbundle.ParentLogWitnessKind].(map[string]interface{})
 	parent, _ := witnessed["parent"].(map[string]interface{})
 	records = checkpointAt(records, parent["checkpoint"])
+	earlier, _ := witnessed["earlier"].(map[string]interface{})
+	records = checkpointAt(records, earlier["checkpoint"])
 	composed, _ := extensions[aacbundle.ComposedKind].(map[string]interface{})
 	members, _ := composed["members"].([]interface{})
 	for _, item := range members {
