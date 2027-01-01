@@ -28,7 +28,7 @@ def _ran(core, tool, call_id) -> None:
 def test_inspect_ties_a_refusal_to_a_later_run_of_the_same_call(tmp_path, capsys):
     ledger = tmp_path / "ledger.jsonl"
     core = _inspect(ledger)
-    core.emit_refused("pay", call_id="c1")
+    core.emit_refused("pay", call_id="c1", approver="policy")
     _ran(core, "ship", "c1")  # another tool
     _ran(core, "admin.pay", "c1")  # another tool whose name ends alike
     _ran(core, "pay", "c2")  # another call
@@ -49,11 +49,11 @@ def test_dapr_ties_a_refusal_to_a_later_record_of_the_same_call(tmp_path, capsys
         e.record_approval_response(action, instance_id="w", approval_request_id="r", approved=True,
                                    approver_id="a", tool_call_id=call_id)
 
-    refusal = e.emit_refused("pay", call_id="c1").capsule
+    refusal = e.emit_refused("pay", call_id="c1", approver="policy").capsule
     assert refusal["model_attestation"]["compute_attestation"]["dapr_agents"] == {"tool_name": "pay", "tool_call_id": "c1"}
     approved("ship", "c1")  # another tool
     approved("admin.pay", "c1")
-    e.emit_refused("admin/pay", call_id="c3")
+    e.emit_refused("admin/pay", call_id="c3", approver="policy")
     approved("admin/ship", "c3")  # alike up to the slash
     approved("pay", "c2")  # another call
     _ran(_inspect(ledger), "pay", "c1")  # another framework

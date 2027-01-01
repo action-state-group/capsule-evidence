@@ -708,7 +708,7 @@ def test_real_run_a_rejected_call_is_chained_to_the_paused_one(tmp_path, _both):
     before = _ledger(tmp_path)
     state.reject(item)
     refused = _both.processor.emit_refused(
-        item.qualified_name, item.arguments, reason="too much", call_id=item.call_id).capsule
+        item.qualified_name, item.arguments, reason="too much", call_id=item.call_id, approver="policy").capsule
     assert _compute(refused)["agent_input_digest"] == _compute(before[-1])["agent_input_digest"]
     _both(tool, state=(agent, state))
     assert [c["capsule_id"] for c in _ledger(tmp_path)] == [c["capsule_id"] for c in [*before, refused]]
@@ -728,7 +728,7 @@ def test_real_run_an_approved_call_is_no_longer_open_for_a_refusal(tmp_path, _bo
     state = paused.to_state()
     state.approve(paused.interruptions[0])
     _both(tool, state=(agent, state))
-    assert _both.processor.emit_refused("probe", call_id="c1").capsule.get("chain") is None
+    assert _both.processor.emit_refused("probe", call_id="c1", approver="policy").capsule.get("chain") is None
 
 
 def test_a_namespaced_tool_seen_by_both_surfaces_reads_as_one_action(tmp_path, _both):

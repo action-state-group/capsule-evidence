@@ -31,7 +31,7 @@ from typing import Any
 
 from agent_action_capsule.contracts import ProvenanceMode
 
-from capsule_evidence.core import EmitResult, _emit_capsule
+from capsule_evidence.core import _UNSET, EmitResult, _emit_capsule
 from capsule_evidence.gate import warn_not_sealed
 from capsule_evidence.numbers import canonicalize_for_digest
 from capsule_evidence.pydantic_payload import _model_base, plain_json
@@ -277,13 +277,16 @@ class CapsuleEmitterBase:
         return {"type": action, "status": "dispatched"} if action in self._irreversibility_classes else None
 
     def emit_refused(
-        self, action: str, tool_input: Any = None, *, reason: str | None = None, call_id: str | None = None
+        self, action: str, tool_input: Any = None, *, approver: str, reason: str | None = None,
+        call_id: str | None = None,
     ) -> EmitResult:
         """Record that the application refused a tool call before it ran.
 
         For a refusal that the framework does not report to its listeners, such as
         a person's no to an approval request; the application is the only place that
-        knows. The verdict is ``blocked`` and the effect ``planned``. The record says that
+        knows. The decision is ``reject``, the verdict ``blocked`` and the effect
+        ``planned``. ``approver`` says who refused, and you have to state it: ``"policy"``
+        for a rule, ``"human"`` for a person's no, which also sets ``human_disposed``. The record says that
         this is the application's statement (``refusal_stated_by``), which the listener
         did not observe.
 
@@ -301,6 +304,8 @@ class CapsuleEmitterBase:
             prior_capsule_id=prior,
             action_type="fyi",
             runtime=getattr(self, "RUNTIME", None),
+            approver=approver,
+            human_disposed=approver == "human",
             extra_compute={
                 "refusal_stated_by": "application",
                 "outcome_note": APPLICATION_REFUSAL_NOTE,
@@ -363,7 +368,7 @@ class CapsuleEmitterBase:
         model: dict[str, str] | None = None,
         human_disposed: bool = False,
         approver: str = "policy",
-        decision: str = "accept",
+        decision: str = _UNSET,
         relation: str | None = "confirms",
         action_type: str | None = None,
         runtime: str | None = None,
@@ -385,6 +390,9 @@ class CapsuleEmitterBase:
         moves. NaN/±Infinity have no JCS representation and raise
         ``FloatInDigestError`` from here; listeners catch it at their boundary
         and degrade loudly rather than breaking the host application.
+
+        ``decision`` left out is ``"reject"`` for the verdicts ``"blocked"`` and
+        ``"denied"``, and ``"accept"`` for any other.
 
         ``provenance_mode`` is passed to the capsule unchanged; only a
         backfill importer sets it, never a live adapter.
@@ -411,6 +419,8 @@ class CapsuleEmitterBase:
         the member for a decision no human made: with ``approver="human"``
         give none.
         """
+        if decision is _UNSET:
+            decision = "reject" if verdict in ("blocked", "denied") else "accept"
         result = _emit_capsule(
             action=action,
             operator=self._operator,

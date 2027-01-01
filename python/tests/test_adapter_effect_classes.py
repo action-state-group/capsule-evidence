@@ -51,10 +51,10 @@ def test_every_adapter_module_is_covered():
 @pytest.mark.parametrize("cls", EMITTERS, ids=lambda c: c.__name__)
 def test_each_adapter_states_the_class_of_a_named_tool_only(tmp_path, cls):
     emitter = _make(cls, tmp_path)
-    assert _class(emitter.emit_refused("pay", {"n": 1}).capsule) == "one_way_consequential"
-    assert _class(emitter.emit_refused("other", {"n": 1}).capsule) == "unstated"
+    assert _class(emitter.emit_refused("pay", {"n": 1}, approver="policy").capsule) == "one_way_consequential"
+    assert _class(emitter.emit_refused("other", {"n": 1}, approver="policy").capsule) == "unstated"
     without = _make(cls, tmp_path, irreversibility_classes=None)
-    assert _class(without.emit_refused("pay", {"n": 1}).capsule) == "unstated"
+    assert _class(without.emit_refused("pay", {"n": 1}, approver="policy").capsule) == "unstated"
 
 
 def _assert_only_pay_has_an_effect(tmp_path):
@@ -146,7 +146,7 @@ def test_nemo_log_adapter_takes_it_from_the_config(tmp_path):
     from capsule_evidence.adapters.nemo_guardrails import get_capsule_log_adapter_class
 
     adapter = _make(get_capsule_log_adapter_class(), tmp_path)
-    assert _class(adapter.recorder.emit_refused("pay").capsule) == "one_way_consequential"
+    assert _class(adapter.recorder.emit_refused("pay", approver="policy").capsule) == "one_way_consequential"
 
 
 def test_the_effect_type_decides_and_a_stated_class_is_kept(tmp_path):
@@ -170,7 +170,7 @@ def test_the_setting_is_copied(tmp_path):
     classes = dict(CLASSES)
     emitter = _make(CapsuleEmitterBase, tmp_path, irreversibility_classes=classes)
     classes["pay"] = "two_way"
-    assert _class(emitter.emit_refused("pay").capsule) == "one_way_consequential"
+    assert _class(emitter.emit_refused("pay", approver="policy").capsule) == "one_way_consequential"
 
 
 @pytest.mark.parametrize("bad", ["", None, 1])

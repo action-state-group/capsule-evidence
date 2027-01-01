@@ -241,12 +241,15 @@ for item in result.interruptions:
     if not allowed(item):
         state.reject(item)
         processor.emit_refused(
-            item.qualified_name, item.arguments,
+            item.qualified_name, item.arguments, approver="policy",
             reason="over the limit", call_id=item.call_id,
         )
 ```
 
-The record has verdict `blocked` and effect `planned`: the application states that it refused the
+State who refused: `approver="policy"` when a rule in your code did, `approver="human"` for a
+person's no. The record then also has `human_disposed: true`. There is no default.
+
+The record has decision `reject`, verdict `blocked` and effect `planned`: the application states that it refused the
 call before it ran; the listener did not observe it. The record says so itself
 (`refusal_stated_by: "application"`). If a later record with the same call id shows the call
 running after all, `ledger view` says both. `ledger view` names a later record of the same call for

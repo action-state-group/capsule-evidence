@@ -191,8 +191,10 @@ def test_block_records_whether_a_result_was_already_present(tmp_path):
     exc = type("MiddlewareTermination", (Exception,), {})("cached")
     core.function_blocked(ctx, None, exc)
 
-    compute = _ledger(tmp_path)[0]["model_attestation"]["compute_attestation"]
+    capsule = _ledger(tmp_path)[0]
+    compute = capsule["model_attestation"]["compute_attestation"]
     assert compute["agent_framework_result_present"] is True
+    assert capsule["disposition"]["decision"] == "accept"  # a cache hit is nobody's refusal
 
 
 def test_every_capsule_is_stamped_observation_only(tmp_path):

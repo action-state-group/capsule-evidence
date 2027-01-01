@@ -855,8 +855,10 @@ def test_a_refusal_by_emit_refused_and_by_emit_blocked(tmp_path):
     e = _emitter(tmp_path)
     blocked = e.emit_blocked(_FakeTool("pay"), {"x": 1}, reason="no").capsule
     assert blocked["effect"] == {"type": "pay", "status": "planned"}
-    refused = e.emit_refused("pay", {"x": 1}, reason="no", call_id="f1").capsule
+    refused = e.emit_refused("pay", {"x": 1}, reason="no", call_id="f1", approver="human").capsule
     assert (refused["disposition"]["verdict_class"], refused["effect"]["status"]) == ("blocked", "planned")
+    assert (blocked["disposition"]["decision"], blocked["disposition"]["approver"]) == ("reject", "policy")
+    assert (refused["disposition"]["decision"], refused["disposition"]["approver"]) == ("reject", "human")
     marks = refused["model_attestation"]["compute_attestation"]
     assert (marks["adk_function_call_id"], marks["runtime"]) == ("f1", "adk")
     e.tap_event(_FakeEvent(responses=[_FR("pay", "f1", {"ok": True})]))  # what the guard gave back
