@@ -57,6 +57,7 @@ names this module gives them.
 """
 from __future__ import annotations
 
+import warnings
 from collections.abc import Iterable
 from typing import Any
 
@@ -96,30 +97,42 @@ def record_proof(path, capsule_id: str) -> RecordProof:
     entries = read_positioned_entries(path)
     if not entries:
         raise RecordProofError(f"{_shown(path)}: empty or not found")
-    from .sql_ledger_read import is_sql_ledger
-
-    if is_sql_ledger(path):
-        entries = _with_backfilled_receipts(path, entries)
+    entries = _with_counted_receipts(path, entries)
     return _cll_bundle(entries, capsule_id, non_leaf_kinds=frozenset(NON_CAPSULE_KINDS))
 
 
-def _with_backfilled_receipts(path, entries: list[dict]) -> list[dict]:
-    """``entries`` with each checkpoint stamp's witnesses merged with the
-    receipts later witness-backfill entries hold for it. A SQL ledger appends a
-    receipt as a backfill entry, never inside the stamp, and the CLL bundle
-    reads only the stamp."""
+def _with_counted_receipts(path, entries: list[dict]) -> list[dict]:
+    """``entries`` with each checkpoint stamp's witnesses replaced by the
+    receipts ``status`` lists and an evidence bundle carries
+    (``verified_witnesses``): those delivered later too, one per witness URL.
+    The CLL bundle reads only the stamp. The ledger is not changed. A witness
+    whose receipts the witness directory's key all rejects is named in a
+    warning."""
     from .ledger import CHECKPOINT_STAMP_KIND
-    from .witness import checkpoint_witness_states
+    from .witness import checkpoint_witness_states, verified_witnesses
 
-    effective = {
-        state.entry_digest: [w.to_dict() for w in state.effective_witnesses.values()]
-        for state in checkpoint_witness_states(str(path), entries=entries)
-    }
+    counted = {}
+    for state in checkpoint_witness_states(str(path), entries=entries):
+        counted[state.entry_digest] = verified_witnesses(state)
+        held = {w.ts_url for w in state.receipts if isinstance(w.ts_url, str)}
+        for url in sorted(held - counted[state.entry_digest].keys()):
+            warnings.warn(
+                f"capsule-evidence: the record proof leaves out the receipt of witness {url} for checkpoint "
+                f"mmr_size={state.checkpoint.mmr_size}: it does not verify under the witness directory's key",
+                RuntimeWarning,
+                stacklevel=3,
+            )
+
     merged = []
     for entry in entries:
-        witnesses = effective.get(entry.get("capsule_id")) if entry.get("kind") == CHECKPOINT_STAMP_KIND else None
-        if witnesses and isinstance(entry.get("checkpoint"), dict):
-            entry = {**entry, "checkpoint": {**entry["checkpoint"], "witnesses": witnesses}}
+        if (
+            entry.get("kind") == CHECKPOINT_STAMP_KIND
+            and entry.get("capsule_id") in counted
+            and isinstance(entry.get("checkpoint"), dict)
+        ):
+            carried = [w.to_dict() for w in counted[entry["capsule_id"]].values()]
+            if carried or entry["checkpoint"].get("witnesses"):
+                entry = {**entry, "checkpoint": {**entry["checkpoint"], "witnesses": carried}}
         merged.append(entry)
     return merged
 

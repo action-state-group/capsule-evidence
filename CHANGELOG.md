@@ -6,6 +6,10 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+### Fixed (python): a record proof carries the receipts `status` lists
+
+`record_proof` from a file ledger read the checkpoint stamp alone, so a receipt delivered after the checkpoint was stamped was missing. It now carries the same receipts as `status` and an evidence bundle, for file and SQL ledgers. With a witness directory, a receipt in the stamp that does not verify under the witness's key is no longer carried; when a witness is left out that way, `record_proof` warns and names it.
+
 ### Fixed: a SCRAPI witness record carries the Receipt's own positions
 
 `register_scrapi` wrote `leaf_index: 0` and `tree_size: 0` whatever the Receipt said. It now writes the positions of the Receipt's first inclusion proof, and refuses an answer that carries no readable RFC 9162 proof. Sending a ledger's backlog warns with the witness and the reason, and goes on to the later checkpoints (it stops after three such answers in a row). A record written before this keeps its zeros, which differ from its proof's.
