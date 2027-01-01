@@ -207,7 +207,7 @@ type SubjectProjection struct {
 	SubjectKind  string           `json:"subject_kind"`
 	SubjectID    string           `json:"subject_id"`
 	Completeness string           `json:"completeness"`
-	Root         map[string]any   `json:"root"`
+	Root         map[string]any   `json:"root"` //nolint:antislop // exported SubjectProjection.Root holds header fields chosen by the registered derivation definition
 	Members      []map[string]any `json:"members"`
 }
 
