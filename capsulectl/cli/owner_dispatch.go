@@ -85,7 +85,9 @@ func readRawFlags(c *cobra.Command, args []string) (profile string, html, help, 
 		}
 		switch f.Name {
 		case "closure-depth":
-			clone.Value = rawValue{set: func(string) { depthGiven = true }}
+			// A negative depth asks for the default, which opens what the
+			// root cites without having asked: it is no depth.
+			clone.Value = rawValue{set: func(s string) { n, err := strconv.Atoi(s); depthGiven = err == nil && n >= 0 }}
 		}
 		fs.AddFlag(clone)
 	})

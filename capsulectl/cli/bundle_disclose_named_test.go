@@ -261,11 +261,16 @@ func TestEveryInlineHeaderThatTravelsIsNamed(t *testing.T) {
 		return capsule
 	}
 	value := map[string]interface{}{"root": root, "records": []interface{}{record(root, cited), record(cited, ""), record(between, ""), record(opened, "")}}
-	said, err := closedNotices(value, []string{opened}, 2, false)
+	said, err := closedNotices(value, []string{opened}, 2, true, false)
 	require.NoError(t, err)
 	assert.Equal(t, []string{headerNotice([]string{cited, between}, false)}, said)
 
-	said, err = closedNotices(value, nil, 2, false)
+	// With a depth given the headers are named all the same.
+	said, err = closedNotices(value, []string{opened}, 2, false, false)
+	require.NoError(t, err)
+	assert.Equal(t, []string{headerNotice([]string{cited, between}, false)}, said)
+
+	said, err = closedNotices(value, nil, 2, true, false)
 	require.NoError(t, err)
 	require.Len(t, said, 2)
 	assert.Contains(t, said[0], "Only the record you named is open.")

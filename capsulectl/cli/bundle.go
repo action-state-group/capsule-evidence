@@ -1009,13 +1009,11 @@ func bundleCommands() []*cobra.Command {
 				if len(opened) != 0 {
 					said = append(said, openedNotice(opened, rootOnly, permalink))
 				}
-				if rootOnly {
-					closedSaid, err := closedNotices(value, opened, closureDepth, permalink)
-					if err != nil {
-						return err
-					}
-					said = append(said, closedSaid...)
+				closedSaid, err := closedNotices(value, opened, closureDepth, rootOnly, permalink)
+				if err != nil {
+					return err
 				}
+				said = append(said, closedSaid...)
 				openedLine = strings.Join(said, " ")
 			}
 			openedSaid := openedLine == ""
@@ -1266,10 +1264,10 @@ func openedNotice(opened []string, rootOnly, link bool) string {
 	return said + "To open only the one you asked for, run it again without --closure-depth" + sendAgain(link)
 }
 
-// closedNotices says, of a bundle that was to open the root alone, what stayed
-// closed and what of another record still travels. opened are the records
-// already named as opened.
-func closedNotices(value map[string]interface{}, opened []string, depth int, link bool) ([]string, error) { //nolint:antislop // a bundle keeps every member, read or not
+// closedNotices says what of another record still travels though it was not
+// opened and, where the root alone was to be opened, what stayed closed. opened
+// are the records already named as opened.
+func closedNotices(value map[string]interface{}, opened []string, depth int, rootOnly, link bool) ([]string, error) { //nolint:antislop // a bundle keeps every member, read or not
 	raw, err := json.Marshal(value)
 	if err != nil {
 		return nil, err
@@ -1280,7 +1278,7 @@ func closedNotices(value map[string]interface{}, opened []string, depth int, lin
 	closure, _ := citationWalk(readCitationView(raw), root, depth)
 	delete(closure, root)
 	var said []string
-	if len(closure) != 0 && len(opened) == 0 {
+	if rootOnly && len(closure) != 0 && len(opened) == 0 {
 		said = append(said, closedNotice(len(closure), link))
 	}
 	// Every record the bundle carries, cited or not: the recipient's copy

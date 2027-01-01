@@ -292,6 +292,10 @@ func TestAnOldPluginIsNotHandedADiscloseWithoutADepth(t *testing.T) {
 			assert.Contains(t, SafeError(err), "give --closure-depth 2", use)
 			assert.NotContains(t, out, "ran capsulectl-ledger", use)
 
+			out, err = invoke(t, "", use, "--profile", p.Name, "--root", "abc", "--closure-depth=-1")
+			require.ErrorIs(t, err, ErrConflict, "%s %q: a negative depth is no depth", use, built)
+			assert.NotContains(t, out, "ran capsulectl-ledger", use)
+
 			out, err = invoke(t, "", use, "--profile", p.Name, "--root", "abc", "--closure-depth=2")
 			require.NoError(t, err, out)
 			assert.Contains(t, out, "ran capsulectl-ledger: "+use)
