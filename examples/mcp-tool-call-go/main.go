@@ -113,6 +113,12 @@ func run(ctx context.Context, capsulectl, here, work string) error {
 	if err := json.Unmarshal(result, &reply); err != nil {
 		return err
 	}
+	switch isError, err := resultIsError(reply.Result); {
+	case err != nil:
+		return fmt.Errorf("the tool host's result: %w", err)
+	case isError:
+		return errors.New("the tool host's result has isError true")
+	}
 	if err := caller.hook("tool_call_succeeded", call.Params.Name, call.Params.Arguments, reply.Result); err != nil {
 		return err
 	}
@@ -133,7 +139,18 @@ func run(ctx context.Context, capsulectl, here, work string) error {
 	}
 	say("confirmed chain.parent_capsule_id", confirmed.parent)
 	say("confirmed payload.pairing.status", confirmed.pairing)
-	say("hook record carries subject_digest", yesNo(confirmed.hasSubjectDigest || planned.hasSubjectDigest))
+	hasSubjectDigest := confirmed.hasSubjectDigest || planned.hasSubjectDigest
+	say("hook record carries subject_digest", yesNo(hasSubjectDigest))
+	switch {
+	case confirmed.parent != planned.id:
+		return fmt.Errorf("the confirmed record's parent is %q, not the planned record %q", confirmed.parent, planned.id)
+	case confirmed.pairing != "paired":
+		return fmt.Errorf("the confirmed record's pairing is %q, not paired", confirmed.pairing)
+	case hasSubjectDigest:
+		// The README states the hook record carries no subject_digest; if
+		// capsulectl starts writing one, that README sentence is stale.
+		return errors.New("a hook record carries subject_digest: README.md says it does not")
+	}
 
 	section("3", "The tool host's record of the same call")
 	say("tool host record_id", host.record.RecordID)
@@ -185,12 +202,12 @@ func run(ctx context.Context, capsulectl, here, work string) error {
 		return err
 	}
 
-	section("6", "Ask 3: retention_expired after the record was erased")
+	section("6", "Ask 3: retention_expired after the payload was erased")
 	clock.set(start.Add(48 * time.Hour))
 	if _, err := host.book.SetRetention(ctx, host.record.RecordID, store.Deleted, "retention commitment lapsed"); err != nil {
 		return err
 	}
-	say("tool host erased", host.record.RecordID+" at "+clock.Now().Format(time.RFC3339))
+	say("tool host erased the payload of", host.record.RecordID+" at "+clock.Now().Format(time.RFC3339))
 	clock.set(start.Add(48*time.Hour + time.Minute))
 	if _, err := ask.over(ctx, 10, "mcp-call-0007-c", store.ReasonRetentionExpired); err != nil {
 		return err
@@ -202,7 +219,7 @@ func run(ctx context.Context, capsulectl, here, work string) error {
 	if err != nil {
 		return err
 	}
-	say("tools/call (sent, never answered)", string(ask.toolsCall(11, sent.Message())))
+	say("tools/call (built and recorded, not delivered: a simulated loss)", string(ask.toolsCall(11, sent.Message())))
 	clock.set(start.Add(48*time.Hour + 5*time.Minute))
 	absent, err := requester.RecordAbsence(ctx, sent.RecordID, start.Add(48*time.Hour+4*time.Minute), "mcp")
 	if err != nil {
@@ -289,8 +306,10 @@ type toolHost struct {
 }
 
 func newToolHost(ctx context.Context, dir string, clock *simClock) (*toolHost, error) {
-	// The host's policy: a requester its transport authenticated may ask once
-	// a day. A second ask inside the day is refused policy_declined.
+	// The host's policy: every requester may read the payload, once a day. A
+	// requester its transport authenticated has a budget of its own; all
+	// requesters without a name share one (the Stranger tier). A second ask
+	// inside the day is refused policy_declined.
 	pack, err := store.DefaultSharePolicy().Pack()
 	if err != nil {
 		return nil, err
@@ -298,6 +317,7 @@ func newToolHost(ctx context.Context, dir string, clock *simClock) (*toolHost, e
 	once := int64(1)
 	pack.Tiers.Identified.Budget = &store.PackBudget{Asks: &once, Per: "P1D", Placeholder: true}
 	pack.Tiers.Counterparty.Budget = &store.PackBudget{Asks: &once, Per: "P1D", Placeholder: true}
+	pack.Tiers.Stranger.Budget = &store.PackBudget{Asks: &once, Per: "P1D", Shared: true, Placeholder: true}
 	book, err := openBook(ctx, dir, "tool-host", toolHostName, "tool host", clock, &pack)
 	if err != nil {
 		return nil, err
@@ -417,6 +437,9 @@ func (a asker) over(ctx context.Context, id int, nonce, refusal string) (answer,
 	}
 	if err := json.Unmarshal(response, &envelope); err != nil {
 		return answer{}, err
+	}
+	if envelope.Result.IsError {
+		return answer{}, errors.New("the evidence_request result has isError true")
 	}
 	octets, err := base64.RawURLEncoding.Strict().DecodeString(envelope.Result.StructuredContent.Reply)
 	if err != nil {
@@ -572,6 +595,9 @@ func (c *hookCaller) records() (planned, confirmed hookRecord, err error) {
 			return planned, confirmed, fmt.Errorf("verify: %w", err)
 		}
 		r.verified = "signature " + v.Signature + ", identity " + v.Identity
+		if v.Signature != "passed" || v.Identity != "passed" {
+			return planned, confirmed, fmt.Errorf("capsulectl verify of %s: %s", e.CapsuleID, r.verified)
+		}
 		got = append(got, r)
 	}
 	if len(got) != 2 || got[0].status != string(emit.EffectPlanned) || got[1].status != string(emit.EffectConfirmed) {
@@ -676,6 +702,20 @@ func argumentsDigest(raw json.RawMessage) (string, error) {
 		return "", err
 	}
 	return "jcs-sha256:" + digest, nil
+}
+
+// resultIsError reads isError from an MCP tools/call result.
+func resultIsError(result json.RawMessage) (bool, error) {
+	var r struct {
+		IsError *bool `json:"isError"`
+	}
+	if err := json.Unmarshal(result, &r); err != nil {
+		return false, err
+	}
+	if r.IsError == nil {
+		return false, errors.New("the result has no isError")
+	}
+	return *r.IsError, nil
 }
 
 func section(n, title string) { fmt.Printf("\n== %s. %s ==\n", n, title) }

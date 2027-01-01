@@ -25,7 +25,7 @@ entries=(
   msft-agent-framework nemo-guardrails goose
   aauth-capsule-interop nanda-tax-audit a2a-task-evidence a2a-ap2 five-minute
   claims-dataset otel-quickstarts otel-collector-quickstart two-organizations
-  share-one-action
+  share-one-action mcp-tool-call-go
 )
 
 
@@ -137,6 +137,28 @@ run() {
       (cd "$repo/capsulectl" && go build -o "$bin/capsulectl" ./cmd/capsulectl)
       PATH="$bin:$PATH" suite examples/two-organizations .
       rm -rf "$bin"
+      ;;
+    mcp-tool-call-go)
+      # Go only: run.sh builds capsulectl and the example with GOPROXY=off and
+      # -mod=readonly, so the modules are fetched first. A requirement raised
+      # in go/go.mod above the example's go.mod must fail here, but go mod
+      # download would raise the example's go.mod to match, so a download
+      # that changes go.mod or go.sum fails (and they are put back).
+      local ex saved status=0
+      ex="$repo/examples/mcp-tool-call-go"
+      saved=$(mktemp -d)
+      cp "$ex/go.mod" "$ex/go.sum" "$saved/"
+      (cd "$repo/capsulectl" && go mod download)
+      (cd "$ex" && go mod download)
+      if ! cmp -s "$saved/go.mod" "$ex/go.mod" || ! cmp -s "$saved/go.sum" "$ex/go.sum"; then
+        echo "examples.sh: go mod download changed examples/mcp-tool-call-go/go.mod or go.sum; run go mod tidy there" >&2
+        cp "$saved/go.mod" "$saved/go.sum" "$ex/"
+        status=1
+      fi
+      rm -rf "$saved"
+      ((status == 0)) || return 1
+      echo "==> examples/mcp-tool-call-go/run.sh"
+      bash "$ex/run.sh"
       ;;
     share-one-action)
       install -e "$repo/python" pytest
