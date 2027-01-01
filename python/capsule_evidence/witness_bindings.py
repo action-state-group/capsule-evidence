@@ -61,6 +61,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -353,6 +354,18 @@ class _UnreadableScrapiProof(WitnessBindingError):
     """The service answered, but its answer carries no readable inclusion proof."""
 
 
+def _array(value: Any, what: str, length: int | None = None) -> Any:
+    if not isinstance(value, (list, tuple)) or (length is not None and len(value) != length):
+        raise ValueError(f"{what}: not an array of the expected size")
+    return value
+
+
+def _map(value: Any, what: str) -> Any:
+    if not isinstance(value, Mapping):
+        raise ValueError(f"{what}: not a map")
+    return value
+
+
 def _path_length(size: int, index: int) -> int:
     """The RFC 9162 inclusion path length of leaf ``index`` in ``size`` leaves."""
     length = 0
@@ -373,11 +386,13 @@ def _scrapi_position(receipt: bytes) -> tuple[int, int]:
     import cbor2
 
     try:
-        proofs = cbor2.loads(receipt).value[1][396][-1]
-        if not isinstance(proofs, (list, tuple)):  # a map keyed 0 would index the same way
-            raise ValueError("inclusion proofs are not an array")
-        proof = cbor2.loads(proofs[0])
-        tree_size, leaf_index, path = proof
+        # Every level is checked for its type: a map keyed 0, 1 and 2, or a
+        # list indexed -1, would otherwise read as the shape it stands for.
+        tagged = cbor2.loads(receipt)
+        parts = _array(tagged.value if tagged.tag == 18 else None, "receipt is not a COSE_Sign1", 4)
+        vdp = _map(_map(parts[1], "unprotected header")[396], "verifiable data proofs")
+        proofs = _array(vdp[-1], "inclusion proofs")
+        tree_size, leaf_index, path = _array(cbor2.loads(proofs[0]), "inclusion proof", 3)
         if not isinstance(path, (list, tuple)) or not all(isinstance(h, bytes) and len(h) == 32 for h in path):
             raise ValueError("inclusion path is not a list of hashes")
         if type(tree_size) is not int or type(leaf_index) is not int or not 0 <= leaf_index < tree_size <= 1 << 62:

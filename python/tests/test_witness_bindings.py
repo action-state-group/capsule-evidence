@@ -799,8 +799,29 @@ def test_a_run_of_unreadable_answers_ends_a_drain(monkeypatch, answers, sent):
     assert len(asked) == sent
 
 
-def test_a_scrapi_proof_list_that_is_a_map_is_unreadable():
-    proof = cbor2.dumps([1, 0, []])
-    receipt = cbor2.dumps(cbor2.CBORTag(18, [b"", {396: {-1: {0: proof}}}, None, b""]))
-    with pytest.raises(wb._UnreadableScrapiProof, match="not an array"):
+_PROOF = cbor2.dumps([1, 0, []])
+
+
+def _receipt(unprotected, tag=18, parts=None):
+    return cbor2.dumps(cbor2.CBORTag(tag, [b"", unprotected, None, b""] if parts is None else parts))
+
+
+@pytest.mark.parametrize(
+    "receipt",
+    [
+        _receipt({396: {-1: {0: _PROOF}}}),
+        _receipt({396: {-1: [cbor2.dumps({1: None, 0: None, (): None})]}}),
+        _receipt({396: [{}, [_PROOF]]}),
+        _receipt(None, parts={1: {396: {-1: [_PROOF]}}}),
+        _receipt({396: {-1: [_PROOF]}}, tag=99),
+        _receipt({396: {-1: []}}),
+    ],
+    ids=["proofs-map", "proof-map", "vdp-list", "receipt-map", "wrong-tag", "no-proofs"],
+)
+def test_a_scrapi_receipt_of_another_shape_is_unreadable(receipt):
+    with pytest.raises(wb._UnreadableScrapiProof):
         wb._scrapi_position(receipt)
+
+
+def test_the_shape_those_cases_depart_from_reads():
+    assert wb._scrapi_position(_receipt({396: {-1: [_PROOF]}})) == (0, 1)
