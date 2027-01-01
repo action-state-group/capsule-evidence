@@ -132,7 +132,7 @@
           "ts_url": "https://witness.test"
         }
       ],
-      "want": "witnessed"
+      "want": "unwitnessed"
     },
     {
       "name": "case-varied-member-names",

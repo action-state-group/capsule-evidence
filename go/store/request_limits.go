@@ -227,8 +227,8 @@ func carriedReceipts(reply Message, anchor string) ([]json.RawMessage, error) {
 		if !okURL || !okHash || !okB64 {
 			continue
 		}
-		// Positions as numbers or texts, never a CBOR byte string, which
-		// would marshal to base64 text the reader might take as digits.
+		// A position keeps its type, so a text stays one and is refused; a
+		// CBOR byte string is dropped, never marshalled to base64 text.
 		exact := carriedReceiptWire{
 			EntryHash:  entryHash,
 			LeafIndex:  encodeReceiptPosition(witnessed["leaf_index"]),
@@ -247,8 +247,8 @@ func carriedReceipts(reply Message, anchor string) ([]json.RawMessage, error) {
 
 func encodeReceiptPosition(v any) json.RawMessage {
 	if n, ok := v.(evidencerequest.JSONNumber); ok {
-		if b, err := json.Marshal(n); err == nil {
-			return b
+		if json.Valid([]byte(n)) {
+			return json.RawMessage(n)
 		}
 		return nil
 	}

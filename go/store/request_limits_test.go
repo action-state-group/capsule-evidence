@@ -292,7 +292,7 @@ func writeWitnessVectors(t *testing.T, path string) {
 			})}, Want: Unwitnessed},
 			{Name: "text-positions", Carried: []json.RawMessage{entry(map[string]any{
 				"ts_url": testWitnessURL, "entry_hash": good0["entry_hash"], "receipt_b64": good0["receipt_b64"], "leaf_index": "0", "tree_size": "1",
-			})}, Want: Witnessed},
+			})}, Want: Unwitnessed},
 			{Name: "case-varied-member-names", Carried: []json.RawMessage{entry(map[string]any{
 				"TS_URL": testWitnessURL, "Entry_Hash": good0["entry_hash"], "RECEIPT_B64": good0["receipt_b64"], "leaf_index": 0, "tree_size": 1,
 			})}, Want: Unwitnessed},

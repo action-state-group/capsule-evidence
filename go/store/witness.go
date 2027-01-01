@@ -169,7 +169,7 @@ func checkReceipt(statement []byte, receipt witness.Receipt, url string, directo
 
 // decodeWitnessReceipt reads one checkpoint.witnesses entry: ts_url,
 // entry_hash, receipt_b64 (standard base64), and leaf_index and tree_size
-// (numbers, or numbers as strings, as producers write them).
+// (unsigned integers).
 func decodeWitnessReceipt(raw json.RawMessage) (witness.Receipt, string, error) {
 	var entry struct {
 		URL       string          `json:"ts_url"`
@@ -199,12 +199,17 @@ func decodeWitnessReceipt(raw json.RawMessage) (witness.Receipt, string, error) 
 	return witness.Receipt{Bytes: receiptBytes, EntryHash: entry.EntryHash, EntryHashScheme: witness.EntryHashSchemeCheckpointDigest, LeafIndex: leaf, TreeSize: size}, entry.URL, nil
 }
 
+// receiptInt reads a receipt position, an unsigned integer: a text holding one
+// is refused, as the log draft types the positions.
 func receiptInt(raw json.RawMessage) (int64, error) {
-	text := strings.Trim(string(raw), `"`)
-	if text == "" {
+	if len(raw) == 0 {
 		return 0, fmt.Errorf("missing")
 	}
-	return strconv.ParseInt(text, 10, 64)
+	n, err := strconv.ParseUint(string(raw), 10, 63)
+	if err != nil {
+		return 0, fmt.Errorf("not an unsigned integer")
+	}
+	return int64(n), nil
 }
 
 type carriedReceiptWire struct {
@@ -217,8 +222,8 @@ type carriedReceiptWire struct {
 
 // exactBundleReceipt is a receipt a caller gave for checkpoint.witnesses,
 // rebuilt from exactly its five members: the three texts as texts (the
-// receipt as canonical standard base64) and the two positions as numbers or
-// texts. A member besides those, a differently-cased name or a text that
+// receipt as canonical standard base64) and the two positions as unsigned
+// integers. A member besides those, a differently-cased name or a text that
 // another reader would take differently is ErrInvalid, so what the book
 // emits is what every reader reads. The result is verified by
 // verifyCarriedReceipts like any carried receipt.
@@ -255,18 +260,12 @@ func exactBundleReceipt(raw json.RawMessage) (json.RawMessage, error) {
 		return nil, fmt.Errorf("%w: witness receipt: receipt_b64 is not canonical standard base64", ErrInvalid)
 	}
 	requirePos := func(name string) (json.RawMessage, error) {
-		v := node.get(name)
-		if num, ok := v.number(); ok {
-			return json.RawMessage(num), nil
-		}
-		if text, ok := v.str(); ok {
-			encoded, err := json.Marshal(text)
-			if err != nil {
-				return nil, fmt.Errorf("%w: witness receipt: %v", ErrInvalid, err)
+		if num, ok := node.get(name).number(); ok {
+			if _, err := receiptInt(json.RawMessage(num)); err == nil {
+				return json.RawMessage(num), nil
 			}
-			return encoded, nil
 		}
-		return nil, fmt.Errorf("%w: witness receipt: %s must be a number or a text", ErrInvalid, name)
+		return nil, fmt.Errorf("%w: witness receipt: %s must be an unsigned integer", ErrInvalid, name)
 	}
 	leafIndex, err := requirePos("leaf_index")
 	if err != nil {

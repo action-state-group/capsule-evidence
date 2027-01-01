@@ -117,14 +117,14 @@ func TestStoreS2Pins(t *testing.T) {
 				want: `{"entry_hash":"abcd","leaf_index":0,"receipt_b64":"c2lnLWJ5dGU=","tree_size":1,"ts_url":"https://w.example"}`,
 			},
 			{
-				name: "string_positions",
-				raw:  `{"ts_url":"https://w.example","entry_hash":"abcd","receipt_b64":"` + b64 + `","leaf_index":"0","tree_size":"1"}`,
-				want: `{"entry_hash":"abcd","leaf_index":"0","receipt_b64":"c2lnLWJ5dGU=","tree_size":"1","ts_url":"https://w.example"}`,
+				name: "number_positions",
+				raw:  `{"ts_url":"https://w.example","entry_hash":"abcd","receipt_b64":"` + b64 + `","leaf_index":0,"tree_size":1}`,
+				want: `{"entry_hash":"abcd","leaf_index":0,"receipt_b64":"c2lnLWJ5dGU=","tree_size":1,"ts_url":"https://w.example"}`,
 			},
 			{
 				name: "html_escaping_and_large_integers",
-				raw:  `{"ts_url":"https://w.example/?a=1&b=<2>","entry_hash":"abcd","receipt_b64":"` + b64 + `","leaf_index":9007199254740993,"tree_size":1234567890123456789012345}`,
-				want: `{"entry_hash":"abcd","leaf_index":9007199254740993,"receipt_b64":"c2lnLWJ5dGU=","tree_size":1234567890123456789012345,"ts_url":"https://w.example/?a=1\u0026b=\u003c2\u003e"}`,
+				raw:  `{"ts_url":"https://w.example/?a=1&b=<2>","entry_hash":"abcd","receipt_b64":"` + b64 + `","leaf_index":9007199254740993,"tree_size":9223372036854775807}`,
+				want: `{"entry_hash":"abcd","leaf_index":9007199254740993,"receipt_b64":"c2lnLWJ5dGU=","tree_size":9223372036854775807,"ts_url":"https://w.example/?a=1\u0026b=\u003c2\u003e"}`,
 			},
 			{
 				name: "repeated_member_last_wins",
@@ -148,8 +148,10 @@ func TestStoreS2Pins(t *testing.T) {
 			{"number ts_url", `{"ts_url":7,"entry_hash":"a","receipt_b64":"` + b64 + `","leaf_index":0,"tree_size":1}`, "evidencerequest: invalid: witness receipt: ts_url must be a non-empty text"},
 			{"empty entry_hash", `{"ts_url":"https://w","entry_hash":"","receipt_b64":"` + b64 + `","leaf_index":0,"tree_size":1}`, "evidencerequest: invalid: witness receipt: entry_hash must be a non-empty text"},
 			{"non-canonical b64", `{"ts_url":"https://w","entry_hash":"a","receipt_b64":"` + strings.TrimRight(b64, "=") + `","leaf_index":0,"tree_size":1}`, "evidencerequest: invalid: witness receipt: receipt_b64 is not canonical standard base64"},
-			{"bool leaf_index", `{"ts_url":"https://w","entry_hash":"a","receipt_b64":"` + b64 + `","leaf_index":true,"tree_size":1}`, "evidencerequest: invalid: witness receipt: leaf_index must be a number or a text"},
-			{"null tree_size", `{"ts_url":"https://w","entry_hash":"a","receipt_b64":"` + b64 + `","leaf_index":0,"tree_size":null}`, "evidencerequest: invalid: witness receipt: tree_size must be a number or a text"},
+			{"bool leaf_index", `{"ts_url":"https://w","entry_hash":"a","receipt_b64":"` + b64 + `","leaf_index":true,"tree_size":1}`, "evidencerequest: invalid: witness receipt: leaf_index must be an unsigned integer"},
+			{"null tree_size", `{"ts_url":"https://w","entry_hash":"a","receipt_b64":"` + b64 + `","leaf_index":0,"tree_size":null}`, "evidencerequest: invalid: witness receipt: tree_size must be an unsigned integer"},
+			{"text leaf_index", `{"ts_url":"https://w","entry_hash":"a","receipt_b64":"` + b64 + `","leaf_index":"0","tree_size":1}`, "evidencerequest: invalid: witness receipt: leaf_index must be an unsigned integer"},
+			{"negative tree_size", `{"ts_url":"https://w","entry_hash":"a","receipt_b64":"` + b64 + `","leaf_index":0,"tree_size":-1}`, "evidencerequest: invalid: witness receipt: tree_size must be an unsigned integer"},
 			{"extra member", `{"ts_url":"https://w","entry_hash":"a","receipt_b64":"` + b64 + `","leaf_index":0,"tree_size":1,"extra":1}`, "evidencerequest: invalid: witness receipt has a member besides ts_url, entry_hash, receipt_b64, leaf_index and tree_size"},
 			{"case member", `{"TS_URL":"https://w","ts_url":"https://w","entry_hash":"a","receipt_b64":"` + b64 + `","leaf_index":0,"tree_size":1}`, "evidencerequest: invalid: witness receipt has a member besides ts_url, entry_hash, receipt_b64, leaf_index and tree_size"},
 		}
@@ -163,7 +165,7 @@ func TestStoreS2Pins(t *testing.T) {
 		reply := Message{
 			MediaType: MediaTypeJSON,
 			Octets: []byte(`{"witness_receipts":[` +
-				`{"checkpoint":"anc","witness":{"ts_url":"https://w/?a=1&b=<2>","entry_hash":"ab","receipt_b64":"` + b64 + `","leaf_index":9007199254740993,"tree_size":"4"}},` +
+				`{"checkpoint":"anc","witness":{"ts_url":"https://w/?a=1&b=<2>","entry_hash":"ab","receipt_b64":"` + b64 + `","leaf_index":9007199254740993,"tree_size":4}},` +
 				`{"checkpoint":"anc","witness":{"ts_url":"https://w","entry_hash":"ab","receipt_b64":"` + b64 + `","leaf_index":true,"tree_size":null}},` +
 				`{"checkpoint":"anc","witness":{"TS_URL":"https://w","entry_hash":"ab","receipt_b64":"` + b64 + `"}},` +
 				`{"checkpoint":"other","witness":{"ts_url":"https://w","entry_hash":"ab","receipt_b64":"` + b64 + `","leaf_index":1,"tree_size":2}}` +
@@ -172,7 +174,7 @@ func TestStoreS2Pins(t *testing.T) {
 		carried, err := carriedReceipts(reply, "anc")
 		require.NoError(t, err)
 		require.Len(t, carried, 2)
-		require.Equal(t, `{"entry_hash":"ab","leaf_index":"9007199254740993","receipt_b64":"c2lnLWJ5dGU=","tree_size":"4","ts_url":"https://w/?a=1\u0026b=\u003c2\u003e"}`, string(carried[0]))
+		require.Equal(t, `{"entry_hash":"ab","leaf_index":9007199254740993,"receipt_b64":"c2lnLWJ5dGU=","tree_size":4,"ts_url":"https://w/?a=1\u0026b=\u003c2\u003e"}`, string(carried[0]))
 		require.Equal(t, `{"entry_hash":"ab","receipt_b64":"c2lnLWJ5dGU=","ts_url":"https://w"}`, string(carried[1]))
 		rec, url, err := decodeWitnessReceipt(carried[0])
 		require.NoError(t, err)

@@ -202,19 +202,13 @@ def _endpoint(url: str) -> str:
     return url.rstrip("/")
 
 
-_ASCII_INT = re.compile(r"[+-]?[0-9]+")
 
 
 def _receipt_int(value: Any) -> int:
-    if isinstance(value, bool):
-        raise ValueError("not an integer")
-    if isinstance(value, int):
+    """A receipt position: an unsigned integer, never a text holding one."""
+    if type(value) is int and 0 <= value < 2**63:
         return value
-    # ASCII digits only, as Go's strconv.ParseInt reads them: str.isdigit
-    # and int() would also take "５" or "٥".
-    if isinstance(value, str) and _ASCII_INT.fullmatch(value):
-        return int(value)
-    raise ValueError("not an integer")
+    raise ValueError("not an unsigned integer")
 
 
 def _receipt_shape(receipt: bytes) -> bool:
