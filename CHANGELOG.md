@@ -26,9 +26,54 @@ A change to how a capsule, a log entry or a checkpoint is built or checked follo
   checkpointed-local-log Go v0.18.0. The records it writes keep their content and form, and the record verifier of either
   version reads the records of the other (action-state-group/company-internal-all#214).
 
+### Added (examples): one MCP tool call in Go, from the caller's record to a refusal and retention
+
+`examples/mcp-tool-call-go/` runs one MCP `tools/call` offline with one command: `capsulectl hook` records it on the caller's side, and the other side's evidence book answers three evidence requests over the MCP carriage, with the record's payload, with a signed `policy_declined` and, after the payload was erased under a lapsed retention commitment (the record and its digests stay), with a signed `retention_expired`. The requester verifies each answer offline and records a fourth request, built and recorded but not delivered (a simulated loss), as an absence. The README says what the two sides join on (the tool name and the digest of the arguments) and that the hook record carries no `subject_digest`: that digest covers the caller's `requested_at`, which the tool side does not receive. It also says that a host such as goose records the tool under a name of its own, so the name to compare is the one that was sent. ([#1667](https://github.com/action-state-group/capsule-evidence/issues/1667))
+
+## go 0.21.1, python-store 0.0.18 — 2027-01-01
+
+### Changed (go/store, python-store): the stores compare the checkpoint's `log_id` with the log's own in every case
+
+Reading a Bundle refuses one whose checkpoint states a `log_id` other than the certificate's, also when the checkpoint is unsigned or no given key covers it. The refusal is the one a signed checkpoint already gave. A checkpoint that states no `log_id` is read as before. The Rust store on `main` does the same; no release of the crate has it yet.
+
+### Fixed (`go/store`): a number that is no finished stamp is no longer answered as one
+
+- `Shelf.StampTime` and `StampTimeByKey` give no time for a tree tick, which a status time `{"stamp": n}` can name by mistake. They gave the witnessed time of its checkpoint.
+- `Cadence.BookEvidence` refuses a named tick that is not a finished stamp, as `Handover` does: `ErrInvalid`, or `ErrNotFound` for a tick not cut. It returned empty evidence for a tree tick, and every fact for a number past the newest tick. `n` of 0 is unchanged. (#1662)
+
+### Fixed (go/store): a store in a folder with `#`, `?` or `%` in its path
+
+The first migration of a shelf failed with `no such table: shelf_meta` when the path held a `#`, and `OpenSQLiteIndex` opened or created another file than the one named. Both now escape the path. ([#1687](https://github.com/action-state-group/capsule-evidence/issues/1687))
+
 ## capsulectl 0.1.34 — 2026-12-30
 
 Also in this release, entered under 0.31.0 and the `capsule-evidence` 0.0.24 heading below: the changes to `capsulectl` there made after 0.1.33. Two of them change what a script sees: `verify` says when a pass leaves something open, and a PR capsule cites what it digests with `acted_on`, so new PR capsules get new ids.
+
+### Changed, breaking (capsulectl): `verify --bundle` answers for the whole file; a part no one checked is no longer a pass ([actionstate#4118](https://github.com/action-state-group/actionstate/issues/4118))
+
+Before: a file with parts `capsulectl` does not read, such as a deal file, printed `"verdict":"VALID"` and exited 0, and only listed those parts as `uninterpreted`. After:
+
+- With the `capsulectl-deal` plugin installed, a deal file is handed to `deal verify --bundle`. When the plugin reports every part checked, the result is a pass, exit 0; its failure is the command's.
+- A part no one checked gives `"verdict":"INCOMPLETE"`, the line "Checked in part: ... not checked." and **exit 11**. That is the case without the plugin, with a plugin from before actionstate 0.54.0 (the line says to update it), and for an extension no plugin reads.
+- Keys a file declares (`producer-key/v1`, `record-keys/v1`) and carried contents (`*/payloads`) that match their digest and are named by a record count as checked, so an ordinary bundle still exits 0. Carried contents that do not match are "not checked".
+
+- **Not only deal files.** A bundle with a part nothing checks now exits 11 too: a contract report (`contract-report/v1`: nothing recomputes its figures) and a subject statement of a kind `capsulectl` does not evaluate (`*/subject`), or whose bundle it cannot verify on its own. A program that calls `verify --bundle` should read `verdict` (`INCOMPLETE`) and `not_read` (the kinds), not the exit code alone.
+
+- A subject bundle's statement that it holds every record about its subject (`evidencebook/subject`) is now checked: when it does not agree with the records the file carries, the file is `"verdict":"INVALID"` and **exits 1**, with its own line. At the holder-commitment level the records are compared with the holder's own index.
+
+A failed check still exits 1. A plugin's own `verify` verb is unchanged.
+
+### Fixed: `verify` says in its first line when a witness check failed
+
+When a plugin reports a witness proof that does not verify (`witnessed.status` `failed`), the line now adds "But the witness's proof for it doesn't check, so only its signer vouches for when it was recorded." The verdict and exit code are unchanged. ([#1648](https://github.com/action-state-group/capsule-evidence/issues/1648))
+
+### Deprecated: `capsulectl emit`
+
+- `capsulectl emit` still runs and writes the same output, but it is out of the help and prints one line on standard error. Use `capsulectl seal --request <file> --output <file>`. `emit` will be removed after January 31, 2027.
+
+### Fixed: `cli.PlainForm` no longer keeps commands alive
+
+The form registered for a command is now held by the command, so a process that builds many command trees, such as a plugin's test run, frees them. The exported names and what a person reads are unchanged.
 
 ### Added (capsulectl): a loosened plugin folder is closed once the person has agreed
 

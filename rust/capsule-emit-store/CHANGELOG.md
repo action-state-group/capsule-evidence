@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The store compares the checkpoint's `log_id` with the log's own in every case: reading a Bundle refuses one whose checkpoint states another `log_id` than its certificate. A checkpoint that states no `log_id` is read as before.
+
 ## 0.0.11 — 2026-12-30
 
 - **Breaking:** a record that declares `digest_alg` is refused; `JcsError` gains `UnsupportedDigestAlg`.

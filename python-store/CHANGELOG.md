@@ -4,6 +4,12 @@ Entries before the move into capsule-emit (#537) are the distribution's history 
 
 ## Unreleased
 
+## 0.0.18 — 2027-01-01
+
+For a user of `capsule-evidence-store` 0.0.17.
+
+- The store compares the checkpoint's `log_id` with the log's own in every case: reading a Bundle refuses one whose checkpoint states another `log_id` than its certificate. A checkpoint that states no `log_id` is read as before.
+
 ## 0.0.17 — 2026-12-30
 
 For a user of `capsule-evidence-store` 0.0.16.
