@@ -99,13 +99,16 @@ def record_proof(path, capsule_id: str) -> RecordProof:
         raise RecordProofError(f"{_shown(path)}: empty or not found")
     entries, left_out = _with_counted_receipts(path, entries)
     proof = _cll_bundle(entries, capsule_id, non_leaf_kinds=frozenset(NON_CAPSULE_KINDS))
-    for url in left_out.get((proof.checkpoint.mmr_size, proof.checkpoint.root), ()):
-        warnings.warn(
-            f"capsule-evidence: the record proof leaves out the receipt of witness {url} for checkpoint "
-            f"mmr_size={proof.checkpoint.mmr_size}: it does not verify under the witness directory's key",
-            RuntimeWarning,
-            stacklevel=2,
-        )
+    for checkpoint in (proof.checkpoint, proof.prior_checkpoint):
+        if checkpoint is None:
+            continue
+        for url in left_out.get((checkpoint.mmr_size, checkpoint.root), ()):
+            warnings.warn(
+                f"capsule-evidence: the record proof leaves out the receipt of witness {url} for checkpoint "
+                f"mmr_size={checkpoint.mmr_size}: it does not verify under the witness directory's key",
+                RuntimeWarning,
+                stacklevel=2,
+            )
     return proof
 
 

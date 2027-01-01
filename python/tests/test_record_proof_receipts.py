@@ -94,3 +94,25 @@ def test_a_rejected_receipt_in_the_stamp_is_left_out_and_named_only_for_its_proo
         assert _carried(record_proof(ledger, first.capsule_id)) == [carried]
     with pytest.warns(RuntimeWarning, match="leaves out the receipt of witness"):
         assert _carried(record_proof(ledger, second.capsule_id)) == []
+    # The second checkpoint is the third's predecessor, which its proof carries too.
+    third = seal(None, action="c", operator="acme", anchor=False, ledger=ledger, witness=False)
+    witness.push(ledger, ts_url=[url], witness=True)
+    with pytest.warns(RuntimeWarning, match="leaves out the receipt of witness"):
+        proof = record_proof(ledger, third.capsule_id)
+    assert proof.prior_checkpoint.witnesses == []
+
+
+def test_a_stamp_the_other_readers_skip_gives_no_receipt(tmp_path, servers):  # noqa: F811
+    url = "scrapi+" + servers(_ScrapiHandler, pending={})
+    ledger = str(tmp_path / "ledger.jsonl")
+    first = seal(None, action="a", operator="acme", anchor=False, ledger=ledger, witness=False)
+    witness.push(ledger, ts_url=[url], witness=True)
+    assert _carried(record_proof(ledger, first.capsule_id))
+    entries = [json.loads(line) for line in open(ledger, encoding="utf-8")]
+    with open(ledger, "w", encoding="utf-8") as out:
+        for entry in entries:
+            if "checkpoint" in entry:
+                entry["checkpoint_cose"] = None
+            out.write(json.dumps(entry) + "\n")
+    assert witness.checkpoint_witness_states(ledger) == []
+    assert _carried(record_proof(ledger, first.capsule_id)) == []
