@@ -1,0 +1,4 @@
+### Changed (python): an adapter records a refused call as rejected
+
+- **Breaking:** a record with the verdict `blocked` or `denied` whose caller states no decision says `decision: "reject"`. It said `"accept"`. This covers every adapter built on `CapsuleEmitterBase`, `emit_refused` included. The one exception is the Microsoft Agent Framework adapter: a middleware that ends a call may have served it from a cache, so those records stay as they were. A decision the caller states is written as given. Records already written do not change, so a reader that counts refusals still looks at the verdict for older ones (#1563).
+- **Breaking:** `emit_refused` needs `approver`; there is no default. Pass `"policy"` when a rule refused, as the record said until now, and `"human"` for a person's no: the record then also has `human_disposed: true`, and `list_pending()` does not list it as open (#1563).

@@ -715,12 +715,13 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
     RUNTIME = "adk"
 
     def emit_refused(
-        self, action: str, tool_input: Any = None, *, reason: str | None = None, call_id: str | None = None
+        self, action: str, tool_input: Any = None, *, approver: str, reason: str | None = None,
+        call_id: str | None = None,
     ) -> Any:
         """As on the base. No later record may say that this call ran, also when this one is not sealed."""
         if call_id is not None:
             self._refused.add(str(call_id))
-        return super().emit_refused(action, tool_input, reason=reason, call_id=call_id)
+        return super().emit_refused(action, tool_input, reason=reason, call_id=call_id, approver=approver)
 
     def _not_run_effect(self, name: str) -> dict[str, Any]:
         """The effect of a call that did not run: planned, with nothing to attest."""

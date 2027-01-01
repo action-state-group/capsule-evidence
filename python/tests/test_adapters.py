@@ -348,14 +348,57 @@ def test_hermes_constructor_model_auto_fills(tmp_path):
     assert ma.get("model_id") == "gpt-4o"
 
 
+@pytest.mark.parametrize(("stated", "decision"), [
+    ({}, "accept"),
+    ({"verdict": "errored", "effect": {"type": "pay", "status": "dispatched"}}, "accept"),
+    ({"verdict": "blocked"}, "reject"),
+    ({"verdict": "denied"}, "reject"),
+    ({"verdict": "blocked", "decision": "needs_input"}, "needs_input"),
+])
+def test_a_refused_call_is_not_recorded_as_accepted(tmp_path, stated, decision):
+    from capsule_evidence.adapters._base import CapsuleEmitterBase
+
+    e = CapsuleEmitterBase(operator="acme", developer="a@v1", ledger=tmp_path / "l.jsonl", anchor=False)
+    capsule = e.emit_capsule("pay", **stated).capsule
+    assert (capsule["disposition"]["decision"], capsule["disposition"]["approver"]) == (decision, "policy")
+    assert verify_capsule(capsule).ok
+
+
+def test_emit_refused_has_no_default_approver(tmp_path):
+    from capsule_evidence.adapters._base import CapsuleEmitterBase
+
+    e = CapsuleEmitterBase(operator="acme", developer="a@v1", ledger=tmp_path / "l.jsonl", anchor=False)
+    with pytest.raises(TypeError, match="approver"):
+        e.emit_refused("pay")
+    assert not (tmp_path / "l.jsonl").exists()
+
+
+def test_a_persons_no_is_recorded_as_theirs_and_is_not_pending(tmp_path):
+    from capsule_evidence.adapters._base import CapsuleEmitterBase
+    from capsule_evidence.approval import list_pending
+
+    ledger = tmp_path / "l.jsonl"
+    e = CapsuleEmitterBase(operator="acme", developer="a@v1", ledger=ledger, anchor=False)
+    by_rule = e.emit_refused("pay", call_id="c1", approver="policy").capsule
+    by_person = e.emit_refused("pay", call_id="c2", approver="human").capsule
+    assert by_person["disposition"] == {
+        "decision": "reject", "approver": "human", "human_disposed": True, "verdict_class": "blocked",
+    }
+    assert verify_capsule(by_person).ok
+    assert [c["capsule_id"] for c in list_pending(ledger)] == [by_rule["capsule_id"]]
+
+
 def test_emit_refused_records_a_call_that_the_application_refused(tmp_path):
     from capsule_evidence.adapters._base import CapsuleEmitterBase
 
     e = CapsuleEmitterBase(operator="acme", developer="a@v1", ledger=tmp_path / "l.jsonl", anchor=False)
-    plain = e.emit_refused("pay", {"amount": 5.5}).capsule
-    named = e.emit_refused("pay", {"amount": 5.5}, reason="over the limit", call_id="c1").capsule
+    plain = e.emit_refused("pay", {"amount": 5.5}, approver="policy").capsule
+    named = e.emit_refused("pay", {"amount": 5.5}, reason="over the limit", call_id="c1", approver="policy").capsule
     for capsule in (plain, named):
-        assert (capsule["disposition"]["verdict_class"], capsule["effect"]["status"]) == ("blocked", "planned")
+        assert capsule["disposition"] == {
+            "decision": "reject", "approver": "policy", "human_disposed": False, "verdict_class": "blocked",
+        }
+        assert capsule["effect"]["status"] == "planned"
         assert capsule.get("chain") is None
         assert verify_capsule(capsule).ok
     marks = named["model_attestation"]["compute_attestation"]

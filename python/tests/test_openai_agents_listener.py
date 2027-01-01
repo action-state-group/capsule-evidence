@@ -898,9 +898,9 @@ def _parent(result):
 def test_a_refusal_chains_to_the_paused_call_once(tmp_path):
     p = _processor(tmp_path)
     paused = _pause(p, "s1", name="billing.pay")
-    assert _parent(p.emit_refused("other", call_id="c1")) is None
-    assert _parent(p.emit_refused("pay", '{"x": 1}', call_id="c1")) == paused
-    assert _parent(p.emit_refused("pay", call_id="c1")) is None
+    assert _parent(p.emit_refused("other", call_id="c1", approver="policy")) is None
+    assert _parent(p.emit_refused("pay", '{"x": 1}', call_id="c1", approver="policy")) == paused
+    assert _parent(p.emit_refused("pay", call_id="c1", approver="policy")) is None
 
 
 @pytest.mark.parametrize("max_pending", [1, 256])
@@ -909,7 +909,7 @@ def test_a_refusal_does_not_choose_between_two_paused_runs(tmp_path, max_pending
     p = _processor(tmp_path, max_pending=max_pending)
     _pause(p, "s1", trace_id="t1")
     _pause(p, "s2", trace_id=trace_id)
-    assert _parent(p.emit_refused("pay", call_id="c1")) is None
+    assert _parent(p.emit_refused("pay", call_id="c1", approver="policy")) is None
 
 
 def test_a_refusal_stands_alone_when_two_calls_with_its_id_are_open_at_once(tmp_path):
@@ -920,15 +920,15 @@ def test_a_refusal_stands_alone_when_two_calls_with_its_id_are_open_at_once(tmp_
         p.on_span_start(span)
         p.on_function_tool_call_id(span, "c1")
     p.on_span_end(first)
-    assert _parent(p.emit_refused("pay", call_id="c1")) is None
+    assert _parent(p.emit_refused("pay", call_id="c1", approver="policy")) is None
 
 
 def test_a_refusal_that_was_not_sealed_can_be_tried_again(tmp_path):
     p = _processor(tmp_path)
     paused = _pause(p, "s1")
     with pytest.raises(Exception):  # noqa: B017 - whatever the digest layer says to a NaN
-        p.emit_refused("pay", {"x": float("nan")}, call_id="c1")
-    assert _parent(p.emit_refused("pay", {"x": 1}, call_id="c1")) == paused
+        p.emit_refused("pay", {"x": float("nan")}, call_id="c1", approver="policy")
+    assert _parent(p.emit_refused("pay", {"x": 1}, call_id="c1", approver="policy")) == paused
 
 
 def _slots(monkeypatch, **slot_of):
@@ -940,9 +940,9 @@ def test_two_ids_in_one_slot_leave_the_refusal_alone(tmp_path, monkeypatch):
     _slots(monkeypatch, c1=0, c2=0)
     p = _processor(tmp_path)
     _pause(p, "s1", call_id="c1")
-    assert _parent(p.emit_refused("pay", call_id="c2")) is None  # an id this processor never saw
+    assert _parent(p.emit_refused("pay", call_id="c2", approver="policy")) is None  # an id this processor never saw
     _pause(p, "s2", call_id="c2")
-    assert [_parent(p.emit_refused("pay", call_id=c)) for c in ("c1", "c2")] == [None, None]
+    assert [_parent(p.emit_refused("pay", call_id=c, approver="policy")) for c in ("c1", "c2")] == [None, None]
 
 
 @pytest.mark.parametrize("again", ["b", "x"])  # the same id, or another one in its slot
@@ -953,7 +953,7 @@ def test_an_approved_call_takes_no_place_from_a_paused_one(tmp_path, monkeypatch
     _pause(p, "s2", call_id="b")
     _pause(p, "s3", call_id=again)  # approved, or another run's: no longer certain
     third = _pause(p, "s4", call_id="c")
-    assert [_parent(p.emit_refused("pay", call_id=c)) for c in ("a", "c")] == [first, third]
+    assert [_parent(p.emit_refused("pay", call_id=c, approver="policy")) for c in ("a", "c")] == [first, third]
 
 
 def test_a_paused_call_beyond_max_pending_is_forgotten(tmp_path, monkeypatch):
@@ -961,8 +961,8 @@ def test_a_paused_call_beyond_max_pending_is_forgotten(tmp_path, monkeypatch):
     p = _processor(tmp_path, max_pending=1)
     _pause(p, "s1", call_id="c1")
     second = _pause(p, "s2", call_id="c2")
-    assert _parent(p.emit_refused("pay", call_id="c1")) is None
-    assert _parent(p.emit_refused("pay", call_id="c2")) == second
+    assert _parent(p.emit_refused("pay", call_id="c1", approver="policy")) is None
+    assert _parent(p.emit_refused("pay", call_id="c2", approver="policy")) == second
 
 
 def test_a_failed_copy_of_a_second_view_is_not_joined(tmp_path):
@@ -996,7 +996,7 @@ def test_the_view_says_both_when_a_refused_call_ran_after_all(tmp_path):
     from capsule_evidence.viewer import render_table
 
     p = _processor(tmp_path)
-    refused = p.emit_refused("pay", call_id="c1").capsule_id
+    refused = p.emit_refused("pay", call_id="c1", approver="policy").capsule_id
     for name, key, call_id in (
         ("pay", "openai_tool_call_id", "c2"),
         ("other", "openai_tool_call_id", "c1"),

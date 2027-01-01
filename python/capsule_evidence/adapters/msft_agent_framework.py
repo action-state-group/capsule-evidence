@@ -156,6 +156,11 @@ _RUN_MODEL: contextvars.ContextVar[dict[str, str] | None] = contextvars.ContextV
     "capsule_evidence_af_run_model", default=None
 )
 
+#: A termination can be a policy's no, a cache hit or a stop after the tool ran, and
+#: this seam cannot tell them apart. So it does not take the base's "reject" for a
+#: blocked call; what such a record should state is open (capsule-evidence#1563).
+_TERMINATION_DECISION = "accept"
+
 _TERMINATION_NOTE = (
     "another middleware raised MiddlewareTermination/MiddlewareFailure through this "
     "wrapper; the refusal took effect, but whether the wrapped body already executed "
@@ -376,6 +381,7 @@ class AgentFrameworkCore(CapsuleEmitterBase):
             action=name,
             tool_output={"blocked_by": type(exc).__name__, "detail": error_text(exc)},
             verdict="blocked",
+            decision=_TERMINATION_DECISION,
             effect={"type": name, "status": "planned"},
             prior_capsule_id=planned_id,
             action_type="fyi",
@@ -470,6 +476,7 @@ class AgentFrameworkCore(CapsuleEmitterBase):
             action=action,
             tool_output={"blocked_by": type(exc).__name__, "detail": error_text(exc)},
             verdict="blocked",
+            decision=_TERMINATION_DECISION,
             effect={"type": action, "status": "planned"},
             prior_capsule_id=planned_id,
             action_type="fyi",

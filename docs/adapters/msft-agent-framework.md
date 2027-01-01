@@ -402,7 +402,9 @@ ran) or *after* it (stop the loop, but this call did run). **From this seam the 
 indistinguishable.** The reserved effect-status set is
 planned/dispatched/confirmed/failed/reverted, and an unknown status would derive
 `effect_mode="dispatched_unconfirmed"` — a claim that something dispatched when it may not
-have. Under-claiming beats over-claiming, so the capsule records `"planned"` and stamps:
+have. Under-claiming beats over-claiming, so the capsule records `"planned"` and the stamps below.
+Its `decision` is `accept`, not `reject` as in the other adapters' refusals: a cache hit is no refusal.
+Read nothing from it here; the markers say what was seen.
 
 | Marker | Meaning |
 |---|---|
