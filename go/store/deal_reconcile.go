@@ -457,22 +457,7 @@ func openedTextsAgree(field string) ContentCheck {
 	}
 }
 
-func (t *ResultTallies) add(state ExchangeState) {
-	switch state {
-	case Matched:
-		t.Matched++
-	case AOnly:
-		t.AOnly++
-	case BOnly:
-		t.BOnly++
-	case Conflicting:
-		t.Conflicting++
-	case Insufficient:
-		t.Insufficient++
-	case Unresolved:
-		t.Unresolved++
-	}
-}
+func (t *ResultTallies) add(state ExchangeState) { (*Tallies)(t).add(state) }
 
 // judge is DR §7.2: sufficiency from the two non-finding tallies, and the
 // verdict, never a ratio.

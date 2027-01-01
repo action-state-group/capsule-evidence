@@ -704,14 +704,7 @@ func (c *Cadence) stampLocked(ctx context.Context, now time.Time) (TickResult, e
 	if err != nil {
 		return TickResult{}, err
 	}
-	encoded, err := json.Marshal(tick.Leaves)
-	if err != nil {
-		return TickResult{}, err
-	}
-	// Stored before anything is appended, so a crash resumes this stamp.
-	if _, err := s.db.ExecContext(ctx,
-		`INSERT INTO cadence_ticks (tick, at, due_next, entry_seq, checkpoint_size, checkpoint, leaves) VALUES (?, ?, ?, 0, 0, x'', ?)`,
-		tick.N, tick.At.Format(time.RFC3339), tick.DueNext.Format(time.RFC3339), string(encoded)); err != nil {
+	if err := c.storeUnfinishedTickLocked(ctx, tick); err != nil {
 		return TickResult{}, err
 	}
 	res, err := c.finishStampLocked(ctx, tick)
@@ -778,14 +771,7 @@ func (c *Cadence) finishStampLocked(ctx context.Context, tick CadenceTick) (Tick
 	if err != nil {
 		return TickResult{}, err
 	}
-	tick.EntrySeq, tick.CheckpointSize, tick.Checkpoint = lastSeq, cp.TreeSize, cp.Statement
-	if _, err := s.db.ExecContext(ctx,
-		`UPDATE cadence_ticks SET entry_seq = ?, checkpoint_size = ?, checkpoint = ? WHERE tick = ?`,
-		tick.EntrySeq, tick.CheckpointSize, tick.Checkpoint, tick.N); err != nil {
-		return TickResult{}, err
-	}
-	s.pruneBacklogLocked(ctx, tick.N)
-	return TickResult{Ticked: true, Tick: tick, DueNext: tick.DueNext}, nil
+	return c.completeTickLocked(ctx, tick, lastSeq, cp)
 }
 
 // AudienceFact is one fact of a book with the openings an audience may have
