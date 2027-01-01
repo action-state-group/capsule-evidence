@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql/driver"
 	"encoding/json"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -243,4 +244,17 @@ func TestBookEvidenceRefusesATickThatIsNoStamp(t *testing.T) {
 	require.NoError(t, err)
 	_, err = c.BookEvidence(ctx, "no-such-book", second.N+1)
 	require.ErrorIs(t, err, ErrInvalid)
+}
+
+// A tick number no log can reach is a tick that was never cut, not a fault of
+// the database (capsule-evidence#1688).
+func TestATickPastTheLargestStoredNumberIsNotFound(t *testing.T) {
+	ctx := context.Background()
+	_, _, c, bookID, _, _ := recordTimeShelf(t)
+	for _, n := range []uint64{math.MaxInt64, math.MaxInt64 + 1, math.MaxUint64} {
+		_, err := c.BookEvidence(ctx, bookID, n)
+		require.ErrorIs(t, err, ErrNotFound, "BookEvidence %d", n)
+		_, err = c.Handover(ctx, n)
+		require.ErrorIs(t, err, ErrNotFound, "Handover %d", n)
+	}
 }

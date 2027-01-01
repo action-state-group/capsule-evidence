@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/action-state-group/checkpointed-local-log/go/mmr"
@@ -276,7 +277,8 @@ func (s *Shelf) stampTime(ctx context.Context, n uint64, witnesses []string, by 
 	if n == 0 {
 		return time.Time{}, false, fmt.Errorf("%w: a stamp counts from 1", ErrInvalid)
 	}
-	if len(witnesses) == 0 {
+	// No tick number is above MaxInt64, and database/sql refuses one as an argument.
+	if len(witnesses) == 0 || n > math.MaxInt64 {
 		return time.Time{}, false, nil
 	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})

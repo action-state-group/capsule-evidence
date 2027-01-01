@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"math"
 	"testing"
 	"time"
 
@@ -500,4 +501,22 @@ func TestAStampTimeIsNotKnownForATreeTick(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, ok)
 	assert.Zero(t, at)
+}
+
+// A stamp number no log can reach has no time, as any stamp not cut yet
+// (capsule-evidence#1688).
+func TestStampTimePastTheLargestStoredNumber(t *testing.T) {
+	ctx := context.Background()
+	_, shelf, c, _, _, second := recordTimeShelf(t)
+	witnessAt(t, c, second, testWitnessURL, tickTime.Add(time.Hour))
+	for _, n := range []uint64{math.MaxInt64, math.MaxInt64 + 1, math.MaxUint64} {
+		for name, read := range map[string]func(context.Context, uint64, []string) (time.Time, bool, error){
+			"StampTime": shelf.StampTime, "StampTimeByKey": shelf.StampTimeByKey,
+		} {
+			at, ok, err := read(ctx, n, []string{testWitnessURL})
+			require.NoError(t, err, "%s %d", name, n)
+			assert.False(t, ok, "%s %d", name, n)
+			assert.Zero(t, at, "%s %d", name, n)
+		}
+	}
 }
