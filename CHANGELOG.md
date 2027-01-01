@@ -2919,10 +2919,10 @@ tests and vectors.
 ## 0.10.0 — 2026-10-15
 
 A minor release with breaking changes: the HTML pages, `capsule-emit report`
-and `ledger view --html` are removed (now in capsule-viewer), and the package
+and `ledger view --html` are removed, and the package
 requires `checkpointed-local-log>=0.6,<0.7`.
 
-### Removed (breaking): the HTML pages moved to capsule-viewer
+### Removed (breaking): the HTML pages
 
 `capsule-emit report`, `capsule-emit ledger view --html`,
 `capsule_emit.evidence_report` (`render_report_html`) and
