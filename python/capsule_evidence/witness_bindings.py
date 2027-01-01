@@ -61,6 +61,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -330,15 +331,77 @@ def register_scrapi(
             urllib.parse.urljoin(base + "/", location), headers={"Accept": "application/cose"}
         )
         status, headers, raw = _http(get, left())
-    if status not in (200, 201) or not raw:
+    if status not in (200, 201):
         raise WitnessBindingError(f"SCRAPI returned HTTP {status}: {raw[:300].decode(errors='replace')}")
+    leaf_index, tree_size = _scrapi_position(raw)  # an empty answer too
     return WitnessRecord(
         ts_url=url,
         entry_hash=entry_hash,
         receipt_b64=base64.b64encode(raw).decode("ascii"),
-        leaf_index=0,
-        tree_size=0,
+        leaf_index=leaf_index,
+        tree_size=tree_size,
     )
+
+
+#: How many unreadable answers in a row end one drain of a witness.
+_MAX_UNREADABLE_IN_A_ROW = 3
+_UNREADABLE_RULE = (
+    f"later checkpoints are still sent; this pass stops after {_MAX_UNREADABLE_IN_A_ROW} unreadable answers in a row"
+)
+
+
+class _UnreadableScrapiProof(WitnessBindingError):
+    """The service answered, but its answer carries no readable inclusion proof."""
+
+
+def _array(value: Any, what: str, length: int | None = None) -> Any:
+    if not isinstance(value, (list, tuple)) or (length is not None and len(value) != length):
+        raise ValueError(f"{what}: not an array of the expected size")
+    return value
+
+
+def _map(value: Any, what: str) -> Any:
+    if not isinstance(value, Mapping):
+        raise ValueError(f"{what}: not a map")
+    return value
+
+
+def _path_length(size: int, index: int) -> int:
+    """The RFC 9162 inclusion path length of leaf ``index`` in ``size`` leaves."""
+    length = 0
+    while size > 1:
+        split = 1 << ((size - 1).bit_length() - 1)
+        if index < split:
+            size = split
+        else:
+            index -= split
+            size -= split
+        length += 1
+    return length
+
+
+def _scrapi_position(receipt: bytes) -> tuple[int, int]:
+    """``(leaf_index, tree_size)`` of a COSE Receipt's first RFC 9162 inclusion
+    proof. The signature is not checked here: ``verify_scrapi_receipt`` does."""
+    import cbor2
+
+    try:
+        # Every level is checked for its type: a map keyed 0, 1 and 2, or a
+        # list indexed -1, would otherwise read as the shape it stands for.
+        tagged = cbor2.loads(receipt)
+        parts = _array(tagged.value if tagged.tag == 18 else None, "receipt is not a COSE_Sign1", 4)
+        vdp = _map(_map(parts[1], "unprotected header")[396], "verifiable data proofs")
+        proofs = _array(vdp[-1], "inclusion proofs")
+        tree_size, leaf_index, path = _array(cbor2.loads(proofs[0]), "inclusion proof", 3)
+        if not isinstance(path, (list, tuple)) or not all(isinstance(h, bytes) and len(h) == 32 for h in path):
+            raise ValueError("inclusion path is not a list of hashes")
+        if type(tree_size) is not int or type(leaf_index) is not int or not 0 <= leaf_index < tree_size <= 1 << 62:
+            raise ValueError("position out of range")
+        if len(path) != _path_length(tree_size, leaf_index):
+            raise ValueError("inclusion path does not fit its tree")
+    except Exception as exc:  # any malformed shape: cbor2's errors share no narrower base
+        raise _UnreadableScrapiProof(f"SCRAPI receipt carries no readable inclusion proof: {exc}") from exc
+    return leaf_index, tree_size
 
 
 def verify_scrapi_receipt(

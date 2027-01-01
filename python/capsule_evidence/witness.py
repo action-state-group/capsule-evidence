@@ -1424,6 +1424,7 @@ def retry_pending_witness_stamps(
     for url in urls:
         if sign is None and wb.binding_of(url) == wb.BINDING_REKOR:
             continue
+        unreadable = 0
         for state in states:
             if url in state.effective_witnesses:
                 continue
@@ -1434,6 +1435,19 @@ def retry_pending_witness_stamps(
                     bytes.fromhex(state.checkpoint_cose_hex), url, state.checkpoint, sign=sign,
                     keys=(*ledger_public_keys(ledger_path), *signer_public_keys(sign), *keys),
                 )
+            except wb._UnreadableScrapiProof as exc:
+                # The service is up and this answer is bad: a later checkpoint
+                # still gets its turn, up to a run of bad answers.
+                warnings.warn(
+                    f"capsule-evidence: witness {url} gave no usable receipt for checkpoint "
+                    f"mmr_size={state.checkpoint.mmr_size}: {exc} ({wb._UNREADABLE_RULE})",
+                    RuntimeWarning,
+                    stacklevel=1,
+                )
+                unreadable += 1
+                if unreadable < wb._MAX_UNREADABLE_IN_A_ROW:
+                    continue
+                break
             except Exception as exc:  # noqa: BLE001 -- still down; stop this witness's drain for now
                 # A continuity refusal (409) names the witness's own
                 # last-accepted checkpoint (cll >= 0.5
@@ -1482,6 +1496,7 @@ def retry_pending_witness_stamps(
                     stacklevel=1,
                 )
                 break
+            unreadable = 0
             _persist_witness_backfill(state.checkpoint, witness_record, ledger_path)
             backfilled[url] += 1
     return backfilled

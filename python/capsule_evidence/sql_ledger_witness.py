@@ -144,6 +144,7 @@ def _deliver(
     for url in urls:
         if url in stopped:
             continue
+        unreadable = 0
         for state in states:
             if state.checkpoint_cose_hex is None or any(
                 r.ts_url == url and _verified(state, r, directory) for r in state.receipts
@@ -164,6 +165,13 @@ def _deliver(
                     timeout=timeout,
                     deadline=deadline,
                 )
+            except _bindings._UnreadableScrapiProof as exc:
+                _warn(url, state, f"{exc} ({_bindings._UNREADABLE_RULE})")
+                unreadable += 1
+                if unreadable < _bindings._MAX_UNREADABLE_IN_A_ROW:
+                    continue
+                stopped.add(url)
+                break
             except Exception as exc:  # noqa: BLE001 -- this witness waits for the next drain
                 last = getattr(exc, "last_accepted_mmr_size", None)
                 if (
@@ -179,6 +187,7 @@ def _deliver(
                 _warn(url, state, str(exc) + (_continuity_note(locator) if last is not None else ""))
                 stopped.add(url)
                 break
+            unreadable = 0
             verified = _verified(state, record, directory)
             if verified:
                 try:

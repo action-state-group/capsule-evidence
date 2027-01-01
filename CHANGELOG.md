@@ -6,6 +6,10 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+### Fixed: a SCRAPI witness record carries the Receipt's own positions
+
+`register_scrapi` wrote `leaf_index: 0` and `tree_size: 0` whatever the Receipt said. It now writes the positions of the Receipt's first inclusion proof, and refuses an answer that carries no readable RFC 9162 proof. Sending a ledger's backlog warns with the witness and the reason, and goes on to the later checkpoints (it stops after three such answers in a row). A record written before this keeps its zeros, which differ from its proof's.
+
 ### Changed (Python): the caller says whether an action can be undone
 
 - **Break:** `seal()` refuses an `effect` without `irreversibility_class`: only the caller knows whether its action can be undone. Give `two_way`, `one_way_recoverable`, `one_way_consequential` or `one_way_terminal`, or `None` if you do not know. With `None` the record does not state a class. Records already written verify as before.
