@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"sync"
 	"time"
 
@@ -528,6 +529,10 @@ type HostMemberProof struct {
 func (h *StampHost) MemberProofs(ctx context.Context, keyID, logID string, afterTick uint64) ([]HostMemberProof, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	// No tick number is above MaxInt64, and database/sql refuses one as an argument.
+	if afterTick > math.MaxInt64 {
+		return nil, nil
+	}
 	cps, err := h.receiptedCheckpoints(ctx)
 	if err != nil || len(cps) == 0 {
 		return nil, err

@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"math/bits"
 	"strconv"
 	"strings"
@@ -1092,6 +1093,9 @@ func (c *Cadence) lastLocked(ctx context.Context) (CadenceTick, bool, error) {
 }
 
 func (c *Cadence) tickLocked(ctx context.Context, n uint64) (CadenceTick, error) {
+	if n > math.MaxInt64 { // no column holds it, and database/sql refuses it as an argument
+		return CadenceTick{}, fmt.Errorf("%w: tick %d", ErrNotFound, n)
+	}
 	tick := CadenceTick{N: n}
 	var at, due, leaves string
 	var witnessed int

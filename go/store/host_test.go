@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -717,6 +718,35 @@ func TestAMemberAsksOnlyForTicksAfterItsOldestUnwitnessedCheckpoint(t *testing.T
 	proofs, err := h.MemberProofs(ctx, keyID, logID, after)
 	require.NoError(t, err)
 	assert.Empty(t, proofs, "the new tick is not witnessed yet")
+}
+
+// No host tick comes after a number no tick can have, so there is no proof,
+// and no fault of the database (capsule-evidence#1688).
+func TestMemberProofsPastTheLargestStoredNumber(t *testing.T) {
+	ctx := context.Background()
+	p := newHostParty(t, 1)
+	h := openTestHost(t)
+	p.join(t, h)
+	now := tickTime.Add(10 * time.Minute)
+	p.stamp(t, now)
+	require.NoError(t, p.c.HandToHost(ctx, h))
+	_, err := h.Tick(ctx, now, false)
+	require.NoError(t, err)
+	req, ok, err := h.Request(ctx, now, false)
+	require.NoError(t, err)
+	require.True(t, ok)
+	n := 0
+	witnessHostRequest(t, h, req, &n, now)
+	keyID, logID, err := p.c.HostIdentity(ctx)
+	require.NoError(t, err)
+	proofs, err := h.MemberProofs(ctx, keyID, logID, 0)
+	require.NoError(t, err)
+	require.Len(t, proofs, 1)
+	for _, after := range []uint64{math.MaxInt64, math.MaxInt64 + 1, math.MaxUint64} {
+		proofs, err := h.MemberProofs(ctx, keyID, logID, after)
+		require.NoError(t, err, "after %d", after)
+		assert.Empty(t, proofs, "after %d", after)
+	}
 }
 
 func TestHostRejectsCorruptPendingTick(t *testing.T) {
