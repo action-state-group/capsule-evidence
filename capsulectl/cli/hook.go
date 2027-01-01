@@ -478,9 +478,8 @@ func (r *hookRecorder) callPayload(ev hookEvent, phase string) *hookPayload {
 
 func (r *hookRecorder) effect(ev hookEvent, status emit.EffectStatus) *emit.Effect {
 	e := &emit.Effect{Type: ev.Tool, Status: status,
-		// The hook cannot tell what a call can undo, so it takes the
-		// cautious class, as an unknown effect counts as a change.
-		IrreversibilityClass: emit.IrreversibilityOneWayConsequential}
+		// The hook cannot tell whether a call can be undone.
+		IrreversibilityClass: emit.IrreversibilityNotStated}
 	if GuardMetadata(map[string]string{"tool": ev.Tool}) != nil {
 		e.Type = "unnamed_tool"
 	}

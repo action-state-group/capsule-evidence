@@ -5,6 +5,9 @@ plugin from this folder. **The model was a script, not an AI model**: a local st
 speaks the OpenAI chat completions API and answers with the four tool calls below, in order.
 goose, its hooks, the tools, the plugin and `capsulectl` are the real ones.
 
+The records below state `irreversibility_class`. Later `capsulectl` releases leave it out,
+because a hook does not know whether a call can be undone.
+
 Also installed: `orders`, a small MCP server whose `cancel` tool always reports an error,
 and `guard`, a second plugin that denies shell commands starting with `rm`. Paths are
 shortened to `/work` and `~`.

@@ -187,6 +187,7 @@ func TestImportATIFRecordSaysWhatItIsAndCitesTheFile(t *testing.T) {
 			assert.Equal(t, "claude-code", rec.payload["agent"])
 			assert.Equal(t, "collector", rec.capsule["provenance"])
 			assert.Equal(t, "runtime_claimed", rec.effect("effect_attestation"))
+			assert.NotContains(t, rec.capsule["effect"], "irreversibility_class", "the file does not give the class")
 
 			out, err := invoke(t, "", "verify", "--profile", "runs")
 			require.NoError(t, err, out)
@@ -456,6 +457,35 @@ func TestImportATIFTwiceAddsNothing(t *testing.T) {
 		assert.Equal(t, 4, second.AlreadyRecorded)
 		assert.Len(t, r.records(), len(before))
 	}
+}
+
+// Earlier releases wrote a class into every imported record.
+func TestImportATIFKnowsARecordThatStatesAClass(t *testing.T) {
+	r := newATIFRig(t, "sqlite")
+	path := atifFixture("codex-exec-json")
+	doc, err := readATIF(path, false)
+	require.NoError(t, err)
+	target, err := OpenTarget(t.Context(), r.profile, UsePublication)
+	require.NoError(t, err)
+	key, err := PrivateKey(r.profile.Signing)
+	require.NoError(t, err)
+	imp := atifImport{doc: doc, target: target, key: key, operator: "o", developer: "d"}
+	for _, a := range doc.Actions {
+		req, err := imp.request(a, time.Now().UTC())
+		require.NoError(t, err)
+		req.Capsule.Effect.IrreversibilityClass = emit.IrreversibilityOneWayConsequential
+		_, err = target.Publish(t.Context(), req, key)
+		require.NoError(t, err)
+	}
+	require.NoError(t, target.Close())
+
+	report := r.must(path)
+	assert.Zero(t, report.Recorded)
+	assert.Equal(t, 4, report.AlreadyRecorded)
+	assert.Equal(t, 1, report.SkippedReads)
+	assert.Len(t, r.records(), len(doc.Actions))
+	out, err := r.try(path, "--check")
+	require.NoError(t, err, out)
 }
 
 // The signed action_id still names a record whose payload was purged.

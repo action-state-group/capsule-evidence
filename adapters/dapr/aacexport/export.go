@@ -66,11 +66,10 @@ const EffectAttestation = emit.AttestationRuntimeClaimed
 const DefaultActionType = emit.ActionTypeFYI
 
 // DefaultIrreversibilityClass is the effect.irreversibility_class recorded
-// unless Config.IrreversibilityClass overrides it. Format 4 requires a class
-// on every effect and a signed Dapr history says nothing about whether a
-// workflow's side effects can be undone, so the adapter assumes the
-// conservative reading: a consequence that cannot be assumed reversible.
-const DefaultIrreversibilityClass = emit.IrreversibilityOneWayConsequential
+// unless Config.IrreversibilityClass overrides it: none. A signed Dapr history
+// says nothing about whether a workflow's side effects can be undone, so the
+// Capsule does not state a class.
+const DefaultIrreversibilityClass = emit.IrreversibilityNotStated
 
 // Config carries producer-side overrides for FromSignedHistory.
 type Config struct {

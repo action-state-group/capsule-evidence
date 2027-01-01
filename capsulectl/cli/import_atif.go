@@ -751,9 +751,8 @@ func (imp *atifImport) request(a atifAction, importedAt time.Time) (Request, err
 		return Request{}, err
 	}
 	effect := &emit.Effect{Type: a.Tool, Status: a.Outcome.effect(),
-		// The file does not say what an action can undo, so it takes the
-		// cautious class.
-		IrreversibilityClass: emit.IrreversibilityOneWayConsequential}
+		// The file does not say whether an action can be undone.
+		IrreversibilityClass: emit.IrreversibilityNotStated}
 	if a.Tool == "" || GuardMetadata(map[string]string{"tool": a.Tool}) != nil {
 		effect.Type = "unnamed_tool"
 	}
