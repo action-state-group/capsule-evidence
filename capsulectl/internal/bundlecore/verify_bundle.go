@@ -518,7 +518,7 @@ func parentWitnessReport(r aacbundle.ParentWitnessResult) map[string]any { //nol
 
 // signsARecord reports whether the key that verifies value's checkpoint, one
 // of keys, also verifies one of its records.
-func signsARecord(value map[string]interface{}, keys []cosekey.Key) bool {
+func signsARecord(value map[string]interface{}, keys []cosekey.Key) bool { //nolint:antislop // reads members of the open decoded bundle object; []any would be no type
 	stated, _ := value["checkpoint"].(map[string]interface{})
 	logID, _ := stated["log_id"].(string)
 	for _, key := range keys {
