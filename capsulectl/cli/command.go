@@ -4,6 +4,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/hex"
@@ -570,7 +571,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 	root.AddCommand(bundleCommands()...)
 	root.AddCommand(countersignCommands(nil))
 	store := &cobra.Command{Use: "store", Short: "Initialize the profile's artifact and CLL store"}
-	init := &cobra.Command{Use: "init", Short: "Create the store's artifact tables and CLL log. Writes nothing to the profile, except that with --record-key ml-dsa-65 the log's plugin may add the new record key to trusted_cose_keys", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) (err error) {
+	init := &cobra.Command{Use: "init", Short: "Create the store's artifact tables and CLL log. Writes nothing to the profile, except that with --record-key ml-dsa-65 the log's plugin may add the new record key to trusted_cose_keys", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		p, e := Selected(c)
 		if e != nil {
 			return e
@@ -594,12 +595,9 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 				return InputError("the capsulectl-" + p.LogOwner() + " plugin does not take --record-key: update it, or leave the flag out to use the plugin's default key")
 			}
 		}
-		t, e := OpenTarget(ctx, p, UseInitialization)
-		if e != nil {
-			return e
-		}
-		defer func() { err = errors.Join(err, t.Close()) }()
-		return Output(c, map[string]string{"log_id": p.LogID, "status": "initialized"})
+		return withTarget(ctx, p, UseInitialization, func(*Target) error {
+			return Output(c, map[string]string{"log_id": p.LogID, "status": "initialized"})
+		})
 	}}
 	init.Flags().String("record-key", "", "Key type that signs the new store's records: "+strings.Join(RecordKeys, " or ")+"; only for a jsonl profile whose log a plugin keeps (default: the plugin's choice)")
 	store.AddCommand(init)
@@ -609,7 +607,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 	// `emit` is a deprecated second name for `seal`, with its own output flag.
 	// It still runs and writes the same output until emitRemovedAfter.
 	root.AddCommand(deprecatedEmitCommand())
-	get := &cobra.Command{Use: "get", Short: "Read the artifact SDK record, not the CLL entry", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) (err error) {
+	get := &cobra.Command{Use: "get", Short: "Read the artifact SDK record, not the CLL entry", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		p, e := Selected(c)
 		if e != nil {
 			return e
@@ -618,57 +616,47 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 		if b, e := hex.DecodeString(id); e != nil || len(b) != 32 {
 			return InputError("--capsule-id is required: a Capsule ID, 64 hex characters")
 		}
-		use := UseArtifacts
-		if p.Type == LedgerProfileType {
-			use = UseRead
-		}
-		t, e := OpenTarget(c.Context(), p, use)
-		if e != nil {
-			return e
-		}
-		defer func() { err = errors.Join(err, t.Close()) }()
-		var r artifact.Record
-		if p.Type == LedgerProfileType {
-			r, e = ledgerGet(c.Context(), t, id)
-		} else {
-			r, e = t.Artifacts.Get(c.Context(), id)
-		}
-		if errors.Is(e, artifact.ErrNotFound) && p.HasPluginLog() {
-			return Hint(ErrInput, "the artifact store holds no capsule "+id+"; a capsule published on a profile whose log is an evidence store or a plugin's has its record's id, not the one `seal` gives (publish reports both, as capsule_id and sealed_id, and `cll list` lists the record ids)")
-		}
-		if errors.Is(e, artifact.ErrNotFound) && p.HasOwnedStore() {
-			return Hint(ErrInput, ownedStoreMissHint(p, id))
-		}
-		if e != nil {
-			return t.explainArtifacts(c.Context(), e)
-		}
-		raw, _ := c.Flags().GetBool("raw")
-		value := getRecordOutput(r, raw)
-		path, _ := c.Flags().GetString("output")
-		if path != "" {
-			b, e := json.Marshal(value)
+		return withTarget(c.Context(), p, readTargetUse(p, UseArtifacts), func(t *Target) error {
+			var r artifact.Record
+			if p.Type == LedgerProfileType {
+				r, e = ledgerGet(c.Context(), t, id)
+			} else {
+				r, e = t.Artifacts.Get(c.Context(), id)
+			}
+			if errors.Is(e, artifact.ErrNotFound) && p.HasPluginLog() {
+				return Hint(ErrInput, "the artifact store holds no capsule "+id+"; a capsule published on a profile whose log is an evidence store or a plugin's has its record's id, not the one `seal` gives (publish reports both, as capsule_id and sealed_id, and `cll list` lists the record ids)")
+			}
+			if errors.Is(e, artifact.ErrNotFound) && p.HasOwnedStore() {
+				return Hint(ErrInput, ownedStoreMissHint(p, id))
+			}
 			if e != nil {
-				return e
+				return t.explainArtifacts(c.Context(), e)
 			}
-			if e = AtomicFile(path, b, false); e != nil {
-				return e
+			raw, _ := c.Flags().GetBool("raw")
+			value := getRecordOutput(r, raw)
+			path, _ := c.Flags().GetString("output")
+			if path != "" {
+				b, e := json.Marshal(value)
+				if e != nil {
+					return e
+				}
+				if e = AtomicFile(path, b, false); e != nil {
+					return e
+				}
+				return Output(c, map[string]string{"capsule_id": id, "artifact": path})
 			}
-			return Output(c, map[string]string{"capsule_id": id, "artifact": path})
-		}
-		return Output(c, value)
+			return Output(c, value)
+		})
 	}}
 	get.Flags().String("capsule-id", "", "Capsule ID")
 	get.Flags().Bool("raw", false, "Preserve SDK byte fields as base64 for exact-byte export and verify; field openings (opening.* originals, which the capsule does not bind) are left out of either view")
 	get.Flags().String("output", "", "Write readable JSON to a file; use --raw for a verifiable artifact.Record")
 	root.AddCommand(get)
 	root.AddCommand(verifyCommand(0, nil))
-	publish := &cobra.Command{Use: "publish", Short: "Seal, persist artifacts, and append to CLL", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) (err error) {
-		p, e := Selected(c)
+	publish := &cobra.Command{Use: "publish", Short: "Seal, persist artifacts, and append to CLL", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
+		p, e := selectedWritable(c)
 		if e != nil {
 			return e
-		}
-		if p.ReadOnly {
-			return ErrReadOnlyCLL
 		}
 		counterparty, _ := c.Flags().GetString("counterparty")
 		if c.Flags().Changed("counterparty") {
@@ -694,28 +682,22 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 		if e != nil {
 			return e
 		}
-		private, e := PrivateKey(p.Signing)
+		private, e := publisherKey(p)
 		if e != nil {
 			return e
 		}
-		if e = RequirePublisherKey(p, private); e != nil {
-			return e
-		}
-		t, e := OpenTarget(c.Context(), p, UsePublication)
-		if e != nil {
-			return e
-		}
-		defer func() { err = errors.Join(err, t.Close()) }()
-		if s, ok := t.Owned.(*storeLog); ok {
-			s.counterparty = counterparty
-		}
-		result, e := t.Publish(c.Context(), r, private)
-		if result.CapsuleID != "" {
-			if outErr := Output(c, result); outErr != nil {
-				return outErr
+		return withTarget(c.Context(), p, UsePublication, func(t *Target) error {
+			if s, ok := t.Owned.(*storeLog); ok {
+				s.counterparty = counterparty
 			}
-		}
-		return e
+			result, e := t.Publish(c.Context(), r, private)
+			if result.CapsuleID != "" {
+				if outErr := Output(c, result); outErr != nil {
+					return outErr
+				}
+			}
+			return e
+		})
 	}}
 	publish.Long = publishLong
 	publish.Flags().String("request", "", "capsule-seal-request/v1 JSON file")
@@ -726,7 +708,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 	root.AddCommand(newImportCommand())
 	logs := &cobra.Command{Use: "cll", Short: "Append to, list and verify the profile's checkpointed log"}
 	root.AddCommand(logs)
-	list := &cobra.Command{Use: "list", Short: "List CLL entries in sequence order", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) (err error) {
+	list := &cobra.Command{Use: "list", Short: "List CLL entries in sequence order", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		p, e := Selected(c)
 		if e != nil {
 			return e
@@ -759,50 +741,43 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 		if done, e := delegateLog(c, p, nil); done {
 			return e
 		}
-		use := UseCLLRead
-		if p.Type == LedgerProfileType {
-			use = UseRead
-		}
-		t, e := OpenTarget(c.Context(), p, use)
-		if e != nil {
-			return e
-		}
-		defer func() { err = errors.Join(err, t.Close()) }()
-		if p.HasPluginLog() {
-			all, _ := c.Flags().GetBool("all")
-			items, next, e := backendFor(p).List(c.Context(), p, after, through, limit, all)
+		return withTarget(c.Context(), p, readTargetUse(p, UseCLLRead), func(t *Target) error {
+			if p.HasPluginLog() {
+				all, _ := c.Flags().GetBool("all")
+				items, next, e := backendFor(p).List(c.Context(), p, after, through, limit, all)
+				if e != nil {
+					return e
+				}
+				return Output(c, map[string]any{"entries": items, "next_after": next, "log_id": p.LogID})
+			}
+			entries, e := t.Log.ScanEntries(c.Context(), after, limit)
 			if e != nil {
 				return e
 			}
-			return Output(c, map[string]any{"entries": items, "next_after": next, "log_id": p.LogID})
-		}
-		entries, e := t.Log.ScanEntries(c.Context(), after, limit)
-		if e != nil {
-			return e
-		}
-		items := make([]map[string]any, 0, len(entries))
-		next := after
-		for _, entry := range entries {
-			if through != 0 && entry.Seq > through {
-				break
-			}
-			// A ledger entry whose record is missing is an error, not a row.
-			if p.Type == LedgerProfileType {
-				if _, e := ledgerRecord(c.Context(), t, hex.EncodeToString(entry.Value)); e != nil && !errors.Is(e, artifact.ErrUntrustedSigner) && !errors.Is(e, artifact.ErrKeyUnresolvable) {
-					return e
+			items := make([]map[string]any, 0, len(entries))
+			next := after
+			for _, entry := range entries {
+				if through != 0 && entry.Seq > through {
+					break
 				}
+				// A ledger entry whose record is missing is an error, not a row.
+				if p.Type == LedgerProfileType {
+					if _, e := ledgerRecord(c.Context(), t, hex.EncodeToString(entry.Value)); e != nil && !errors.Is(e, artifact.ErrUntrustedSigner) && !errors.Is(e, artifact.ErrKeyUnresolvable) {
+						return e
+					}
+				}
+				items = append(items, map[string]any{"sequence": entry.Seq, "capsule_id": hex.EncodeToString(entry.Value), "appended_at": entry.AppendedAt})
+				next = entry.Seq
 			}
-			items = append(items, map[string]any{"sequence": entry.Seq, "capsule_id": hex.EncodeToString(entry.Value), "appended_at": entry.AppendedAt})
-			next = entry.Seq
-		}
-		note := storedTimeNote
-		// A ledger also keeps unsigned records, which have no signed time.
-		if p.Type == LedgerProfileType {
-			note += " Records in this log may be unsigned; `get` shows the signed time of a record that has one."
-		} else {
-			note += " `get` shows the signed time."
-		}
-		return Output(c, map[string]any{"entries": items, "next_after": next, "log_id": p.LogID, "appended_at_note": note})
+			note := storedTimeNote
+			// A ledger also keeps unsigned records, which have no signed time.
+			if p.Type == LedgerProfileType {
+				note += " Records in this log may be unsigned; `get` shows the signed time of a record that has one."
+			} else {
+				note += " `get` shows the signed time."
+			}
+			return Output(c, map[string]any{"entries": items, "next_after": next, "log_id": p.LogID, "appended_at_note": note})
+		})
 	}}
 	list.Flags().Uint64("after", 0, "Exclusive sequence lower bound")
 	list.Flags().Uint64("through", 0, "Inclusive sequence upper bound (0 unbounded)")
@@ -810,7 +785,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 	list.Flags().Bool("all", false, "Plugin-kept logs: also list the log's internal records")
 	list.Flags().String("log-id", "", "Read this log of the profile's store instead of its log_id (a deal's log is deal/<deal id>)")
 	logs.AddCommand(list)
-	appendCmd := &cobra.Command{Use: "append", Short: "Append a Capsule ID to the CLL as a new entry", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) (err error) {
+	appendCmd := &cobra.Command{Use: "append", Short: "Append a Capsule ID to the CLL as a new entry", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		p, e := Selected(c)
 		if e != nil {
 			return e
@@ -840,32 +815,29 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 		if p.Namespace != "" {
 			use = UsePublication
 		}
-		t, e := OpenTarget(c.Context(), p, use)
-		if e != nil {
-			return e
-		}
-		defer func() { err = errors.Join(err, t.Close()) }()
-		if t.Artifacts != nil {
-			if e = t.Artifacts.Put(c.Context(), r); e != nil {
-				return e
+		return withTarget(c.Context(), p, use, func(t *Target) error {
+			if t.Artifacts != nil {
+				if e = t.Artifacts.Put(c.Context(), r); e != nil {
+					return e
+				}
 			}
-		}
-		if t.Owned != nil {
-			seq, warning, e := t.Owned.Append(c.Context(), r)
+			if t.Owned != nil {
+				seq, warning, e := t.Owned.Append(c.Context(), r)
+				if e != nil {
+					return e
+				}
+				result := map[string]any{"capsule_id": r.CapsuleID, "sequence": seq, "log_id": p.LogID}
+				if warning != "" {
+					result["warning"] = warning
+				}
+				return Output(c, result)
+			}
+			entry, e := appendRecord(c.Context(), t.Log, r.CapsuleID)
 			if e != nil {
 				return e
 			}
-			result := map[string]any{"capsule_id": r.CapsuleID, "sequence": seq, "log_id": p.LogID}
-			if warning != "" {
-				result["warning"] = warning
-			}
-			return Output(c, result)
-		}
-		entry, e := appendRecord(c.Context(), t.Log, r.CapsuleID)
-		if e != nil {
-			return e
-		}
-		return Output(c, map[string]any{"capsule_id": r.CapsuleID, "sequence": entry.Seq, "log_id": p.LogID})
+			return Output(c, map[string]any{"capsule_id": r.CapsuleID, "sequence": entry.Seq, "log_id": p.LogID})
+		})
 	}}
 	appendCmd.Flags().String("capsule", "", "Verified artifact.Record file; persisted first only when artifact storage is configured")
 	logs.AddCommand(appendCmd)
@@ -1025,4 +997,29 @@ func verifyCommand(pageSize int, boundTaken func()) *cobra.Command {
 	verify.Flags().String("anchor-witness-policy", "", "With --history and --receipt, on the same files as --receipt: the witness policy you accept, JSON {\"witnesses\":[{\"name\",\"keys\":[hex DER SubjectPublicKeyInfo]}]}; without it no receipt can pass")
 	verify.AddCommand(verifyUCPCheckoutCommand())
 	return NarrateByOutcome(verify, verifyNarration)
+}
+
+// withTarget opens p for use, runs fn, and joins t.Close() into its error.
+func withTarget(ctx context.Context, p Profile, use TargetUse, fn func(*Target) error) (err error) {
+	t, err := OpenTarget(ctx, p, use)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, t.Close()) }()
+	return fn(t)
+}
+
+func selectedWritable(c *cobra.Command) (Profile, error) {
+	p, err := Selected(c)
+	if err == nil && p.ReadOnly {
+		return Profile{}, ErrReadOnlyCLL
+	}
+	return p, err
+}
+
+func readTargetUse(p Profile, normal TargetUse) TargetUse {
+	if p.Type == LedgerProfileType {
+		return UseRead
+	}
+	return normal
 }
