@@ -79,6 +79,10 @@ signers
 
 JSON output does not change.
 
+### Fixed (`capsule-evidence-store`, Python): receipt times less than a microsecond apart order as Go orders them
+
+- The `received_at` of a held record or a held stamp proof and the `noted_at` of evidence were cut to the microsecond, so two times the store holds in order could compare equal, and a caller that picks the first record could pick another one than in Go. They are still `datetime` values and print as before. One with nanoseconds now compares by all nine stored digits, also after `astimezone`; it is later than a plain `datetime` of the same microsecond, and not equal to it. Arithmetic and `replace` give a time without the nanoseconds. Such a value is a subclass of `datetime`: code that asks for the exact type (`type(t) is datetime`) needs `isinstance`. A store written by Python alone has no such times. (#1630)
+
 ### Changed (share-one-action): the recorded line can name the operator
 
 - The recorded line takes an optional `operator=`, the organisation accountable for the app; the setup text says the name goes into the record and to whoever receives it. Nothing is derived when it is left out, and `python -m one_action check` then says `operator: not given` ([#1564](https://github.com/action-state-group/capsule-evidence/issues/1564)).
