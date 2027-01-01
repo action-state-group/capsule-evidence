@@ -1,8 +1,10 @@
 """A record proof with a SCRAPI receipt verifies as it did before the receipt
-carried its own positions, on a file and a SQL ledger. With the witness's key
-pinned it does not verify, before that change and after it: the proof verifier
-takes ``entry_hash`` as the receipt's leaf, and a SCRAPI leaf is the signed
-statement's hash."""
+carried its own positions, on a file and a SQL ledger.
+
+Known fault, action-state-group/checkpointed-local-log#537: with the witness's
+key pinned it does not verify. cll's check takes ``entry_hash`` as the receipt's
+leaf, and a SCRAPI leaf is the signed statement's hash. The assertion below
+records today's result; the fix for #537 turns it into a pass."""
 
 from dataclasses import replace
 from types import SimpleNamespace
