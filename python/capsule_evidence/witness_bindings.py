@@ -342,6 +342,20 @@ def register_scrapi(
     )
 
 
+def _path_length(size: int, index: int) -> int:
+    """The RFC 9162 inclusion path length of leaf ``index`` in ``size`` leaves."""
+    length = 0
+    while size > 1:
+        split = 1 << ((size - 1).bit_length() - 1)
+        if index < split:
+            size = split
+        else:
+            index -= split
+            size -= split
+        length += 1
+    return length
+
+
 def _scrapi_position(receipt: bytes) -> tuple[int, int]:
     """``(leaf_index, tree_size)`` of a COSE Receipt's first RFC 9162 inclusion
     proof. The signature is not checked here: ``verify_scrapi_receipt`` does."""
@@ -352,6 +366,8 @@ def _scrapi_position(receipt: bytes) -> tuple[int, int]:
         tree_size, leaf_index, path = proof
         if not isinstance(path, (list, tuple)) or not all(isinstance(h, bytes) and len(h) == 32 for h in path):
             raise ValueError("inclusion path is not a list of hashes")
+        if len(path) != _path_length(tree_size, leaf_index):
+            raise ValueError("inclusion path does not fit its tree")
         if type(tree_size) is not int or type(leaf_index) is not int or not 0 <= leaf_index < tree_size:
             raise ValueError("position out of range")
     except Exception as exc:  # any malformed shape: cbor2's errors share no narrower base

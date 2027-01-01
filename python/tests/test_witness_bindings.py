@@ -721,7 +721,7 @@ def test_a_scrapi_answer_without_a_readable_proof_is_refused(monkeypatch):
         wb.register_scrapi(b"statement", "scrapi+http://ts.example", entry_hash="ab" * 32)
 
 
-@pytest.mark.parametrize("path", [None, b"x" * 32, [b"short"], [1]])
+@pytest.mark.parametrize("path", [None, b"x" * 32, [b"short"], [1], [], [b"x" * 32] * 2])
 def test_a_scrapi_proof_with_an_unreadable_path_is_refused(monkeypatch, path):
     import cbor2
 
