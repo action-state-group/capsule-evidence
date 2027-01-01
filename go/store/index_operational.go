@@ -76,7 +76,11 @@ CREATE INDEX IF NOT EXISTS records_subject ON records (subject_ref);`
 func OpenSQLiteIndex(path string) (*SQLiteIndex, error) {
 	dsn := "file::memory:"
 	if path != "" {
-		dsn = "file:" + path
+		uri, err := sqliteFileURI(path)
+		if err != nil {
+			return nil, err
+		}
+		dsn = uri
 	}
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {

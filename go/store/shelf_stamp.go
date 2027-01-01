@@ -279,7 +279,11 @@ func (c *Cadence) backupLocked(ctx context.Context) error {
 
 // resetBackup makes the snapshot the version 1 file it was before step 2.
 func resetBackup(ctx context.Context, path string) error {
-	db, err := sql.Open("sqlite", "file:"+path)
+	uri, err := sqliteFileURI(path)
+	if err != nil {
+		return err
+	}
+	db, err := sql.Open("sqlite", uri)
 	if err != nil {
 		return err
 	}
