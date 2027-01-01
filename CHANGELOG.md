@@ -10,15 +10,6 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 `register_scrapi` wrote `leaf_index: 0` and `tree_size: 0` whatever the Receipt said. It now writes the positions of the Receipt's first inclusion proof, and refuses an answer that carries no readable RFC 9162 proof. Sending a ledger's backlog warns with the witness and the reason, and goes on to the later checkpoints (it stops after three such answers in a row). A record written before this keeps its zeros, which differ from its proof's.
 
-### Fixed (capsulectl): a SCRAPI receipt is checked against the statement as registered
-
-The check hashed the checkpoint statement as held, while the service registers it with its unprotected header emptied, so a valid receipt for a checkpoint carrying anything in that header was refused. ([#1194](https://github.com/action-state-group/capsule-evidence/issues/1194))
-
-### Added (rust): a `scrapi+http(s)://` witness entry registers checkpoints with a SCRAPI Transparency Service
-
-`capsule-emit` (Rust) now sends a checkpoint to a SCRAPI service (`POST /entries`) when a witness-list entry is `scrapi+https://host` or `scrapi+http://host`, the same selector the Python package takes; every other entry still goes to a `/checkpoints` witness unchanged. The receipt binds to its checkpoint by SHA-256 of the checkpoint's COSE statement (the leaf a SCRAPI service registers), not by the digest a `/checkpoints` receipt carries, so a SCRAPI receipt is kept in `witness-backfill.jsonl` and read back after a restart; `effective_witnesses_with_cose` is the form that takes the COSE. A store-backed log keys a SCRAPI entry's witness rows `scrapi:https://host`, because `+` is not a CLL identifier character. The Rust crate (0.0.16) requires `checkpointed-local-log` 0.6.2, which carries the `ScrapiClient` it uses. Tested against a local SCRAPI stub only; no real service is contacted.
-([#513](https://github.com/action-state-group/capsule-emit/issues/513))
-
 ### Changed (Python): the caller says whether an action can be undone
 
 - **Break:** `seal()` refuses an `effect` without `irreversibility_class`: only the caller knows whether its action can be undone. Give `two_way`, `one_way_recoverable`, `one_way_consequential` or `one_way_terminal`, or `None` if you do not know. With `None` the record does not state a class. Records already written verify as before.
