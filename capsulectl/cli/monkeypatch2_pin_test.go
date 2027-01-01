@@ -161,7 +161,7 @@ func TestMonkeypatch2PinMailboxAndCommitmentPublish(t *testing.T) {
 		wantDupMsg := "this request event was already answered: a responder answers each request event once and does not answer a redelivery (--again to publish another reply)"
 		assert.Equal(t, "capsulectl: "+wantDupMsg+"\n", dupErr)
 		wantDupOut := fmt.Sprintf(
-			`{"available_actions":[],"error":%q,"error_class":"invalid_input","hold":true,"reason":"Something in the request was not right.","requirement":"input","retryable":false,"say":"That step didn't finish. I'll check what happened before I try it again.\nSomething in the request was not right.","spec_version":"capsule-cli-result/v1","voice":"error"}`+"\n",
+			`{"available_actions":[],"error":%q,"error_class":"invalid_input","hold":true,"reason":"Something in the request was not right.","requirement":"input","retryable":false,"say":"I couldn't do that the way it was asked. I'll check whether any part of it was done before I try again.\nSomething in the request was not right.","spec_version":"capsule-cli-result/v1","voice":"error"}`+"\n",
 			wantDupMsg,
 		)
 		assert.Equal(t, wantDupOut, dupOut)
@@ -255,7 +255,7 @@ func TestMonkeypatch2PinMailboxAndCommitmentPublish(t *testing.T) {
 		wantRefMsg := "--to submits the commitment to the carriers it names, and only the seller's yes lets it: add --yes once the seller has agreed, or leave --to out for a draft"
 		assert.Equal(t, "capsulectl: "+wantRefMsg+"\n", refErr)
 		wantRefOut := fmt.Sprintf(
-			`{"available_actions":[],"error":%q,"error_class":"invalid_input","hold":true,"reason":"Something in the request was not right.","requirement":"input","retryable":false,"say":"That step didn't finish. I'll check what happened before I try it again.\nSomething in the request was not right.","spec_version":"capsule-cli-result/v1","voice":"error"}`+"\n",
+			`{"available_actions":[],"error":%q,"error_class":"invalid_input","hold":true,"reason":"Something in the request was not right.","requirement":"input","retryable":false,"say":"I couldn't do that the way it was asked. I'll check whether any part of it was done before I try again.\nSomething in the request was not right.","spec_version":"capsule-cli-result/v1","voice":"error"}`+"\n",
 			wantRefMsg,
 		)
 		assert.Equal(t, wantRefOut, refOut)
@@ -339,7 +339,7 @@ func TestMonkeypatch2PinPluginInstallAndSwap(t *testing.T) {
 		wantMsg := "--release needs a release tag such as actionstate/v0.44.0"
 		assert.Equal(t, "capsulectl: "+wantMsg+"\n", stderr)
 		wantOut := fmt.Sprintf(
-			`{"available_actions":[],"error":%q,"error_class":"invalid_input","hold":true,"reason":"Something in the request was not right.","requirement":"input","retryable":false,"say":"That step didn't finish. I'll check what happened before I try it again.\nSomething in the request was not right.","spec_version":"capsule-cli-result/v1","voice":"error"}`+"\n",
+			`{"available_actions":[],"error":%q,"error_class":"invalid_input","hold":true,"reason":"Something in the request was not right.","requirement":"input","retryable":false,"say":"I couldn't do that the way it was asked. I'll check whether any part of it was done before I try again.\nSomething in the request was not right.","spec_version":"capsule-cli-result/v1","voice":"error"}`+"\n",
 			wantMsg,
 		)
 		assert.Equal(t, wantOut, stdout)

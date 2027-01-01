@@ -427,7 +427,8 @@ const NarrationExempt = "narration-exempt"
 // ErrorPhase tells, for a failed command, whether the user's step had
 // happened yet: "before" (nothing was done), "after" (it happened outside,
 // and the record may be incomplete) or "other". A plugin sets it for its
-// own commands.
+// own commands. On "before" a refused request says that nothing was recorded,
+// changed or sent, so a command that may have done any of it says "other".
 var ErrorPhase = func(*cobra.Command) string { return "other" }
 
 // Exit ends a main: the error line on stderr as before, and, when the
@@ -520,7 +521,12 @@ func errorObject(cmd *cobra.Command, err error) *errorResult {
 	}
 	phase := "other"
 	build := func(w Wording) Narration {
-		return Narration{Voice: VoiceError, Hold: true, Say: cmp.Or(refusalSay(w, errorCause(err)), Lines(w.Line("say.error."+phase, nil), causeLine(w, errorCause(err))))}
+		cause := errorCause(err)
+		say := refusalSay(w, cause)
+		if cause == "input" {
+			say = requestSay(w, phase, err)
+		}
+		return Narration{Voice: VoiceError, Hold: true, Say: cmp.Or(say, Lines(w.Line("say.error."+phase, nil), causeLine(w, cause)))}
 	}
 	n := speakWith(Profile{}, false, build)
 	if cmd != nil {

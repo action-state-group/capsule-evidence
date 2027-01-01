@@ -357,7 +357,7 @@ func finishHTTP(c *cobra.Command, rep *httpAskReport) error {
 // reply is never written over a request, an earlier reply or any other file.
 func outputIsNew(path string) error {
 	if _, err := os.Lstat(path); err == nil {
-		return InputError(path + " exists: --output is a new file, the reply is never written over another")
+		return beforeWork(existingFile(path, InputError(path+" exists: --output is a new file, the reply is never written over another")))
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return InputError("--output cannot be used: " + err.Error())
 	}
