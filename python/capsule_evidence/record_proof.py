@@ -111,7 +111,7 @@ def _without_old_scrapi_records(entries: list[dict]) -> list[dict]:
     from cll.checkpoint import CheckpointRecord, WitnessRecord
 
     from .ledger import CHECKPOINT_STAMP_KIND
-    from .witness_bindings import BINDING_SCRAPI, binding_of, _is_old_scrapi_record
+    from .witness_bindings import BINDING_SCRAPI, _is_old_scrapi_record, binding_of
 
     kept = []
     for entry in entries:
