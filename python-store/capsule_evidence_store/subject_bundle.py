@@ -349,11 +349,13 @@ def read_bundle(data: bytes) -> VerifiedBundle:
         out.log_id = log_id if isinstance(log_id, str) else ""
         out.interval_first = _uint(certificate.get("first_seq")) or 0
         out.interval_last = _uint(certificate.get("last_seq")) or 0
-        stated = "log_id" in checkpoint
-        if stated:
+        if "log_id" in checkpoint:
             out.anchor_log_id = checkpoint["log_id"] if isinstance(checkpoint["log_id"], str) else ""
             if not out.anchor_log_id:
                 raise InvalidError("checkpoint log_id is not a non-empty string")
+            # Compared whether or not the checkpoint is authenticated below.
+            if out.anchor_log_id != out.log_id:
+                raise InvalidError("checkpoint statement does not name the verified interval")
         root, cose = checkpoint.get("root"), checkpoint.get("cose")
         out.anchor_root = root if isinstance(root, str) else ""
         out.anchor_mmr_size = _uint(checkpoint.get("mmr_size")) or 0
@@ -366,8 +368,7 @@ def read_bundle(data: bytes) -> VerifiedBundle:
             except (ValueError, binascii.Error) as exc:
                 raise InvalidError(f"checkpoint statement: {exc}") from None
             cp = read_checkpoint(statement)
-            if cp.root != out.anchor_root or cp.tree_size != out.anchor_mmr_size or cp.log_id != out.log_id or \
-                    (stated and out.anchor_log_id != cp.log_id):
+            if cp.root != out.anchor_root or cp.tree_size != out.anchor_mmr_size or cp.log_id != out.log_id:
                 raise InvalidError("checkpoint statement does not name the verified interval")
             out.anchor_key_id, out.anchor_statement = cp.key_id, statement
         if "witnesses" in checkpoint and not isinstance(checkpoint["witnesses"], list):

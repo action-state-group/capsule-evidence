@@ -1037,11 +1037,14 @@ func verifyBundle(data []byte, publicKeys [][]byte) (VerifiedBundle, error) {
 		// A checkpoint that states a log id states it as a non-empty
 		// string; anything else there (a number, null, "") is refused rather
 		// than read as stating none.
-		logIDStated := checkpointMember.has("log_id")
-		if logIDStated {
+		if checkpointMember.has("log_id") {
 			var ok bool
 			if out.Anchor.LogID, ok = checkpointMember.get("log_id").str(); !ok || out.Anchor.LogID == "" {
 				return out, fmt.Errorf("%w: checkpoint log_id is not a non-empty string", ErrInvalid)
+			}
+			// Compared whether or not the checkpoint is authenticated below.
+			if out.Anchor.LogID != out.LogID {
+				return out, fmt.Errorf("%w: checkpoint statement does not name the verified interval", ErrInvalid)
 			}
 		}
 		out.Anchor.Root, _ = checkpointMember.get("root").str()
@@ -1057,7 +1060,7 @@ func verifyBundle(data []byte, publicKeys [][]byte) (VerifiedBundle, error) {
 			if err != nil {
 				return out, err
 			}
-			if cp.Root != out.Anchor.Root || cp.TreeSize != out.Anchor.MMRSize || cp.LogID != out.LogID || logIDStated && out.Anchor.LogID != cp.LogID {
+			if cp.Root != out.Anchor.Root || cp.TreeSize != out.Anchor.MMRSize || cp.LogID != out.LogID {
 				return out, fmt.Errorf("%w: checkpoint statement does not name the verified interval", ErrInvalid)
 			}
 			out.AnchorKeyID = cp.KeyID
