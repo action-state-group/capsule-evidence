@@ -251,17 +251,6 @@ func isMLDSA(record checkpoint.Record) bool {
 	return record.Alg == checkpoint.AlgMLDSA65 || record.Alg == checkpoint.AlgMLDSA87
 }
 
-// MLDSACheckpointLog is the log of value's own checkpoint when that is signed
-// with ML-DSA.
-func MLDSACheckpointLog(value map[string]interface{}) (string, bool) {
-	stated, _ := value["checkpoint"].(map[string]interface{})
-	own := statedCheckpoints(map[string]interface{}{"cose": stated["cose"]})
-	if len(own) != 1 || !isMLDSA(own[0]) {
-		return "", false
-	}
-	return own[0].LogID, true
-}
-
 // statedCheckpoints are the checkpoints stated anywhere in value, as the
 // base64url "cose" members that parse as one.
 func statedCheckpoints(value any) (records []checkpoint.Record) {
@@ -627,12 +616,33 @@ func readerClaims(name string, claims []aacbundle.ClaimResult, into *[]aacbundle
 	return reported
 }
 
-// Covers reports whether key is the signer of the checkpoint value states.
-func Covers(value map[string]interface{}, logID string, key cosekey.Key) bool {
-	signer, err := checkpointSigner(logID, key)
-	if err != nil {
-		return false
+// Uncovered is an ML-DSA checkpoint a value states that no named key checks.
+type Uncovered struct {
+	LogID  string
+	record checkpoint.Record
+}
+
+// Signs reports whether key signed the checkpoint.
+func (u Uncovered) Signs(key cosekey.Key) bool {
+	signer, err := checkpointSigner(u.LogID, key)
+	return err == nil && u.record.VerifySignatureWith(signer) == nil
+}
+
+// UncoveredCheckpoints are the logs, once each, of the ML-DSA checkpoints
+// value states (its composed members' and parent log's included) that no key
+// in LogKeys, named for that log, signed.
+func (e *AssessEnv) UncoveredCheckpoints(value map[string]interface{}) []Uncovered {
+	var uncovered []Uncovered
+	seen := map[string]bool{}
+	for _, record := range statedCheckpoints(value) {
+		found := Uncovered{LogID: record.LogID, record: record}
+		covered := slices.ContainsFunc(e.LogKeys, func(named LogKey) bool {
+			return named.LogID == record.LogID && found.Signs(named.Key)
+		})
+		if isMLDSA(record) && !covered && !seen[record.LogID] {
+			seen[record.LogID] = true
+			uncovered = append(uncovered, found)
+		}
 	}
-	claim, _, _ := aacbundle.VerifyCheckpointWithKeys(value, []checkpoint.TrustedSigner{signer})
-	return claim.Status == "pass"
+	return uncovered
 }

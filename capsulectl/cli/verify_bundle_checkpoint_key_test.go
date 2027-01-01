@@ -12,8 +12,10 @@ import (
 	"testing"
 
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/fxamacker/cbor/v2"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -52,7 +54,7 @@ func TestAnMLDSACheckpointIsCheckedByAKeyNamedForItsLog(t *testing.T) {
 	report, message, err := verifyBundleWith(t, pythonBundle, "--trusted-cose-key", key)
 	require.ErrorIs(t, err, ErrPartial)
 	assert.Equal(t, "withheld", claimStatus(report, "checkpoint"))
-	assert.Contains(t, message, "the checkpoint of log "+logID+" is signed with ML-DSA and no key named for that log checks it")
+	assert.Contains(t, message, "no key named for log "+logID+" checks its ML-DSA checkpoint")
 
 	// The printed command, run as printed.
 	_, command, found := strings.Cut(message, "and name it: capsulectl ")
@@ -174,4 +176,35 @@ func TestAnMLDSA87LogUnderItsOwnKey(t *testing.T) {
 	report, _, err := verifyBundleWith(t, writeBundle(t, value), "--trusted-cose-key", c.Keys[0], "--trusted-log-key", named)
 	require.Error(t, err)
 	assert.Equal(t, "INVALID", report["verdict"])
+}
+
+// A composed member's own log is named in the finding of an Ed25519 bundle,
+// a key the profile trusts for records fills the command, and the command
+// keeps a log key already given.
+func TestTheLogKeyHintCoversMembersAndKeepsGivenKeys(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	raw, err := os.ReadFile(pythonBundle)
+	require.NoError(t, err)
+	member, err := DecodeBundleJSON(raw)
+	require.NoError(t, err)
+	path := writeBundle(t, composedAround(t, []interface{}{}, member))
+	key, logID := pythonSignerKey(t), pythonLogID(t)
+	saveKeyProfile(t, key)
+	other := "elsewhere=" + mldsaVector(t, vector65).Keys[1]
+
+	_, message, err := verifyBundleWith(t, path, "--profile", "test", "--trusted-log-key", other)
+	require.ErrorIs(t, err, ErrPartial)
+	assert.Contains(t, message, "--trusted-log-key '"+other+"'")
+	assert.Contains(t, message, "--trusted-log-key '"+logID+"="+key+"'")
+}
+
+// A log id from the file that a terminal would not show as it is gets quoted,
+// with no command to paste.
+func TestTheLogKeyHintQuotesAnUnsafeLogID(t *testing.T) {
+	c := &cobra.Command{Use: "verify"}
+	c.Flags().StringArray(trustedLogKeyFlag, nil, "")
+	hint := logKeyHint(c, "bundle.json", []bundlecore.Uncovered{{LogID: "a\x1b[2Kb"}}, Profile{})
+	assert.Contains(t, hint, `"a\x1b[2Kb"`)
+	assert.NotContains(t, hint, "\x1b")
+	assert.NotContains(t, hint, "name it:")
 }
