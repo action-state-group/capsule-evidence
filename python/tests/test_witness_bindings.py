@@ -730,3 +730,14 @@ def test_a_scrapi_proof_with_an_unreadable_path_is_refused(monkeypatch, path):
     monkeypatch.setattr(wb, "_http", lambda *_a: (201, {}, receipt))
     with pytest.raises(wb.WitnessBindingError, match="inclusion proof"):
         wb.register_scrapi(b"statement", "scrapi+http://ts.example", entry_hash="ab" * 32)
+
+
+@pytest.mark.parametrize("size", [(1 << 62) + 1, 1 << 4000])
+def test_a_scrapi_proof_of_an_impossible_tree_is_refused(monkeypatch, size):
+    import cbor2
+
+    proof = cbor2.dumps([size, 0, []])
+    receipt = cbor2.dumps(cbor2.CBORTag(18, [b"", {396: {-1: [proof]}}, None, b"sig"]))
+    monkeypatch.setattr(wb, "_http", lambda *_a: (201, {}, receipt))
+    with pytest.raises(wb.WitnessBindingError, match="position out of range"):
+        wb.register_scrapi(b"statement", "scrapi+http://ts.example", entry_hash="ab" * 32)

@@ -368,7 +368,7 @@ def _scrapi_position(receipt: bytes) -> tuple[int, int]:
             raise ValueError("inclusion path is not a list of hashes")
         if len(path) != _path_length(tree_size, leaf_index):
             raise ValueError("inclusion path does not fit its tree")
-        if type(tree_size) is not int or type(leaf_index) is not int or not 0 <= leaf_index < tree_size:
+        if type(tree_size) is not int or type(leaf_index) is not int or not 0 <= leaf_index < tree_size <= 1 << 62:
             raise ValueError("position out of range")
     except Exception as exc:  # any malformed shape: cbor2's errors share no narrower base
         raise WitnessBindingError(f"SCRAPI receipt carries no readable inclusion proof: {exc}") from exc
