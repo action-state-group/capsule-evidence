@@ -2993,6 +2993,9 @@ requires `checkpointed-local-log>=0.6,<0.7`.
 first sent readers to the capsule-viewer repository, which is now archived;
 what it installs does not read a current ledger correctly
 ([#1679](https://github.com/action-state-group/capsule-evidence/issues/1679)).
+With the current package, `capsule-evidence ledger view LEDGER` shows the
+records as a table, and
+`capsule-evidence verify --bundle FILE --public-key-file KEY` checks a bundle.
 
 There are no forwarding wrappers here. `capsule-emit ledger view` (the terminal
 table, `viewer.render_table`), `verify --bundle` and `check_evidence_file` stay

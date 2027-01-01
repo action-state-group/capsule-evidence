@@ -4,9 +4,9 @@
 Ports the display semantics from the hermes demo's viewer_transform.py
 as pure capsule-dict functions.  Works directly on JSONL ledger records.
 
-The terminal table ``capsule-evidence ledger view`` draws. The HTML page
-(``render_html`` and ``ledger view --html``) moved to capsule-viewer, as
-``python -m capsule_viewer.ledger``.
+The terminal table ``capsule-evidence ledger view`` draws. This package has no
+HTML page; ``capsule-evidence verify --bundle FILE --public-key-file KEY``
+checks a bundle.
 
 Public API
 ----------
