@@ -60,7 +60,13 @@ Neither record carries the JSON-RPC `id`. The hook records the host's own call i
 
 **The hook record carries no `subject_digest`.** In the worked example both capsules carry `model_attestation.compute_attestation.subject_digest`, the SHA-256 of the JCS of `{action_type, tool, arguments, requested_at}` (the value is in that file and its vectors; this run does not compute it). That digest covers the caller's `requested_at`, and the tool side of an MCP call does not receive that time: if each side filled in its own time, the two digests would differ. So `subject_digest` is to be written only when the caller's `requested_at` reached the other side, and here it does not. The record that `capsulectl hook` writes has none; the run prints `hook record carries subject_digest: no`.
 
-The join that works today is the tool name plus the arguments digest. That digest covers the arguments alone, so two calls of the same tool with the same arguments share it.
+The join that works today is the tool name plus the arguments digest. That digest covers the arguments alone, so two calls of the same tool with the same arguments share it. **A caller has no sure way to match its own call to the record.**
+
+Here the tool host records the message as it arrived. A tool host that records the arguments after its server filled in, converted or dropped some has another digest. The Python MCP adapter does ([docs/adapters/mcp.md](../../docs/adapters/mcp.md)).
+
+**What a host would have to hand over.** `subject_digest` needs the action type and a `requested_at` that the tool side also received with the call. `tools/call` has no member for that time, and no draft says how to carry it. `capsulectl hook` reads neither value from a host's message today, so a host that sends them still gets a record without the digest: the hook would have to change too.
+
+**A host may rename the tool.** This run hands the hook the name from the `tools/call`. goose puts the name of the extension in front: in the [recorded goose run](../goose-hooks-capsule/TRANSCRIPT.md), the tool `cancel` of the MCP server `orders` is `orders__cancel` in the hook record. The tool side knows only `cancel`, so comparing the two names as this run does would fail. Whoever joins such a record has to know the host's naming and compare the name that was sent. The arguments digest does not depend on the name.
 
 ## What this does not show
 
