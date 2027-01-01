@@ -443,6 +443,9 @@ def _rewrite_scrapi_record(record: Any, checkpoint_cose: bytes) -> Any:
 
 #: How many unreadable answers in a row end one drain of a witness.
 _MAX_UNREADABLE_IN_A_ROW = 3
+_UNREADABLE_RULE = (
+    f"later checkpoints are still sent; this pass stops after {_MAX_UNREADABLE_IN_A_ROW} unreadable answers in a row"
+)
 
 
 class _UnreadableScrapiProof(WitnessBindingError):

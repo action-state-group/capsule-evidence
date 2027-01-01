@@ -173,7 +173,7 @@ def _deliver(
                     deadline=deadline,
                 )
             except _bindings._UnreadableScrapiProof as exc:
-                _warn(url, state, str(exc))
+                _warn(url, state, f"{exc} ({_bindings._UNREADABLE_RULE})")
                 unreadable += 1
                 if unreadable < _bindings._MAX_UNREADABLE_IN_A_ROW:
                     continue

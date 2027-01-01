@@ -323,7 +323,7 @@ def test_a_run_of_unreadable_answers_ends_a_drain(monkeypatch, answers, sent):
     monkeypatch.setattr(witness, "_backfill_entry", lambda *a: {})
     monkeypatch.setattr("capsule_evidence.sql_ledger_write.record_for", lambda e: e)
     ledger = SimpleNamespace(keys=(), append=lambda r: SimpleNamespace(inserted=1))
-    with pytest.warns(RuntimeWarning, match="no readable inclusion proof"):
+    with pytest.warns(RuntimeWarning, match="stops after 3 unreadable answers in a row"):
         sql_ledger_witness._deliver(ledger, "x", ["scrapi+http://w"], None, None)
     assert len(asked) == sent
 

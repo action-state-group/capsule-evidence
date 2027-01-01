@@ -1457,7 +1457,7 @@ def retry_pending_witness_stamps(
                 # still gets its turn, up to a run of bad answers.
                 warnings.warn(
                     f"capsule-evidence: witness {url} gave no usable receipt for checkpoint "
-                    f"mmr_size={state.checkpoint.mmr_size}: {exc}",
+                    f"mmr_size={state.checkpoint.mmr_size}: {exc} ({wb._UNREADABLE_RULE})",
                     RuntimeWarning,
                     stacklevel=1,
                 )
