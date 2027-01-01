@@ -36,6 +36,8 @@ from capsule_evidence.bilateral import (
     no_op_verifier,
     request_payload,
     seal_action,
+    seal_bilateral,
+    seal_ghost,
     seal_request,
     sig_digest,
 )
@@ -261,6 +263,37 @@ def test_seal_action_chains_to_requester(tmp_path):
     chain_b = records[1].get("chain", {})
     assert chain_b.get("parent_capsule_id") == req.capsule_id
     assert records[1]["model_attestation"]["compute_attestation"]["role"] == "responder"
+
+
+_SEALS = [
+    (seal_request, (), {}, ("action_digest", "role")),
+    (seal_action, ("c" * 64,), {"gate_checks": [{"name": "limit", "passed": True}]}, ("action_digest", "role", "gate_checks")),
+    (seal_bilateral, ("c" * 64,), {}, ("action_digest", "bilateral_state")),
+    (seal_ghost, ("c" * 64,), {}, ("action_digest", "role", "asymmetry")),
+]
+
+
+@pytest.mark.parametrize(
+    ("seal_fn", "prior", "options", "name"),
+    [(fn, prior, options, name) for fn, prior, options, names in _SEALS for name in names],
+)
+def test_extra_compute_cannot_replace_what_the_record_says(tmp_path, seal_fn, prior, options, name):
+    ledger = tmp_path / "hs.jsonl"
+    with pytest.raises(ValueError, match=f"{name} is written by the builder"):
+        seal_fn("org-a", "agent-a@v1", "book_slot", DIGEST, *prior, ledger=str(ledger), extra_compute={name: "x"}, **options)
+    assert not ledger.exists()
+
+
+@pytest.mark.parametrize(("seal_fn", "prior", "options", "names"), _SEALS)
+def test_extra_compute_adds_the_callers_own_members(tmp_path, seal_fn, prior, options, names):
+    result = seal_fn(
+        "org-a", "agent-a@v1", "book_slot", DIGEST, *prior,
+        ledger=str(tmp_path / "hs.jsonl"), extra_compute={"session": "s-1"}, **options,
+    )
+    compute = result.capsule["model_attestation"]["compute_attestation"]
+    assert compute["session"] == "s-1"
+    assert compute["action_digest"] == DIGEST
+    assert set(names) <= set(compute)
 
 
 # ---------------------------------------------------------------------------
