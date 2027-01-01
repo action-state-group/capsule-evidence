@@ -264,8 +264,8 @@ jobs:
         run: bash ../.github/scripts/python_extras_tests.sh "${{ matrix.entry }}" python
 
   report-failure:
-    # A red run on main or the nightly opens or comments on one ci-red issue
-    # (asg-agent-team-ethan#409). A dispatch or a cancelled run is not reported.
+    # A red run on main or the nightly opens or comments on one ci-red issue.
+    # A dispatch or a cancelled run is not reported.
     name: report a red main or nightly run
     if: failure() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'schedule')
     needs: [test, store, inspect-ai, extras]

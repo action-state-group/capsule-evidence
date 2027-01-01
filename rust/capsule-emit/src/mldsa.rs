@@ -2,7 +2,7 @@
 //! and ML-DSA-87, -50, RFC 9964), signed with aws-lc-rs.
 //!
 //! A new producer key is ML-DSA-65 ([`MlDsaSigningKey::generate`]), the
-//! default asg-agent-team-ethan#826 rule (a) sets and Go's
+//! project's default, which Go's
 //! `GenerateSigningIdentity` follows. A key is its 32-byte FIPS 204 seed
 //! ([`MlDsaSigningKey::seed`], [`MlDsaSigningKey::from_seed`]), the form Go's
 //! `mldsa.NewPrivateKey` and Python's `cryptography` read, so one key moves

@@ -196,8 +196,8 @@ jobs:
           python -m pytest -q -p no:cacheprovider tests/test_share_one_action.py
 
   report-failure:
-    # A red run on main or a nightly opens or comments on one ci-red issue
-    # (asg-agent-team-ethan#409). A cancelled run is not reported.
+    # A red run on main or a nightly opens or comments on one ci-red issue.
+    # A cancelled run is not reported.
     name: report a red main run
     if: failure() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'schedule')
     needs: [run, otel-quickstarts, otel-demo, share-one-action-release]

@@ -56,8 +56,8 @@ jobs:
           fi
 
   report-failure:
-    # A red nightly opens or comments on one ci-red issue
-    # (asg-agent-team-ethan#409). A dispatch or a cancelled run is not reported.
+    # A red nightly opens or comments on one ci-red issue.
+    # A dispatch or a cancelled run is not reported.
     name: report a red nightly run
     if: failure() && github.event_name == 'schedule'
     needs: [check]
