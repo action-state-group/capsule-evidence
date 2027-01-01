@@ -4,8 +4,10 @@ reader rejects the old form with its own reason and never counts it; a new
 record is written from the receipt and the statement; nothing is sent twice."""
 
 import hashlib
+import io
 import json
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 from _stub_receipt import TEST_TS_PUBLIC_KEY_PEM
@@ -23,7 +25,7 @@ from test_witness_bindings import (  # noqa: F401
 
 import capsule_evidence.witness as witness
 import capsule_evidence.witness_bindings as wb
-from capsule_evidence import record_proof, status
+from capsule_evidence import evidence_bundle, record_proof, status
 
 
 def _old(checkpoint, record):
@@ -94,6 +96,23 @@ def test_each_reader_rejects_an_old_record(old_ledger, monkeypatch, tmp_path, li
     # Status: not counted, and not waiting to be sent.
     report = status.compute_status(ledger, ts_url=url, offline=True, witness_directory=directory)
     assert report["checkpoints_awaiting_stamp"] == 1 and report["witness_backlog"] == {url: 0}
+    assert report["old_scrapi_records"] == 1
+    out = io.StringIO()
+    status.render_status(report, out=out)
+    assert wb.OLD_SCRAPI_ENTRY_HASH_REASON in out.getvalue()
+
+
+def test_a_mesh_ledger_export_carries_no_old_record(old_ledger):
+    ledger, url, _posts = old_ledger
+    state = witness.checkpoint_witness_states(ledger)[-1]
+    (record,) = state.receipts
+    new = wb.rewrite_scrapi_record(record, bytes.fromhex(state.checkpoint_cose_hex))
+    checkpoint = state.checkpoint
+    signed = {n: getattr(checkpoint, n) for n in ("log_id", "mmr_size", "root", "prev_size", "prev_root", "key_id", "timestamp")}
+    for stored, carried in ((record, 0), (new, 1)):
+        cp = replace(checkpoint, witnesses=[stored])
+        mesh = SimpleNamespace(_checkpoints=[(cp, None)])
+        assert len(evidence_bundle.MeshLedgerLog.checkpoint_witnesses(mesh, signed)) == carried
 
 
 @pytest.mark.parametrize("listed", [True, False])
