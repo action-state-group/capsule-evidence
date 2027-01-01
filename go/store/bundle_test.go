@@ -297,9 +297,9 @@ func TestBundleCheckpointStatesTheSignedLogID(t *testing.T) {
 	}
 }
 
-// A checkpoint whose stated log id differs from the one its statement signs
-// is refused; one that states none (a bundle from before it was stated) is
-// read as before.
+// A checkpoint whose stated log id is not the log's own is refused, signed or
+// not; one that states none (a bundle from before it was stated) is read as
+// before.
 func TestVerifyBundleHoldsTheCheckpointLogIDToTheSignedOne(t *testing.T) {
 	book, records := linkedBook(t)
 	bundle, err := book.Bundle(context.Background(), BundleRequest{Root: records[0].RecordID})
@@ -323,6 +323,18 @@ func TestVerifyBundleHoldsTheCheckpointLogIDToTheSignedOne(t *testing.T) {
 	}
 	if _, err := VerifyBundle(edit(func(cp map[string]any) { delete(cp, "log_id") })); err != nil {
 		t.Fatalf("a checkpoint that states no log_id: %v", err)
+	}
+	if _, err := VerifyBundle(edit(func(cp map[string]any) { delete(cp, "cose"); cp["log_id"] = "another-log" })); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("an unsigned checkpoint with another log_id: err = %v; want ErrInvalid", err)
+	}
+	for name, change := range map[string]func(cp map[string]any){
+		"the log's own log_id": func(cp map[string]any) { delete(cp, "cose") },
+		"no log_id":            func(cp map[string]any) { delete(cp, "cose"); delete(cp, "log_id") },
+	} {
+		verified, err := VerifyBundle(edit(change))
+		if err != nil || verified.AnchorAuthenticated {
+			t.Fatalf("an unsigned checkpoint with %s: authenticated = %v, err = %v", name, verified.AnchorAuthenticated, err)
+		}
 	}
 }
 

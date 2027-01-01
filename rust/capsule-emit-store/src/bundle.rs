@@ -579,11 +579,14 @@ fn verify_bundle_under(
         out.interval_first = node_uint(certificate.get("first_seq")).unwrap_or(0);
         out.interval_last = node_uint(certificate.get("last_seq")).unwrap_or(0);
         // A checkpoint that states a log id states it as a non-empty string.
-        let log_id_stated = checkpoint.contains_key("log_id");
-        if log_id_stated {
+        if checkpoint.contains_key("log_id") {
             match checkpoint.get("log_id").and_then(Value::as_str) {
                 Some(id) if !id.is_empty() => out.anchor.log_id = id.to_string(),
                 _ => return invalid("checkpoint log_id is not a non-empty string"),
+            }
+            // Compared whether or not the checkpoint is authenticated below.
+            if out.anchor.log_id != out.log_id {
+                return invalid("checkpoint statement does not name the verified interval");
             }
         }
         out.anchor.root = checkpoint
@@ -611,7 +614,6 @@ fn verify_bundle_under(
             if cp.root != out.anchor.root
                 || cp.tree_size != out.anchor.mmr_size
                 || cp.log_id != out.log_id
-                || (log_id_stated && out.anchor.log_id != cp.log_id)
             {
                 return invalid("checkpoint statement does not name the verified interval");
             }
@@ -1116,6 +1118,35 @@ mod tests {
         assert!(!values_over(br#"["a\",,,,,,,,,,b"]"#, 3));
         assert!(!values_over(b"[0,0,0]", 3));
         assert!(values_over(b"[0,0,0,0]", 3));
+    }
+
+    /// A checkpoint states the log's own log_id, signed or not; one that states
+    /// none is read as before.
+    #[test]
+    fn a_checkpoint_states_the_logs_own_log_id() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../go/store/testdata/derived-report/bundle.json"
+        );
+        let whole: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        for signed in [true, false] {
+            let mut bundle = whole.clone();
+            if !signed {
+                bundle["checkpoint"].as_object_mut().unwrap().remove("cose");
+            }
+            let read = |b: &Value| verify_bundle(b.to_string().as_bytes());
+            assert_eq!(read(&bundle).unwrap().anchor_authenticated, signed);
+            bundle["checkpoint"]["log_id"] = json!("another-log");
+            assert!(read(&bundle)
+                .unwrap_err()
+                .0
+                .contains("does not name the verified interval"));
+            bundle["checkpoint"]
+                .as_object_mut()
+                .unwrap()
+                .remove("log_id");
+            assert_eq!(read(&bundle).unwrap().anchor.log_id, "");
+        }
     }
 
     #[test]

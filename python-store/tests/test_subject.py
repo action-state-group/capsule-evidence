@@ -710,6 +710,20 @@ def test_a_record_verified_under_a_key_the_bundle_carries_is_named_in_findings()
     assert named == [f"record_signer_untrusted:{r.record_id}" for r in verified.records]
 
 
+@pytest.mark.parametrize("signed", [True, False])
+def test_a_checkpoint_states_the_logs_own_log_id(signed):
+    bundle = json.loads((VECTORS.parent / "derived-report" / "bundle.json").read_bytes())
+    checkpoint = bundle["checkpoint"]
+    if not signed:
+        del checkpoint["cose"]
+    assert read_bundle(json.dumps(bundle).encode()).anchor_authenticated is signed
+    checkpoint["log_id"] = "another-log"
+    with pytest.raises(eb.InvalidError, match="does not name the verified interval"):
+        read_bundle(json.dumps(bundle).encode())
+    del checkpoint["log_id"]
+    assert read_bundle(json.dumps(bundle).encode()).anchor_log_id == ""
+
+
 def test_a_failed_record_signature_is_refused():
     # An Ed25519 record carries its key, so the plain check judges it.
     bundle = json.loads((VECTORS.parent / "derived-report" / "bundle.json").read_bytes())
