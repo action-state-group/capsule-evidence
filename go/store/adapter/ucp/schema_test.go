@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package ucp_test
+package ucp
 
 import (
+	"errors"
+	"strings"
 	"testing"
 
+	"github.com/santhosh-tekuri/jsonschema/v6"
+
 	"github.com/action-state-group/capsule-evidence/go/store/adapter"
-	"github.com/action-state-group/capsule-evidence/go/store/adapter/ucp"
 )
 
 func TestSchemaFailureDetailDeterministic(t *testing.T) {
@@ -59,16 +62,16 @@ func TestSchemaFailureDetailDeterministic(t *testing.T) {
 			raw := []byte(tc.raw)
 			var first string
 			for i := range runs {
-				rows := ucp.Adapter{}.Check(raw, adapter.TrustPolicy{})
+				rows := Adapter{}.Check(raw, adapter.TrustPolicy{})
 				var got *adapter.PropertyResult
 				for j := range rows {
-					if rows[j].DetailFields["check"] == ucp.PropCheckoutSchema {
+					if rows[j].DetailFields["check"] == PropCheckoutSchema {
 						got = &rows[j]
 						break
 					}
 				}
 				if got == nil {
-					t.Fatalf("run %d: missing %s row", i, ucp.PropCheckoutSchema)
+					t.Fatalf("run %d: missing %s row", i, PropCheckoutSchema)
 				}
 				if got.Status != adapter.Fail {
 					t.Fatalf("run %d: status = %s, want FAIL (detail: %s)", i, got.Status, got.Detail)
@@ -83,5 +86,29 @@ func TestSchemaFailureDetailDeterministic(t *testing.T) {
 				t.Fatalf("detail mismatch:\n  got:  %s\n  want: %s", first, tc.want)
 			}
 		})
+	}
+}
+
+// Two leaves at one location are told apart by their message, not by the order
+// the schema lists them in (#1585).
+func TestFirstLeafBreaksATieByTheMessage(t *testing.T) {
+	doc, err := jsonschema.UnmarshalJSON(strings.NewReader(`{"allOf":[{"required":["z"]},{"required":["a"]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := jsonschema.NewCompiler()
+	if err := c.AddResource("https://example.test/tie.json", doc); err != nil {
+		t.Fatal(err)
+	}
+	schema, err := c.Compile("https://example.test/tie.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var invalid *jsonschema.ValidationError
+	if err := schema.Validate(map[string]any{}); !errors.As(err, &invalid) {
+		t.Fatalf("validate: %v, want a validation error", err)
+	}
+	if got, want := firstLeaf(invalid), "/: missing property 'a'"; got != want {
+		t.Fatalf("first leaf: got %q, want %q", got, want)
 	}
 }

@@ -42,7 +42,7 @@ import sqlite3
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
 from typing import Any, Protocol
 from urllib.parse import quote
 
@@ -329,7 +329,80 @@ class _ChangeSet:
 def _format(moment: datetime) -> str:
     """The stored time form, fixed width so rows sort by it."""
     moment = moment.astimezone(timezone.utc) if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
-    return moment.strftime("%Y-%m-%dT%H:%M:%S") + f".{moment.microsecond * 1000:09d}Z"
+    return moment.strftime("%Y-%m-%dT%H:%M:%S") + f".{moment.microsecond * 1000 + getattr(moment, '_nanos', 0):09d}Z"
+
+
+class _StoredTime(datetime):
+    """A stored time with nanoseconds under its microsecond, as a caller gets
+    it: a ``datetime`` that orders by them too, as the stored text and Go's
+    times do (#1630). A plain ``datetime`` has none, and neither has what
+    arithmetic or ``replace`` makes of this one."""
+
+    _nanos = 0
+
+    @classmethod
+    def _of(cls, moment: datetime, nanos: int) -> _StoredTime:
+        out = cls(moment.year, moment.month, moment.day, moment.hour, moment.minute, moment.second,
+                  moment.microsecond, moment.tzinfo, fold=moment.fold)
+        out._nanos = nanos
+        return out
+
+    def _plain(self) -> datetime:
+        return datetime(self.year, self.month, self.day, self.hour, self.minute, self.second, self.microsecond,
+                        self.tzinfo, fold=self.fold)
+
+    def _after(self, other: object) -> int | None:
+        """Above 0 when this one is later than ``other``, 0 when neither is,
+        ``None`` for no ``datetime``. By order, not equality: datetime calls
+        two zones' times in a repeated hour unequal even at one instant."""
+        if not isinstance(other, datetime):
+            return None
+        if super().__lt__(other):
+            return -1
+        if super().__gt__(other):
+            return 1
+        return self._nanos - getattr(other, "_nanos", 0)
+
+    def __lt__(self, other: datetime) -> bool:
+        after = self._after(other)
+        return NotImplemented if after is None else after < 0
+
+    def __le__(self, other: datetime) -> bool:
+        after = self._after(other)
+        return NotImplemented if after is None else after <= 0
+
+    def __gt__(self, other: datetime) -> bool:
+        after = self._after(other)
+        return NotImplemented if after is None else after > 0
+
+    def __ge__(self, other: datetime) -> bool:
+        after = self._after(other)
+        return NotImplemented if after is None else after >= 0
+
+    def __eq__(self, other: object) -> bool:
+        return super().__eq__(other) is True and self._nanos == getattr(other, "_nanos", 0)
+
+    def __ne__(self, other: object) -> bool:
+        # datetime has its own, which the one above does not change.
+        return not self == other
+
+    def __hash__(self) -> int:
+        # Without nanoseconds (after arithmetic) it equals a plain datetime.
+        return hash((super().__hash__(), self._nanos)) if self._nanos else super().__hash__()
+
+    def astimezone(self, tz: tzinfo | None = None) -> datetime:
+        return _StoredTime._of(super().astimezone(tz), self._nanos)
+
+    def __repr__(self) -> str:
+        return repr(self._plain())
+
+    def __reduce_ex__(self, protocol: Any) -> tuple[Any, ...]:
+        # datetime's own form leaves the nanoseconds out of a copy or a pickle.
+        return _StoredTime._of, (self._plain(), self._nanos)
+
+    def __conform__(self, protocol: object) -> str | None:
+        # sqlite3 adapts a datetime by its exact type; this is what it makes.
+        return self.isoformat(" ") if protocol is sqlite3.PrepareProtocol else None
 
 
 def _parse(text: str, what: str) -> datetime:
@@ -337,7 +410,9 @@ def _parse(text: str, what: str) -> datetime:
     if m is None:
         raise CorruptError(f"{what}: {text!r} is not the stored time form")
     base = datetime.strptime(m.group(1), "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
-    return base + timedelta(microseconds=int(m.group(2)) // 1000)
+    micros, nanos = divmod(int(m.group(2)), 1000)
+    moment = base + timedelta(microseconds=micros)
+    return _StoredTime._of(moment, nanos) if nanos else moment
 
 
 def _now(shelf: Any) -> str:

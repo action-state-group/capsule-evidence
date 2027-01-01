@@ -3,11 +3,14 @@
 shelf_receive_test.go checks it."""
 from __future__ import annotations
 
+import copy
 import dataclasses
 import hashlib
 import json
+import pickle
+import sqlite3
 import threading
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone, tzinfo
 
 import pytest
 
@@ -1060,3 +1063,111 @@ def test_counted_prefix_reads_one_snapshot(make, monkeypatch):
     assert (got.size, got.last, got.fork_at) == (1, dg("a1"), 0), "the state before the receives"
     after = s.counted_prefix("alice", "deal/a")
     assert (after.size, after.last, after.fork_at) == (2, dg("a2"), 5), "and after them"
+
+
+def stored_times(fx, s, *nanos: str) -> list:
+    """The times of one held record, as a caller gets them, with each of these
+    fractions stored in turn: Go's store writes all nine digits."""
+    times = []
+    for digits in nanos:
+        fx.dbs[0].execute("UPDATE shelf_received SET received_at = ?", (f"2026-12-30T00:00:00.{digits}Z",))
+        fx.dbs[0].commit()
+        times.append(s.received_record_of(dg("a1")).received_at)
+    return times
+
+
+def test_held_times_order_by_all_nine_stored_digits(make):
+    # #1630: cut to the microsecond, the first two were equal.
+    fx, s = make()
+    ok(s, chain("alice", "deal/a", "deal-1", 1, "a1"))
+    early, late, after = stored_times(fx, s, "123456100", "123456900", "123457000")
+    assert early < late < after and late > early and early <= late and late >= early
+    assert not late < early and not late <= early and not early >= late
+    assert early != late and not early == late
+    assert min([late, after, early]) is early and sorted([after, late, early]) == [early, late, after]
+    (again,) = stored_times(fx, s, "123456100")
+    assert again == early and hash(again) == hash(early) and again <= early and again >= early
+    assert len({early, late, again}) == 2
+
+
+def test_a_held_time_compares_with_a_plain_datetime(make):
+    fx, s = make()
+    ok(s, chain("alice", "deal/a", "deal-1", 1, "a1"))
+    plain = datetime(2026, 12, 30, 0, 0, 0, 123456, tzinfo=timezone.utc)
+    whole, more = stored_times(fx, s, "123456000", "123456100")
+    assert type(whole) is datetime and whole == plain, "no nanoseconds: a plain datetime, as before"
+    assert more != plain and plain != more
+    assert more > plain and plain < more and plain <= more and not plain >= more
+    assert more < plain + timedelta(microseconds=1) and plain - timedelta(microseconds=1) < more
+    # What it prints, and the arithmetic, are a datetime's.
+    assert (repr(more), str(more), more.isoformat()) == (repr(plain), str(plain), plain.isoformat())
+    assert more - plain == timedelta(0) and more + timedelta(0) == plain
+    for cut in (more + timedelta(0), more.replace()):
+        assert cut == plain and hash(cut) == hash(plain) and len({cut, plain}) == 1
+    assert more != "2026-12-30" and not more == None  # noqa: E711
+    with pytest.raises(TypeError):
+        more < plain.replace(tzinfo=None)  # noqa: B015
+
+
+def test_a_held_time_keeps_its_nanoseconds_in_a_copy_and_a_pickle(make):
+    fx, s = make()
+    ok(s, chain("alice", "deal/a", "deal-1", 1, "a1"))
+    early, late = stored_times(fx, s, "123456100", "123456900")
+    for again in (copy.copy(late), copy.deepcopy(late), pickle.loads(pickle.dumps(late))):
+        assert again == late and again > early and again.tzinfo is timezone.utc
+    held = dataclasses.replace(s.received_record_of(dg("a1")))
+    assert held.received_at == late and dataclasses.asdict(held)["received_at"] == late
+
+
+class Repeated(tzinfo):
+    """A zone whose clock goes back an hour at 2026-11-01T07:00:00Z, as
+    Chicago's does, without needing the system's zone files."""
+
+    def utcoffset(self, dt):
+        standard = dt.replace(tzinfo=None) >= datetime(2026, 11, 1, 2) or (
+            dt.replace(tzinfo=None) >= datetime(2026, 11, 1, 1) and dt.fold)
+        return timedelta(hours=-6 if standard else -5)
+
+    def dst(self, dt):
+        return self.utcoffset(dt) + timedelta(hours=6)
+
+    def fromutc(self, dt):
+        late = dt.replace(tzinfo=None) >= datetime(2026, 11, 1, 7)
+        local = dt + timedelta(hours=-6 if late else -5)
+        return local.replace(fold=int(late and local.hour == 1))
+
+
+REPEATED = Repeated()
+
+
+def test_a_held_time_keeps_its_nanoseconds_in_another_zone(make):
+    fx, s = make()
+    ok(s, chain("alice", "deal/a", "deal-1", 1, "a1"))
+    early, late = stored_times(fx, s, "123456100", "123456900")
+    zone = timezone(timedelta(hours=2))
+    assert early.astimezone(zone) < late.astimezone(zone) and early < late.astimezone(zone)
+    assert late.astimezone(zone) == late and late.astimezone(zone).astimezone(timezone.utc) == late
+    assert late.astimezone(zone).isoformat() == late._plain().astimezone(zone).isoformat()
+
+
+def test_a_held_time_in_a_repeated_hour():
+    # 01:30 comes twice; datetime calls the two zones' forms of it unequal.
+    plain = datetime(2026, 11, 1, 7, 30, tzinfo=timezone.utc).astimezone(REPEATED)
+    assert (plain.hour, plain.fold) == (1, 1)
+    held = shelf_receive._parse("2026-11-01T07:30:00.000000900Z", "test")
+    assert held > plain and plain < held and not held <= plain and not plain >= held
+    assert min([held, plain]) is plain and min([plain, held]) is plain
+    local = held.astimezone(REPEATED)
+    assert local.fold == 1 and repr(local) == repr(plain)
+    for again in (copy.deepcopy(local), pickle.loads(pickle.dumps(local))):
+        assert again.fold == 1 and again.astimezone(timezone.utc) == held
+
+
+def test_a_held_time_goes_into_sqlite_and_back_into_the_store(make):
+    fx, s = make()
+    ok(s, chain("alice", "deal/a", "deal-1", 1, "a1"))
+    (held,) = stored_times(fx, s, "123456900")
+    db = sqlite3.connect(":memory:")
+    assert db.execute("SELECT ?", (held,)).fetchone() == ("2026-12-30 00:00:00.123456+00:00",)
+    db.close()
+    assert shelf_receive._format(held) == "2026-12-30T00:00:00.123456900Z"
