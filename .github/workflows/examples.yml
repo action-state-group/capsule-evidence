@@ -51,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        entry: [agno, strands, llamaindex, litellm, openai-agents, adk, langchain, msft-agent-framework, nemo-guardrails, goose, aauth-capsule-interop, nanda-tax-audit, a2a-task-evidence, a2a-ap2, five-minute, claims-dataset, otel-quickstarts, otel-collector-quickstart, two-organizations, share-one-action]
+        entry: [agno, strands, llamaindex, litellm, openai-agents, adk, langchain, msft-agent-framework, nemo-guardrails, goose, aauth-capsule-interop, nanda-tax-audit, a2a-task-evidence, a2a-ap2, five-minute, claims-dataset, otel-quickstarts, otel-collector-quickstart, two-organizations, share-one-action, mcp-tool-call-go]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -71,6 +71,13 @@ jobs:
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: capsulectl/go.mod
+          cache: false
+
+      # The MCP tool call example is Go only: it builds capsulectl and itself.
+      - if: matrix.entry == 'mcp-tool-call-go'
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: examples/mcp-tool-call-go/go.mod
           cache: false
 
       - name: install and run
