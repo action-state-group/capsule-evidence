@@ -23,6 +23,7 @@ import threading
 from pathlib import Path
 from types import SimpleNamespace
 
+import cbor2
 import pytest
 from _stub_receipt import (
     TEST_TS_PRIVATE_KEY_PEM,
@@ -796,3 +797,10 @@ def test_a_run_of_unreadable_answers_ends_a_drain(monkeypatch, answers, sent):
     with pytest.warns(RuntimeWarning, match="stops after 3 unreadable answers in a row"):
         sql_ledger_witness._deliver(ledger, "x", ["scrapi+http://w"], None, None)
     assert len(asked) == sent
+
+
+def test_a_scrapi_proof_list_that_is_a_map_is_unreadable():
+    proof = cbor2.dumps([1, 0, []])
+    receipt = cbor2.dumps(cbor2.CBORTag(18, [b"", {396: {-1: {0: proof}}}, None, b""]))
+    with pytest.raises(wb._UnreadableScrapiProof, match="not an array"):
+        wb._scrapi_position(receipt)

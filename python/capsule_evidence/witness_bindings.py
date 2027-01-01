@@ -373,7 +373,10 @@ def _scrapi_position(receipt: bytes) -> tuple[int, int]:
     import cbor2
 
     try:
-        proof = cbor2.loads(cbor2.loads(receipt).value[1][396][-1][0])
+        proofs = cbor2.loads(receipt).value[1][396][-1]
+        if not isinstance(proofs, (list, tuple)):  # a map keyed 0 would index the same way
+            raise ValueError("inclusion proofs are not an array")
+        proof = cbor2.loads(proofs[0])
         tree_size, leaf_index, path = proof
         if not isinstance(path, (list, tuple)) or not all(isinstance(h, bytes) and len(h) == 32 for h in path):
             raise ValueError("inclusion path is not a list of hashes")
