@@ -70,3 +70,27 @@ def test_a_sql_proof_carries_a_receipt_delivered_later(at, start, monkeypatch): 
     assert witness.retry_pending_witness_stamps(at.writer, sign=at.signer.sign) == {url: 1}
     later = witness.checkpoint_witness_states(at.writer)[-1].effective_witnesses[url]
     assert _carried(record_proof(at.writer, first.capsule_id)) == [later.to_dict()]
+
+
+def test_a_rejected_receipt_in_the_stamp_is_left_out_and_named_only_for_its_proof(tmp_path, servers, monkeypatch):  # noqa: F811
+    url = "scrapi+" + servers(_ScrapiHandler, pending={})
+    ledger = str(tmp_path / "ledger.jsonl")
+    first = seal(None, action="a", operator="acme", anchor=False, ledger=ledger, witness=False)
+    witness.push(ledger, ts_url=[url], witness=True)
+    (carried,) = _carried(record_proof(ledger, first.capsule_id))
+    second = seal(None, action="b", operator="acme", anchor=False, ledger=ledger, witness=False)
+    witness.push(ledger, ts_url=[url], witness=True)
+
+    path = tmp_path / "witnesses.json"
+    path.write_text(json.dumps(_dir(_row("s", url, TEST_TS_PUBLIC_KEY_PEM))))
+    monkeypatch.setenv("CAPSULE_WITNESS_DIRECTORY", str(path))
+    latest = witness.checkpoint_witness_states(ledger)[-1].effective_witnesses[url]
+    lines = open(ledger, encoding="utf-8").read()
+    with open(ledger, "w", encoding="utf-8") as out:
+        out.write(lines.replace(json.dumps(latest.receipt_b64), json.dumps("AAAA")))
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        assert _carried(record_proof(ledger, first.capsule_id)) == [carried]
+    with pytest.warns(RuntimeWarning, match="leaves out the receipt of witness"):
+        assert _carried(record_proof(ledger, second.capsule_id)) == []

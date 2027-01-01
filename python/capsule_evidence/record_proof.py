@@ -97,44 +97,46 @@ def record_proof(path, capsule_id: str) -> RecordProof:
     entries = read_positioned_entries(path)
     if not entries:
         raise RecordProofError(f"{_shown(path)}: empty or not found")
-    entries = _with_counted_receipts(path, entries)
-    return _cll_bundle(entries, capsule_id, non_leaf_kinds=frozenset(NON_CAPSULE_KINDS))
+    entries, left_out = _with_counted_receipts(path, entries)
+    proof = _cll_bundle(entries, capsule_id, non_leaf_kinds=frozenset(NON_CAPSULE_KINDS))
+    for url in left_out.get((proof.checkpoint.mmr_size, proof.checkpoint.root), ()):
+        warnings.warn(
+            f"capsule-evidence: the record proof leaves out the receipt of witness {url} for checkpoint "
+            f"mmr_size={proof.checkpoint.mmr_size}: it does not verify under the witness directory's key",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+    return proof
 
 
-def _with_counted_receipts(path, entries: list[dict]) -> list[dict]:
+def _with_counted_receipts(path, entries: list[dict]) -> tuple[list[dict], dict]:
     """``entries`` with each checkpoint stamp's witnesses replaced by the
     receipts ``status`` lists and an evidence bundle carries
     (``verified_witnesses``): those delivered later too, one per witness URL.
-    The CLL bundle reads only the stamp. The ledger is not changed. A witness
-    whose receipts the witness directory's key all rejects is named in a
-    warning."""
+    The CLL bundle reads only the stamp. The ledger is not changed. Also the
+    witnesses whose receipts the witness directory's key all rejects, by the
+    checkpoint's ``(mmr_size, root)``."""
     from .ledger import CHECKPOINT_STAMP_KIND
     from .witness import checkpoint_witness_states, verified_witnesses
 
-    counted = {}
+    counted: dict = {}
+    left_out: dict = {}
     for state in checkpoint_witness_states(str(path), entries=entries):
         counted[state.entry_digest] = verified_witnesses(state)
         held = {w.ts_url for w in state.receipts if isinstance(w.ts_url, str)}
-        for url in sorted(held - counted[state.entry_digest].keys()):
-            warnings.warn(
-                f"capsule-evidence: the record proof leaves out the receipt of witness {url} for checkpoint "
-                f"mmr_size={state.checkpoint.mmr_size}: it does not verify under the witness directory's key",
-                RuntimeWarning,
-                stacklevel=3,
-            )
+        left_out[(state.checkpoint.mmr_size, state.checkpoint.root)] = sorted(
+            held - counted[state.entry_digest].keys()
+        )
 
     merged = []
     for entry in entries:
-        if (
-            entry.get("kind") == CHECKPOINT_STAMP_KIND
-            and entry.get("capsule_id") in counted
-            and isinstance(entry.get("checkpoint"), dict)
-        ):
-            carried = [w.to_dict() for w in counted[entry["capsule_id"]].values()]
+        if entry.get("kind") == CHECKPOINT_STAMP_KIND and isinstance(entry.get("checkpoint"), dict):
+            # A stamp the other readers skip has no receipt they count.
+            carried = [w.to_dict() for w in counted.get(entry.get("capsule_id"), {}).values()]
             if carried or entry["checkpoint"].get("witnesses"):
                 entry = {**entry, "checkpoint": {**entry["checkpoint"], "witnesses": carried}}
         merged.append(entry)
-    return merged
+    return merged, left_out
 
 
 def _checkpoint_trust_for(b: Any, keys: tuple) -> dict:
