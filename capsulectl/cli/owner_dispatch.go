@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
+	"golang.org/x/mod/semver"
 )
 
 // Commands a plugin extends with flags of its own (capsule-cli#428) cannot be
@@ -60,6 +61,13 @@ func (rawValue) Type() string   { return "raw" }
 // it: the last --profile value (else the inherited one), and whether --html
 // names a file. Flags c does not define (a plugin's) are skipped.
 func rawFlags(c *cobra.Command, args []string) (profile string, html, help bool) {
+	profile, html, help, _ = readRawFlags(c, args)
+	return profile, html, help
+}
+
+// readRawFlags also reports depthGiven: the command line has --closure-depth,
+// and no flag the core does not define.
+func readRawFlags(c *cobra.Command, args []string) (profile string, html, help, depthGiven bool) {
 	fs := pflag.NewFlagSet("route", pflag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.ParseErrorsAllowlist.UnknownFlags = true
@@ -75,10 +83,21 @@ func rawFlags(c *cobra.Command, args []string) (profile string, html, help bool)
 			// The last --help[=VALUE] wins, as pflag's own parse has it.
 			clone.Value = rawValue{set: func(s string) { on, err := strconv.ParseBool(s); help = err == nil && on }}
 		}
+		switch f.Name {
+		case "closure-depth":
+			clone.Value = rawValue{set: func(string) { depthGiven = true }}
+		}
 		fs.AddFlag(clone)
 	})
 	_ = fs.Parse(args)
-	return cmp.Or(profile, inheritedProfile()), html, help
+	// Past a flag the core does not define it cannot tell a value from a
+	// flag, so it cannot say that a depth was given.
+	if depthGiven {
+		fs.ParseErrorsAllowlist.UnknownFlags = false
+		// ParseAll sets nothing: what the first parse read stands.
+		depthGiven = fs.ParseAll(args, func(*pflag.Flag, string) error { return nil }) == nil
+	}
+	return cmp.Or(profile, inheritedProfile()), html, help, depthGiven
 }
 
 // selectedProfileName is the profile c's raw command line selects.
@@ -107,6 +126,29 @@ func routeToOwner(c *cobra.Command, args []string) (bool, error) {
 		return false, nil
 	}
 	return true, forwardToPluginAs(c, owner, append(commandPath(c), args...), name)
+}
+
+// firstRootOnlyCore is the first capsulectl release whose disclose and
+// permalink open the root alone when no depth is given.
+const firstRootOnlyCore = "v0.1.34"
+
+// refuseSilentOpening refuses to hand disclose or permalink, given no depth, to
+// a plugin built on an earlier core: it would open what the root cites and may
+// not say so.
+func refuseSilentOpening(c *cobra.Command, info pluginInfo, args []string) error {
+	if c.Name() != "disclose" && c.Name() != "permalink" {
+		return nil
+	}
+	if _, _, _, depthGiven := readRawFlags(c, args); depthGiven {
+		return nil
+	}
+	// The same build as this one, unless neither names a release: two
+	// development builds can be of any age.
+	built := info.coreVersion()
+	if built == CLIVersion && built != devVersion || semver.IsValid(built) && semver.Compare(built, firstRootOnlyCore) >= 0 {
+		return nil
+	}
+	return Hint(ErrConflict, fmt.Sprintf("nothing was written: capsulectl-%s is built on capsulectl %s, which opens the contents of the records this one cites; update the plugin to open this record alone, or give --closure-depth 2 to open them too", info.Name, FirstNonEmpty(built, "(unversioned)")))
 }
 
 // ownerRouted makes cmd take its flags only after routeToOwner has declined,

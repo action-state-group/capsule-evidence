@@ -5,6 +5,7 @@ package cli
 import (
 	"bytes"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -274,4 +275,46 @@ func TestPluginDelegatesItsCommandPathToTheLogOwner(t *testing.T) {
 	c.SetArgs([]string{"build", "--profile", p.Name})
 	require.NoError(t, c.ExecuteContext(t.Context()), out.String())
 	assert.Contains(t, out.String(), "ran capsulectl-ledger: result build --profile="+p.Name)
+}
+
+// A plugin built on an earlier core would open what the root cites, so with no
+// depth given disclose and permalink are not handed to it (capsule-evidence#1617).
+func TestAnOldPluginIsNotHandedADiscloseWithoutADepth(t *testing.T) {
+	root := pluginRoot(t)
+	p := ownedProfile(t, "sqlite", "ledger")
+	// Two development builds can be of any age, though they report one name.
+	for _, built := range []string{"", "v0.1.33", devVersion} {
+		old := strings.Replace(firstPartyLauncher("ledger"), `"version":"test"`, `"version":"test","core_version":"`+built+`"`, 1)
+		writeLauncher(t, root, "capsulectl-ledger", old, 0o755)
+		for _, use := range []string{"disclose", "permalink"} {
+			out, err := invoke(t, "", use, "--profile", p.Name, "--root", "abc")
+			require.ErrorIs(t, err, ErrConflict, "%s %q", use, built)
+			assert.Contains(t, SafeError(err), "give --closure-depth 2", use)
+			assert.NotContains(t, out, "ran capsulectl-ledger", use)
+
+			out, err = invoke(t, "", use, "--profile", p.Name, "--root", "abc", "--closure-depth=2")
+			require.NoError(t, err, out)
+			assert.Contains(t, out, "ran capsulectl-ledger: "+use)
+		}
+		// A flag's value is not the flag.
+		out, err := invoke(t, "", "disclose", "--profile", p.Name, "--root", "abc", "--out", "--closure-depth=2")
+		require.ErrorIs(t, err, ErrConflict, built)
+		assert.NotContains(t, out, "ran capsulectl-ledger")
+		// Beside a plugin's own flag the core cannot tell that a depth was
+		// given: the plugin may read it as that flag's value.
+		out, err = invoke(t, "", "disclose", "--profile", p.Name, "--mock", "--closure-depth=2", "--mock=")
+		require.ErrorIs(t, err, ErrConflict, built)
+		assert.NotContains(t, out, "ran capsulectl-ledger")
+		// The last --profile still picks the plugin when the line holds a
+		// flag the core does not define.
+		out, err = invoke(t, "", "disclose", "--profile", "absent", "--mock=x", "--profile", p.Name, "--closure-depth=2")
+		require.ErrorIs(t, err, ErrConflict, built)
+		// bundle carries no originals, so it goes on as before.
+		out, err = invoke(t, "", "bundle", "--profile", p.Name, "--root", "abc")
+		require.NoError(t, err, out)
+	}
+	current := strings.Replace(firstPartyLauncher("ledger"), `"version":"test"`, `"version":"test","core_version":"`+firstRootOnlyCore+`"`, 1)
+	writeLauncher(t, root, "capsulectl-ledger", current, 0o755)
+	out, err := invoke(t, "", "disclose", "--profile", p.Name, "--root", "abc")
+	require.NoError(t, err, out)
 }

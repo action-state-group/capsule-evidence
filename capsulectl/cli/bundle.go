@@ -53,8 +53,11 @@ type BundleOptions struct {
 	// Withhold names records (by capsule_id) whose originals are not
 	// disclosed at all: they verify as WITHHELD. Suppress withholds a member
 	// from every record; Withhold withholds every member of one record.
-	Withhold       map[string]bool
-	WithDisclosure bool
+	Withhold map[string]bool
+	// DiscloseRootOnly discloses the root alone: the records it cites travel
+	// with their proofs, as digests.
+	DiscloseRootOnly bool
+	WithDisclosure   bool
 	// ProducerKey, when set, is declared in the bundle's producer-key/v1
 	// extension (ProducerKeyExtensionKind). Nil emits no extension.
 	ProducerKey ed25519.PublicKey
@@ -180,6 +183,9 @@ func AssembleBundle(ctx context.Context, artifacts BundleArtifacts, log cll.Back
 		if options.cited, err = citationClosure(ctx, source, options); err != nil {
 			return nil, err
 		}
+		if options.DiscloseRootOnly {
+			options.cited = map[string]bool{options.Root: true}
+		}
 		if payloads, overlay, err = disclosures(ctx, artifacts, leaves, payloads, options); err != nil {
 			return nil, err
 		}
@@ -208,7 +214,7 @@ func AssembleBundle(ctx context.Context, artifacts BundleArtifacts, log cll.Back
 }
 
 func errWithholdWithAll() error {
-	return InputError("--payloads all discloses the root and everything it cites, so it cannot withhold any: a shared copy uses --payloads selected")
+	return InputError("--payloads all carries the originals of every record the bundle opens, so it cannot withhold any: a shared copy uses --payloads selected")
 }
 
 // citationClosure is the root and the records it cites to the bundle's
@@ -268,12 +274,25 @@ func unfollowedCitations(view citationView, root string, depth int) []string {
 	if depth < 0 {
 		depth = 2
 	}
+	closure, other := citationWalk(view, root, depth)
+	// What was disclosed decides: a plugin's log may follow such a reference.
+	var warnings []string
+	for _, pair := range other {
+		if _, ok := view.Disclosures[pair[1]]; !ok && !closure[pair[1]] {
+			warnings = append(warnings, fmt.Sprintf("record %s cites %s with a digest_alg other than \"SHA-256\", which is not followed: the cited record's originals are not disclosed", pair[0], pair[1]))
+		}
+	}
+	return warnings
+}
+
+// citationWalk is the root and what it cites to depth, among the records the
+// bundle carries, and the references it did not follow (citing, cited).
+func citationWalk(view citationView, root string, depth int) (closure map[string]bool, other [][2]string) {
 	records := make(map[string]citedRecord, len(view.Records))
 	for _, record := range view.Records {
 		records[record.CapsuleID] = record
 	}
-	closure := map[string]bool{root: true}
-	var other [][2]string
+	closure = map[string]bool{root: true}
 	for level := []string{root}; depth > 0 && len(level) > 0; depth-- {
 		var next []string
 		follow := func(target string) {
@@ -297,14 +316,7 @@ func unfollowedCitations(view citationView, root string, depth int) []string {
 		}
 		level = next
 	}
-	// What was disclosed decides: a plugin's log may follow such a reference.
-	var warnings []string
-	for _, pair := range other {
-		if _, ok := view.Disclosures[pair[1]]; !ok && !closure[pair[1]] {
-			warnings = append(warnings, fmt.Sprintf("record %s cites %s with a digest_alg other than \"SHA-256\", which is not followed: the cited record's originals are not disclosed", pair[0], pair[1]))
-		}
-	}
-	return warnings
+	return closure, other
 }
 
 // disclosures is the overlay a disclosing bundle carries: the retained
@@ -785,7 +797,7 @@ func withholdPayloadSet(c *cobra.Command, payloads string) (map[string]bool, err
 		set[id] = true
 	}
 	if payloads != "selected" {
-		return nil, InputError("--withhold-payload leaves records out of the bundle, so it needs --payloads selected (disclose defaults to all, which carries the root and everything it cites)")
+		return nil, InputError("--withhold-payload leaves records out of the bundle, so it needs --payloads selected (disclose defaults to all, which carries the originals of every record it opens)")
 	}
 	return set, nil
 }
@@ -863,6 +875,8 @@ func bundleCommands() []*cobra.Command {
 			}
 			root, _ := c.Flags().GetString("root")
 			closureDepth, _ := c.Flags().GetInt("closure-depth")
+			// Opening what the root cites is asked for by giving a depth.
+			rootOnly := (disclosure || permalink) && !c.Flags().Changed("closure-depth")
 			if profile, err = bundleLog(c, profile, use, root); err != nil {
 				return err
 			}
@@ -908,7 +922,7 @@ func bundleCommands() []*cobra.Command {
 				if disclosure || permalink {
 					attach, _ = c.Flags().GetBool("attach-input-originals")
 				}
-				bundle, err := target.Owned.Bundle(c.Context(), LogBundleRequest{Root: root, ClosureDepth: closureDepth, Payloads: payloads, Suppress: suppressSet, Withhold: withholdSet, Disclose: disclosure || permalink, AttachOriginals: attach, ProducerKey: producerKey})
+				bundle, err := target.Owned.Bundle(c.Context(), LogBundleRequest{Root: root, ClosureDepth: closureDepth, Payloads: payloads, Suppress: suppressSet, Withhold: withholdSet, Disclose: disclosure || permalink, AttachOriginals: attach, ProducerKey: producerKey, DiscloseRootOnly: rootOnly})
 				if err != nil {
 					return err
 				}
@@ -916,7 +930,7 @@ func bundleCommands() []*cobra.Command {
 					return err
 				}
 				encoded = bundle
-			} else if value, err = AssembleBundle(c.Context(), target.Artifacts, target.Log, profile.LogID, BundleOptions{Root: root, ClosureDepth: closureDepth, Payloads: payloads, Suppress: suppressSet, Withhold: withholdSet, WithDisclosure: disclosure || permalink, ProducerKey: producerKey, CandidateKeys: cose}); err != nil {
+			} else if value, err = AssembleBundle(c.Context(), target.Artifacts, target.Log, profile.LogID, BundleOptions{Root: root, ClosureDepth: closureDepth, Payloads: payloads, Suppress: suppressSet, Withhold: withholdSet, WithDisclosure: disclosure || permalink, DiscloseRootOnly: rootOnly, ProducerKey: producerKey, CandidateKeys: cose}); err != nil {
 				if unresolvedKey(err) {
 					// The words verify uses for one record (capsule-evidence#1358).
 					message := "nothing written: " + causeUnresolvedKey + "; add the producer's key with capsulectl profile update --profile " + profile.Name + " --trusted-cose-key <hex COSE_Key>"
@@ -978,19 +992,42 @@ func bundleCommands() []*cobra.Command {
 					return err
 				}
 			}
-			// Who else's contents went out, said once something is written.
+			// Who else's contents went out, or stayed closed, said once
+			// something is written.
 			var opened []string
+			var openedLine string
 			if disclosure || permalink {
-				if opened, err = alsoOpened(value); err != nil {
+				if opened, err = alsoOpened(value, rootOnly); err != nil {
 					return err
 				}
+				switch {
+				case len(opened) != 0:
+					openedLine = openedNotice(opened, rootOnly, permalink)
+				case rootOnly:
+					raw, err := json.Marshal(value)
+					if err != nil {
+						return err
+					}
+					// A --log store profile's root can be the record that
+					// publishes the one asked for.
+					written, _ := value["root"].(string)
+					closure, _ := citationWalk(readCitationView(raw), written, closureDepth)
+					delete(closure, written)
+					if len(closure) != 0 {
+						cited := slices.Sorted(maps.Keys(closure))
+						inline, err := inlineHeaders(raw, cited)
+						if err != nil {
+							return err
+						}
+						openedLine = closedNotice(len(cited), inline, permalink)
+					}
+				}
 			}
-			_, onStore := target.Owned.(*storeLog)
-			openedSaid := len(opened) == 0
+			openedSaid := openedLine == ""
 			sayOpened := func() {
 				if !openedSaid {
 					openedSaid = true
-					fmt.Fprintln(c.ErrOrStderr(), openedNotice(opened, onStore, permalink))
+					fmt.Fprintln(c.ErrOrStderr(), openedLine)
 				}
 			}
 			if permalink {
@@ -1067,7 +1104,7 @@ func bundleCommands() []*cobra.Command {
 		command.Flags().String("log-id", "", "Read this log instead of the profile's log_id")
 		depthUsage := "Citation closure traversal depth from the root"
 		if disclosure || permalink {
-			depthUsage += ". Also opens the contents of the records this one cites, up to this many steps. 0 opens only this record (a --log store profile needs at least 1)"
+			depthUsage += ". The records within it travel with their proofs; their contents are opened only when this flag is given (the default opens this record alone)"
 		}
 		command.Flags().Int("closure-depth", 2, depthUsage)
 		command.Flags().String("producer-key", "", producerKeyFlagUsage)
@@ -1120,17 +1157,46 @@ func bundleCommands() []*cobra.Command {
 	return []*cobra.Command{makeCommand("bundle", false, false), makeCommand("disclose", true, false), makeCommand("permalink", true, true)}
 }
 
+// openedHeader is what alsoOpened reads of a record's header.
+type openedHeader struct {
+	RecordType         string   `json:"record_type"`
+	SubjectRef         string   `json:"subject_ref"`
+	PayloadCommitments []string `json:"payload_commitments"`
+}
+
 // openedView is what alsoOpened reads of a written bundle.
 type openedView struct {
 	Root    string `json:"root"`
 	Records []struct {
-		CapsuleID string `json:"capsule_id"`
-		Header    struct {
-			PayloadCommitments []string `json:"payload_commitments"`
-		} `json:"evidence_record_header"`
+		CapsuleID string       `json:"capsule_id"`
+		Header    openedHeader `json:"evidence_record_header"`
 	} `json:"records"`
 	Disclosures map[string]json.RawMessage `json:"disclosures"`
 	Extensions  map[string]json.RawMessage `json:"extensions"`
+}
+
+// rootHeader is the root's header: the one its capsule carries, else the one
+// disclosed beside the record.
+func (v openedView) rootHeader() (openedHeader, error) {
+	for _, record := range v.Records {
+		if record.CapsuleID == v.Root && record.Header.RecordType != "" {
+			return record.Header, nil
+		}
+	}
+	var header openedHeader
+	if entry, ok := v.Disclosures[v.Root]; ok {
+		var members map[string]json.RawMessage
+		if err := json.Unmarshal(entry, &members); err != nil {
+			return header, fmt.Errorf("read the bundle built: disclosures of the root: %w", err)
+		}
+		if body, ok := members[evidencestore.HeaderMember]; ok {
+			// A capsule's own agent_input is any JSON; it is no header.
+			if json.Unmarshal(body, &header) != nil {
+				return openedHeader{}, nil
+			}
+		}
+	}
+	return header, nil
 }
 
 // alsoOpened names, in order, each record other than the root whose contents
@@ -1138,7 +1204,7 @@ type openedView struct {
 // alone, which names the counterparty, counts), an attached input original, or
 // a carried payload that a record its caller sealed commits to in its own
 // header.
-func alsoOpened(value map[string]interface{}) ([]string, error) { //nolint:antislop // a bundle keeps every member, read or not
+func alsoOpened(value map[string]interface{}, rootOnly bool) ([]string, error) { //nolint:antislop // a bundle keeps every member, read or not
 	raw, err := json.Marshal(value)
 	if err != nil {
 		return nil, err
@@ -1161,12 +1227,32 @@ func alsoOpened(value map[string]interface{}) ([]string, error) { //nolint:antis
 			carried[name] = entries
 		}
 	}
+	// A root that wraps a capsule has its original attached under that
+	// capsule's id.
+	root, err := view.rootHeader()
+	if err != nil {
+		return nil, err
+	}
+	wrapped := ""
+	if root.RecordType == recordPublishedCapsule || root.RecordType == "backfilled_entry" {
+		wrapped = root.SubjectRef
+	}
 	for id := range carried[InputOriginalsExtension] {
-		opened[id] = true
+		if id != wrapped {
+			opened[id] = true
+		}
+	}
+	// Where the root alone was to be opened, bytes the root commits to travel
+	// for the root: another record committing the same bytes was not opened.
+	asked := make(map[string]bool)
+	if rootOnly {
+		for _, digest := range root.PayloadCommitments {
+			asked[digest] = true
+		}
 	}
 	for _, record := range view.Records {
 		for _, digest := range record.Header.PayloadCommitments {
-			if _, ok := carried[evidencestore.ExtensionPayloads][digest]; ok {
+			if _, ok := carried[evidencestore.ExtensionPayloads][digest]; ok && !asked[digest] {
 				opened[record.CapsuleID] = true
 			}
 		}
@@ -1175,17 +1261,56 @@ func alsoOpened(value map[string]interface{}) ([]string, error) { //nolint:antis
 	return slices.Sorted(maps.Keys(opened)), nil
 }
 
-// openedNotice says whose contents went out besides the record asked for.
-func openedNotice(opened []string, onStore, link bool) string {
+// openedNotice names the other records whose contents went out. asked is
+// false where no depth was given and the profile's log opened them anyway.
+func openedNotice(opened []string, rootOnly, link bool) string {
 	said := "Also opened the contents of records other than the one you asked for: " + terminalSafe(strings.Join(opened, ", ")) + ". "
-	if onStore {
-		return said + "A --log store profile cannot open only one record that cites others: --closure-depth must be at least 1. Read what it opened before you send it."
+	if rootOnly {
+		return said + "This profile's log does not open only one record yet. Read what it opened before you send it."
 	}
-	again := "run it again with --closure-depth 0 (with a new --out or --html path) and send that file instead."
+	return said + "To open only the one you asked for, run it again without --closure-depth" + sendAgain(link)
+}
+
+// closedNotice says that only the record named is open, how to open the cited
+// ones, and which of them carry a header that cannot be closed.
+func closedNotice(cited int, inline []string, link bool) string {
+	what, them := "1 record it cites: its contents are closed, but its", "it"
+	if cited != 1 {
+		what, them = fmt.Sprintf("%d records it cites: their contents are closed, but their", cited), "them"
+	}
+	sent := "file"
 	if link {
-		again = "run it again with --closure-depth 0 and send that link instead."
+		sent = "link"
 	}
-	return said + "To open only the one you asked for, " + again
+	said := "Only the record you named is open. The " + sent + " also holds proofs of " + what + " type and time can be seen. To open " + them + " too, run it again with --closure-depth 2."
+	if len(inline) != 0 {
+		said += " The header of " + terminalSafe(strings.Join(inline, ", ")) + " is inside the record itself and cannot be closed: read it before you send the " + sent + "."
+	}
+	return said
+}
+
+// inlineHeaders names the records of ids whose capsule carries its header,
+// which no disclosure choice can withhold.
+func inlineHeaders(bundle []byte, ids []string) ([]string, error) {
+	var view openedView
+	if err := json.Unmarshal(bundle, &view); err != nil {
+		return nil, fmt.Errorf("read the bundle built: %w", err)
+	}
+	var inline []string
+	for _, record := range view.Records {
+		if record.Header.RecordType != "" && slices.Contains(ids, record.CapsuleID) {
+			inline = append(inline, record.CapsuleID)
+		}
+	}
+	slices.Sort(inline)
+	return inline, nil
+}
+
+func sendAgain(link bool) string {
+	if link {
+		return " and send that link instead."
+	}
+	return " (with a new --out or --html path) and send that file instead."
 }
 
 // InputOriginalsExtension is the bundle extension that carries, on opt-in at

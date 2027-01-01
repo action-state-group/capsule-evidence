@@ -206,7 +206,7 @@ func TestHTMLForwardsTheRawCommandLine(t *testing.T) {
 	d.checkpoint()
 	pluginDir := pluginRoot(t)
 	record := filepath.Join(t.TempDir(), "record")
-	body := "#!/bin/sh\nif [ \"$1\" = cli-plugin-metadata ]; then echo '{\"name\":\"presentation\",\"vendor\":\"t\",\"version\":\"1\",\"plugin_api\":\"" + PluginAPI + "\"}'; exit 0; fi\n" +
+	body := "#!/bin/sh\nif [ \"$1\" = cli-plugin-metadata ]; then echo '{\"name\":\"presentation\",\"vendor\":\"t\",\"version\":\"1\",\"plugin_api\":\"" + PluginAPI + "\",\"core_version\":\"" + firstRootOnlyCore + "\"}'; exit 0; fi\n" +
 		"for a in \"$@\"; do printf '%s\\n' \"$a\"; done > " + record + "\nprintf 'profile=%s\\n' \"$CAPSULECTL_PROFILE\" >> " + record + "\n"
 	writeLauncher(t, pluginDir, "capsulectl-presentation", body, 0o755)
 	args := []string{"disclose", "--root", root, "--suppress", `"agent_input,agent_output"`, "--html", filepath.Join(t.TempDir(), "x.html"), "--profile", "rep"}
