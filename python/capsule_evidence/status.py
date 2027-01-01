@@ -229,13 +229,22 @@ def compute_status(
     # in the grade (it still lists the receipts that verify under it).
     listing_directory = _resolve_directory(witness_directory)
     witness_directory = listing_directory if (witness_directory is not None or trust_anchor is None) else None
+    from .witness_bindings import is_old_scrapi_record
+
     shown = {id(s): witness.verified_witnesses(s, listing_directory) for s in states}
     checkpoints_awaiting_stamp = sum(1 for s in states if not shown[id(s)])
     witnessing_enabled_now = witness.witness_enabled(None)
 
     configured_urls = witness.resolved_witness_urls(ts_url)
     witness_backlog = {
-        url: sum(1 for s in states if url not in shown[id(s)]) for url in configured_urls
+        # An old SCRAPI record is not counted above, and was sent: it is not waiting to be.
+        url: sum(
+            1
+            for s in states
+            if url not in shown[id(s)]
+            and not any(r.ts_url == url and is_old_scrapi_record(s.checkpoint, r) for r in s.receipts)
+        )
+        for url in configured_urls
     }
 
     result: dict[str, Any] = {

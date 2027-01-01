@@ -100,7 +100,31 @@ def record_proof(path, capsule_id: str) -> RecordProof:
 
     if is_sql_ledger(path):
         entries = _with_backfilled_receipts(path, entries)
+    entries = _without_old_scrapi_records(entries)
     return _cll_bundle(entries, capsule_id, non_leaf_kinds=frozenset(NON_CAPSULE_KINDS))
+
+
+def _without_old_scrapi_records(entries: list[dict]) -> list[dict]:
+    """``entries`` with no checkpoint stamp copy carrying a SCRAPI record an
+    earlier release stored: it gives no evidence of registration. The ledger is
+    not changed."""
+    from cll.checkpoint import CheckpointRecord, WitnessRecord
+
+    from .ledger import CHECKPOINT_STAMP_KIND
+    from .witness_bindings import BINDING_SCRAPI, binding_of, is_old_scrapi_record
+
+    kept = []
+    for entry in entries:
+        stamp = entry.get("checkpoint") if entry.get("kind") == CHECKPOINT_STAMP_KIND else None
+        records = stamp.get("witnesses") if isinstance(stamp, dict) else None
+        if isinstance(records, list) and any(
+            isinstance(r, dict) and binding_of(str(r.get("ts_url"))) == BINDING_SCRAPI for r in records
+        ):
+            checkpoint = CheckpointRecord.from_dict(stamp)
+            current = [r for r in records if not is_old_scrapi_record(checkpoint, WitnessRecord.from_dict(r))]
+            entry = {**entry, "checkpoint": {**stamp, "witnesses": current}}
+        kept.append(entry)
+    return kept
 
 
 def _with_backfilled_receipts(path, entries: list[dict]) -> list[dict]:
