@@ -342,7 +342,8 @@ def seal_approval(
     # Approved resolutions carry status="dispatched" (the action is now cleared to run).
     _effect: dict[str, Any] | None = None
     if decision == "approve":
-        _effect = {"type": _effect_type, "status": "dispatched"}
+        # None: the approved record does not state whether the action can be undone.
+        _effect = {"type": _effect_type, "status": "dispatched", "irreversibility_class": None}
         if bound:
             effect_anchor, complete = _effect_anchor(blocked_record, store)
             if not complete:
@@ -363,6 +364,16 @@ def seal_approval(
                 anchor_request = effect_anchor.get("request_digest")
                 if isinstance(anchor_request, str):
                     _effect["request_digest"] = anchor_request
+                irreversibility = effect_anchor.get("irreversibility_class")
+                if isinstance(irreversibility, str) and irreversibility:
+                    _effect["irreversibility_class"] = irreversibility
+        else:
+            # A plan with no verdict: its own effect, when the approval is of that one.
+            planned = blocked_record.get("effect")
+            if isinstance(planned, dict) and planned.get("type") == _effect_type:
+                irreversibility = planned.get("irreversibility_class")
+                if isinstance(irreversibility, str) and irreversibility:
+                    _effect["irreversibility_class"] = irreversibility
 
     extra_compute: dict[str, Any] = {
         "human_disposed": True,

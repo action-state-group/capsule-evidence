@@ -64,7 +64,7 @@ def _blocked_then_escalated(tmp_path: Path, *, carry_action_id: bool):
         {"po": "PO-1"},
         {"reason": "over the ceiling"},
         verdict="blocked",
-        effect={"type": "approve_large_order", "status": "planned"},
+        effect={"type": "approve_large_order", "status": "planned", "irreversibility_class": "two_way"},
         action_type="decide",
         human_disposed=True,
         approver="human",

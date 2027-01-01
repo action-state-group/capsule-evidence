@@ -39,7 +39,7 @@ fn errored_needs_an_effect() {
     let effect = Effect {
         effect_type: "pay".into(),
         status: "dispatched".into(),
-        irreversibility_class: "reversible".into(),
+        irreversibility_class: Some("reversible".into()),
         effect_attestation: "runtime_claimed".into(),
         ..Default::default()
     };
@@ -131,7 +131,7 @@ fn errored_effect_statuses() {
     let effect = |status: &str| Effect {
         effect_type: "pay".into(),
         status: status.into(),
-        irreversibility_class: "reversible".into(),
+        irreversibility_class: Some("reversible".into()),
         effect_attestation: if status == "planned" {
             String::new()
         } else {

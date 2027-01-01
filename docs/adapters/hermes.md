@@ -234,7 +234,8 @@ emitter.after_tool(name, inputs, result)                           # 3  (one lin
   boundary is all any adapter ultimately does.
 - **Dispatched by default, never confirmed by default.** `after_tool()` seals
   `effect={"type": <tool_name>, "status": "dispatched"}` unless you pass
-  `effect_status=`. The *dispatched → confirmed* chain requires explicit calls;
+  `effect_status=`. Say whether each tool can be undone with
+  `irreversibility_classes` ([all adapters](README.md)). The *dispatched → confirmed* chain requires explicit calls;
   this adapter seals what happened, not whether the real-world effect completed.
 - Input/output are digest-committed automatically; `model=` is explicit (pass it to
   `emit_capsule`/`emit` if you need it sealed).

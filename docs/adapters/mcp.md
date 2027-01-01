@@ -29,7 +29,7 @@ an outside party a reference to check those ids against.
    with the arguments and the return value digested automatically: verdict `executed`,
    effect `dispatched` — the tool ran; nothing in that record claims the
    outcome landed. Confirming an effect is a second, explicit
-   `seal(..., confirms=..., effect={"status": "confirmed"})` from wherever you
+   `seal(..., confirms=..., effect={"status": "confirmed", "irreversibility_class": "two_way"})` from wherever you
    observe it, and a refusal is an explicit `emit_capsule(..., verdict="blocked")` —
    the adapter never infers either. `emitter.capture_toolset(tools)` seals a
    digest of the manifest your server passes it into every later record
@@ -334,9 +334,11 @@ Paste this into Claude Code (or any coding agent) in your repo:
 - `model=` is **not** auto-captured here — MCP wraps the *tool*, not the LLM, so the
   adapter can't see which model decided. Pass it explicitly via `emit_capsule(...,
   model={...})` (Option B) if you want it sealed.
-- The decorator auto-adds `effect={"type": action, "status": "dispatched"}`. **There is no
+- The decorator auto-adds `effect={"type": action, "status": "dispatched"}` and the class
+  you gave the tool in `irreversibility_classes` ([all adapters](README.md)). **There is no
   auto-confirmed capsule** — recording that an effect *actually happened* requires a second
-  explicit `seal(..., confirms=..., effect={..., "status": "confirmed"})`. The
+  explicit `seal(..., confirms=..., effect={..., "status": "confirmed",
+  "irreversibility_class": ...})`. The
   *dispatched → confirmed* chain is the boundary/gate layer, not the adapter layer.
 - For a refusal or a custom verdict, use Option B and pass `verdict=`/`effect=` explicitly.
 - `emitter.capture_toolset(tools)` seals a digest of the tool manifest **as presented to the

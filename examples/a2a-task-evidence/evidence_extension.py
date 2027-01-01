@@ -203,7 +203,8 @@ def seal_task_evidence(
             developer="capsule-emit-examples/a2a-task-evidence@v1",
             agent_output={"terminalState": task_evidence_payload["terminalState"]},
             verdict="executed",
-            effect={"type": "a2a.task_completed", "status": "confirmed"},
+            effect={"type": "a2a.task_completed", "status": "confirmed",
+                    "irreversibility_class": None},
             ledger=ledger_path,
             # Ed25519: this profile's verifier reads the signer's key from
             # key_id, which an ML-DSA envelope does not carry.

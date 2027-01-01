@@ -263,7 +263,9 @@ class TestDispositionVocab:
             developer="test-agent@v1",
             tool_name="test_action",
             disposition=dispo,
-            effect=_ER(type="test", status="dispatched") if not needs_no_effect else None,
+            effect=None if needs_no_effect else _ER(
+                type="test", status="dispatched", irreversibility_class="two_way"
+            ),
         )
         vr = verify(cap)
         assert vr.ok, f"verdict={verdict} failed verify: {[f.detail for f in vr.findings]}"

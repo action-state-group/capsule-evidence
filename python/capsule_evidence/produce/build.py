@@ -249,7 +249,7 @@ def _validate_effect(effect: Effect) -> None:
         raise ValueError("effect type is required")
     if not isinstance(effect.status, str) or effect.status not in EFFECT_STATUSES:
         raise ValueError(f"unsupported effect status {json.dumps(effect.status)}")
-    if not effect.irreversibility_class:
+    if effect.irreversibility_class is not None and not effect.irreversibility_class:
         raise ValueError("effect irreversibility class is required")
     for name, digest in (("request", effect.request_digest), ("response", effect.response_digest)):
         if digest and not _is_hex64(digest):
@@ -374,8 +374,9 @@ def _effect_map(effect: Effect) -> dict[str, Any]:
     result: dict[str, Any] = {
         "type": effect.type,
         "status": effect.status,
-        "irreversibility_class": effect.irreversibility_class,
     }
+    if effect.irreversibility_class is not None:
+        result["irreversibility_class"] = effect.irreversibility_class
     if effect.effect_attestation:
         result["effect_attestation"] = effect.effect_attestation
     if effect.request_digest:

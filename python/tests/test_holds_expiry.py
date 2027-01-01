@@ -221,7 +221,7 @@ def test_resume_ok_unset_when_no_hold_applies_behaves_as_true(tmp_path):
     ledger_path = tmp_path / "ledger.jsonl"
     blocked = _emit_capsule(
         action="write_po", operator=OPERATOR, developer=DEVELOPER, verdict="blocked",
-        effect={"type": "write_po", "status": "planned"}, anchor=False, ledger=str(ledger_path),
+        effect={"type": "write_po", "status": "planned", "irreversibility_class": "two_way"}, anchor=False, ledger=str(ledger_path),
     )
 
     result = seal_approval(

@@ -88,7 +88,7 @@ def _writers(ledger):
 
     blocked = _emit_capsule(
         action="write_po", operator="org", developer="agent@v1", verdict="blocked",
-        effect={"type": "write_po", "status": "planned"}, anchor=False, ledger=ledger,
+        effect={"type": "write_po", "status": "planned", "irreversibility_class": "two_way"}, anchor=False, ledger=ledger,
     ).capsule_id
     yield "seal(confirms=...)", seal(None, action="a", operator="org", developer="d", confirms=_parent(ledger), anchor=False, ledger=ledger)
     yield "seal(relation=None)", seal(None, action="a", operator="org", developer="d", confirms=_parent(ledger), relation=None, anchor=False, ledger=ledger)

@@ -461,6 +461,23 @@
       ],
       "model": {"provider": "acme"},
       "runtime": "composer@2"
+    },
+    {
+      "name": "build_effect_class_not_stated",
+      "operation": "build",
+      "input": {
+        "action_id": "not-stated/23",
+        "action_type": "fyi",
+        "operator": "example-org",
+        "developer": "example-agent@v1",
+        "timestamp": "2026-10-01T08:00:00Z",
+        "effect": {
+          "type": "write_order",
+          "status": "dispatched",
+          "irreversibility_class": null,
+          "effect_attestation": "runtime_claimed"
+        }
+      }
     }
   ],
   "digests": [

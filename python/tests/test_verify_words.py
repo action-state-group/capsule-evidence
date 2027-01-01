@@ -58,13 +58,13 @@ def test_an_errored_record_without_effect_says_it_is_not_known(tmp_path, capsys,
 
 def test_an_errored_record_that_states_its_effect_says_nothing_new(tmp_path, capsys):
     ledger = tmp_path / "led"
-    effect = {"type": "http", "status": "dispatched", "effect_attestation": "runtime_claimed"}
+    effect = {"type": "http", "status": "dispatched", "effect_attestation": "runtime_claimed", "irreversibility_class": "two_way"}
     seal(None, action="run_failed", operator="acme", verdict="errored", effect=effect, anchor=False, ledger=ledger)
     assert main(["verify", "--store", str(ledger)]) == 0
     assert _UNKNOWN not in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("effect", [None, {"type": "http", "status": "dispatched", "effect_attestation": "runtime_claimed"}])
+@pytest.mark.parametrize("effect", [None, {"type": "http", "status": "dispatched", "effect_attestation": "runtime_claimed", "irreversibility_class": "two_way"}])
 def test_bundle_json_carries_the_code_for_an_unknown_effect(tmp_path, capsys, monkeypatch, stored_errored, effect):
     monkeypatch.setenv("CAPSULE_WITNESS", "stub")
     ledger, path = tmp_path / "led", tmp_path / "b.json"
@@ -85,7 +85,7 @@ def test_a_repeated_id_marks_only_the_record_without_an_effect(tmp_path, capsys,
     capsys.readouterr()
     bundle = json.loads(path.read_text())
     (record,) = bundle["records"]
-    stated = {**record, "effect": {"type": "http", "status": "dispatched"}}
+    stated = {**record, "effect": {"type": "http", "status": "dispatched", "irreversibility_class": "two_way"}}
     bundle["records"] = [record, stated]
     path.write_text(json.dumps(bundle))
     first, second = _json(capsys, path)["records"]

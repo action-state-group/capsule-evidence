@@ -78,6 +78,35 @@ def _require_errored_effect(effect: EffectRecord | None, disposition: Dispositio
         )
 
 
+#: How to state an irreversibility class, for the errors of a caller who did not.
+CLASS_CHOICES = "'two_way', 'one_way_recoverable', 'one_way_consequential' or 'one_way_terminal'"
+
+
+def _require_stated(
+    effect: EffectRecord | None, not_stated: bool, constraints: tuple[ConstraintRecord, ...] | None
+) -> None:
+    """What only the caller knows is stated by the caller; nothing is filled in."""
+    if not isinstance(not_stated, bool):
+        raise InvariantError(f"irreversibility_not_stated must be True or False, got {not_stated!r}")
+    if effect is not None:
+        value = effect.irreversibility_class
+        if value is None and not not_stated:
+            raise InvariantError(
+                f"effect.irreversibility_class is required: say whether the action can be undone, {CLASS_CHOICES}; "
+                "if you do not know, pass irreversibility_not_stated=True"
+            )
+        if value is not None and (not isinstance(value, str) or not value):
+            raise InvariantError(f"effect.irreversibility_class must be a non-empty string, got {value!r}")
+        if value is not None and not_stated:
+            raise InvariantError("effect.irreversibility_class is stated; do not pass irreversibility_not_stated=True")
+    for constraint in constraints or ():
+        if not isinstance(constraint.blocking, bool):
+            raise InvariantError(
+                f"constraint {constraint.id!r} needs blocking=True or blocking=False: "
+                "whether its failure stops the action"
+            )
+
+
 def build_capsule(
     action_id: str | None = None,
     action_type: str = "fyi",
@@ -94,6 +123,7 @@ def build_capsule(
     disposition: Disposition | None = None,
     default_disposition: bool = False,
     constraints: tuple[ConstraintRecord, ...] = (),
+    irreversibility_not_stated: bool = False,
     references: tuple[ReferenceEntry, ...] | None = None,
     domain: str | None = None,
     provenance: str | None = None,
@@ -131,7 +161,8 @@ def build_capsule(
             must be one of ``agent_action_capsule.contracts.EFFECT_STATUSES``
             unless the record verifies with it (which takes the caller's own
             ``effect_attestation``), and a ``planned`` one carries no
-            attestation; otherwise ``InvariantError``.
+            attestation; otherwise ``InvariantError``. It states its
+            ``irreversibility_class``, unless ``irreversibility_not_stated``.
         prior_capsule_id: 64-hex capsule_id of the capsule this one follows.
         chain_relation: Registry-governed chain.relation value (default
             ``"follows"``). Ignored when ``prior_capsule_id`` is None.
@@ -140,7 +171,11 @@ def build_capsule(
         default_disposition: ``True`` writes one for an ``"fyi"`` record given
             none: decision ``"accept"``, approver ``"policy"``, verdict
             ``"executed"``. Pass it only when that is what happened.
-        constraints: Constraint records (§8.1); defaults to empty tuple.
+        constraints: Constraint records (§8.1), each with ``blocking`` stated;
+            defaults to empty tuple.
+        irreversibility_not_stated: ``True`` says that you do not know whether the
+            action can be undone. The effect then has no ``irreversibility_class``,
+            which a reader takes as "not stated".
         references: Cross-record citations to a record outside this Capsule's
             own ``chain`` scope (§5.5.5, {{xref}}). ``None`` (default) omits
             the ``references`` key; ``()`` emits ``"references": []`` — the two
@@ -201,8 +236,12 @@ def build_capsule(
             f"effect.effect_attestation must be a string, not {type(effect.effect_attestation).__name__}"
         )
 
+    # Read once: the record is serialized more than once below, and an iterator
+    # given here would be empty the second time.
+    constraints = None if constraints is None else tuple(constraints)
     # Verification refuses an attestation on an effect that has not run.
     _require_errored_effect(effect, disposition)
+    _require_stated(effect, irreversibility_not_stated, constraints)
     if effect is not None and effect.status == "planned" and effect.effect_attestation is not None:
         raise InvariantError("effect.status 'planned' takes no effect_attestation: nothing has been done to attest")
 
@@ -250,9 +289,6 @@ def build_capsule(
 
     srr = SelfReportedReasoning(digest=self_reported_reasoning_digest) if self_reported_reasoning_digest is not None else None
 
-    # Read once: the record is serialized more than once below, and an iterator
-    # given here would be empty the second time.
-    constraints = None if constraints is None else tuple(constraints)
     references = None if references is None else tuple(references)
 
     capsule = Capsule(

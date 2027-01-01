@@ -142,7 +142,10 @@ capsule = seal(
     # executed | denied | blocked
     verdict="executed",
     effect={"type": "write_order",
-            "status": "dispatched"},
+            "status": "dispatched",
+            # can it be undone?
+            "irreversibility_class":
+                "two_way"},
 )
 # Sealed and signed; witnessed once you
 # name a witness (CAPSULE_WITNESS_URL)
@@ -238,6 +241,7 @@ A capsule records the action **and its outcome**, with a *confirmed-effect bindi
        decision_id=purchase)
   effect = dict(type="order",
       status="planned",
+      irreversibility_class="two_way",
       external_ref="psp-991")
   seal(order, action="order",
        decision_id=purchase,

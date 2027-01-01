@@ -89,13 +89,14 @@ type crossCheckInput struct {
 		ReasonDigest  string `json:"reason_digest"`
 	} `json:"disposition"`
 	Effect *struct {
-		Type                 string `json:"type"`
-		Status               string `json:"status"`
-		IrreversibilityClass string `json:"irreversibility_class"`
-		EffectAttestation    string `json:"effect_attestation"`
-		RequestDigest        string `json:"request_digest"`
-		ResponseDigest       string `json:"response_digest"`
-		ExternalRef          string `json:"external_ref"`
+		Type   string `json:"type"`
+		Status string `json:"status"`
+		// null says that the class is not known; a missing member stays empty.
+		IrreversibilityClass json.RawMessage `json:"irreversibility_class"`
+		EffectAttestation    string          `json:"effect_attestation"`
+		RequestDigest        string          `json:"request_digest"`
+		ResponseDigest       string          `json:"response_digest"`
+		ExternalRef          string          `json:"external_ref"`
 	} `json:"effect"`
 	Chain *struct {
 		ParentCapsuleID string `json:"parent_capsule_id"`
@@ -199,8 +200,16 @@ func (raw crossCheckInput) toInput() (Input, error) {
 		}
 	}
 	if e := raw.Effect; e != nil {
+		var class IrreversibilityClass
+		if string(e.IrreversibilityClass) == "null" {
+			class = IrreversibilityNotStated
+		} else if e.IrreversibilityClass != nil {
+			if err := json.Unmarshal(e.IrreversibilityClass, &class); err != nil {
+				return Input{}, err
+			}
+		}
 		input.Effect = &Effect{
-			Type: e.Type, Status: EffectStatus(e.Status), IrreversibilityClass: IrreversibilityClass(e.IrreversibilityClass),
+			Type: e.Type, Status: EffectStatus(e.Status), IrreversibilityClass: class,
 			EffectAttestation: EffectAttestation(e.EffectAttestation), RequestDigest: e.RequestDigest,
 			ResponseDigest: e.ResponseDigest, ExternalRef: e.ExternalRef,
 		}

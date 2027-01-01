@@ -42,14 +42,14 @@ def _ledger(tmp_path: Path, *, chained: bool = True) -> Path:
         tool_input={"issue": ISSUE},
         tool_output={"exit_code": 1},
         action_type="fyi",
-        effect={"status": "dispatched", "type": "reproduce"},
+        effect={"status": "dispatched", "type": "reproduce", "irreversibility_class": "two_way"},
     )
     emitter.emit_capsule(
         "run_tests",
         tool_input={"issue": ISSUE},
         tool_output={"passed": 3, "failed": 0},
         action_type="decide",
-        effect={"status": "dispatched", "type": "test_run"},
+        effect={"status": "dispatched", "type": "test_run", "irreversibility_class": "two_way"},
         prior_capsule_id=r1.capsule_id if chained else None,
         relation="follows" if chained else None,
     )

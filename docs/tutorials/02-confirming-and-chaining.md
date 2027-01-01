@@ -23,13 +23,15 @@ from capsule_evidence import seal
 # 1) the agent attempts the action — no payload to seal here, so pass None
 attempt = seal(
     None, action="write_order", operator="acme-co", developer="po-agent@v1",
-    effect={"type": "write_order", "status": "dispatched"},   # attempted
+    effect={"type": "write_order", "status": "dispatched",   # attempted
+            "irreversibility_class": "two_way"},              # an order can be cancelled
 )
 
 # 2) later, your system confirms it really landed
 done = seal(
     None, action="write_order", operator="acme-co", developer="po-agent@v1",
-    effect={"type": "write_order", "status": "confirmed"},    # observed
+    effect={"type": "write_order", "status": "confirmed",    # observed
+            "irreversibility_class": "two_way"},
     confirms=attempt.capsule_id,                           # ← the chain link
 )
 

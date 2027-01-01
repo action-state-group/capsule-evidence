@@ -245,7 +245,8 @@ callback and the event tap look it up by tool name:
 ```python
 emitter = ADKCapsuleEmitter(
     operator="acme-co", developer="po-agent@v1",
-    effects={"write_order": {"type": "write_order", "status": "dispatched"}},
+    effects={"write_order": {"type": "write_order", "status": "dispatched",
+                             "irreversibility_class": "two_way"}},
 )
 ```
 
@@ -368,7 +369,8 @@ record layer's health.
 - **No effect is asserted by default.** A tool call is recorded as `executed`
   without claiming a dispatched world-effect. Read-only tool calls should not
   manufacture effect records. For a consequential tool, attach one explicitly via
-  the base `emit_capsule(..., effect={"type": "write_order", "status": "dispatched"})`.
+  the base `emit_capsule(..., effect={"type": "write_order", "status": "dispatched",
+  "irreversibility_class": "two_way"})`.
 - **`tool_context` is not serialized wholesale.** Only a minimal producer-context
   allow-list — `agent_name`, `function_call_id`, `invocation_id` (correlation
   handles, not end-user PII) — is threaded into `compute_attestation`. The ADK

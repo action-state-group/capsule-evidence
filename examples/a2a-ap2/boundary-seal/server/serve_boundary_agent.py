@@ -203,7 +203,8 @@ class BoundarySealExecutor(AgentExecutor):
             agent_output=agent_output,
             model={"provider": "synthetic", "model_id": "boundary-seal-reference"},
             verdict="executed",
-            effect={"type": "a2a.task_completed", "status": "confirmed"},
+            effect={"type": "a2a.task_completed", "status": "confirmed",
+                    "irreversibility_class": None},
             anchor=False,
             ledger=ledger,
         )

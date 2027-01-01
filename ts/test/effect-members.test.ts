@@ -22,11 +22,11 @@ const buildWith = (changed: Record<string, unknown>) =>
   build({ ...input, effect: { ...effect, ...changed } } as unknown as Input);
 
 describe("an effect's class and status", () => {
-  it.each([undefined, null, "", " ", 1])(
+  it.each([undefined, "", " ", 1])(
     "refuses the class %j",
     async (irreversibilityClass) => {
       await expect(buildWith({ irreversibilityClass })).rejects.toThrow(
-        "effect irreversibility class is required",
+        "effect irreversibility class (or null if you do not know it) is required",
       );
     },
   );
@@ -44,6 +44,13 @@ describe("an effect's class and status", () => {
     const built = await buildWith({});
     const record = JSON.parse(new TextDecoder().decode(built.json));
     expect(record.effect.irreversibility_class).toBe("one_way_consequential");
+    expect((await verifyCapsule(built.json)).ok).toBe(true);
+  });
+
+  it("leaves the class out of the record when the caller states null", async () => {
+    const built = await buildWith({ irreversibilityClass: null });
+    const record = JSON.parse(new TextDecoder().decode(built.json));
+    expect(record.effect).not.toHaveProperty("irreversibility_class");
     expect((await verifyCapsule(built.json)).ok).toBe(true);
   });
 

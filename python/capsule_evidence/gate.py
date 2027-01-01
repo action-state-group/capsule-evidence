@@ -228,6 +228,17 @@ def _warn_ran_unstated() -> None:
         )
 
 
+_warned_class_not_stated: set[str] = set()
+
+
+def warn_class_not_stated(action: str, how: str) -> None:
+    """Once per action and process: its records do not say whether it can be
+    undone. *how* names the setting that says it."""
+    if action not in _warned_class_not_stated:
+        _warned_class_not_stated.add(action)
+        _warn(f"capsule-evidence: the records of '{action}' do not state whether it can be undone; {how}")
+
+
 def settle_failed_gate(
     action: str,
     gate_result: GateResult,
@@ -308,7 +319,9 @@ def gate_and_emit(
             when you check before acting.
         irreversibility_class: Whether the action can be undone, e.g.
             ``"two_way"`` or ``"one_way_consequential"``, written to the
-            effect. Left out, the record does not state it.
+            effect. Left out, an adapter's ``irreversibility_classes`` decide.
+            Pass it for an emitter of your own, also one that wraps an adapter:
+            without it the effect says that the class is not known, with a warning.
 
     Returns:
         *output* (the action output, unmodified).
@@ -333,6 +346,10 @@ def gate_and_emit(
     effect = {"type": action, "status": "dispatched" if ran else "planned"}
     if irreversibility_class is not None:
         effect["irreversibility_class"] = irreversibility_class
+    elif not hasattr(emitter, "_irreversibility_classes"):
+        # An emitter of the caller's own has no such setting and may hand this to seal().
+        effect["irreversibility_class"] = None
+        warn_class_not_stated(action, "pass irreversibility_class to gate_and_emit")
 
     def seal() -> None:
         emitter.emit_capsule(

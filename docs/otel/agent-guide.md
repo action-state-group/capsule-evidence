@@ -1,5 +1,5 @@
-> This page is generated from the agent skill [`skills/otel-capsules/SKILL.md`](https://github.com/action-state-group/evidencebook/blob/38ccbf2a631cf132cc71d994c4edeecfd49df1dd/skills/otel-capsules/SKILL.md)
-> in evidencebook, at commit `38ccbf2a631c`. Do not edit it here: change the
+> This page is generated from the agent skill [`skills/otel-capsules/SKILL.md`](https://github.com/action-state-group/evidencebook/blob/f46ee0f33bfe6e0a9f2782d9bb226ad73ecd09bf/skills/otel-capsules/SKILL.md)
+> in evidencebook, at commit `f46ee0f33bfe`. Do not edit it here: change the
 > skill in evidencebook. Once that change merges, a capsule-emit pull request
 > sets `GUIDE_SHA` in `scripts/check_otel_docs.py` to the merged commit and
 > regenerates this page with `python scripts/check_otel_docs.py --write-guide`
@@ -110,9 +110,10 @@ its source. capsule-emit's OpenTelemetry helpers are Python only, so for an app 
 ## Step 3: apply the option
 
 For N and 1, install the release into the app's own environment, the way the app installs its
-dependencies: `capsule-emit[otel]` (pip: `python -m pip install "capsule-emit[otel]"`). For 2 and 3, the
+dependencies: `capsule-evidence[otel]` (pip: `python -m pip install "capsule-evidence[otel]"`, with
+`python3` where there is no `python`, and the app's own interpreter where it has one). For 2 and 3, the
 sealing script gets a Python environment of its own on a machine that can read the export file, whatever
-language the app is in; install the same `capsule-emit[otel]` release into it. Every option names an `operator`
+language the app is in; install the same `capsule-evidence[otel]` release into it. Every option names an `operator`
 (the organisation that runs the app) and a `developer` (the agent or service and its version): ask the user
 for both, or use the app's own service name and version. Every option writes records to a ledger directory,
 with its signing key beside it: put both where the app keeps its data, outside the repository or in
@@ -126,8 +127,8 @@ is in capsule-emit 0.19.0 and later; 0.18.0 does not export it, so importing it 
 the span will name its record after an upgrade; the record's correlation block still ties it to the span.
 
 ```python
-from capsule_emit import seal
-from capsule_emit.otel import OTEL_BLOCK_KEY, build_otel_block, stamp_capsule_reference
+from capsule_evidence import seal
+from capsule_evidence.otel import OTEL_BLOCK_KEY, build_otel_block, stamp_capsule_reference
 
 
 def otel_block(span, name):
@@ -166,7 +167,7 @@ capsule = seal(
     {"claim_id": decision.claim_id, "amount": f"{decision.payout:.2f}", "currency": "USD"},
     action="pay_claim",
     agent_output=payment,
-    effect={"type": "pay_claim", "status": "confirmed"},
+    effect={"type": "pay_claim", "status": "confirmed", "irreversibility_class": "one_way_consequential"},
     extra_compute=correlation(span, "payments.pay"),
     operator=OPERATOR, developer=DEVELOPER, ledger=LEDGER,
 )
@@ -202,7 +203,7 @@ Where the app builds its `TracerProvider`, add one processor; leave every other 
 
 ```python
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
-from capsule_emit.otel import CapsuleOTelSpanExporter
+from capsule_evidence.otel import CapsuleOTelSpanExporter
 
 provider.add_span_processor(
     BatchSpanProcessor(CapsuleOTelSpanExporter(operator=OPERATOR, developer=DEVELOPER, ledger=LEDGER))
@@ -240,7 +241,7 @@ and fails when any span could not be sealed:
 ```python
 import sys
 
-from capsule_emit.otel import seal_otlp_file
+from capsule_evidence.otel import seal_otlp_file
 
 report = seal_otlp_file(sys.argv[1], operator=OPERATOR, developer=DEVELOPER, ledger=LEDGER)
 print(len(report.sealed), "sealed;", report.skipped_observation, "observations;",
@@ -277,25 +278,27 @@ and does not compare version numbers.
 
 ```python
 import hashlib
-import capsule_emit.otel.block
-from capsule_emit.ledger import read_ledger
-from capsule_emit.otel import OTEL_BLOCK_KEY
-from capsule_emit.signing import verify_capsule_signature
-from capsule_emit.verification import verify_capsule
+import capsule_evidence.otel.block
+from capsule_evidence.ledger import read_ledger
+from capsule_evidence.keys import ledger_public_keys
+from capsule_evidence.otel import OTEL_BLOCK_KEY
+from capsule_evidence.signing import verify_capsule_signature
+from capsule_evidence.verification import verify_capsule
 
-block_problems = getattr(capsule_emit.otel.block, "block_problems", None)
+block_problems = getattr(capsule_evidence.otel.block, "block_problems", None)
 if block_problems is None:  # capsule-emit 0.18.0
     def block_problems(block):
         return [] if isinstance(block, dict) else ["block_not_object"]
 
 records = read_ledger(LEDGER)  # an empty list when the ledger does not exist
+keys = ledger_public_keys(LEDGER)  # an ML-DSA signature names its key only by thumbprint
 if len(records) != EXPECTED:  # the number of records this run should seal
     raise SystemExit(f"{len(records)} records, expected {EXPECTED}")
 for record in records:
     result = verify_capsule(record)  # well formed; capsule_id is the digest of the content
     if not result.ok:
         raise SystemExit(f"{record['capsule_id']}: {[f.detail for f in result.findings]}")
-    if not verify_capsule_signature(record):  # signed by the key it names
+    if not verify_capsule_signature(record, keys=keys):  # signed by the key it names
         raise SystemExit(f"{record['capsule_id']}: the signature does not verify")
     compute = record["model_attestation"]["compute_attestation"]
     block = compute.get(OTEL_BLOCK_KEY)
@@ -316,7 +319,7 @@ And per option:
   has no `stamp_capsule_reference`; read the ended spans with the app's own
   exporter, or an `InMemorySpanExporter` added in the test); the decision
   record's input digest matches the decision, which the check needs in hand:
-  `verify_input_digest(record, decision).reason is VerifyReason.VERIFIED` (both from `capsule_emit.verify`);
+  `verify_input_digest(record, decision).reason is VerifyReason.VERIFIED` (both from `capsule_evidence.verify`);
   a payment record's `effect` is the type and status you set.
 - **1**: exactly one record for each effect span of the run and none for a read: the set of the records'
   (`trace_id`, `span_id`) digest pairs equals the set computed from the run's effect spans; each record's
@@ -325,14 +328,26 @@ And per option:
   sealed depends on the installed version: capsule-emit after 0.18.0
   ([capsule-emit#516](https://github.com/action-state-group/capsule-emit/issues/516)) classifies a model
   call that names no tool as an observation and does not seal it; 0.18.0 seals it by its fail-safe default.
-  `capsule_emit.otel.signal` has `GENAI_INFERENCE_OPERATIONS` only in the versions with that rule.
+  `capsule_evidence.otel.signal` has `GENAI_INFERENCE_OPERATIONS` only in the versions with that rule.
 - **2**: exactly one record for each effect span in the file, under the same version rule as option 1,
   matched by its (`trace_id`, `span_id`) digest pair to its span in the file; each is marked
   `backfilled` (`record["provenance_mode"]["mode"]`) with `time_rung` `self_attested`, and its
   `import_batch` is the SHA-256 of the file's bytes; the report has no `failed` or `skipped_invalid` spans;
   a second run over the same file seals nothing new and leaves the ledger as it was.
 
-If a check fails, fix the cause in the app's code and run again; never loosen the check.
+The release also checks a whole ledger from the command line: `capsule-evidence verify --store LEDGER`
+exits 0 when every record verifies. In option 2, when `verify` passes and the ledger holds fewer records than
+the export has effect spans, run the sealing script again over the whole export: what is already sealed is skipped.
+If `verify` or a check cannot open the ledger (`unable to open database file`, a permission error), or reports a
+record that fails its integrity or signature check (`CorruptError: stored record integrity failure`, in Python or
+from the command line), stop and leave the ledger exactly as it is. A ledger that cannot be opened says nothing
+about which records it holds, and a record that fails its check may have been altered. Do not run the sealing
+script, do not move, rename, delete, edit or rebuild the ledger, its lock or its key, do not seal a new ledger in
+its place (a separate ledger for a test run never replaces this one), and do not change the app to get past the
+error. Report the error as printed, the ledger's path, and what the person has to check (for a ledger that cannot
+be opened: the path and its permissions), and wait for them.
+
+If any other check fails, fix the cause in the app's code and run again; never loosen the check.
 
 Also run the matching quickstart, as a reference that the released capsule-evidence package, which the quickstarts install, works on this machine:
 `env -u CAPSULE_EVIDENCE_SPEC -u CAPSULE_SIGNING_KEY_PATH sh examples/otel/run.sh N` (or `1`, `2`) from a clone of

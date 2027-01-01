@@ -247,7 +247,11 @@ fn cross_check_input(raw: &Value) -> Input {
         effect: block("effect").map(|e| Effect {
             effect_type: text(&e, "type"),
             status: text(&e, "status"),
-            irreversibility_class: text(&e, "irreversibility_class"),
+            // null says that the class is not known; a missing member is empty.
+            irreversibility_class: match e.get("irreversibility_class") {
+                Some(Value::Null) => None,
+                _ => Some(text(&e, "irreversibility_class")),
+            },
             effect_attestation: text(&e, "effect_attestation"),
             request_digest: text(&e, "request_digest"),
             response_digest: text(&e, "response_digest"),
@@ -390,7 +394,7 @@ fn cross_check_records_are_byte_identical_to_go() {
         verify_envelope(&sealed.capsule_id, &sealed.envelope).unwrap();
         assert!(verify_capsule(&sealed.payload).unwrap().ok, "{name}");
     }
-    assert_eq!(records.len(), 22);
+    assert_eq!(records.len(), 23);
 }
 
 #[test]

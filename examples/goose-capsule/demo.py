@@ -322,7 +322,7 @@ with tempfile.TemporaryDirectory() as _tmp:
         tool_input=approval_request,
         tool_output=approval_outcome,
         verdict="blocked",
-        effect={"type": "approve_large_order", "status": "planned"},
+        effect={"type": "approve_large_order", "status": "planned", "irreversibility_class": None},
         action_type="decide",
         human_disposed=True,
         approver="human",

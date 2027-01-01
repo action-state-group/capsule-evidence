@@ -133,10 +133,11 @@ function validate(input: Input): void {
       throw new TypeError(
         `unsupported effect status ${JSON.stringify(input.effect.status)}: use ${[...EFFECT_STATUSES].join(", ")}`,
       );
-    requireText(
-      "effect irreversibility class",
-      input.effect.irreversibilityClass,
-    );
+    if (input.effect.irreversibilityClass !== null)
+      requireText(
+        "effect irreversibility class (or null if you do not know it)",
+        input.effect.irreversibilityClass,
+      );
     for (const digest of [
       input.effect.requestDigest,
       input.effect.responseDigest,
@@ -263,7 +264,7 @@ async function buildWithInternalCompute(
     value.effect = compact([
       ["type", input.effect.type],
       ["status", input.effect.status],
-      ["irreversibility_class", input.effect.irreversibilityClass],
+      ["irreversibility_class", input.effect.irreversibilityClass ?? undefined],
       ["effect_attestation", input.effect.effectAttestation],
       ["request_digest", input.effect.requestDigest],
       ["response_digest", input.effect.responseDigest],

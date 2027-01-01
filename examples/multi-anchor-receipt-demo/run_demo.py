@@ -257,7 +257,8 @@ def run_full_demo(ledger: Path) -> None:
             agent_output={"status": "recorded"},
             model={"provider": "demo", "model_id": "demo-model"},
             verdict="executed",
-            effect={"type": "multi_anchor_demo", "status": "dispatched"},
+            effect={"type": "multi_anchor_demo", "status": "dispatched",
+                    "irreversibility_class": None},
             anchor=False,
             ledger=ledger,
         )
@@ -359,7 +360,8 @@ def run_partial_demo(ledger: Path) -> None:
             agent_output={"status": "recorded"},
             model={"provider": "demo", "model_id": "demo-model"},
             verdict="executed",
-            effect={"type": "multi_anchor_demo_partial", "status": "dispatched"},
+            effect={"type": "multi_anchor_demo_partial", "status": "dispatched",
+                    "irreversibility_class": None},
             anchor=False,
             ledger=ledger,
         )

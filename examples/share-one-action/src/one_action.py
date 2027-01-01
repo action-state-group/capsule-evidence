@@ -76,7 +76,7 @@ def record(
         operator=operator,
         agent_output={"value": output, "random": private["output"]},
         verdict="executed",
-        effect={"type": action, "status": "dispatched"},
+        effect={"type": action, "status": "dispatched", "irreversibility_class": None},
         ledger=str(folder / "ledger"),
         witness=False,
         anchor=False,

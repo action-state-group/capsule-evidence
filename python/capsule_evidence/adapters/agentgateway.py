@@ -447,7 +447,7 @@ class CapsuleEmitServicer:
         audit_keys: dict[str, object] | None = None,
         pending_ttl: float = _PENDING_TTL,
         witness: bool | None = None,
-        irreversibility_classes: Mapping[str, str] | None = None,
+        irreversibility_classes: Mapping[str, str | None] | None = None,
     ) -> None:
         # Whether each tool can be undone, by tool name; see CapsuleEmitterBase.
         self._irreversibility_classes = check_irreversibility_classes(irreversibility_classes)
@@ -703,7 +703,7 @@ def serve(
     audit_keys: dict[str, object] | None = None,
     pending_ttl: float = _PENDING_TTL,
     witness: bool | None = None,
-    irreversibility_classes: Mapping[str, str] | None = None,
+    irreversibility_classes: Mapping[str, str | None] | None = None,
 ) -> grpc.Server:
     """Start the ExtMcp gRPC server and return it (non-blocking, already started)."""
     servicer = CapsuleEmitServicer(

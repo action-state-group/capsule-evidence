@@ -36,7 +36,7 @@ def two_capsule_ledger(tmp_ledger):
         agent_output={"po": "PO-001"},
         model={"provider": "anthropic", "model_id": "claude-sonnet-4-6"},
         verdict="executed",
-        effect={"type": "write_order", "status": "dispatched"},
+        effect={"type": "write_order", "status": "dispatched", "irreversibility_class": "two_way"},
         anchor=False,
         ledger=tmp_ledger,
     )

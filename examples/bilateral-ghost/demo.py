@@ -200,6 +200,7 @@ def seal_planner(
             "role": "requester",
         },
         effect=effect,
+        irreversibility_not_stated=True,  # the example does not say whether a booking can be undone
         disposition=dispo,
     )
     append_to_ledger(capsule, ledger)
@@ -243,6 +244,7 @@ def seal_dj(
             "role": "recipient",
         },
         effect=effect,
+        irreversibility_not_stated=True,  # the example does not say whether a booking can be undone
         # Org A's capsule is in another organization's stream, so it is cited
         # in references[], not chained to (docs/chaining.md, "Across agents").
         references=(
@@ -299,6 +301,7 @@ def seal_dj_blocked(
             "gate_checks": gate_checks,
         },
         effect=effect,
+        irreversibility_not_stated=True,  # the example does not say whether a booking can be undone
         disposition=dispo,
     )
     append_to_ledger(capsule, ledger)

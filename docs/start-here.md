@@ -19,7 +19,8 @@ capsule = seal(
     operator="acme-co",                  # the accountable tenant
     developer="po-agent@v1",             # the agent identity + version
     verdict="executed",                  # executed | denied | blocked
-    effect={"type": "write_order", "status": "dispatched"},
+    effect={"type": "write_order", "status": "dispatched",
+            "irreversibility_class": "two_way"},  # can it be undone? None if you do not know
 )
 
 print(capsule.capsule_id)   # sealed locally; witnessing is best effort

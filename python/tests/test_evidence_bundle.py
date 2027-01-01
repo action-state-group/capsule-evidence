@@ -1293,7 +1293,7 @@ def test_a_correlation_selects_every_step_of_one_decision_id_with_or_without_an_
         return seal(None, action="step", operator="acme", anchor=False, ledger=path, signer=signer, action_id=action_id, **kwargs).capsule
 
     quote = _seal("q-1", decision_id="D-1")  # no effect
-    pay = _seal("q-2", decision_id="D-1", effect={"type": "payment", "status": "planned"})
+    pay = _seal("q-2", decision_id="D-1", effect={"type": "payment", "status": "planned", "irreversibility_class": "two_way"})
     ship = _seal("q-3", decision_id="D-1")
     other = _seal("q-4", decision_id="D-10")
     _seal("q-5")

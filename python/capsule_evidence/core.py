@@ -90,8 +90,8 @@ from agent_action_capsule.contracts import (
 
 from . import signing as _signing
 from . import witness as _witness
+from .builder import CLASS_CHOICES, refuse_failing
 from .builder import build_capsule as _base_emit
-from .builder import refuse_failing
 from .canonicalization import compute_capsule_id
 from .numbers import CANONICALIZATION_ID
 from .pydantic_payload import (  # noqa: F401 (PydanticPayloadError and NonStringKeyError are re-exported)
@@ -678,7 +678,16 @@ def _require_errored_status(verdict: str | None, effect: Any) -> None:
     if verdict == "errored" and (effect is None or effect.get("status") in (None, "", "planned", "confirmed")):
         raise InvariantError(
             "an 'errored' verdict needs an effect with a status. For an action that threw and may have been "
-            'sent, write effect={"status": "dispatched"}'
+            'sent, write effect={"status": "dispatched", "irreversibility_class": <your action\'s class>}'
+        )
+
+
+def _require_class_stated(effect: dict[str, Any]) -> None:
+    """The caller says whether the action can be undone, or that it does not know."""
+    if effect.get("irreversibility_class", "") == "":
+        raise InvariantError(
+            "effect needs 'irreversibility_class': say whether the action can be undone, "
+            f"{CLASS_CHOICES}, or None if you do not know"
         )
 
 
@@ -826,12 +835,14 @@ def _emit_capsule_at(
         model: Dict with ``"provider"`` and ``"model_id"`` keys.
         verdict: Disposition verdict_class (e.g. ``"executed"``, ``"blocked"``),
             or ``None`` to leave ``verdict_class`` absent.
-        effect: Effect dict with ``"type"`` and ``"status"`` and, optionally,
+        effect: Effect dict with ``"type"``, ``"status"`` and ``"irreversibility_class"``
+            (whether the action can be undone, e.g. ``"two_way"``; ``None`` if you do not know:
+            the record then does not state it) and, optionally,
             ``"request_digest"`` (the digest of the request a decider is asked to dispose;
             agent-action-capsule's Effect Record carries it and a ``supersedes`` closure must
             repeat it, see :func:`capsule_evidence.approval.seal_approval`),
             ``"external_ref"`` (a join key for later outcomes),
-            ``"irreversibility_class"`` and ``"effect_attestation"`` (strings). Any
+            and ``"effect_attestation"`` (a string). Any
             other key raises ``ValueError`` naming it; ``response_digest`` is derived here
             for a ``confirmed`` effect (``agent_output_digest`` when there is an output), never passed in.
         confirms: capsule_id of the prior capsule this one follows up. A
@@ -1081,6 +1092,7 @@ def _emit_capsule_at(
     effect_record: EffectRecord | None = None
     if effect is not None:
         validate_effect_keys(effect)
+        _require_class_stated(effect)
         eff_status = effect.get("status", "dispatched")
         response_digest: str | None = None
         if eff_status == "confirmed":
@@ -1143,6 +1155,7 @@ def _emit_capsule_at(
         provider=provider,
         compute_attestation=compute_att if compute_att else None,
         effect=effect_record,
+        irreversibility_not_stated=effect_record is not None and effect_record.irreversibility_class is None,
         prior_capsule_id=parent,
         chain_relation=chain_relation,
         disposition=disposition,

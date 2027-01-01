@@ -44,6 +44,8 @@ from typing import TYPE_CHECKING, Callable
 
 from agent_action_capsule.canonical import jcs
 
+from .gate import warn_class_not_stated
+
 if TYPE_CHECKING:
     from capsule_evidence.core import EmitResult
 
@@ -459,7 +461,9 @@ class BilateralHandshake:
 def _effect(action: str, status: str, irreversibility_class: str | None) -> dict[str, str | None]:
     """The effect of a handshake capsule. *irreversibility_class* says whether
     the action can be undone, e.g. ``"two_way"`` or ``"one_way_consequential"``;
-    with ``None`` the record does not state it."""
+    with ``None`` the record does not state it, and a warning says so once."""
+    if irreversibility_class is None:
+        warn_class_not_stated(action, "pass irreversibility_class to the bilateral seal_* functions")
     return {"type": action, "status": status, "irreversibility_class": irreversibility_class}
 
 

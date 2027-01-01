@@ -30,7 +30,7 @@ def _seal(ledger, status):
     return seal(
         {"claim": 1},
         action="claim_decision",
-        effect={"type": "claim", "status": status},
+        effect={"type": "claim", "status": status, "irreversibility_class": "two_way"},
         agent_output={"answer": 1},
         ledger=ledger,
     )
@@ -93,7 +93,9 @@ def _constructible():
     digests = [{}, {"request_digest": H}, {"response_digest": H}, {"request_digest": H, "response_digest": H}]
     for status, attestation, extra in itertools.product(statuses, attestations, digests):
         try:
-            yield EffectRecord(type="claim", status=status, effect_attestation=attestation, **extra)
+            yield EffectRecord(
+                type="claim", status=status, effect_attestation=attestation, irreversibility_class="two_way", **extra
+            )
         except ValueError:
             pass
 
@@ -137,7 +139,7 @@ def test_an_unlisted_status_that_would_fail_for_another_reason_is_refused(action
             action_type=action_type,
             operator="o",
             developer="d",
-            effect=EffectRecord(type="claim", status="approved", effect_attestation=attestation),
+            effect=EffectRecord(type="claim", status="approved", effect_attestation=attestation, irreversibility_class="two_way"),
             disposition=disposition,
         )
 
