@@ -215,6 +215,7 @@ package	kind	symbol	feature	rust	python
 .	type	HandoverTie	shelf	ported	ported
 .	type	HandoverTimes	shelf	ported	ported
 .	type	Header	originals-and-stores	ported	ported
+.	type	HealingProfile	shelf	frozen #646	frozen #645
 .	type	HeldBundleStatement	counterparty-half	frozen #1007	frozen #1008
 .	type	HeldCopy	shelf	frozen #1007	frozen #1008
 .	type	HeldLock	shelf	ported	ported
