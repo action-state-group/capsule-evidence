@@ -402,10 +402,14 @@ class CapsuleEmitterBase:
         Effect Record, the parent chain's effect type); the value is not checked here, and a wrong one makes a verifier mark
         the chain INVALID. Leave it ``None`` otherwise and a fresh one is minted.
 
-        ``disposition_authority`` is a reference to the grant behind this call,
-        such as an approval's or a token's id. It is written into the record as
+        ``disposition_authority`` is a reference to the grant a policy acted
+        under, such as a token's id. It is written into the record as
         given, in ``disposition.authority``, where every reader of the record
-        sees it: never pass the token itself or a person's name.
+        sees it: never pass the token itself or a person's name. State
+        ``decision`` and ``approver`` with it: left out, the record says
+        "accept", "policy" and "executed" beside the grant. The draft defines
+        the member for a decision no human made: with ``approver="human"``
+        give none.
         """
         result = _emit_capsule(
             action=action,

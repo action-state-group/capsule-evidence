@@ -28,7 +28,7 @@ import socket
 
 import pytest
 from _mcp_compat import fastmcp
-from agent_action_capsule import json_digest
+from agent_action_capsule import InvariantError, json_digest
 
 from capsule_evidence import read_ledger, seal
 from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
@@ -179,8 +179,11 @@ def test_mcp_record_joins_on_tool_name_and_arguments_digest(tmp_path):
 
 def test_mcp_emit_capsule_records_the_grant_reference(tmp_path):
     emitter = _emitter(tmp_path)
-    emitter.emit_capsule("pay", tool_input={"amount": "5"}, disposition_authority="grant-1")
-    assert emitter.last.capsule["disposition"]["authority"] == "grant-1"
+    emitter.emit_capsule(
+        "pay", tool_input={"amount": "5"}, decision="accept", approver="policy", disposition_authority="grant-1"
+    )
+    disposition = emitter.last.capsule["disposition"]
+    assert (disposition["decision"], disposition["approver"], disposition["authority"]) == ("accept", "policy", "grant-1")
     assert verify(emitter.last.capsule).ok
 
     emitter.emit_capsule("pay", tool_input={"amount": "5"})
@@ -197,6 +200,16 @@ def test_mcp_emit_capsule_refuses_a_lone_grant_reference_as_seal_does(tmp_path):
         seal({"a": "1"}, ledger=tmp_path / "seal.jsonl", anchor=False, disposition_authority="grant-1")
     assert str(by_adapter.value) == str(by_seal.value)
     assert "needs a decision or verdict" in str(by_seal.value)
+    assert not (tmp_path / "ledger.jsonl").exists()
+
+
+@pytest.mark.parametrize("grant", [None, "grant-1"])
+@pytest.mark.parametrize("verdict", [None, "executed"])
+def test_mcp_emit_capsule_refuses_an_approver_without_a_decision(tmp_path, grant, verdict):
+    """The approver is left at its default, "policy"."""
+    emitter = _emitter(tmp_path)
+    with pytest.raises(InvariantError, match="decision is REQUIRED"):
+        emitter.emit_capsule("pay", decision=None, verdict=verdict, disposition_authority=grant)
     assert not (tmp_path / "ledger.jsonl").exists()
 
 
