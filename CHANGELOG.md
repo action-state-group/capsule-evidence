@@ -2926,22 +2926,14 @@ requires `checkpointed-local-log>=0.6,<0.7`.
 
 `capsule-emit report`, `capsule-emit ledger view --html`,
 `capsule_emit.evidence_report` (`render_report_html`) and
-`capsule_emit.viewer.render_html` are removed. The pages are now in
-[capsule-viewer](https://github.com/action-state-group/capsule-viewer)
-(action-state-group/capsule-viewer#31):
+`capsule_emit.viewer.render_html` are removed.
 
-- `capsule-emit report FILE.json -o page.html` is
-  `python -m capsule_viewer.evidence_report FILE.json -o page.html`, the same
-  page, held to the one this package drew by frozen goldens;
-- `capsule-emit ledger view LEDGER --html page.html` is
-  `python -m capsule_viewer.ledger LEDGER -o page.html`, now checked by
-  `check_evidence_file` as one evidence file: a tampered ledger is refused
-  rather than drawn with a failed row, and an empty one is an error.
+**Correction (2027-01-01):** these two pages have no current home. This entry
+first sent readers to the capsule-viewer repository, which is now archived;
+what it installs does not read a current ledger correctly
+([#1679](https://github.com/action-state-group/capsule-evidence/issues/1679)).
 
-capsule-viewer is not on PyPI; install it from its repository with
-`pip install "capsule-viewer[evidence] @ git+https://github.com/action-state-group/capsule-viewer"`.
-It depends on this package, so there are no forwarding wrappers here: they
-would make the dependency circular. `capsule-emit ledger view` (the terminal
+There are no forwarding wrappers here. `capsule-emit ledger view` (the terminal
 table, `viewer.render_table`), `verify --bundle` and `check_evidence_file` stay
 here.
 
