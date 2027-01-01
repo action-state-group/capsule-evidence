@@ -54,31 +54,6 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 Records already written do not change and still verify. If you use the everyday rules: on the everyday rule set 0.4.0, the changed-account check does not compare with a record without a decision, such as one written with `build_capsule()` and none of these arguments ([actionstate#4166](https://github.com/action-state-group/actionstate/issues/4166)).
 
-### Added (capsulectl): name an ML-DSA log key for `verify --bundle`
-
-`verify --bundle` had no way to take the public key of an ML-DSA checkpoint, so
-every file of the current Python package was INCOMPLETE.
-`--trusted-log-key <log_id>=<hex COSE_Key>` names the key for a log, and the
-error prints the whole command. A profile's `checkpoint.trusted_keys` also takes
-an ML-DSA COSE_Key, for that profile's log. `--trusted-cose-key` stays for record
-signers
-([#1677](https://github.com/action-state-group/capsule-evidence/issues/1677),
-[#1681](https://github.com/action-state-group/capsule-evidence/issues/1681)).
-
-### Changed (capsulectl, Dapr): no irreversibility class that is not known
-
-- `capsulectl hook` and `capsulectl import atif` no longer write `irreversibility_class`: neither a hook nor an ATIF file says whether an action can be undone. They wrote `one_way_consequential` for every tool before. Records already written stay valid, and importing the same file again still adds nothing.
-- The Dapr adapter leaves `irreversibility_class` out unless you set `Config.IrreversibilityClass`. `DefaultIrreversibilityClass` is now `emit.IrreversibilityNotStated`; it was `one_way_consequential`.
-- The Dapr adapter takes `capsule-evidence/go` v0.21.1; it took v0.19.0.
-
-### Fixed (capsulectl): the "Next:" lines at a terminal name a step you can take, as you would type it
-
-- `profile update` names no next step. It named `store init`, also for a profile whose store was made already. (#1685)
-- `store init` names no next step. It named `publish`, which needs a request file you may not have. (#1686)
-- A "Next:" line, and the lines `profile create --interactive` prints to paste, name the program as you ran it, such as `./capsulectl`. They named `capsulectl`, which the shell doesn't find when it is not on your `PATH`. (#1686)
-
-JSON output does not change.
-
 ### Fixed (`capsule-evidence-store`, Python): receipt times less than a microsecond apart order as Go orders them
 
 - The `received_at` of a held record or a held stamp proof and the `noted_at` of evidence were cut to the microsecond, so two times the store holds in order could compare equal, and a caller that picks the first record could pick another one than in Go. They are still `datetime` values and print as before. One with nanoseconds now compares by all nine stored digits, also after `astimezone`; it is later than a plain `datetime` of the same microsecond, and not equal to it. Arithmetic and `replace` give a time without the nanoseconds. Such a value is a subclass of `datetime`: code that asks for the exact type (`type(t) is datetime`) needs `isinstance`. A store written by Python alone has no such times. (#1630)
@@ -106,6 +81,63 @@ A change to how a capsule, a log entry or a checkpoint is built or checked follo
 ### Added (examples): one MCP tool call in Go, from the caller's record to a refusal and retention
 
 `examples/mcp-tool-call-go/` runs one MCP `tools/call` offline with one command: `capsulectl hook` records it on the caller's side, and the other side's evidence book answers three evidence requests over the MCP carriage, with the record's payload, with a signed `policy_declined` and, after the payload was erased under a lapsed retention commitment (the record and its digests stay), with a signed `retention_expired`. The requester verifies each answer offline and records a fourth request, built and recorded but not delivered (a simulated loss), as an absence. The README says what the two sides join on (the tool name and the digest of the arguments) and that the hook record carries no `subject_digest`: that digest covers the caller's `requested_at`, which the tool side does not receive. It also says that a host such as goose records the tool under a name of its own, so the name to compare is the one that was sent. ([#1667](https://github.com/action-state-group/capsule-evidence/issues/1667))
+
+### Added (go/store): a bundle can open its root alone
+
+- `go/store`: `BundleRequest.DiscloseRootOnly` carries the cited records with
+  their proofs and keeps their headers and payloads closed, opening the root
+  alone. What travels inside a record's capsule still travels (its `Members`,
+  and a caller-sealed record's header, listed in `InlineHeaders`, or refused
+  with `RefuseInlineHeaders`), as does a payload the root also commits to.
+
+## capsulectl 0.1.35 — 2027-01-01
+
+**If you have a plugin built on the host package (`cli.NewPluginCommand`):** where its `cli.ErrorPhase` returns `before`, a refused request now says that nothing was recorded, changed or sent. Return `other` for a command that may have done any of it before it refuses, before you build with this version (first entry). For the `capsulectl-deal` plugin that is [actionstate#4682](https://github.com/action-state-group/actionstate/issues/4682).
+
+It is built on `capsule-evidence/go` v0.21.1, as 0.1.34 was.
+
+### Changed (capsulectl): a refused request says what was wrong in it, and that nothing was done where that is certain
+
+- The `say` of a request capsulectl refuses was "That step didn't finish. I'll check what happened before I try it again." and "Something in the request was not right.", also when nothing had been done. It now opens with "I didn't do that, and nothing was recorded, changed or sent." where the refusal came before any work:
+  - a command or option it does not know, an option without its value or with a malformed one, or a wrong number of arguments;
+  - no `--profile`, or one that does not exist, for a command that works on a profile's log;
+  - `seal` without `--request` or `--output`, `publish` without `--request`, or a request file that either cannot read;
+  - `cll append` without `--capsule`, `cll checkpoint create` without a signing key, `mailbox key new` without `--output`;
+  - an `--output` file that is there already, for `mailbox key new`, `http ask` and `http poll`.
+
+  Every other refused request opens with "I couldn't do that the way it was asked. I'll check whether any part of it was done before I try again.", unless a plugin says that the step did happen (`after`, below). ([#1122](https://github.com/action-state-group/capsule-evidence/issues/1122))
+- It then names the cause where it has words for it: the option left out, the file that could not be read or is there already, the profile that does not exist, or the missing signing key. Otherwise the second sentence stays "Something in the request was not right." A file is named without its folders. A command or option it does not know, and a file or profile name over 24 characters, are not repeated, since a key may have been pasted there; the `error` member is as before.
+- A plugin's command that `cli.ErrorPhase` calls `before` says for a refused request that nothing was recorded, changed or sent; a plugin returns `other` for a command that may have done any of it before it refuses. `after` keeps its opening: the step happened and its record may be incomplete. Failures that are no refused request keep their words, and so do the members, the other texts and the exit codes of the result.
+- A wording pack can hold the new `say.error.input.*` lines; for a pack without them the built-in ones are spoken.
+
+### Changed (capsulectl, Dapr): no irreversibility class that is not known
+
+- `capsulectl hook` and `capsulectl import atif` no longer write `irreversibility_class`: neither a hook nor an ATIF file says whether an action can be undone. They wrote `one_way_consequential` for every tool before. Records already written stay valid, and importing the same file again still adds nothing.
+- The Dapr adapter leaves `irreversibility_class` out unless you set `Config.IrreversibilityClass`. `DefaultIrreversibilityClass` is now `emit.IrreversibilityNotStated`; it was `one_way_consequential`.
+- The Dapr adapter takes `capsule-evidence/go` v0.21.1; it took v0.19.0.
+
+### Added (capsulectl): name an ML-DSA log key for `verify --bundle`
+
+`verify --bundle` had no way to take the public key of an ML-DSA checkpoint, so a
+bundle with one, which the current Python package writes with a new key, was INCOMPLETE.
+`--trusted-log-key <log_id>=<hex COSE_Key>` names the key for a log, and the
+error prints the whole command, unless the log id or an argument is not safe to paste:
+then it names the log and the option is added by hand. Get the key from the sender, not
+from the file. A profile's `checkpoint.trusted_keys` also takes
+an ML-DSA COSE_Key, for that profile's log. `--trusted-cose-key` stays for record
+signers. The JSON result has a new member, `checkpoint_key: "same_as_record_signer"`, when
+a key you gave verifies both the checkpoint and a record: the verdict can be `VALID`, but
+the log vouches for itself, so a program that wants an independent log looks for it.
+([#1677](https://github.com/action-state-group/capsule-evidence/issues/1677),
+[#1681](https://github.com/action-state-group/capsule-evidence/issues/1681)).
+
+### Fixed (capsulectl): the "Next:" lines at a terminal name a step you can take, as you would type it
+
+- `profile update` names no next step. It named `store init`, also for a profile whose store was made already. (#1685)
+- `store init` names no next step. It named `publish`, which needs a request file you may not have. (#1686)
+- A "Next:" line, and the lines `profile create --interactive` prints to paste, name the program as you ran it, such as `./capsulectl`. They named `capsulectl`, which the shell doesn't find when it is not on your `PATH`. (#1686)
+
+JSON output does not change.
 
 ## go 0.22.0 — 2027-01-01
 
