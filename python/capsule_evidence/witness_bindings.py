@@ -349,7 +349,9 @@ def _scrapi_position(receipt: bytes) -> tuple[int, int]:
 
     try:
         proof = cbor2.loads(cbor2.loads(receipt).value[1][396][-1][0])
-        tree_size, leaf_index, _path = proof
+        tree_size, leaf_index, path = proof
+        if not isinstance(path, (list, tuple)) or not all(isinstance(h, bytes) and len(h) == 32 for h in path):
+            raise ValueError("inclusion path is not a list of hashes")
         if type(tree_size) is not int or type(leaf_index) is not int or not 0 <= leaf_index < tree_size:
             raise ValueError("position out of range")
     except Exception as exc:  # any malformed shape: cbor2's errors share no narrower base

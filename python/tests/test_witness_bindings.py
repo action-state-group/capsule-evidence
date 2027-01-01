@@ -719,3 +719,14 @@ def test_a_scrapi_answer_without_a_readable_proof_is_refused(monkeypatch):
     monkeypatch.setattr(wb, "_http", lambda *_a: (201, {}, b"not a receipt"))
     with pytest.raises(wb.WitnessBindingError, match="inclusion proof"):
         wb.register_scrapi(b"statement", "scrapi+http://ts.example", entry_hash="ab" * 32)
+
+
+@pytest.mark.parametrize("path", [None, b"x" * 32, [b"short"], [1]])
+def test_a_scrapi_proof_with_an_unreadable_path_is_refused(monkeypatch, path):
+    import cbor2
+
+    proof = cbor2.dumps([3, 2, path])
+    receipt = cbor2.dumps(cbor2.CBORTag(18, [b"", {396: {-1: [proof]}}, None, b"sig"]))
+    monkeypatch.setattr(wb, "_http", lambda *_a: (201, {}, receipt))
+    with pytest.raises(wb.WitnessBindingError, match="inclusion proof"):
+        wb.register_scrapi(b"statement", "scrapi+http://ts.example", entry_hash="ab" * 32)
