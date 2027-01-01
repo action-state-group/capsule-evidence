@@ -25,6 +25,8 @@ import asyncio
 import json
 import platform
 import socket
+import uuid
+from pathlib import Path
 
 import pytest
 from _mcp_compat import fastmcp
@@ -160,9 +162,16 @@ def test_mcp_context_request_id_is_not_recorded(tmp_path):
     assert verify(emitter.last.capsule).ok
 
 
-def test_mcp_record_joins_on_tool_name_and_arguments_digest(tmp_path):
-    """The call of examples/mcp-tool-call-go: the record has the tool name and
-    the arguments digest that example joins on, and no subject_digest."""
+def test_a_record_with_the_request_id_still_verifies():
+    """Written by the released 0.32.0 behind a real MCP server."""
+    old = json.loads((Path(__file__).parent / "fixtures" / "mcp_record_0_32_0.json").read_text())
+    assert old["model_attestation"]["compute_attestation"]["mcp_request_id"] == "2"
+    assert verify(old).ok
+
+
+def test_mcp_record_holds_tool_name_and_arguments_digest(tmp_path):
+    """The call of examples/mcp-tool-call-go, whose arguments the server leaves
+    as sent: that example's tool name and digest, and no subject_digest."""
     emitter = _emitter(tmp_path)
 
     @emitter.tool()
@@ -171,6 +180,7 @@ def test_mcp_record_joins_on_tool_name_and_arguments_digest(tmp_path):
 
     set_load_limit(facility="site-west-04.example", target_delta_kw="12.0")
 
+    assert emitter.last.capsule["action_id"].rpartition("/")[0] == "set_load_limit"
     assert emitter.last.capsule["effect"]["type"] == "set_load_limit"
     ca = _ca(emitter)
     assert ca["agent_input_digest"] == "ba130ec454da763aa003aa89fe62cc94d99f98ee7017176d891f9eb4bf0a8f1d"
@@ -213,6 +223,20 @@ def test_mcp_emit_capsule_refuses_an_approver_without_a_decision(tmp_path, grant
     assert not (tmp_path / "ledger.jsonl").exists()
 
 
+def test_mcp_tool_name_with_slashes_is_cut_from_action_id_whole(tmp_path):
+    """The UUID after the last slash has none."""
+    emitter = _emitter(tmp_path)
+
+    @emitter.tool("files/archive/read")
+    def read(path: str) -> dict:
+        return {"ok": True}
+
+    read(path="a")
+    name, _, suffix = emitter.last.capsule["action_id"].rpartition("/")
+    assert name == "files/archive/read"
+    assert str(uuid.UUID(suffix)) == suffix
+
+
 def test_mcp_arguments_digest_covers_the_defaults(tmp_path):
     """A caller that left out an argument with a default has another digest."""
     emitter = _emitter(tmp_path)
@@ -223,6 +247,37 @@ def test_mcp_arguments_digest_covers_the_defaults(tmp_path):
 
     order(item="pen")
     assert _ca(emitter)["agent_input_digest"] == json_digest({"item": "pen", "count": 1})
+
+
+def test_mcp_arguments_digest_is_of_what_the_server_handed_over(tmp_path):
+    """The installed SDK converts and drops arguments before the tool runs."""
+    FastMCP, _ = fastmcp()
+    emitter = _emitter(tmp_path)
+    server = FastMCP("t")
+
+    @server.tool()
+    @emitter.tool("count", effect_type="write_order")
+    def count(n: int) -> dict:
+        return {"ok": True}
+
+    @server.tool()
+    @emitter.tool()
+    def weigh(kg: float) -> dict:
+        return {"ok": True}
+
+    for tool, sent, received in (
+        ("count", {"n": 12}, {"n": 12}),
+        ("count", {"n": "12"}, {"n": 12}),
+        ("count", {"n": 12, "unknown": "x"}, {"n": 12}),
+        ("weigh", {"kg": 12.5}, {"kg": "12.5"}),
+        ("weigh", {"kg": 12}, {"kg": "12"}),
+        ("weigh", {"kg": "12"}, {"kg": "12"}),
+    ):
+        asyncio.run(server.call_tool(tool, sent))
+        capsule = emitter.last.capsule
+        assert capsule["action_id"].rpartition("/")[0] == tool
+        assert _ca(emitter)["agent_input_digest"] == json_digest(received), sent
+    assert len(emitter.results) == 6
 
 
 def test_mcp_context_provenance_client_info_captured(tmp_path):

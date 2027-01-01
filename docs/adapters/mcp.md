@@ -294,22 +294,30 @@ Paste this into Claude Code (or any coding agent) in your repo:
 
 - `tool_input`/`tool_output` are digest-committed automatically (see
   [anatomy](../anatomy.md)).
-- **Matching a record with the caller's.** A `tools/call` gives both sides the tool name and the
-  arguments, so the two records join on those.
-  - In this adapter's record they are `effect.type` and
-    `model_attestation.compute_attestation.agent_input_digest`, the SHA-256 of the arguments'
-    canonical JSON, in hex.
-  - In a caller's record written by `capsulectl hook` they are `tool` and `input_digest` in the
-    record's payload, the digest with the prefix `jcs-sha256:` before the same hex. Do not compare
-    with that record's own `agent_input_digest`: there it covers the whole payload.
-  - The digests are equal when the tool got the arguments as the caller sent them. This adapter fills
-    in the default of an argument the caller left out, and digests a float as its decimal string
-    (`1240.19` as `"1240.19"`). In both cases the caller's digest can differ.
-  - Two calls of the same tool with the same arguments share one join value.
-    [examples/mcp-tool-call-go](../../examples/mcp-tool-call-go/) runs this join between a hook
-    record and a tool host's record.
+- **What the record says about the call: the tool name and the digest of the arguments as the tool
+  function received them.**
+  - The tool name is the part of `action_id` before the **last** `/`. The part after it is a UUID, which
+    has no slash, so a name with slashes (`files/read`) comes out whole. It is the name you gave
+    `@emitter.tool`, or else the function's; keep it the same as the name the server registers.
+    `effect.type` is the same name unless you passed `effect_type`.
+  - The digest is `model_attestation.compute_attestation.agent_input_digest`, the SHA-256 of the
+    arguments' canonical JSON, in hex. A float is digested as its decimal string (`1240.19` as
+    `"1240.19"`), as `capsulectl hook` does.
+  - The digest equals one over the arguments the caller sent only if the server filled in, converted and
+    dropped nothing. An MCP server fills in defaults, converts (`"12"` to `12` for an `int`) and drops
+    arguments the tool does not declare before the function runs.
+  - **A caller has no sure way to match its own call to the record.** Different digests do not prove two
+    different calls, for the reason above. Equal ones do not prove the same call: two calls of the same
+    tool with the same arguments share the digest. An agent host can also record the tool under a name
+    of its own, such as `orders__submit` in
+    [this goose run](../../examples/goose-hooks-capsule/TRANSCRIPT.md).
+  - A record written by `capsulectl hook` has the name and the digest as `tool` and `input_digest` in its
+    payload, the digest with the prefix `jcs-sha256:`. That record's own `agent_input_digest` covers the
+    whole payload, so do not compare with it.
 - **The JSON-RPC request id is not recorded.** It belongs to the transport, and no draft defines it
-  as a record member. Up to 0.32.0 a tool with a `Context` parameter recorded it as `mcp_request_id`.
+  as a record member. It counts only within one session. The Python SDK's `call_tool()` does not
+  return it, and a record made by `capsulectl hook` has the agent host's own call id instead, so it
+  matched nothing there. Up to 0.32.0 a tool with a `Context` parameter recorded it as `mcp_request_id`.
 - **No `subject_digest` is written.** It is the SHA-256 of the canonical JSON of `{action_type, tool,
   arguments, requested_at}`, and a `tools/call` does not carry the caller's `requested_at`. If the
   caller gave you the whole action, compute the digest over it and seal the call yourself (Option B)
