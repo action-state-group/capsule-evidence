@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -80,13 +81,17 @@ func named(kinds []string) []string {
 // deliveringRelease is the first release of a plugin that says what it checked.
 var deliveringRelease = map[string]string{dealPlugin: "actionstate 0.54.0"}
 
+// coreKinds are the kinds the core reads itself in every bundle: the keys it
+// verifies with and the witness of the parent log.
+var coreKinds = map[string]bool{aacbundle.RecordKeysKind: true, aacbundle.ParentLogWitnessKind: true}
+
 // coreChecked are the kinds of the bundle raw that the core reads itself: the
 // keys it verifies with or that only name a key, a subject statement it could
 // evaluate, and the carried contents when each one matches its digest and is
 // named by what report, the bundle's verify report, holds as signed. short says
 // a subject statement does not agree with the records the file carries.
 func coreChecked(raw []byte, report partReport) (core map[string]bool, short bool) {
-	core = map[string]bool{aacbundle.RecordKeysKind: true, aacbundle.ParentLogWitnessKind: true}
+	core = maps.Clone(coreKinds)
 	var bundle carryingBundle
 	if json.Unmarshal(raw, &bundle) == nil {
 		bundle.match(core, &short, report)

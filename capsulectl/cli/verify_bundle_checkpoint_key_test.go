@@ -73,6 +73,43 @@ func TestAnMLDSACheckpointIsCheckedByAKeyNamedForItsLog(t *testing.T) {
 	assert.Equal(t, "same_as_record_signer", named["checkpoint_key"])
 }
 
+// The spoken line names the log's key and who has it, not the record keys the
+// file carries, which are read here (#1707). A second gap is still said.
+func TestTheLineNamesAMissingLogKey(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	key, logID := pythonSignerKey(t), pythonLogID(t)
+	words := BuiltinWording().Entries
+	// Who to ask for each key: a sender may pass on another signer's records.
+	assert.Contains(t, words["say.verify.log_key"], "from the sender, not from the file")
+	assert.Contains(t, words["say.verify.signer_key"], "from the signer")
+	withVendorPart := func() string {
+		raw, err := os.ReadFile(pythonBundle)
+		require.NoError(t, err)
+		value, err := DecodeBundleJSON(raw)
+		require.NoError(t, err)
+		value["extensions"].(map[string]interface{})["x-vendor/1"] = map[string]interface{}{"a": "b"}
+		return writeBundle(t, value)
+	}()
+	notRead := BuiltinWording().Line("say.verify.not_read", V{"kinds": "x-vendor/1"})
+	for name, c := range map[string]struct {
+		path string
+		args []string
+		want string
+	}{
+		"no log key":               {pythonBundle, []string{"--trusted-cose-key", key}, words["say.verify.log_key"]},
+		"a key for another log":    {pythonBundle, []string{"--trusted-cose-key", key, "--trusted-log-key", "other=" + key}, words["say.verify.log_key"]},
+		"no signer's key either":   {pythonBundle, nil, words["say.verify.log_key"] + " " + words["say.verify.signer_key"]},
+		"a part not read here too": {withVendorPart, []string{"--trusted-cose-key", key}, words["say.verify.log_key"] + " " + notRead},
+		"only the signer's key":    {pythonBundle, []string{"--trusted-log-key", logID + "=" + key}, words["say.verify.unable"]},
+	} {
+		report, _, err := verifyBundleWith(t, c.path, c.args...)
+		require.ErrorIs(t, err, ErrPartial, name)
+		assert.Equal(t, 3, ExitCode(err), name)
+		assert.Equal(t, "INCOMPLETE", report["verdict"], name)
+		assert.Equal(t, c.want, report["say"], name)
+	}
+}
+
 // Another key, or the right key named for another log, leaves the checkpoint
 // unchecked, with no key to fill in.
 func TestAnMLDSACheckpointNeedsItsOwnKeyForItsLog(t *testing.T) {
