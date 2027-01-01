@@ -484,3 +484,22 @@ func TestBundleDiscloseRootOnlyNamesInlineHeadersItCannotWithhold(t *testing.T) 
 	require.NoError(t, err)
 	assert.Empty(t, alone.InlineHeaders)
 }
+
+// A caller-sealed cited record may commit to an input whose original was never
+// kept: nothing of it is listed as a payload, and the claim still is not all.
+func TestBundleDiscloseRootOnlyClaimsSelectedWithoutACitedOriginal(t *testing.T) {
+	ctx := context.Background()
+	book := newFixture(t, "book-a", 1).open(t)
+	own, err := book.AppendCapsule(ctx, publishedEntry(), nil, ownSealer(t, 1, `{"order":17}`, nil))
+	require.NoError(t, err)
+	require.Empty(t, own.Header.PayloadCommitments)
+	entry := observation("s", "x")
+	entry.Links = []Link{{Type: Cites, Target: own.RecordID}}
+	root := mustAppend(t, book, entry)
+
+	bundle, err := book.Bundle(ctx, BundleRequest{Root: root.RecordID, Payloads: PayloadsAll, DiscloseRootOnly: true})
+	require.NoError(t, err)
+	var statement DisclosureStatement
+	require.NoError(t, json.Unmarshal(bundle.Disclosure.Header.Statement, &statement))
+	assert.Equal(t, PayloadsSelected, statement.Payloads)
+}
