@@ -283,7 +283,7 @@ func TestAnOldPluginIsNotHandedADiscloseWithoutADepth(t *testing.T) {
 	root := pluginRoot(t)
 	p := ownedProfile(t, "sqlite", "ledger")
 	// Two development builds can be of any age, though they report one name.
-	for _, built := range []string{"", "v0.1.33", devVersion} {
+	for _, built := range []string{"", "v0.1.33", "v0.1.34", devVersion} {
 		old := strings.Replace(firstPartyLauncher("ledger"), `"version":"test"`, `"version":"test","core_version":"`+built+`"`, 1)
 		writeLauncher(t, root, "capsulectl-ledger", old, 0o755)
 		for _, use := range []string{"disclose", "permalink"} {

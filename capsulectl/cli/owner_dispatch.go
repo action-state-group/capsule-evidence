@@ -130,7 +130,7 @@ func routeToOwner(c *cobra.Command, args []string) (bool, error) {
 
 // firstRootOnlyCore is the first capsulectl release whose disclose and
 // permalink open the root alone when no depth is given.
-const firstRootOnlyCore = "v0.1.34"
+const firstRootOnlyCore = "v0.1.35"
 
 // refuseSilentOpening refuses to hand disclose or permalink, given no depth, to
 // a plugin built on an earlier core: it would open what the root cites and may

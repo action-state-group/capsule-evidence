@@ -410,12 +410,14 @@ capsulectl verify --bundle BUNDLE.json
 ```
 
 `disclose` and `permalink` open the contents of the record you name only. The
-records it cites travel with their proofs, closed, and stderr names them. To open
-them too, give `--closure-depth N` (2 covers a record, what it cites and what
-those cite). With a depth given, the command names each other record it opened on
+records it cites travel with their proofs, closed, and stderr says how many; a
+record's own fields, and a file the named record also holds, travel all the
+same, and stderr names by id every record whose header is inside it. To open the
+cited records too, give `--closure-depth N` (2 covers a record, what it cites and
+what those cite; a `--log store` profile needs at least 1). With a depth given, the command names each other record it opened on
 stderr, and with `--out` in `also_opened` on stdout; show the person those names
 before the file leaves the machine. A plugin built on a capsulectl older than
-v0.1.34 is not handed either command without `--closure-depth`.
+v0.1.35 is not handed either command without `--closure-depth`.
 
 `disclose` writes an Evidence Bundle rooted on CAPSULE_ID that holds the whole
 log up to the latest checkpoint, **with the originals of the root**, and of the

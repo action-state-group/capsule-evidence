@@ -183,9 +183,6 @@ func AssembleBundle(ctx context.Context, artifacts BundleArtifacts, log cll.Back
 		if options.cited, err = citationClosure(ctx, source, options); err != nil {
 			return nil, err
 		}
-		if options.DiscloseRootOnly {
-			options.cited = map[string]bool{options.Root: true}
-		}
 		if payloads, overlay, err = disclosures(ctx, artifacts, leaves, payloads, options); err != nil {
 			return nil, err
 		}
@@ -325,6 +322,9 @@ func citationWalk(view citationView, root string, depth int) (closure map[string
 // Every other record travels as digests only. It also returns the payloads
 // mode the bundle can honestly claim.
 func disclosures(ctx context.Context, artifacts BundleArtifacts, leaves [][]byte, payloads string, options BundleOptions) (string, map[string]map[string]interface{}, error) {
+	if options.DiscloseRootOnly {
+		options.cited = map[string]bool{options.Root: true}
+	}
 	ids := make([]string, len(leaves))
 	records := make(map[string]typedCapsule, len(leaves))
 	for i, leaf := range leaves {
@@ -877,6 +877,11 @@ func bundleCommands() []*cobra.Command {
 			closureDepth, _ := c.Flags().GetInt("closure-depth")
 			// Opening what the root cites is asked for by giving a depth.
 			rootOnly := (disclosure || permalink) && !c.Flags().Changed("closure-depth")
+			// A negative depth means the default inside the library, which
+			// would open what the root cites.
+			if (disclosure || permalink) && closureDepth < 0 {
+				return InputError("--closure-depth must not be negative")
+			}
 			if profile, err = bundleLog(c, profile, use, root); err != nil {
 				return err
 			}
@@ -1000,28 +1005,18 @@ func bundleCommands() []*cobra.Command {
 				if opened, err = alsoOpened(value, rootOnly); err != nil {
 					return err
 				}
-				switch {
-				case len(opened) != 0:
-					openedLine = openedNotice(opened, rootOnly, permalink)
-				case rootOnly:
-					raw, err := json.Marshal(value)
+				var said []string
+				if len(opened) != 0 {
+					said = append(said, openedNotice(opened, rootOnly, permalink))
+				}
+				if rootOnly {
+					closedSaid, err := closedNotices(value, opened, closureDepth, permalink)
 					if err != nil {
 						return err
 					}
-					// A --log store profile's root can be the record that
-					// publishes the one asked for.
-					written, _ := value["root"].(string)
-					closure, _ := citationWalk(readCitationView(raw), written, closureDepth)
-					delete(closure, written)
-					if len(closure) != 0 {
-						cited := slices.Sorted(maps.Keys(closure))
-						inline, err := inlineHeaders(raw, cited)
-						if err != nil {
-							return err
-						}
-						openedLine = closedNotice(len(cited), inline, permalink)
-					}
+					said = append(said, closedSaid...)
 				}
+				openedLine = strings.Join(said, " ")
 			}
 			openedSaid := openedLine == ""
 			sayOpened := func() {
@@ -1271,34 +1266,70 @@ func openedNotice(opened []string, rootOnly, link bool) string {
 	return said + "To open only the one you asked for, run it again without --closure-depth" + sendAgain(link)
 }
 
+// closedNotices says, of a bundle that was to open the root alone, what stayed
+// closed and what of another record still travels. opened are the records
+// already named as opened.
+func closedNotices(value map[string]interface{}, opened []string, depth int, link bool) ([]string, error) { //nolint:antislop // a bundle keeps every member, read or not
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	// A --log store profile's root can be the record that publishes the one
+	// asked for.
+	root, _ := value["root"].(string)
+	closure, _ := citationWalk(readCitationView(raw), root, depth)
+	delete(closure, root)
+	var said []string
+	if len(closure) != 0 && len(opened) == 0 {
+		said = append(said, closedNotice(len(closure), link))
+	}
+	// Every record the bundle carries, cited or not: the recipient's copy
+	// says nothing about which headers travel.
+	inline, err := inlineHeaders(raw, root)
+	if err != nil {
+		return nil, err
+	}
+	inline = slices.DeleteFunc(inline, func(id string) bool { return slices.Contains(opened, id) })
+	if len(inline) != 0 {
+		said = append(said, headerNotice(inline, link))
+	}
+	return said, nil
+}
+
+func sentAs(link bool) string {
+	if link {
+		return "link"
+	}
+	return "file"
+}
+
 // closedNotice says that only the record named is open, how to open the cited
-// ones, and which of them carry a header that cannot be closed.
-func closedNotice(cited int, inline []string, link bool) string {
+// ones, and what of them travels all the same.
+func closedNotice(cited int, link bool) string {
 	what, them := "1 record it cites: its contents are closed, but its", "it"
 	if cited != 1 {
 		what, them = fmt.Sprintf("%d records it cites: their contents are closed, but their", cited), "them"
 	}
-	sent := "file"
-	if link {
-		sent = "link"
-	}
-	said := "Only the record you named is open. The " + sent + " also holds proofs of " + what + " type and time can be seen. To open " + them + " too, run it again with --closure-depth 2."
-	if len(inline) != 0 {
-		said += " The header of " + terminalSafe(strings.Join(inline, ", ")) + " is inside the record itself and cannot be closed: read it before you send the " + sent + "."
-	}
-	return said
+	return "Only the record you named is open. The " + sentAs(link) + " also holds proofs of " + what + " type and time can be seen. To open " + them + " too, run it again with --closure-depth 2." +
+		" Fields a record carries inside itself still show, as does a file the open record also holds."
 }
 
-// inlineHeaders names the records of ids whose capsule carries its header,
-// which no disclosure choice can withhold.
-func inlineHeaders(bundle []byte, ids []string) ([]string, error) {
+// headerNotice names the records whose header travels inside them, which no
+// disclosure choice can withhold.
+func headerNotice(ids []string, link bool) string {
+	return "The header of " + terminalSafe(strings.Join(ids, ", ")) + " is inside the record itself and cannot be closed: read it before you send the " + sentAs(link) + "."
+}
+
+// inlineHeaders names the records other than root whose capsule carries its
+// header.
+func inlineHeaders(bundle []byte, root string) ([]string, error) {
 	var view openedView
 	if err := json.Unmarshal(bundle, &view); err != nil {
 		return nil, fmt.Errorf("read the bundle built: %w", err)
 	}
 	var inline []string
 	for _, record := range view.Records {
-		if record.Header.RecordType != "" && slices.Contains(ids, record.CapsuleID) {
+		if record.Header.RecordType != "" && record.CapsuleID != root {
 			inline = append(inline, record.CapsuleID)
 		}
 	}

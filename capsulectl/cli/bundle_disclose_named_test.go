@@ -233,10 +233,10 @@ func writeCitingRequest(t *testing.T, path, cited string) {
 func TestTheOpenedNoticeFitsWhatWasWritten(t *testing.T) {
 	ids := []string{strings.Repeat("a", 64)}
 	for name, notice := range map[string]func(bool) string{
-		"opened": func(link bool) string { return openedNotice(ids, false, link) },
-		"closed": func(link bool) string { return closedNotice(2, ids, link) },
+		"opened":  func(link bool) string { return openedNotice(ids, false, link) },
+		"headers": func(link bool) string { return headerNotice(ids, link) },
 	} {
-		if name == "closed" {
+		if name == "headers" {
 			assert.Contains(t, notice(false), "before you send the file.", name)
 			assert.Contains(t, notice(true), "before you send the link.", name)
 		} else {
@@ -246,4 +246,38 @@ func TestTheOpenedNoticeFitsWhatWasWritten(t *testing.T) {
 		assert.NotContains(t, notice(true), "--out", name)
 	}
 	assert.Contains(t, openedNotice(ids, true, false), "does not open only one record yet")
+}
+
+// The sender is told of every other carried record's header, cited or not, and
+// of one that travels though another record was opened; the recipient's copy
+// says neither (capsule-evidence#1617).
+func TestEveryInlineHeaderThatTravelsIsNamed(t *testing.T) {
+	root, cited, between, opened := strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("c", 64), strings.Repeat("d", 64)
+	record := func(id string, parent string) map[string]interface{} {
+		capsule := map[string]interface{}{"capsule_id": id, evidencestore.RecordHeaderMember: map[string]interface{}{"record_type": "published_capsule"}}
+		if parent != "" {
+			capsule["chain"] = map[string]interface{}{"parent_capsule_id": parent}
+		}
+		return capsule
+	}
+	value := map[string]interface{}{"root": root, "records": []interface{}{record(root, cited), record(cited, ""), record(between, ""), record(opened, "")}}
+	said, err := closedNotices(value, []string{opened}, 2, false)
+	require.NoError(t, err)
+	assert.Equal(t, []string{headerNotice([]string{cited, between}, false)}, said)
+
+	said, err = closedNotices(value, nil, 2, false)
+	require.NoError(t, err)
+	require.Len(t, said, 2)
+	assert.Contains(t, said[0], "Only the record you named is open.")
+	assert.Contains(t, said[0], "Fields a record carries inside itself still show")
+	assert.Equal(t, headerNotice([]string{cited, between, opened}, false), said[1])
+}
+
+// A negative depth is refused: the library reads it as the default depth.
+func TestDiscloseRefusesANegativeDepth(t *testing.T) {
+	p, first := discloseFixture(t)
+	for _, use := range []string{"disclose", "permalink"} {
+		_, err := invoke(t, "", use, "--profile", p.Name, "--root", first, "--closure-depth", "-1")
+		require.ErrorIs(t, err, ErrInput, use)
+	}
 }
