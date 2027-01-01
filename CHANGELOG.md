@@ -6,6 +6,17 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+### Changed (python): a record says only what was stated
+
+- **Breaking:** `seal_request`, `seal_action`, `seal_bilateral` and `seal_ghost` refuse an `extra_compute` member named for one they write, such as `action_digest` or `role`, instead of letting it replace theirs (#1457).
+- **Breaking:** `build_capsule()` writes no `disposition` block for an `fyi` record given none. Before, it wrote `decision: "accept"`, `approver: "policy"`, `verdict_class: "executed"`, which nobody had stated. A caller who means that states a `disposition`, or passes `default_disposition=True` (#1563).
+- **Breaking:** `seal()` refuses an `approver` without a `decision`, also beside a `verdict`. Before, it recorded `decision: "accept"`. State the decision: `seal(payload, decision="accept", approver="human")` (#1600).
+- **Breaking:** a `log()` entry has no `disposition` block. Before, it carried `decision: "accept"` and `approver: "policy"`, though `log()` takes neither. Code that reads `disposition` from its own entries must expect none (#1563).
+- **Breaking:** the MCP adapter no longer records the JSON-RPC request id: a tool with a `Context` parameter gets no `mcp_request_id`. The id counts only within one session, the Python SDK's `call_tool()` does not return it and a `capsulectl hook` record has the agent host's own call id instead, so it matched neither; no draft defines it as a record member. A program that reads `mcp_request_id` finds it only in records written up to 0.32.0, which stay valid. `mcp_client_id`, `mcp_client_name` and `mcp_client_version` stay. The adapter's page now says what the record holds: the tool name and the digest of the arguments as the tool received them, equal to what was sent only if the server filled in, converted and dropped nothing. It also says why there is no `subject_digest` (#1666).
+- `emit_capsule()` of the adapters built on `CapsuleEmitterBase` takes `disposition_authority`, a reference to the grant a policy acted under, and writes it into `disposition.authority` as `seal()` does. When `decision`, `approver` and `verdict` are all passed as `None` it is refused, with the same message as in `seal()` (#1666).
+
+Records already written do not change and still verify. If you use the everyday rules: on the everyday rule set 0.4.0, the changed-account check does not compare with a record without a decision, such as one written with `build_capsule()` and none of these arguments ([actionstate#4166](https://github.com/action-state-group/actionstate/issues/4166)).
+
 ### Changed (share-one-action): the recorded line can name the operator
 
 - The recorded line takes an optional `operator=`, the organisation accountable for the app; the setup text says the name goes into the record and to whoever receives it. Nothing is derived when it is left out, and `python -m one_action check` then says `operator: not given` ([#1564](https://github.com/action-state-group/capsule-evidence/issues/1564)).
@@ -24,7 +35,7 @@ A change to how a capsule, a log entry or a checkpoint is built or checked follo
 
 - The OpenTelemetry Collector module takes release set 14: capsule-evidence Go v0.19.0, agent-action-capsule Go v0.39.0 and
   checkpointed-local-log Go v0.18.0. The records it writes keep their content and form, and the record verifier of either
-  version reads the records of the other (action-state-group/company-internal-all#214).
+  version reads the records of the other.
 
 ### Added (examples): one MCP tool call in Go, from the caller's record to a refusal and retention
 
@@ -45,9 +56,11 @@ Reading a Bundle refuses one whose checkpoint states a `log_id` other than the c
 
 The first migration of a shelf failed with `no such table: shelf_meta` when the path held a `#`, and `OpenSQLiteIndex` opened or created another file than the one named. Both now escape the path. ([#1687](https://github.com/action-state-group/capsule-evidence/issues/1687))
 
-## capsulectl 0.1.34 — 2026-12-30
+## capsulectl 0.1.34 — 2027-01-01
 
-Also in this release, entered under 0.31.0 and the `capsule-evidence` 0.0.24 heading below: the changes to `capsulectl` there made after 0.1.33. Two of them change what a script sees: `verify` says when a pass leaves something open, and a PR capsule cites what it digests with `acted_on`, so new PR capsules get new ids.
+Also in this release, entered under 0.31.0 and the `capsule-evidence` 0.0.24 heading below: the changes to `capsulectl` there made after 0.1.33. Two of them change what a script sees: `verify` says when a pass leaves something open, and a PR capsule cites what it digests with `acted_on`, so new PR capsules get new ids. For `capsulectl verify --bundle` the next entry replaces the one there on the deal line: the line, the verdict and the exit code are now as it says.
+
+It is built on `capsule-evidence/go` v0.21.1. What that version fixed in the store changes no answer of a `capsulectl` command.
 
 ### Changed, breaking (capsulectl): `verify --bundle` answers for the whole file; a part no one checked is no longer a pass ([actionstate#4118](https://github.com/action-state-group/actionstate/issues/4118))
 
@@ -56,6 +69,9 @@ Before: a file with parts `capsulectl` does not read, such as a deal file, print
 - With the `capsulectl-deal` plugin installed, a deal file is handed to `deal verify --bundle`. When the plugin reports every part checked, the result is a pass, exit 0; its failure is the command's.
 - A part no one checked gives `"verdict":"INCOMPLETE"`, the line "Checked in part: ... not checked." and **exit 11**. That is the case without the plugin, with a plugin from before actionstate 0.54.0 (the line says to update it), and for an extension no plugin reads.
 - Keys a file declares (`producer-key/v1`, `record-keys/v1`) and carried contents (`*/payloads`) that match their digest and are named by a record count as checked, so an ordinary bundle still exits 0. Carried contents that do not match are "not checked".
+- **`not_read` is absent when every part was checked.** Before, a bundle with `producer-key/v1` always had it. A script that reads the list should take a missing one as empty.
+- A History card is handed to the `capsulectl-deal` plugin too: a changed card is `"verdict":"INVALID"` and exits 1, an unchanged one is checked in part and exits 11.
+- The plugin is asked only when it reads every part that is left, carried contents aside. A deal file that also has a part it does not know exits 11 without running it.
 
 - **Not only deal files.** A bundle with a part nothing checks now exits 11 too: a contract report (`contract-report/v1`: nothing recomputes its figures) and a subject statement of a kind `capsulectl` does not evaluate (`*/subject`), or whose bundle it cannot verify on its own. A program that calls `verify --bundle` should read `verdict` (`INCOMPLETE`) and `not_read` (the kinds), not the exit code alone.
 
@@ -879,7 +895,7 @@ A request whose `profile` is the empty string is no longer told that it names no
 ### Changed (otelcollector): release set 11
 
 - The OpenTelemetry Collector module takes release set 11: capsule-evidence Go v0.13.0, agent-action-capsule Go v0.34.0 and
-  checkpointed-local-log Go v0.11.0 (action-state-group/company-internal-all#214).
+  checkpointed-local-log Go v0.11.0.
 
 ### Changed (Rust): the crates require the published log and Capsule crates
 
