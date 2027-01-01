@@ -43,9 +43,7 @@ func TestMigrateInAFolderWhoseNameAURIWouldSplit(t *testing.T) {
 
 	require.NoError(t, c.Migrate(ctx, tickTime))
 
-	uri, err := sqliteFileURI(f.path + ".v1.bak")
-	require.NoError(t, err)
-	backup, err := sql.Open("sqlite", uri+"?mode=ro")
+	backup, err := sql.Open("sqlite", sqliteFileURI(f.path+".v1.bak")+"?mode=ro")
 	require.NoError(t, err)
 	defer backup.Close()
 	assert.Equal(t, 1, shelfVersion(t, backup))
@@ -60,4 +58,20 @@ func TestOpenSQLiteIndexInAFolderWhoseNameAURIWouldSplit(t *testing.T) {
 	require.NoError(t, index.db.Close())
 	assert.FileExists(t, path)
 	assertOnlyFolder(t, parent)
+}
+
+// A ".." after a symbolic link is the link target's parent, not the folder the
+// link is in: the path must reach SQLite uncleaned.
+func TestOpenSQLiteIndexKeepsDotDotAfterALink(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "other", "sub"), 0o700))
+	require.NoError(t, os.Mkdir(filepath.Join(root, "data"), 0o700))
+	if err := os.Symlink(filepath.Join(root, "other", "sub"), filepath.Join(root, "data", "link")); err != nil {
+		t.Skipf("no symbolic links here: %v", err)
+	}
+	index, err := OpenSQLiteIndex(root + "/data/link/../index.db")
+	require.NoError(t, err)
+	require.NoError(t, index.db.Close())
+	assert.FileExists(t, filepath.Join(root, "other", "index.db"))
+	assert.NoFileExists(t, filepath.Join(root, "data", "index.db"))
 }
