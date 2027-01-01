@@ -6,7 +6,7 @@ Covers:
 - _actor(): authority-grant root, REFUSED label, acted_under_authority, confirms, memory_delta, fallback
 - render_table(): empty ledger, refusal marked with ⊛, verify column
 - CLI default view: calls render_table, verify column populated
-- ledger view --html and render_html are gone (moved to capsule-viewer)
+- ledger view --html and render_html are gone (this package has no HTML page)
 - Works on wicket-style ledger (gate_checks in compute_attestation)
 """
 from __future__ import annotations
@@ -271,10 +271,9 @@ def test_cli_default_view_enhanced(wicket_ledger, capsys):
     assert "verify" in captured.out
 
 
-def test_the_html_pages_moved_to_capsule_viewer(wicket_ledger, capsys):
-    """``ledger view --html`` and ``render_html`` are capsule-viewer's
-    (``python -m capsule_viewer.ledger``), and so is ``report``; the terminal
-    table stays."""
+def test_this_package_has_no_html_pages(wicket_ledger, capsys):
+    """``ledger view --html``, ``render_html`` and ``report`` are gone; the
+    terminal table stays (capsule-evidence#1679)."""
     from capsule_evidence.cli import main
 
     with pytest.raises(SystemExit) as exc:
@@ -282,7 +281,7 @@ def test_the_html_pages_moved_to_capsule_viewer(wicket_ledger, capsys):
     assert exc.value.code == 2
     assert "--html" in capsys.readouterr().err
     assert not hasattr(viewer, "render_html") and viewer.__all__ == ["render_table"]
-    # So did the evidence report page (python -m capsule_viewer.evidence_report).
+    # Nor the evidence report page.
     with pytest.raises(SystemExit) as exc:
         main(["report", str(wicket_ledger)])
     assert exc.value.code == 2
