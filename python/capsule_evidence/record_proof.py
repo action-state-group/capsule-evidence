@@ -111,6 +111,7 @@ def _without_old_scrapi_records(entries: list[dict]) -> list[dict]:
     from cll.checkpoint import CheckpointRecord, WitnessRecord
 
     from .ledger import CHECKPOINT_STAMP_KIND, WITNESS_BACKFILL_KIND
+    from .witness import checkpoint_witness_states
     from .witness_bindings import BINDING_SCRAPI, _is_old_scrapi_record, binding_of
 
     backfills: dict = {}
@@ -118,6 +119,7 @@ def _without_old_scrapi_records(entries: list[dict]) -> list[dict]:
         if entry.get("kind") == WITNESS_BACKFILL_KIND and isinstance(entry.get("witness"), dict):
             backfills.setdefault(entry.get("checkpoint_entry_digest"), []).append(entry["witness"])
 
+    states: dict = {}
     kept = []
     for entry in entries:
         stamp = entry.get("checkpoint") if entry.get("kind") == CHECKPOINT_STAMP_KIND else None
@@ -135,7 +137,11 @@ def _without_old_scrapi_records(entries: list[dict]) -> list[dict]:
             # A file ledger's stamp is never rewritten, so a record that
             # replaces an old one is a backfill entry.
             replaced = {r.get("ts_url") for r in [*records, *later] if old(r)}
-            new = {r["ts_url"]: r for r in later if r.get("ts_url") in replaced and not old(r)}
+            if replaced and not states:
+                states = {s.entry_digest: s for s in checkpoint_witness_states("", entries=entries)}
+            # The record the other readers count, not just the last one written.
+            counted = states[entry["capsule_id"]].effective_witnesses if replaced else {}
+            new = {u: counted[u].to_dict() for u in replaced if u in counted and not old(counted[u].to_dict())}
             current = [r for r in current if r.get("ts_url") not in new] + list(new.values())
             entry = {**entry, "checkpoint": {**stamp, "witnesses": current}}
         kept.append(entry)

@@ -333,9 +333,9 @@ def register_scrapi(
             urllib.parse.urljoin(base + "/", location), headers={"Accept": "application/cose"}
         )
         status, headers, raw = _http(get, left())
-    if status not in (200, 201) or not raw:
+    if status not in (200, 201):
         raise WitnessBindingError(f"SCRAPI returned HTTP {status}: {raw[:300].decode(errors='replace')}")
-    leaf_index, tree_size = _scrapi_position(raw)
+    leaf_index, tree_size = _scrapi_position(raw)  # an empty answer too
     return WitnessRecord(
         ts_url=url,
         entry_hash=_scrapi_entry_hash(checkpoint_cose),
@@ -400,10 +400,14 @@ def _rewritten_entries(states: Iterable[Any]) -> Iterator[dict]:
         if state.checkpoint_cose_hex is None:
             continue
         records = [r for r in state.receipts if isinstance(r.ts_url, str)]
+        # A current record stands in the way only if the readers would count it.
         done = {
             r.ts_url
             for r in records
-            if not getattr(r, "is_stub", False) and not _is_old_scrapi_record(state.checkpoint, r)
+            if not getattr(r, "is_stub", False)
+            and not _is_old_scrapi_record(state.checkpoint, r)
+            and r.ts_url
+            in witness._under_directory(state.checkpoint, {r.ts_url: r}, (r,), state.checkpoint_cose_hex)
         }
         for record in records:
             url = record.ts_url

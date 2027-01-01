@@ -272,3 +272,57 @@ def test_a_repair_stores_the_new_record_in_a_sql_ledger(at, start, monkeypatch):
     assert new.entry_hash == hashlib.sha256(bytes.fromhex(state.checkpoint_cose_hex)).hexdigest()
     assert witness.retry_pending_witness_stamps(at.writer, sign=at.signer.sign) == {url: 0}
     assert len(posts) == sent
+
+
+def test_a_record_the_directory_rejects_neither_blocks_a_repair_nor_wins_it(old_ledger, monkeypatch, tmp_path):
+    ledger, url, _posts = old_ledger
+    path = tmp_path / "witnesses.json"
+    path.write_text(json.dumps(_dir(_row("s", url, TEST_TS_PUBLIC_KEY_PEM))))
+    monkeypatch.setenv("CAPSULE_WITNESS_DIRECTORY", str(path))
+    state = witness.checkpoint_witness_states(ledger)[-1]
+    bad = replace(wb._rewrite_scrapi_record(state.receipts[0], bytes.fromhex(state.checkpoint_cose_hex)),
+                  receipt_b64="AAAA")
+
+    def append(record):
+        with open(ledger, "a", encoding="utf-8") as out:
+            out.write(json.dumps(witness._backfill_entry(state.checkpoint, record)) + "\n")
+
+    append(bad)
+    assert wb.rewrite_scrapi_record(ledger) == 1
+    append(replace(bad, receipt_b64="AAAB"))
+    (good,) = witness.verified_witnesses(witness.checkpoint_witness_states(ledger)[-1]).values()
+    entries = [json.loads(line) for line in open(ledger, encoding="utf-8")]
+    carried = [w for e in record_proof._without_old_scrapi_records(entries) if "checkpoint" in e
+               for w in e["checkpoint"].get("witnesses", [])]
+    assert carried == [good.to_dict()]
+
+
+def test_an_empty_answer_is_an_unreadable_one(monkeypatch):
+    monkeypatch.setattr(wb, "_http", lambda *a, **k: (201, {}, b""))
+    with pytest.raises(wb._UnreadableScrapiProof):
+        wb.register_scrapi(b"statement", "scrapi+http://witness.example")
+
+
+@pytest.mark.parametrize(("answers", "sent"), [("bbbbb", 3), ("bbgbb", 5)])
+def test_a_run_of_unreadable_answers_ends_a_drain(monkeypatch, answers, sent):
+    from capsule_evidence import sql_ledger_witness
+
+    states = [SimpleNamespace(checkpoint=SimpleNamespace(mmr_size=n), checkpoint_cose_hex="00", receipts=())
+              for n in range(len(answers))]
+    asked = []
+
+    def answer(cose, url, checkpoint, **kwargs):
+        asked.append(1)
+        if answers[checkpoint.mmr_size] == "b":
+            raise wb._UnreadableScrapiProof("no readable inclusion proof")
+        return object()
+
+    monkeypatch.setattr(witness, "_register_with", answer)
+    monkeypatch.setattr(sql_ledger_witness, "_chain", lambda ledger, locator: states)
+    monkeypatch.setattr(sql_ledger_witness, "_verified", lambda *a: True)
+    monkeypatch.setattr(witness, "_backfill_entry", lambda *a: {})
+    monkeypatch.setattr("capsule_evidence.sql_ledger_write.record_for", lambda e: e)
+    ledger = SimpleNamespace(keys=(), append=lambda r: SimpleNamespace(inserted=1))
+    with pytest.warns(RuntimeWarning, match="no readable inclusion proof"):
+        sql_ledger_witness._deliver(ledger, "x", ["scrapi+http://w"], None, None)
+    assert len(asked) == sent
