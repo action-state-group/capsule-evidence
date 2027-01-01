@@ -104,6 +104,7 @@ from .core import (
     _emit_capsule,
     _emit_log_entry,
     _refuse_builder_members,
+    _refuse_lone_authority,
     check_decision_id,
 )
 
@@ -214,10 +215,12 @@ def _state_nothing(kwargs: dict[str, Any]) -> None:
     """A call that states no decision, approver or verdict records no
     disposition. A disposition_authority would be lost with the block, so
     such a call is refused. human_disposed=True is refused for its own reason:
-    it needs approver="human"."""
+    it needs approver="human". An approver without a decision is refused too:
+    the record would say "accept", which the caller did not."""
+    if kwargs.get("approver") is not None and kwargs.get("decision") is None:
+        raise ValueError("approver needs a decision to be recorded with: state decision, e.g. 'accept' or 'reject'")
     if all(kwargs.get(name) is None for name in ("decision", "approver", "verdict")):
-        if kwargs.get("disposition_authority") is not None:
-            raise ValueError("disposition_authority needs a decision, approver or verdict to be recorded with")
+        _refuse_lone_authority(kwargs.get("disposition_authority"))
         kwargs.pop("decision", None)
         kwargs.pop("approver", None)
         kwargs.update(verdict=None, _states_nothing=_NOTHING_STATED)
@@ -242,6 +245,7 @@ def seal(*args: Any, action: Any = _ACTION_UNSET, **kwargs: Any) -> Capsule:
 
     **Nothing is stated for you.** A call with no ``decision``, ``approver``
     or ``verdict`` writes no ``disposition`` block (``action_type`` ``fyi``).
+    An ``approver`` without a ``decision`` raises ``ValueError``.
 
     **Dispatch is never guessed.** Raw ``bytes``/``bytearray``/``memoryview``
     are always refused — undeclared foreign bytes are ambiguous (content you
@@ -582,7 +586,8 @@ def log(
     authorship not claimed"), never
     :attr:`~capsule_evidence.signing.AuthorshipVerdict.INVALID` — absence of a
     claim is never treated as forgery. Upgrade to a producer-signed capsule
-    any time via :func:`seal`.
+    any time via :func:`seal`. The entry has no ``disposition`` block: this
+    call takes no decision, approver or verdict.
 
     Returns a :class:`~capsule_evidence.core.LogEntry`, never a :data:`Capsule`
     — see that type's docstring for why the distinct shape matters.

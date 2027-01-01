@@ -56,9 +56,9 @@ def _report(lines: list[str]) -> None:
 
 
 def test_registry_governed_values_conform(findings):
-    # every record carries at least disposition.decision, so an empty list
-    # means the check ran over nothing
-    assert all(findings.values()), [p for p, fs in findings.items() if not fs]
+    # every record but a log entry carries at least disposition.decision, so
+    # another empty list means the check ran over nothing
+    assert [p for p, fs in findings.items() if not fs] == ["log"]
     assert any(f.path == "disposition.verdict_class" for f in findings["bilateral.seal_bilateral"])
     failing = {
         (producer, f.path, f.value): f.detail

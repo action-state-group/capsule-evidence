@@ -463,6 +463,16 @@ def _effect(action: str, status: str, irreversibility_class: str | None) -> dict
     return {"type": action, "status": status, "irreversibility_class": irreversibility_class}
 
 
+def _add_extra(compute: dict, extra_compute: dict | None) -> None:
+    """Add the caller's own members. One named for a member written here is
+    refused: it would replace what the record says about the exchange."""
+    from capsule_evidence.core import _refuse_builder_members
+
+    extra = dict(extra_compute or {})
+    _refuse_builder_members(tuple(compute), extra_compute=extra)
+    compute.update(extra)
+
+
 def seal_request(
     requester_org: str,
     developer: str,
@@ -488,8 +498,7 @@ def seal_request(
     from capsule_evidence.core import _emit_capsule
 
     compute: dict = {"action_digest": action_digest, "role": "requester"}
-    if extra_compute:
-        compute.update(extra_compute)
+    _add_extra(compute, extra_compute)
     kw: dict = dict(
         action=action,
         operator=requester_org,
@@ -532,8 +541,7 @@ def seal_action(
     compute: dict = {"action_digest": action_digest, "role": "responder"}
     if gate_checks:
         compute["gate_checks"] = gate_checks
-    if extra_compute:
-        compute.update(extra_compute)
+    _add_extra(compute, extra_compute)
     kw: dict = dict(
         action=action,
         operator=responder_org,
@@ -576,8 +584,7 @@ def seal_bilateral(
         "action_digest": action_digest,
         "bilateral_state": "bilateral",
     }
-    if extra_compute:
-        compute.update(extra_compute)
+    _add_extra(compute, extra_compute)
     kw: dict = dict(
         action=f"{action}:bilateral",
         operator=party_org,
@@ -627,8 +634,7 @@ def seal_ghost(
         "role": "requester",
         "asymmetry": "countersign_refused",
     }
-    if extra_compute:
-        compute.update(extra_compute)
+    _add_extra(compute, extra_compute)
     kw: dict = dict(
         action=f"{action}:ghost",
         operator=requester_org,

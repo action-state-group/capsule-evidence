@@ -3,7 +3,7 @@
 
 Covers:
 - runtime="mcp": every capsule carries runtime in compute_attestation
-- MCP Context provenance: request_id / client_id / clientInfo extracted when present
+- MCP Context provenance: client_id / clientInfo extracted when present, the request id never
 - Context param excluded from input digest
 - Graceful degradation: no Context param → no provenance, no error
 - Graceful degradation: Context outside real request → no provenance, no error
@@ -22,12 +22,17 @@ Covers:
 from __future__ import annotations
 
 import asyncio
+import json
 import platform
 import socket
+import uuid
+from pathlib import Path
 
+import pytest
 from _mcp_compat import fastmcp
+from agent_action_capsule import InvariantError, json_digest
 
-from capsule_evidence import read_ledger
+from capsule_evidence import read_ledger, seal
 from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
 from capsule_evidence.verification import verify_capsule as verify
 
@@ -139,8 +144,8 @@ class _MockContext:
         return self._request_context.session
 
 
-def test_mcp_context_provenance_request_id_captured(tmp_path):
-    """When a tool has a Context param, request_id is captured in compute_attestation."""
+def test_mcp_context_request_id_is_not_recorded(tmp_path):
+    """The JSON-RPC request id is the transport's: no record names it."""
     _, Context = fastmcp()
 
     emitter = _emitter(tmp_path)
@@ -152,8 +157,127 @@ def test_mcp_context_provenance_request_id_captured(tmp_path):
     fn(vendor="ACME", ctx=_MockContext())
 
     ca = _ca(emitter)
-    assert ca.get("mcp_request_id") == "req-abc123"
+    assert ca.get("mcp_client_name") == "test-client"
+    assert "req-abc123" not in json.dumps(emitter.last.capsule)
     assert verify(emitter.last.capsule).ok
+
+
+def test_a_record_with_the_request_id_still_verifies():
+    """Written by the released 0.32.0 behind a real MCP server."""
+    old = json.loads((Path(__file__).parent / "fixtures" / "mcp_record_0_32_0.json").read_text())
+    assert old["model_attestation"]["compute_attestation"]["mcp_request_id"] == "2"
+    assert verify(old).ok
+
+
+def test_mcp_record_holds_tool_name_and_arguments_digest(tmp_path):
+    """The call of examples/mcp-tool-call-go, whose arguments the server leaves
+    as sent: that example's tool name and digest, and no subject_digest."""
+    emitter = _emitter(tmp_path)
+
+    @emitter.tool()
+    def set_load_limit(facility: str, target_delta_kw: str) -> dict:
+        return {"ok": True}
+
+    set_load_limit(facility="site-west-04.example", target_delta_kw="12.0")
+
+    assert emitter.last.capsule["action_id"].rpartition("/")[0] == "set_load_limit"
+    assert emitter.last.capsule["effect"]["type"] == "set_load_limit"
+    ca = _ca(emitter)
+    assert ca["agent_input_digest"] == "ba130ec454da763aa003aa89fe62cc94d99f98ee7017176d891f9eb4bf0a8f1d"
+    assert "subject_digest" not in ca
+
+
+def test_mcp_emit_capsule_records_the_grant_reference(tmp_path):
+    emitter = _emitter(tmp_path)
+    emitter.emit_capsule(
+        "pay", tool_input={"amount": "5"}, decision="accept", approver="policy", disposition_authority="grant-1"
+    )
+    disposition = emitter.last.capsule["disposition"]
+    assert (disposition["decision"], disposition["approver"], disposition["authority"]) == ("accept", "policy", "grant-1")
+    assert verify(emitter.last.capsule).ok
+
+    emitter.emit_capsule("pay", tool_input={"amount": "5"})
+    assert "authority" not in emitter.last.capsule["disposition"]
+
+
+def test_mcp_emit_capsule_refuses_a_lone_grant_reference_as_seal_does(tmp_path):
+    """With nothing decided there is no disposition to record the grant in."""
+    emitter = _emitter(tmp_path)
+    nothing = {"verdict": None, "decision": None, "approver": None}
+    with pytest.raises(ValueError) as by_adapter:
+        emitter.emit_capsule("pay", disposition_authority="grant-1", **nothing)
+    with pytest.raises(ValueError) as by_seal:
+        seal({"a": "1"}, ledger=tmp_path / "seal.jsonl", anchor=False, disposition_authority="grant-1")
+    assert str(by_adapter.value) == str(by_seal.value)
+    assert "needs a decision or verdict" in str(by_seal.value)
+    assert not (tmp_path / "ledger.jsonl").exists()
+
+
+@pytest.mark.parametrize("grant", [None, "grant-1"])
+@pytest.mark.parametrize("verdict", [None, "executed"])
+def test_mcp_emit_capsule_refuses_an_approver_without_a_decision(tmp_path, grant, verdict):
+    """The approver is left at its default, "policy"."""
+    emitter = _emitter(tmp_path)
+    with pytest.raises(InvariantError, match="decision is REQUIRED"):
+        emitter.emit_capsule("pay", decision=None, verdict=verdict, disposition_authority=grant)
+    assert not (tmp_path / "ledger.jsonl").exists()
+
+
+def test_mcp_tool_name_with_slashes_is_cut_from_action_id_whole(tmp_path):
+    """The UUID after the last slash has none."""
+    emitter = _emitter(tmp_path)
+
+    @emitter.tool("files/archive/read")
+    def read(path: str) -> dict:
+        return {"ok": True}
+
+    read(path="a")
+    name, _, suffix = emitter.last.capsule["action_id"].rpartition("/")
+    assert name == "files/archive/read"
+    assert str(uuid.UUID(suffix)) == suffix
+
+
+def test_mcp_arguments_digest_covers_the_defaults(tmp_path):
+    """A caller that left out an argument with a default has another digest."""
+    emitter = _emitter(tmp_path)
+
+    @emitter.tool()
+    def order(item: str, count: int = 1) -> dict:
+        return {"ok": True}
+
+    order(item="pen")
+    assert _ca(emitter)["agent_input_digest"] == json_digest({"item": "pen", "count": 1})
+
+
+def test_mcp_arguments_digest_is_of_what_the_server_handed_over(tmp_path):
+    """The installed SDK converts and drops arguments before the tool runs."""
+    FastMCP, _ = fastmcp()
+    emitter = _emitter(tmp_path)
+    server = FastMCP("t")
+
+    @server.tool()
+    @emitter.tool("count", effect_type="write_order")
+    def count(n: int) -> dict:
+        return {"ok": True}
+
+    @server.tool()
+    @emitter.tool()
+    def weigh(kg: float) -> dict:
+        return {"ok": True}
+
+    for tool, sent, received in (
+        ("count", {"n": 12}, {"n": 12}),
+        ("count", {"n": "12"}, {"n": 12}),
+        ("count", {"n": 12, "unknown": "x"}, {"n": 12}),
+        ("weigh", {"kg": 12.5}, {"kg": "12.5"}),
+        ("weigh", {"kg": 12}, {"kg": "12"}),
+        ("weigh", {"kg": "12"}, {"kg": "12"}),
+    ):
+        asyncio.run(server.call_tool(tool, sent))
+        capsule = emitter.last.capsule
+        assert capsule["action_id"].rpartition("/")[0] == tool
+        assert _ca(emitter)["agent_input_digest"] == json_digest(received), sent
+    assert len(emitter.results) == 6
 
 
 def test_mcp_context_provenance_client_info_captured(tmp_path):

@@ -371,6 +371,7 @@ class CapsuleEmitterBase:
         provenance_mode: ProvenanceMode | None = None,
         provenance: str | None = None,
         action_id: str | None = None,
+        disposition_authority: str | None = None,
     ) -> EmitResult:
         """Emit one capsule for a completed tool call.
 
@@ -400,6 +401,15 @@ class CapsuleEmitterBase:
         verdict class or ``expired`` to carry the parent's full ``action_id`` (and, if it carries an
         Effect Record, the parent chain's effect type); the value is not checked here, and a wrong one makes a verifier mark
         the chain INVALID. Leave it ``None`` otherwise and a fresh one is minted.
+
+        ``disposition_authority`` is a reference to the grant a policy acted
+        under, such as a token's id. It is written into the record as
+        given, in ``disposition.authority``, where every reader of the record
+        sees it: never pass the token itself or a person's name. State
+        ``decision`` and ``approver`` with it: left out, the record says
+        "accept", "policy" and "executed" beside the grant. The draft defines
+        the member for a decision no human made: with ``approver="human"``
+        give none.
         """
         result = _emit_capsule(
             action=action,
@@ -427,6 +437,7 @@ class CapsuleEmitterBase:
             provenance_mode=provenance_mode,
             provenance=provenance,
             action_id=action_id,
+            disposition_authority=disposition_authority,
         )
         self._last = result
         self._results.append(result)

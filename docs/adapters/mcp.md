@@ -294,6 +294,43 @@ Paste this into Claude Code (or any coding agent) in your repo:
 
 - `tool_input`/`tool_output` are digest-committed automatically (see
   [anatomy](../anatomy.md)).
+- **What the record says about the call: the tool name and the digest of the arguments as the tool
+  function received them.**
+  - The tool name is the part of `action_id` before the **last** `/`. The part after it is a UUID, which
+    has no slash, so a name with slashes (`files/read`) comes out whole. It is the name you gave
+    `@emitter.tool`, or else the function's; keep it the same as the name the server registers.
+    `effect.type` is the same name unless you passed `effect_type`.
+  - The digest is `model_attestation.compute_attestation.agent_input_digest`, the SHA-256 of the
+    arguments' canonical JSON, in hex. A float is digested as its decimal string (`1240.19` as
+    `"1240.19"`), as `capsulectl hook` does.
+  - The digest equals one over the arguments the caller sent only if the server filled in, converted and
+    dropped nothing. An MCP server fills in defaults, converts (`"12"` to `12` for an `int`) and drops
+    arguments the tool does not declare before the function runs.
+  - **A caller has no sure way to match its own call to the record.** Different digests do not prove two
+    different calls, for the reason above. Equal ones do not prove the same call: two calls of the same
+    tool with the same arguments share the digest. An agent host can also record the tool under a name
+    of its own, such as `orders__submit` in
+    [this goose run](../../examples/goose-hooks-capsule/TRANSCRIPT.md).
+  - A record written by `capsulectl hook` has the name and the digest as `tool` and `input_digest` in its
+    payload, the digest with the prefix `jcs-sha256:`. That record's own `agent_input_digest` covers the
+    whole payload, so do not compare with it.
+- **The JSON-RPC request id is not recorded.** It belongs to the transport, and no draft defines it
+  as a record member. It counts only within one session. The Python SDK's `call_tool()` does not
+  return it, and a record made by `capsulectl hook` has the agent host's own call id instead, so it
+  matched nothing there. Up to 0.32.0 a tool with a `Context` parameter recorded it as `mcp_request_id`.
+- **No `subject_digest` is written.** It is the SHA-256 of the canonical JSON of `{action_type, tool,
+  arguments, requested_at}`, and a `tools/call` does not carry the caller's `requested_at`. If the
+  caller gave you the whole action, compute the digest over it and seal the call yourself (Option B)
+  with `emit_capsule("write_order", ..., effect={"type": "write_order", "status": "dispatched"},
+  extra_compute={"subject_digest": digest})`. Never fill in your own time: the digest would not match
+  the caller's.
+- **Naming the grant behind a call.** With Option B, `emit_capsule(..., decision="accept",
+  approver="policy", disposition_authority="grant-1")` writes a reference to the grant a policy acted
+  under, such as a token's id, into `disposition.authority` as given. Every reader of the record sees
+  it, so never pass the token itself or a person's name. State `decision` and `approver` with it: left
+  out, the record says `accept`, `policy` and `executed` beside the grant. The draft defines this
+  member for a decision no human made. When a person approved the call, state `approver="human"` and
+  give no grant reference.
 - `model=` is **not** auto-captured here — MCP wraps the *tool*, not the LLM, so the
   adapter can't see which model decided. Pass it explicitly via `emit_capsule(...,
   model={...})` (Option B) if you want it sealed.

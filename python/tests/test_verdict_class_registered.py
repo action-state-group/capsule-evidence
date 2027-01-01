@@ -31,7 +31,7 @@ def registered_verdict_classes():
 def test_core_helper_verdict_class_is_registered_or_absent(emissions, registered_verdict_classes):
     bad = {}
     for producer, capsule in emissions.items():
-        value = capsule["disposition"].get("verdict_class")
+        value = capsule.get("disposition", {}).get("verdict_class")
         if value is None or value in registered_verdict_classes:
             continue
         if PENDING_REGISTRATION.get(producer) == value:
@@ -48,8 +48,8 @@ def test_pending_registrations_are_still_unregistered(emissions, registered_verd
         )
 
 
-def test_log_entry_has_no_verdict_class(emissions):
-    assert "verdict_class" not in emissions["log"]["disposition"]
+def test_log_entry_has_no_disposition(emissions):
+    assert "disposition" not in emissions["log"]
     assert emissions["log"]["action_type"] == "fyi"
 
 

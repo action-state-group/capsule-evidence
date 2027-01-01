@@ -221,6 +221,11 @@ def run_demo(anchor: bool) -> int:
     print(f"  anchor_status   : {cap.anchor_status}  ← 'submitted' means dispatched, not yet confirmed")
     print()
 
+    print("  The call, as the tool function received it:")
+    print(f"    tool name        : {c['action_id'].rpartition('/')[0]}")
+    print(f"    arguments digest : {compute['agent_input_digest']}")
+    print()
+
     print("  Input/output committed by digest (raw values stay LOCAL):")
     print(f"    agent_input_digest  : {compute['agent_input_digest']}")
     print(f"    agent_output_digest : {compute['agent_output_digest']}")

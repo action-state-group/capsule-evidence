@@ -9,7 +9,7 @@ import pytest
 from agent_action_capsule.contracts import InvariantError
 from agent_action_capsule.verify import verify
 
-from capsule_evidence import did, received, seal
+from capsule_evidence import did, log, received, seal
 from capsule_evidence import ledger as ledger_module
 from capsule_evidence.builder import build_capsule
 from capsule_evidence.core import _emit_capsule
@@ -45,7 +45,9 @@ def test_a_plain_seal_records_no_disposition(tmp_path, stated):
         ({"verdict": "blocked"}, {**ACCEPTED, "verdict_class": "blocked"}),
         ({"decision": "accept"}, ACCEPTED),
         ({"decision": "reject"}, {**ACCEPTED, "decision": "reject"}),
-        ({"approver": "human"}, {**ACCEPTED, "approver": "human"}),
+        ({"decision": "accept", "approver": "human"}, {**ACCEPTED, "approver": "human"}),
+        ({"decision": "reject", "approver": "human", "verdict": "blocked"},
+         {**ACCEPTED, "decision": "reject", "approver": "human", "verdict_class": "blocked"}),
         ({"verdict": "executed", "disposition_authority": "grant-1"}, {**ACCEPTED, "authority": "grant-1"}),
     ],
 )
@@ -53,6 +55,22 @@ def test_a_seal_that_states_something_is_unchanged(tmp_path, stated, want):
     capsule = _seal(tmp_path, **stated)
     assert capsule["disposition"] == want
     assert capsule["action_type"] == "decide"
+
+
+@pytest.mark.parametrize(
+    "stated",
+    [
+        {"approver": "human"},
+        {"approver": "policy", "decision": None},
+        {"approver": "human", "human_disposed": True},
+        {"approver": "policy", "verdict": "blocked"},
+    ],
+)
+@pytest.mark.parametrize("payload", [{"a": "1"}, did({"a": "1"})])
+def test_an_approver_without_a_decision_is_refused(tmp_path, payload, stated):
+    with pytest.raises(ValueError, match="approver needs a decision"):
+        _seal(tmp_path, payload, **stated)
+    assert not (tmp_path / "ledger.jsonl").exists()
 
 
 def test_a_plain_decide_is_refused(tmp_path):
@@ -103,7 +121,16 @@ def test_a_plain_slot_composition_records_no_disposition(tmp_path):
 def test_other_callers_of_the_same_code_are_unchanged(tmp_path):
     emitted = _emit_capsule("tool", ledger=tmp_path / "ledger.jsonl", anchor=False).capsule
     assert emitted["disposition"] == ACCEPTED
-    assert build_capsule(operator="o", developer="d")["disposition"] == ACCEPTED
+    assert build_capsule(operator="o", developer="d", default_disposition=True)["disposition"] == ACCEPTED
+
+
+def test_a_log_entry_records_no_disposition(tmp_path):
+    ledger = tmp_path / "ledger.jsonl"
+    entry = log(b"a line", ledger=ledger, operator="o", developer="d").capsule
+    assert "disposition" not in entry
+    assert entry["action_type"] == "fyi"
+    assert verify(entry).ok
+    assert '"disposition"' not in ledger.read_text()
 
 
 @pytest.mark.parametrize("read", ["view", "view_chains", "show"])
