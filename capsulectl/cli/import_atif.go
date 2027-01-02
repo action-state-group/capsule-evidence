@@ -134,7 +134,12 @@ func runImportATIF(c *cobra.Command, _ []string) (err error) {
 
 	reads, _ := f.GetBool("record-reads")
 	readOnly, _ := f.GetStringSlice("read-only-tool")
-	imp := atifImport{doc: doc, target: t, key: key, operator: operator, developer: developer, recordReads: reads, readOnlyTools: readOnly, now: time.Now}
+	known, err := openATIFKnown(p)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, known.close()) }()
+	imp := atifImport{doc: doc, target: t, known: known, key: key, operator: operator, developer: developer, recordReads: reads, readOnlyTools: readOnly, now: time.Now}
 	report, err := imp.run(c.Context())
 	if err != nil {
 		return err
@@ -196,6 +201,7 @@ func importLockPath(p Profile) (string, error) {
 type atifImport struct {
 	doc                 atifDocument
 	target              *Target
+	known               *atifKnown
 	key                 ed25519.PrivateKey
 	operator, developer string
 	recordReads         bool
@@ -205,9 +211,12 @@ type atifImport struct {
 
 // atifLog is what the log already holds that an import must not repeat.
 type atifLog struct {
-	ids       map[string]bool // ActionIDs of imported records
-	facts     map[string]bool // atifFacts of imported records
-	calls     map[string]bool // atifCall of records imported from other files
+	ids   map[string]bool // ActionIDs of imported records
+	facts map[string]bool // digests of atifFacts of imported records
+	calls map[string]bool // digests of atifCall of records imported from other files
+	// unplaced are records imported from other files that do not say which run
+	// they are of, when this computer does not know it either, by atifInput.
+	unplaced  map[string][]string
 	live      []liveCall
 	byCall    map[string][]int // places in live by call id
 	byInput   map[string][]int // places in live by tool and input
@@ -270,7 +279,12 @@ func (imp *atifImport) run(ctx context.Context) (atifReport, error) {
 			report.SkippedReads++
 			continue
 		}
-		if held.ids[atifActionID(doc, a)] || (a.Home != atifUnknownOrigin && held.facts[a.facts()]) {
+		if held.ids[atifActionID(doc, a)] {
+			report.AlreadyRecorded++
+			imp.known.add(atifActionID(doc, a), a) // when the run that sealed it could not
+			continue
+		}
+		if a.Home != atifUnknownOrigin && held.facts[BytesDigest([]byte(a.facts()))] {
 			report.AlreadyRecorded++
 			continue
 		}
@@ -294,9 +308,10 @@ func (imp *atifImport) run(ctx context.Context) (atifReport, error) {
 			}
 			return report, err
 		}
+		imp.known.add(atifActionID(doc, a.atifAction), a.atifAction)
 		report.Recorded++
 		report.Outcomes[a.Outcome]++
-		if a.Home != atifUnknownOrigin && held.calls[a.call()] {
+		if a.Home != atifUnknownOrigin && held.calls[BytesDigest([]byte(a.call()))] {
 			sameCall++
 		}
 		if a.copied {
@@ -314,7 +329,7 @@ func (imp *atifImport) run(ctx context.Context) (atifReport, error) {
 			report.Notes = append(report.Notes, fmt.Sprintf("%d %s", n, text))
 		}
 	}
-	note(len(report.PossibleDuplicates), "of the new records could not be matched for certain with a live record that may be of the same action: see possible_duplicates")
+	note(len(report.PossibleDuplicates), "of the new records may be of an action that another record in this log is of too, which could not be told for certain: see possible_duplicates")
 	if report.Recorded > 0 {
 		note(held.noCallIDs, "other records of actions in this log do not name a call, so the import could not tell whether they are of the same actions")
 	}
@@ -325,12 +340,15 @@ func (imp *atifImport) run(ctx context.Context) (atifReport, error) {
 	note(unknownCopies, "of the new records are of copied steps whose original the file does not name, and may be of an action that is recorded too")
 	note(doc.Uncounted, "trajectories do not say how many steps they have, so the import could not tell whether their end is missing")
 	note(doc.UnknownRecords, "lines are of a record type this version does not know and were not read")
+	if imp.known.err != nil {
+		report.Notes = append(report.Notes, "this computer could not keep which run the records are of ("+imp.known.err.Error()+"): another export of the same run may be recorded again, and is then listed in possible_duplicates")
+	}
 	return report, nil
 }
 
 // scan reads the log once.
 func (imp *atifImport) scan(ctx context.Context) (atifLog, error) {
-	held := atifLog{ids: map[string]bool{}, facts: map[string]bool{}, calls: map[string]bool{}, others: map[string]bool{}, byCall: map[string][]int{}, byInput: map[string][]int{}}
+	held := atifLog{unplaced: map[string][]string{}, ids: map[string]bool{}, facts: map[string]bool{}, calls: map[string]bool{}, others: map[string]bool{}, byCall: map[string][]int{}, byInput: map[string][]int{}}
 	var bad error
 	err := atifEntries(ctx, targetCheckLog{imp.target}, func(id string, rec artifact.Record, read func() atifObject) bool {
 		capsule, err := emit.DecodePayload(rec.Capsule)
@@ -351,9 +369,19 @@ func (imp *atifImport) scan(ctx context.Context) (atifLog, error) {
 		if actionID, _ := capsule["action_id"].(string); strings.HasPrefix(actionID, atifActionPrefix) && ref["type"] == atifSourceType {
 			held.ids[actionID] = true
 			if text("kind") == atifActionKind {
-				held.facts[atifFacts(payload)] = true
-				if !strings.HasPrefix(actionID, atifActionPrefix+imp.doc.SHA256+":") {
-					held.calls[atifCall(payload)] = true
+				other := !strings.HasPrefix(actionID, atifActionPrefix+imp.doc.SHA256+":")
+				run, known := imp.known.runs[actionID]
+				if payload.has("trajectory_id") || payload.has("trajectory_id_digest") { // as versions before sealed it
+					run, known = atifPlace{Facts: BytesDigest([]byte(atifFacts(payload))), Call: BytesDigest([]byte(atifCall(payload)))}, true
+				}
+				switch {
+				case known:
+					held.facts[run.Facts] = true
+					if other {
+						held.calls[run.Call] = true
+					}
+				case other:
+					held.unplaced[atifInput(payload)] = append(held.unplaced[atifInput(payload)], id)
 				}
 			}
 			return false
@@ -432,6 +460,10 @@ func (l liveCall) sameInput(a atifAction) bool {
 	return l.input != "" && l.input == a.InputDigest && l.tool == liveField(a.Tool)
 }
 
+// noSession is a live record that does not name its session, as the recorder
+// has sealed them since it stopped writing the id.
+func (l liveCall) noSession() bool { return l.session == "|" }
+
 // fits reports that everything that names the call agrees.
 func (l liveCall) fits(a atifAction) bool {
 	return l.call == liveField(a.ID) && l.sameSession(a) && l.sameInput(a)
@@ -489,7 +521,7 @@ func (held atifLog) mayDuplicate(a atifAction) []string {
 	may := map[string]bool{}
 	for _, i := range held.byCall[liveField(a.ID)] {
 		// Two actions with one call id in one session: either may be meant.
-		if l := held.live[i]; l.sameSession(a) && (l.of == [2]string{} || l.fits(a)) {
+		if l := held.live[i]; (l.sameSession(a) || l.noSession()) && (l.of == [2]string{} || l.fits(a)) {
 			may[l.capsuleID] = true
 		}
 	}
@@ -499,6 +531,9 @@ func (held atifLog) mayDuplicate(a atifAction) []string {
 				may[l.capsuleID] = true
 			}
 		}
+	}
+	for _, id := range held.unplaced[a.input()] {
+		may[id] = true
 	}
 	for _, id := range a.PrintedIDs {
 		if held.others[id] {
@@ -525,40 +560,55 @@ func plainID(id string) string {
 }
 
 // atifRecordPayload is the payload of an imported record: the action without
-// its content. The fields, here and in the types below, are in the order of
+// its content. Trajectory, OriginalTrajectory and FirstTrajectory are places
+// among the file's trajectories, from 1; a copy whose original is not in the
+// file has Copied alone. The fields, here and in the types below, are in the order of
 // their member names, the order the record has always had.
 type atifRecordPayload struct {
-	ActionID                   string         `json:"action_id,omitempty"`
-	ActionIDDigest             string         `json:"action_id_digest,omitempty"`
-	Agent                      string         `json:"agent,omitempty"`
-	AgentDigest                string         `json:"agent_digest,omitempty"`
-	Approval                   *atifApproval  `json:"approval,omitempty"`
-	CanonicalType              string         `json:"canonical_type,omitempty"`
-	CanonicalTypeDigest        string         `json:"canonical_type_digest,omitempty"`
-	FirstTrajectoryID          string         `json:"first_trajectory_id,omitempty"`
-	FirstTrajectoryIDDigest    string         `json:"first_trajectory_id_digest,omitempty"`
-	InputAlteredInFile         bool           `json:"input_altered_in_file,omitempty"`
-	InputDigest                string         `json:"input_digest,omitempty"`
-	Kind                       string         `json:"kind"`
-	OriginalTrajectoryID       string         `json:"original_trajectory_id,omitempty"`
-	OriginalTrajectoryIDDigest string         `json:"original_trajectory_id_digest,omitempty"`
-	ParentActionID             string         `json:"parent_action_id,omitempty"`
-	ParentActionIDDigest       string         `json:"parent_action_id_digest,omitempty"`
-	Result                     atifResultDoc  `json:"result"`
-	SessionID                  string         `json:"session_id,omitempty"`
-	SessionIDDigest            string         `json:"session_id_digest,omitempty"`
-	Source                     atifSource     `json:"source"`
-	Statement                  string         `json:"statement"`
-	StepID                     int64          `json:"step_id"`
-	StepSource                 string         `json:"step_source,omitempty"`
-	StepSourceDigest           string         `json:"step_source_digest,omitempty"`
-	TaskID                     string         `json:"task_id,omitempty"`
-	TaskIDDigest               string         `json:"task_id_digest,omitempty"`
-	Time                       atifRecordTime `json:"time"`
-	Tool                       string         `json:"tool,omitempty"`
-	ToolDigest                 string         `json:"tool_digest,omitempty"`
-	TrajectoryID               string         `json:"trajectory_id,omitempty"`
-	TrajectoryIDDigest         string         `json:"trajectory_id_digest,omitempty"`
+	ActionID             string         `json:"action_id,omitempty"`
+	ActionIDDigest       string         `json:"action_id_digest,omitempty"`
+	Agent                string         `json:"agent,omitempty"`
+	AgentDigest          string         `json:"agent_digest,omitempty"`
+	Approval             *atifApproval  `json:"approval,omitempty"`
+	CanonicalType        string         `json:"canonical_type,omitempty"`
+	CanonicalTypeDigest  string         `json:"canonical_type_digest,omitempty"`
+	Copied               bool           `json:"copied,omitempty"`
+	FirstTrajectory      int            `json:"first_trajectory,omitempty"`
+	InputAlteredInFile   bool           `json:"input_altered_in_file,omitempty"`
+	InputDigest          string         `json:"input_digest,omitempty"`
+	Kind                 string         `json:"kind"`
+	OriginalTrajectory   int            `json:"original_trajectory,omitempty"`
+	ParentActionID       string         `json:"parent_action_id,omitempty"`
+	ParentActionIDDigest string         `json:"parent_action_id_digest,omitempty"`
+	Result               atifResultDoc  `json:"result"`
+	Source               atifSource     `json:"source"`
+	Statement            string         `json:"statement"`
+	StepID               int64          `json:"step_id"`
+	StepSource           string         `json:"step_source,omitempty"`
+	StepSourceDigest     string         `json:"step_source_digest,omitempty"`
+	TaskID               string         `json:"task_id,omitempty"`
+	TaskIDDigest         string         `json:"task_id_digest,omitempty"`
+	Time                 atifRecordTime `json:"time"`
+	Tool                 string         `json:"tool,omitempty"`
+	ToolDigest           string         `json:"tool_digest,omitempty"`
+	Trajectory           int            `json:"trajectory,omitempty"`
+}
+
+// atifEarlierPayload is the payload as versions before this one sealed it, with
+// the ids of the session and its trajectories. The Capsule format admits no
+// session id, also no digest of one, and a converter often names a trajectory
+// after its session. It is built only to compare: with a record of that time,
+// and for what this computer keeps (see atifKnown).
+type atifEarlierPayload struct {
+	atifRecordPayload
+	FirstTrajectoryID          string `json:"first_trajectory_id,omitempty"`
+	FirstTrajectoryIDDigest    string `json:"first_trajectory_id_digest,omitempty"`
+	OriginalTrajectoryID       string `json:"original_trajectory_id,omitempty"`
+	OriginalTrajectoryIDDigest string `json:"original_trajectory_id_digest,omitempty"`
+	SessionID                  string `json:"session_id,omitempty"`
+	SessionIDDigest            string `json:"session_id_digest,omitempty"`
+	TrajectoryID               string `json:"trajectory_id,omitempty"`
+	TrajectoryIDDigest         string `json:"trajectory_id_digest,omitempty"`
 }
 
 type atifApproval struct {
@@ -590,11 +640,52 @@ type atifResultDoc struct {
 // atifPayload describes the action without its content. It depends on the file
 // alone, so that --check can build it again.
 func atifPayload(doc atifDocument, a atifAction) atifRecordPayload {
+	own := func(id string) string { return dropSessionID(dropSessionID(id, a.Session), a.Trajectory) }
+	a.ID, a.ParentID, a.TaskID = own(a.ID), own(a.ParentID), own(a.TaskID)
+	m := atifCommonPayload(doc, a)
+	m.Trajectory, m.Copied, m.OriginalTrajectory = a.Number, a.Origin != "", a.OriginNumber
+	if a.Origin != "" && a.Home != a.Origin {
+		m.FirstTrajectory = a.HomeNumber
+	}
+	return m
+}
+
+// atifMember is an id as a payload holds it: as it is, or as a digest.
+type atifMember struct {
+	value         string
+	plain, digest *string
+}
+
+func setATIFMembers(members ...atifMember) {
+	for _, f := range members {
+		switch {
+		case f.value == "":
+		case atifPlainID.MatchString(f.value):
+			*f.plain = f.value
+		default:
+			*f.digest = textDigest(f.value)
+		}
+	}
+}
+
+func atifEarlier(doc atifDocument, a atifAction) atifEarlierPayload {
 	// For a copy of a copy, where the chain in this file ends.
 	first := ""
 	if a.Origin != "" && a.Home != a.Origin {
 		first = a.Home
 	}
+	m := atifEarlierPayload{atifRecordPayload: atifCommonPayload(doc, a)}
+	setATIFMembers(
+		atifMember{a.Trajectory, &m.TrajectoryID, &m.TrajectoryIDDigest},
+		atifMember{a.Session, &m.SessionID, &m.SessionIDDigest},
+		atifMember{a.Origin, &m.OriginalTrajectoryID, &m.OriginalTrajectoryIDDigest},
+		atifMember{first, &m.FirstTrajectoryID, &m.FirstTrajectoryIDDigest},
+	)
+	return m
+}
+
+// atifCommonPayload is what both forms of the payload say.
+func atifCommonPayload(doc atifDocument, a atifAction) atifRecordPayload {
 	m := atifRecordPayload{
 		Kind:      atifActionKind,
 		Statement: atifStatement,
@@ -607,23 +698,11 @@ func atifPayload(doc atifDocument, a atifAction) atifRecordPayload {
 		name, value   string
 		plain, digest *string
 	}
-	for _, f := range []member{
-		{"trajectory_id", a.Trajectory, &m.TrajectoryID, &m.TrajectoryIDDigest},
-		{"action_id", a.ID, &m.ActionID, &m.ActionIDDigest},
-		{"session_id", a.Session, &m.SessionID, &m.SessionIDDigest},
-		{"original_trajectory_id", a.Origin, &m.OriginalTrajectoryID, &m.OriginalTrajectoryIDDigest},
-		{"first_trajectory_id", first, &m.FirstTrajectoryID, &m.FirstTrajectoryIDDigest},
-		{"parent_action_id", a.ParentID, &m.ParentActionID, &m.ParentActionIDDigest},
-		{"task_id", a.TaskID, &m.TaskID, &m.TaskIDDigest},
-	} {
-		switch {
-		case f.value == "":
-		case atifPlainID.MatchString(f.value):
-			*f.plain = f.value
-		default:
-			*f.digest = textDigest(f.value)
-		}
-	}
+	setATIFMembers(
+		atifMember{a.ID, &m.ActionID, &m.ActionIDDigest},
+		atifMember{a.ParentID, &m.ParentActionID, &m.ParentActionIDDigest},
+		atifMember{a.TaskID, &m.TaskID, &m.TaskIDDigest},
+	)
 	for _, f := range []member{
 		{"tool", a.Tool, &m.Tool, &m.ToolDigest},
 		{"agent", a.Agent, &m.Agent, &m.AgentDigest},
@@ -677,14 +756,27 @@ func (a atifAction) facts() string {
 		a.Session = "" // as atifFacts reads a copy
 	}
 	a.Trajectory, a.Origin = a.Home, ""
-	body, _ := json.Marshal(atifPayload(atifDocument{}, a))
+	body, _ := json.Marshal(atifEarlier(atifDocument{}, a))
 	return atifFacts(atifPayloadObject(body))
 }
 
 func (a atifAction) call() string {
 	a.Trajectory, a.Origin = a.Home, ""
-	body, _ := json.Marshal(atifPayload(atifDocument{}, a))
+	body, _ := json.Marshal(atifEarlier(atifDocument{}, a))
 	return atifCall(atifPayloadObject(body))
+}
+
+// input is atifInput of the record of a.
+func (a atifAction) input() string {
+	body, _ := json.Marshal(atifPayload(atifDocument{}, a))
+	return atifInput(atifPayloadObject(body))
+}
+
+// atifInput names the call a payload is about without the run it was made in.
+// Calls of different runs can share it.
+func atifInput(payload atifObject) string {
+	b, _ := json.Marshal([]any{payload["action_id"], payload["action_id_digest"], payload["tool"], payload["tool_digest"], payload["input_digest"]})
+	return string(b)
 }
 
 // atifCall names the call a payload is about, whatever file it came from.
@@ -806,7 +898,7 @@ func checkATIF(c *cobra.Command, p Profile, path string) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, t.Close()) }()
-	want := map[string]atifClaim{}
+	want, earlier := map[string]atifClaim{}, map[string]atifClaim{}
 	imp := atifImport{doc: doc}
 	seen := map[string]bool{}
 	for _, a := range doc.Actions {
@@ -821,6 +913,15 @@ func checkATIF(c *cobra.Command, p Profile, path string) (err error) {
 		}
 		want[atifActionID(doc, a)] = atifClaim{inputDigest: inputDigest, assertedAt: a.AssertedAt,
 			effect: [4]string{e.Type, string(e.Status), string(e.EffectAttestation), e.ResponseDigest}}
+		before := want[atifActionID(doc, a)]
+		body, err := json.Marshal(atifEarlier(doc, a))
+		if err != nil {
+			return err
+		}
+		if before.inputDigest, err = emit.DigestJSON(json.RawMessage(body)); err != nil {
+			return err
+		}
+		earlier[atifActionID(doc, a)] = before
 	}
 	report := atifCheckReport{FileSHA256: doc.SHA256}
 	imported, differ, lost := 0, "", ""
@@ -861,7 +962,7 @@ func checkATIF(c *cobra.Command, p Profile, path string) (err error) {
 			}
 			report.PayloadsPurged++
 		}
-		if !known || signed != expected {
+		if !known || (signed != expected && signed != earlier[actionID]) {
 			differ = id
 			return true
 		}

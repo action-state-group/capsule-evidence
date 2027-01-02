@@ -3,8 +3,10 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -288,7 +290,7 @@ func (r *hookRecorder) record(ctx context.Context, ev hookEvent) (err error) {
 		if len(r.missed) == 0 {
 			return nil
 		}
-		_, err = r.seal(ctx, "missed", &hookPayload{Kind: hookMissedKind, Host: r.host}, nil, nil, "")
+		_, err = r.seal(ctx, newHookActionID(r.host), &hookPayload{Kind: hookMissedKind, Host: r.host}, nil, nil, "")
 		return err
 	}
 
@@ -332,7 +334,8 @@ func (r *hookRecorder) before(ctx context.Context, ev hookEvent, key string, cal
 		}
 		open.LogSeq = n
 	default:
-		id, err := r.planned(ctx, ev)
+		open.ActionID = newHookActionID(r.host)
+		id, err := r.planned(ctx, ev, open.ActionID)
 		if err != nil {
 			return err
 		}
@@ -357,7 +360,7 @@ func (r *hookRecorder) denied(ctx context.Context, ev hookEvent, key string, cal
 		return err
 	}
 	if len(matches) == 0 || matches[0].SelfSealing != "" {
-		_, err := r.planned(ctx, ev)
+		_, err := r.planned(ctx, ev, newHookActionID(r.host))
 		return err
 	}
 	return nil
@@ -374,6 +377,8 @@ func (r *hookRecorder) after(ctx context.Context, ev hookEvent, key string, call
 	}
 	pairing := &hookPairing{}
 	parent := ""
+	// An outcome that belongs to no one planned record is an action of its own.
+	actionID := newHookActionID(r.host)
 	switch {
 	case len(matches) == 0:
 		pairing.Status = "unmatched"
@@ -395,6 +400,8 @@ func (r *hookRecorder) after(ctx context.Context, ev hookEvent, key string, call
 	default:
 		parent = matches[0].PlannedID
 		pairing.Status = "paired"
+		// Empty when a version that did not keep it wrote the state.
+		actionID = cmp.Or(matches[0].ActionID, actionID)
 	}
 
 	outcome := map[string]any{"kind": hookOutcomeKind, "host_reported": "succeeded"}
@@ -414,31 +421,29 @@ func (r *hookRecorder) after(ctx context.Context, ev hookEvent, key string, call
 	}
 	payload := r.callPayload(ev, "after")
 	payload.Pairing = pairing
-	_, err = r.seal(ctx, key[:16], payload, r.effect(ev, status), doc, parent)
+	_, err = r.seal(ctx, actionID, payload, r.effect(ev, status), doc, parent)
 	return err
 }
 
 // planned seals the record that a call was about to run.
-func (r *hookRecorder) planned(ctx context.Context, ev hookEvent) (string, error) {
-	return r.seal(ctx, hookCallKey(r.host, ev)[:16], r.callPayload(ev, "before"), r.effect(ev, emit.EffectPlanned), nil, "")
+func (r *hookRecorder) planned(ctx context.Context, ev hookEvent, actionID string) (string, error) {
+	return r.seal(ctx, actionID, r.callPayload(ev, "before"), r.effect(ev, emit.EffectPlanned), nil, "")
 }
 
 // hookPayload is the payload of a hook record: a tool call without its
 // content, or the count of missed events. The fields are in the order of their
 // member names, the order the record has always had.
 type hookPayload struct {
-	CallID          string       `json:"call_id,omitempty"`
-	CallIDDigest    string       `json:"call_id_digest,omitempty"`
-	Host            string       `json:"host"`
-	InputDigest     string       `json:"input_digest,omitempty"`
-	Kind            string       `json:"kind"`
-	MissedEvents    int          `json:"missed_events,omitempty"`
-	Pairing         *hookPairing `json:"pairing,omitempty"`
-	Phase           string       `json:"phase,omitempty"`
-	SessionID       string       `json:"session_id,omitempty"`
-	SessionIDDigest string       `json:"session_id_digest,omitempty"`
-	Tool            string       `json:"tool,omitempty"`
-	ToolDigest      string       `json:"tool_digest,omitempty"`
+	CallID       string       `json:"call_id,omitempty"`
+	CallIDDigest string       `json:"call_id_digest,omitempty"`
+	Host         string       `json:"host"`
+	InputDigest  string       `json:"input_digest,omitempty"`
+	Kind         string       `json:"kind"`
+	MissedEvents int          `json:"missed_events,omitempty"`
+	Pairing      *hookPairing `json:"pairing,omitempty"`
+	Phase        string       `json:"phase,omitempty"`
+	Tool         string       `json:"tool,omitempty"`
+	ToolDigest   string       `json:"tool_digest,omitempty"`
 }
 
 // hookPairing says which planned record an outcome belongs to. Candidates is
@@ -450,7 +455,9 @@ type hookPairing struct {
 	Status     string    `json:"status"`
 }
 
-// callPayload describes the call without its content.
+// callPayload describes the call without its content. The host's session id
+// stays in the local state: the Capsule format admits none, also no digest of
+// one.
 func (r *hookRecorder) callPayload(ev hookEvent, phase string) *hookPayload {
 	m := &hookPayload{Kind: hookCallKind, Host: r.host, Phase: phase}
 	for _, f := range []struct {
@@ -458,8 +465,7 @@ func (r *hookRecorder) callPayload(ev hookEvent, phase string) *hookPayload {
 		plain, digest *string
 	}{
 		{"tool", ev.Tool, &m.Tool, &m.ToolDigest},
-		{"session_id", ev.Session, &m.SessionID, &m.SessionIDDigest},
-		{"call_id", ev.CallID, &m.CallID, &m.CallIDDigest},
+		{"call_id", dropSessionID(ev.CallID, ev.Session), &m.CallID, &m.CallIDDigest},
 	} {
 		switch {
 		case f.value == "":
@@ -474,6 +480,23 @@ func (r *hookRecorder) callPayload(ev hookEvent, phase string) *hookPayload {
 		m.InputDigest = hookDigest(ev.Input)
 	}
 	return m
+}
+
+// newHookActionID names one call. It is random, so that it says nothing about
+// the session; the call's planned record and its outcome share it.
+func newHookActionID(host string) string {
+	var b [16]byte
+	_, _ = rand.Read(b[:]) // never fails: crypto/rand ends the process instead
+	return "hook:" + host + ":" + hex.EncodeToString(b[:])
+}
+
+// dropSessionID is id, or empty when a host built it from its session id. A
+// shorter session id, such as a counter, can be part of any id by chance.
+func dropSessionID(id, session string) string {
+	if session != "" && (id == session || len(session) >= 8 && strings.Contains(id, session)) {
+		return ""
+	}
+	return id
 }
 
 func (r *hookRecorder) effect(ev hookEvent, status emit.EffectStatus) *emit.Effect {
@@ -493,7 +516,7 @@ func (r *hookRecorder) effect(ev hookEvent, status emit.EffectStatus) *emit.Effe
 // events when there is one, and then clears the markers it counted. A run
 // that dies between the two leaves them to be counted again: the count can
 // be too high, never silently too low.
-func (r *hookRecorder) seal(ctx context.Context, id string, payload *hookPayload, effect *emit.Effect, outcome []byte, parent string) (string, error) {
+func (r *hookRecorder) seal(ctx context.Context, actionID string, payload *hookPayload, effect *emit.Effect, outcome []byte, parent string) (string, error) {
 	if err := r.open(ctx); err != nil {
 		return "", err
 	}
@@ -508,7 +531,7 @@ func (r *hookRecorder) seal(ctx context.Context, id string, payload *hookPayload
 	req := Request{
 		Version: "capsule-seal-request/v1",
 		Capsule: emit.Input{
-			ActionID:   fmt.Sprintf("hook:%s:%s:%d", r.host, id, now.UnixNano()),
+			ActionID:   actionID,
 			ActionType: emit.ActionTypeFYI,
 			Operator:   r.operator,
 			Developer:  r.developer,

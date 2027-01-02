@@ -67,21 +67,24 @@ type atifAction struct {
 	Origin string
 	// Home is the trajectory the action ran in, following Origin through
 	// copies of copies in this file.
-	Home         string
-	StepID       int64
-	StepSource   string
-	Agent        string
-	ID           string
-	ParentID     string
-	TaskID       string
-	Tool         string
-	Canonical    string
-	InputDigest  string
-	InputAltered bool // the file holds a shortened or redacted version
-	Decision     string
-	Authority    string
-	Outcome      atifOutcome
-	OutputDigest string
+	Home string
+	// Number, OriginNumber and HomeNumber are the places of Trajectory, Origin
+	// and Home among the file's trajectories, from 1; 0 when it is not there.
+	Number, OriginNumber, HomeNumber int
+	StepID                           int64
+	StepSource                       string
+	Agent                            string
+	ID                               string
+	ParentID                         string
+	TaskID                           string
+	Tool                             string
+	Canonical                        string
+	InputDigest                      string
+	InputAltered                     bool // the file holds a shortened or redacted version
+	Decision                         string
+	Authority                        string
+	Outcome                          atifOutcome
+	OutputDigest                     string
 	OutputAltered,
 	ReadOnly bool
 	Write       bool // the file calls it a file write, move or delete
@@ -119,6 +122,7 @@ func (o atifObject) has(name string) bool {
 type atifTool struct{ readOnly, change, external bool }
 
 type atifTrajectory struct {
+	number         int
 	session, agent string
 	tools          map[string]atifTool
 	count          *int64          // step_count, when given
@@ -508,7 +512,7 @@ func (r *atifReader) trajectory(id, session string, o atifObject) error {
 	if r.trajectories[id] != nil {
 		return r.damaged("it repeats a trajectory_id")
 	}
-	t := &atifTrajectory{session: session, tools: map[string]atifTool{}, actions: map[string]bool{}}
+	t := &atifTrajectory{number: r.doc.Trajectories + 1, session: session, tools: map[string]atifTool{}, actions: map[string]bool{}}
 	var err error
 	if t.count, err = r.integer(o, "step_count"); err != nil {
 		return err
@@ -965,6 +969,13 @@ func (r *atifReader) settle() {
 			}
 			a.Home = next
 		}
+		number := func(id string) int {
+			if t := r.trajectories[id]; t != nil {
+				return t.number
+			}
+			return 0
+		}
+		a.Number, a.OriginNumber, a.HomeNumber = number(a.Trajectory), number(a.Origin), number(a.Home)
 	}
 }
 
