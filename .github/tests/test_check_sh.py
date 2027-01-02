@@ -1058,6 +1058,72 @@ class UnitTestStepTests(unittest.TestCase):
         self.assertIn("no_such_module_here", run.stdout + run.stderr)
 
 
+class GoStoreShareTests(unittest.TestCase):
+    """go/store's race tests in shares (#1716): every listed test reports once,
+    and a red one is printed by name. `go` is a stand-in script."""
+
+    NAMES = [f"Test{i}" for i in range(9)] + ["ExampleX", "FuzzY"]
+
+    def _run(self, fail: str = "", drop: str = "", twice: str = ""):
+        work = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, work)
+        (work / "go/store").mkdir(parents=True)
+        binary = work / "binary"
+        listing = "\n".join(self.NAMES + ["BenchmarkZ"])
+        binary.write_text(f"""#!{BASH}
+echo "$*" >> "{work}/calls"
+if [[ " $* " == *" -list "* ]]; then printf '%s\\n' '{listing}' 'ok  	store 0.1s'; exit; fi
+while [[ $1 != -run ]]; do shift; done
+rc=0
+for n in {" ".join(self.NAMES)}; do
+  [[ $n =~ $2 ]] || continue
+  echo "ran $n" >> "{work}/ran"
+  [[ $n == "{drop}" ]] && continue
+  if [[ $n == "{fail}" ]]; then echo "--- FAIL: $n (0.00s)"; rc=1; else echo "--- PASS: $n (0.00s)"; fi
+  echo "    --- PASS: $n/sub (0.00s)"
+  if [[ $n == "{twice}" ]]; then echo "--- PASS: $n (0.00s)"; fi
+done
+exit $rc
+""")
+        script = CHECK_SH.read_text()
+        shares = re.search(r"(?m)^GO_STORE_SHARES=\d+\n", script).group(0)
+        harness = f"""set -euo pipefail
+tmp="{work}"
+go() {{ "{BASH}" "{binary}" "$@"; }}
+{shares}{_function(script, "go_store_race")}
+cd "{work}/go"
+go_store_race -count=1
+"""
+        p = subprocess.run([BASH, "-c", harness], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
+        ran = [line.split()[1] for line in (work / "ran").read_text().splitlines()]
+        self.calls = (work / "calls").read_text().splitlines()
+        return p, ran
+
+    def test_every_test_runs_once(self):
+        p, ran = self._run()
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual(sorted(ran), sorted(self.NAMES))
+        self.assertIn("11 tests in 4 shares", p.stdout)
+        shares = [c for c in self.calls if " -run " in c]
+        self.assertEqual([c.split(" -run ")[0] for c in shares], ["test -count=1 -race -v"] * 4)
+
+    def test_a_red_test_is_printed_by_name(self):
+        p, _ = self._run(fail="Test3")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertRegex(p.stdout, r"(?m)^--- FAIL: Test3 ")
+
+    def test_a_test_that_reports_no_result_fails_the_check(self):
+        p, _ = self._run(drop="Test5")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("not the list of tests", p.stdout)
+        self.assertIn("< Test5", p.stdout)
+
+    def test_a_test_that_reports_twice_fails_the_check(self):
+        p, _ = self._run(twice="Test5")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("> Test5", p.stdout)
+
+
 class GoLaneDatabaseTests(unittest.TestCase):
     """The Go lane's own database servers (#627): its steps never wait for the
     lock the Python and Rust lanes share their MySQL under."""
@@ -1079,7 +1145,7 @@ class GoLaneDatabaseTests(unittest.TestCase):
         script = CHECK_SH.read_text()
         funcs = "".join(_function(script, f) for f in (
             "db", "exclusive", "db_exclusive", "reset_mysql", "reset_postgres", "reset_dbs", "reset_go_dbs",
-            "go_env", "go_test", "go_race", "step"))
+            "go_env", "go_test", "go_race_run", "go_race", "step"))
         harness = f"""set -euo pipefail
 export CALLS="{self.log}"
 tmp="{self.dir}" repo="{self.dir}/repo" lane=go
@@ -1087,7 +1153,8 @@ mkdir -p "$tmp/results"
 mysql_port=1111 go_mysql_port=2222 pg_port=3333 aac_go=unused
 dk() {{ echo "dk $2" >> "$CALLS"; return {dk_status}; }}
 go() {{
-  if [[ $1 == list ]]; then printf 'm/db %s/db\\nm/pure %s/pure\\n' "$PWD" "$PWD"; return; fi
+  if [[ "$1 ${{2:-}}" == "list -f" ]]; then printf 'm/db %s/db\\nm/pure %s/pure\\n' "$PWD" "$PWD"; return; fi
+  if [[ $1 == list ]]; then printf '%s\\n' "${{@:2}}"; return; fi
   echo "go $* ${{CAPSULE_STORAGE_TEST_DSN:-}} ${{CAPSULE_STORAGE_TEST_POSTGRES_DSN:-}}" >> "$CALLS"
 }}
 {funcs}
@@ -1569,7 +1636,8 @@ class LightRunTests(unittest.TestCase):
                       '"context inspect"*) printf "colima\\n%s\\n" "$LOCAL" ;;\n'
                       f'*" port "*) echo 127.0.0.1:{port} ;;\n'
                       '*" run -d "*) [ -e /dev/fd/8 ] || exit 1 ;;\nesac\n',
-            "go": 'echo "$* $CAPSULE_STORAGE_TEST_DSN" >> "$GO_CALLS"\n',
+            "go": '[ "$1" = list ] && { shift; printf "%s\\n" "$@"; exit; }\n'
+                  'echo "$* $CAPSULE_STORAGE_TEST_DSN" >> "$GO_CALLS"\n',
             # `uv venv ... DIR`: a venv whose python and pip do nothing.
             "uv": 'for d; do :; done\nmkdir -p "$d/bin"\n'
                   'for t in python pip; do printf "#!/bin/sh\\n" > "$d/bin/$t"; chmod +x "$d/bin/$t"; done\n',

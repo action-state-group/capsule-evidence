@@ -705,6 +705,64 @@ go_test() {
   # go.yml: these read files outside the module, which the test cache does not recheck.
   go test -count=1 -run 'TestPortParity|TestRustCrateVendorsTheSameEpistemicTypes|TestRustFoldTableIsGos' ./store
 }
+# go_race_run FLAGS PKG...: `go test -race FLAGS` on the packages. go/store's
+# tests all run serially and take several times the next package's, so they run
+# beside the others as GO_STORE_SHARES `go test -run` processes (#1716).
+go_race_run() {
+  local flags=$1 all pkg rest=() store="" rest_pid rc=0
+  shift
+  all=$(go list "$@") || return 1
+  while read -r pkg; do
+    if [[ "$pkg" == */capsule-evidence/go/store ]]; then store=$pkg; else rest+=("$pkg"); fi
+  done <<< "$all"
+  # shellcheck disable=SC2086 # no flag, or one per word
+  if [[ -z "$store" ]]; then
+    go test $flags -race "${rest[@]}"
+  elif ((${#rest[@]})); then
+    go test $flags -race "${rest[@]}" &
+    rest_pid=$!
+    go_store_race $flags || rc=1
+    wait "$rest_pid" || rc=1
+    return "$rc"
+  else
+    go_store_race $flags
+  fi
+}
+# go_store_race FLAGS: every test -list names is given to one share and must
+# report one result.
+GO_STORE_SHARES=4
+go_store_race() {
+  local dir="$tmp/store-shares" listed reported names i rc=0 pids=()
+  listed=$(go test -race -list . ./store) || return 1
+  listed=$(grep -E '^(Test|Example|Fuzz)' <<< "$listed" | LC_ALL=C sort) || return 1
+  mkdir -p "$dir" || return 1
+  for ((i = 0; i < GO_STORE_SHARES; i++)); do
+    names=$(awk -v n="$GO_STORE_SHARES" -v i="$i" 'NR % n == i' <<< "$listed" | paste -sd'|' -)
+    go test "$@" -race -v -run "^($names)\$" ./store > "$dir/$i.log" 2>&1 &
+    pids+=($!)
+  done
+  for ((i = 0; i < GO_STORE_SHARES; i++)); do
+    if ! wait "${pids[i]}"; then
+      rc=1
+      echo "go/store share $i failed:"
+      cat "$dir/$i.log"
+    fi
+  done
+  # A subtest's result line is indented, so these are the top-level tests.
+  reported=$(cat "$dir"/*.log | { grep -aoE -e '^--- (PASS|FAIL|SKIP): [^ /]+' || true; } | awk '{print $3}' | LC_ALL=C sort)
+  if [[ "$reported" != "$listed" ]]; then
+    echo "go/store: the shares' results are not the list of tests (< listed, > reported):"
+    diff <(echo "$listed") <(echo "$reported") || true
+    rc=1
+  fi
+  if ((rc)); then
+    grep -ahE '^--- FAIL: |^panic: ' "$dir"/*.log || true
+  else
+    echo "ok  	go/store: $(grep -c . <<< "$listed") tests in $GO_STORE_SHARES shares"
+  fi
+  return "$rc"
+}
+
 # go_race db|nodb: go.yml's `go test -race ./...` in two parts, the packages
 # whose tests read a CAPSULE_STORAGE_TEST DSN and all the others, so the others
 # (go/store among them, the slowest) can run beside the coverage suite.
@@ -721,7 +779,7 @@ go_race() {
     go test -race "${db[@]}"
   else
     unset CAPSULE_STORAGE_TEST_DSN CAPSULE_STORAGE_TEST_POSTGRES_DSN
-    go test -race "${nodb[@]}"
+    go_race_run "" "${nodb[@]}"
   fi
 }
 
@@ -733,7 +791,7 @@ go_light() {
   # shellcheck disable=SC2086 # one package per word
   go test -count=1 $go_pkgs
   # shellcheck disable=SC2086
-  go test -count=1 -race $go_pkgs
+  go_race_run -count=1 $go_pkgs
 }
 
 # ruff alone, for a Python file no selected lane lints: the usual paths and the
