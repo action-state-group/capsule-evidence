@@ -6,6 +6,10 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+### Fixed: a chain segment carries receipts that arrived after the stamp
+
+`chain_segment()` took a checkpoint's witness receipts from its stamp only, so one stored later as a witness-backfill entry (every receipt, on a SQL ledger) was left out and `verify_chain_segment` counted fewer witnessed checkpoints. It now includes them (#1724).
+
 ### Fixed: a SCRAPI witness record carries the Receipt's own positions
 
 `register_scrapi` wrote `leaf_index: 0` and `tree_size: 0` whatever the Receipt said. It now writes the positions of the Receipt's first inclusion proof, and refuses an answer that carries no readable RFC 9162 proof. Sending a ledger's backlog warns with the witness and the reason, and goes on to the later checkpoints (it stops after three such answers in a row). A record written before this keeps its zeros, which differ from its proof's.

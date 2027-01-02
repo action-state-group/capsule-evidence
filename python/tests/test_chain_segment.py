@@ -24,7 +24,7 @@ from capsule_evidence.chain_segment import (
     chain_segment,
     verify_chain_segment,
 )
-from capsule_evidence.ledger import read_ledger_entries
+from capsule_evidence.ledger import CHECKPOINT_STAMP_KIND, WITNESS_BACKFILL_KIND, read_ledger_entries
 
 
 @pytest.fixture(autouse=True)
@@ -319,3 +319,44 @@ def test_segment_checkpoint_is_the_last_link(three_checkpoint_ledger):
     ledger_path, checkpoints = three_checkpoint_ledger
     seg = chain_segment(_entries(ledger_path), last=50)
     assert seg.checkpoint == checkpoints[-1]
+
+
+def test_a_receipt_backfilled_after_the_stamp_is_carried(three_checkpoint_ledger):
+    ledger_path, _ = three_checkpoint_ledger
+    entries = _entries(ledger_path)
+    stamp = [e for e in entries if e.get("kind") == CHECKPOINT_STAMP_KIND][0]
+    (receipt,) = stamp["checkpoint"]["witnesses"]
+    stamp["checkpoint"]["witnesses"] = []
+    assert not chain_segment(entries, last=3).links[0].checkpoint.witnesses
+
+    entries.append(
+        {
+            "kind": WITNESS_BACKFILL_KIND,
+            "v": 1,
+            "capsule_id": "00" * 32,
+            "checkpoint_entry_digest": stamp["capsule_id"],
+            "witness": receipt,
+        }
+    )
+    segment = chain_segment(entries, last=3)
+    assert [w.to_dict() for w in segment.links[0].checkpoint.witnesses] == [receipt]
+    assert verify_chain_segment(segment).ok
+
+
+def test_a_backfilled_receipt_is_read_under_the_callers_field_names(three_checkpoint_ledger):
+    ledger_path, _ = three_checkpoint_ledger
+    entries = _entries(ledger_path)
+    stamp = [e for e in entries if e.get("kind") == CHECKPOINT_STAMP_KIND][0]
+    (receipt,) = stamp["checkpoint"]["witnesses"]
+    stamp["checkpoint"]["witnesses"] = []
+    entries.append(
+        {"kind": WITNESS_BACKFILL_KIND, "checkpoint_entry_digest": stamp["capsule_id"], "witness": receipt}
+    )
+    renamed = [
+        {("digest" if k == "capsule_id" else "type" if k == "kind" else k): v for k, v in e.items()} for e in entries
+    ]
+    for e in renamed:
+        if e.get("type") == CHECKPOINT_STAMP_KIND:
+            e["type"] = "stamp"
+    segment = chain_segment(renamed, last=3, id_field="digest", kind_field="type", stamp_kind="stamp")
+    assert [w.to_dict() for w in segment.links[0].checkpoint.witnesses] == [receipt]

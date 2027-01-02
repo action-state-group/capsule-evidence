@@ -42,7 +42,7 @@ never silently dropped, never assumed to be self without a match.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 
 from cll.checkpoint import core as mmr_core
@@ -204,6 +204,36 @@ class ChainSegment:
         return cls(v=int(d["v"]), links=tuple(CheckpointLink.from_dict(x) for x in d["links"]))
 
 
+def _with_backfilled_witnesses(
+    entries: list[dict],
+    checkpoints: list[CheckpointRecord],
+    stamp_entries: list[dict],
+    *,
+    id_field: str,
+    kind_field: str,
+    stamp_kind: str,
+) -> list[CheckpointRecord]:
+    """``checkpoints`` with the receipts that arrived after each was stamped,
+    which are entries of their own. Read under the caller's field names."""
+    from .ledger import CHECKPOINT_STAMP_KIND, WITNESS_BACKFILL_KIND
+    from .witness import checkpoint_witness_states
+
+    if not any(e.get(kind_field) == WITNESS_BACKFILL_KIND for e in entries):
+        return checkpoints
+    ours = {stamp_kind: CHECKPOINT_STAMP_KIND, WITNESS_BACKFILL_KIND: WITNESS_BACKFILL_KIND}
+    stamped = {id(e) for e in stamp_entries}
+    read = [
+        {**e, "kind": ours.get(e.get(kind_field)), "capsule_id": e.get(id_field)}
+        for e in entries
+        if e.get(kind_field) == WITNESS_BACKFILL_KIND or id(e) in stamped
+    ]
+    held = {s.entry_digest: list(s.effective_witnesses.values()) for s in checkpoint_witness_states("", entries=read)}
+    return [
+        replace(cp, witnesses=held[e[id_field]]) if held.get(e[id_field]) else cp
+        for cp, e in zip(checkpoints, stamp_entries)
+    ]
+
+
 def chain_segment(
     entries: list[dict],
     *,
@@ -259,6 +289,9 @@ def chain_segment(
     checkpoints: list[CheckpointRecord] = [CheckpointRecord.from_dict(e["checkpoint"]) for e in stamp_entries]
     if not checkpoints:
         raise ChainSegmentError("no checkpoints recorded for this log yet")
+    checkpoints = _with_backfilled_witnesses(
+        entries, checkpoints, stamp_entries, id_field=id_field, kind_field=kind_field, stamp_kind=stamp_kind
+    )
     cose_by_size: dict[int, str] = {
         cp.mmr_size: e["checkpoint_cose"] for cp, e in zip(checkpoints, stamp_entries) if e.get("checkpoint_cose")
     }
