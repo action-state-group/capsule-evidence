@@ -143,7 +143,11 @@ type LogBundleRequest struct {
 	Withhold        map[string]bool
 	Disclose        bool
 	AttachOriginals bool
-	ProducerKey     ed25519.PublicKey
+	// DiscloseRootOnly opens the root alone: the records it cites travel with
+	// their proofs and nothing of theirs is disclosed. A backend that cannot
+	// refuses nothing; the command names what it opened.
+	DiscloseRootOnly bool
+	ProducerKey      ed25519.PublicKey
 }
 
 // logBackends are the backends this process serves, by plugin name. A plugin
@@ -242,6 +246,9 @@ func forwardToPluginAs(c *cobra.Command, name string, args []string, profile str
 	}
 	for _, info := range plugins {
 		if info.Name == name {
+			if err := refuseSilentOpening(c, info, args); err != nil {
+				return err
+			}
 			return execPluginAs(c, info, args, profile, pluginExecOps{}, extraEnv...)
 		}
 	}

@@ -326,7 +326,7 @@ verbs:
     when: >-
       Build an Evidence Bundle that carries originals, to hand to someone else.
       It holds the whole log up to the latest checkpoint, with the originals of
-      the root and what it cites only (see "Disclose" in
+      the root only unless --closure-depth is given (see "Disclose" in
       references/capsule-cli.md): have a
       person review the written file and say yes to sending it before it
       leaves the machine. Needs a checkpoint that covers the record.

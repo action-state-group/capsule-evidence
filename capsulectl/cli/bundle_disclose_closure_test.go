@@ -5,6 +5,8 @@ package cli
 import (
 	"encoding/hex"
 	"encoding/json"
+	"maps"
+	"slices"
 	"testing"
 
 	"github.com/action-state-group/agent-action-capsule/go/disclosure"
@@ -77,6 +79,12 @@ func TestDiscloseCarriesOnlyTheCitationClosure(t *testing.T) {
 	}
 	_, _, err = Disclosures(t.Context(), store, leaves, "all", BundleOptions{Withhold: map[string]bool{first: true}})
 	require.ErrorIs(t, err, ErrInput)
+
+	// A plugin that asks for the root alone gets the root alone.
+	mode, rootOnly, err := Disclosures(t.Context(), store, leaves, "all", BundleOptions{Root: second, DiscloseRootOnly: true})
+	require.NoError(t, err)
+	assert.Equal(t, "selected", mode)
+	assert.Equal(t, []string{second}, slices.Collect(maps.Keys(rootOnly)))
 
 	// --suppress still withholds a member type inside the closure.
 	bundle, err := AssembleBundle(t.Context(), store, log, profile.LogID, BundleOptions{Root: second, ClosureDepth: 2, Payloads: "selected", WithDisclosure: true, Suppress: map[string]bool{"agent_input": true}})

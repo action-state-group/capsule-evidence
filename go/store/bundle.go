@@ -237,7 +237,9 @@ type bundleWire struct {
 // Bundle resolves the root's citation closure, constructs the disclosure,
 // asks the substrate for interval and membership evidence under one anchor,
 // and returns a portable bundle. It then commits a disclosure record citing
-// every record whose header or payload the bundle disclosed.
+// every record whose header or payload the bundle disclosed; under
+// DiscloseRootOnly it cites the closed ones too, told apart only by its
+// "withheld" list.
 func (b *Book) Bundle(ctx context.Context, req BundleRequest) (Bundle, error) {
 	if err := b.load(ctx); err != nil {
 		return Bundle{}, err

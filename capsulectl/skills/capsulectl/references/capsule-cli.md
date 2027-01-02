@@ -409,16 +409,21 @@ capsulectl disclose --profile NAME --root CAPSULE_ID --out BUNDLE.json
 capsulectl verify --bundle BUNDLE.json
 ```
 
-`disclose` also opens the contents of the records this one cites, up to N steps
-(`--closure-depth`, default 2). 0 opens only this record. It names each other
-record it opened on stderr, and with `--out` in `also_opened` on stdout; show
-the person those names before the file leaves the machine. `permalink` does the
-same. A `--log store` profile needs `--closure-depth` of at least 1, so it cannot
-open only one record that cites others.
+`disclose` and `permalink` open the contents of the record you name only. The
+records it cites travel with their proofs, closed, and stderr says how many; a
+record's own fields, and a file the named record also holds, travel all the
+same, and stderr names by id every record whose header is inside it. To open the
+cited records too, give `--closure-depth N` (2 covers a record, what it cites and
+what those cite; a `--log store` profile needs at least 1). With a depth given, the command names each other record it opened on
+stderr, and with `--out` in `also_opened` on stdout; show the person those names
+before the file leaves the machine. A plugin built on a capsulectl older than
+v0.1.36 is not handed a plain `disclose` or `permalink` without
+`--closure-depth`; a line with a flag of the plugin's own runs, after a sentence
+on stderr that the older plugin may also open cited records.
 
 `disclose` writes an Evidence Bundle rooted on CAPSULE_ID that holds the whole
-log up to the latest checkpoint, **with the originals of the root and the records
-it cites** (to `--closure-depth`, default 2), and appends a Capsule recording the
+log up to the latest checkpoint, **with the originals of the root**, and of the
+records it cites when `--closure-depth` is given, and appends a Capsule recording the
 disclosure. Every other record travels as a record that proves membership,
 without originals, and `payloads_mode` reads `selected` when that leaves out an
 `agent_input` or `agent_output` that `--suppress` does not already withhold. Every
@@ -449,7 +454,7 @@ checkpoint is part of this step and needs the profile's checkpoint key.
 without originals and records no disclosure.
 
 **On a `--log store` profile the two differ.** `disclose` carries in full only
-the root and the records it cites; the others travel as records that prove
+the root, and with `--closure-depth` the records it cites; the others travel as records that prove
 membership. Each record it discloses carries its header, which **names the
 counterparty it was published for**, and its originals under the
 `.extensions` member whose name ends in `/payloads`, unpadded base64url. `--suppress` and

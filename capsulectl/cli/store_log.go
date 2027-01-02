@@ -451,7 +451,7 @@ func (s *storeLog) Bundle(ctx context.Context, req LogBundleRequest) ([]byte, er
 	case len(req.Suppress) != 0 || req.AttachOriginals:
 		return nil, InputError("--suppress and --attach-input-originals are not available on a --log store profile; nothing was written or recorded")
 	}
-	request := evidencestore.BundleRequest{Root: req.Root, ClosureDepth: req.ClosureDepth, ProducerKey: req.ProducerKey}
+	request := evidencestore.BundleRequest{Root: req.Root, ClosureDepth: req.ClosureDepth, ProducerKey: req.ProducerKey, DiscloseRootOnly: req.DiscloseRootOnly}
 	if record, ok, err := s.published(ctx, req.Root); err != nil {
 		return nil, err
 	} else if ok {

@@ -1,9 +1,9 @@
 {
   "assemble_refusals": {
     "all_withhold": {
-      "error": "--payloads all discloses the root and everything it cites, so it cannot withhold any: a shared copy uses --payloads selected",
+      "error": "--payloads all carries the originals of every record the bundle opens, so it cannot withhold any: a shared copy uses --payloads selected",
       "exit_code": 2,
-      "safe_error": "--payloads all discloses the root and everything it cites, so it cannot withhold any: a shared copy uses --payloads selected"
+      "safe_error": "--payloads all carries the originals of every record the bundle opens, so it cannot withhold any: a shared copy uses --payloads selected"
     },
     "bad_payloads": {
       "error": "--payloads must be all, selected, or none",
