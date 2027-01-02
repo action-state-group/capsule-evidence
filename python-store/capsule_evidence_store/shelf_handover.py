@@ -139,8 +139,9 @@ class HandoverConsistency:
 
 def _receipt_value(r: Any) -> Ordered:
     """Go's JSON of a ``WitnessReceipt``."""
-    return Ordered(ts_url=r.ts_url, entry_hash=r.entry_hash, receipt=_b64(r.receipt), leaf_index=r.leaf_index,
-                   tree_size=r.tree_size)
+    return Ordered(ts_url=r.ts_url, entry_hash=r.entry_hash, receipt=_b64(r.receipt),
+                   leaf_index=_uint(r.leaf_index, "a receipt's leaf_index"),
+                   tree_size=_uint(r.tree_size, "a receipt's tree_size"))
 
 
 def _receipt_from(r: Any) -> Any:

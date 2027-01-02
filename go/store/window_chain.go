@@ -94,7 +94,7 @@ func ChainPredecessorFromBook(ctx context.Context, book *Book, receipts func(con
 		return nil, err
 	}
 	if receipts != nil {
-		if out.Receipts, err = receipts(ctx, final); err != nil {
+		if out.Receipts, err = hostReceipts(ctx, receipts, final); err != nil {
 			return nil, err
 		}
 	}
@@ -238,6 +238,9 @@ func (s *Shelf) WindowChain(ctx context.Context, from, to string, opts WindowCha
 			if opts.Predecessor == nil {
 				return WindowChain{}, fmt.Errorf("%w: a chain from window %s, the store's first, carries the predecessor book it continues; pass it in WindowChainOptions", ErrInvalid, first.Label)
 			}
+			if err := readableReceipts(opts.Predecessor.Receipts); err != nil {
+				return WindowChain{}, fmt.Errorf("predecessor: %w", err)
+			}
 			chain.Predecessor = opts.Predecessor
 		}
 	}
@@ -277,7 +280,7 @@ func (s *Shelf) chainWindowLocked(ctx context.Context, row windowRow, opts Windo
 		}
 	}
 	if opts.Receipts != nil {
-		if out.Receipts, err = opts.Receipts(ctx, final); err != nil {
+		if out.Receipts, err = hostReceipts(ctx, opts.Receipts, final); err != nil {
 			return ChainWindow{}, err
 		}
 	}
@@ -355,7 +358,7 @@ func chainBoundary(ctx context.Context, book *Book, prover *cllProver, row windo
 	}
 	out := &ChainBoundary{Checkpoint: bytes.Clone(boundary.Statement), Consistency: consistency, Tail: []ChainTail{}}
 	if opts.Receipts != nil {
-		if out.Receipts, err = opts.Receipts(ctx, boundary); err != nil {
+		if out.Receipts, err = hostReceipts(ctx, opts.Receipts, boundary); err != nil {
 			return nil, err
 		}
 	}

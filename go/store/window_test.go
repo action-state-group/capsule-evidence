@@ -825,6 +825,15 @@ func TestAWitnessedChainVerifiesUnderItsWitnesses(t *testing.T) {
 	verified, findings := VerifyWindowChain(chain, VerifyChainOptions{CheckpointKey: r.keys.Checkpoint, Witnesses: directory})
 	assert.Empty(t, findings)
 	assert.Len(t, verified, 3)
+	// A receipt with a position written as text is refused when the chain is made.
+	_, err = r.holder.WindowChain(ctx, "2026-10", "2026-12", WindowChainOptions{
+		Receipts: func(_ context.Context, final Checkpoint) ([]json.RawMessage, error) {
+			receipt := mintReceipt(t, final.Statement, witnessKey)
+			receipt["leaf_index"] = "0"
+			return []json.RawMessage{rawReceipt(t, receipt)}, nil
+		},
+	})
+	require.ErrorIs(t, err, ErrInvalid)
 	// A receipt over another window's checkpoint does not witness this one.
 	chain.Windows[1].Receipts = chain.Windows[0].Receipts
 	_, findings = VerifyWindowChain(chain, VerifyChainOptions{CheckpointKey: r.keys.Checkpoint, Witnesses: directory})

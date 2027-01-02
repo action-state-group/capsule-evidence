@@ -32,6 +32,7 @@ from cll.checkpoint import core
 from . import shelf_stamp
 from ._cll import LOG_FORMAT_OLDER, read_checkpoint, verify_checkpoint
 from ._gojson import Ordered, go_json
+from ._limits import _receipt_int
 from ._random import RandomSource
 from ._time import profile_time, utc
 from .shelf_record_time import backfill_receipts_locked, keep_receipt
@@ -304,6 +305,14 @@ class TickLeaves:
 # -- ticks and receipts ---------------------------------------------------------------
 
 
+def _stored_position(value: Any) -> int:
+    """A position in a stored row. Released versions wrote one they were handed
+    as text, so plain digits still read as the number."""
+    if isinstance(value, str) and value.isascii() and value.isdigit():
+        value = int(value)
+    return _receipt_int(value)
+
+
 @dataclass(frozen=True)
 class WitnessReceipt:
     """The witness's receipt for a tick's cadence checkpoint."""
@@ -316,6 +325,10 @@ class WitnessReceipt:
 
     def encode(self) -> str:
         """Go's ``json.Marshal`` of its ``WitnessReceipt``."""
+        try:
+            _receipt_int(self.leaf_index), _receipt_int(self.tree_size)
+        except ValueError as exc:
+            raise InvalidError(f"tick receipt: {exc}") from None
         return go_json(Ordered(ts_url=self.ts_url, entry_hash=self.entry_hash,
                                receipt=base64.b64encode(self.receipt).decode(), leaf_index=self.leaf_index,
                                tree_size=self.tree_size))
@@ -325,7 +338,7 @@ class WitnessReceipt:
         try:
             value = json.loads(text)
             return cls(value["ts_url"], value["entry_hash"], base64.b64decode(value["receipt"], validate=True),
-                       int(value["leaf_index"]), int(value["tree_size"]))
+                       _stored_position(value["leaf_index"]), _stored_position(value["tree_size"]))
         except (ValueError, TypeError, KeyError) as exc:
             raise CorruptError(f"tick receipt: {exc}") from None
 
