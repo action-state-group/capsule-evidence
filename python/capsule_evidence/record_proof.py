@@ -57,6 +57,7 @@ names this module gives them.
 """
 from __future__ import annotations
 
+import warnings
 from collections.abc import Iterable
 from typing import Any
 
@@ -96,32 +97,49 @@ def record_proof(path, capsule_id: str) -> RecordProof:
     entries = read_positioned_entries(path)
     if not entries:
         raise RecordProofError(f"{_shown(path)}: empty or not found")
-    from .sql_ledger_read import is_sql_ledger
+    entries, left_out = _with_counted_receipts(path, entries)
+    proof = _cll_bundle(entries, capsule_id, non_leaf_kinds=frozenset(NON_CAPSULE_KINDS))
+    for checkpoint in (proof.checkpoint, proof.prior_checkpoint):
+        if checkpoint is None:
+            continue
+        for url in left_out.get((checkpoint.mmr_size, checkpoint.root), ()):
+            warnings.warn(
+                f"capsule-evidence: the record proof leaves out the receipt of witness {url} for checkpoint "
+                f"mmr_size={checkpoint.mmr_size}: it does not verify under the witness directory's key",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+    return proof
 
-    if is_sql_ledger(path):
-        entries = _with_backfilled_receipts(path, entries)
-    return _cll_bundle(entries, capsule_id, non_leaf_kinds=frozenset(NON_CAPSULE_KINDS))
 
-
-def _with_backfilled_receipts(path, entries: list[dict]) -> list[dict]:
-    """``entries`` with each checkpoint stamp's witnesses merged with the
-    receipts later witness-backfill entries hold for it. A SQL ledger appends a
-    receipt as a backfill entry, never inside the stamp, and the CLL bundle
-    reads only the stamp."""
+def _with_counted_receipts(path, entries: list[dict]) -> tuple[list[dict], dict]:
+    """``entries`` with each checkpoint stamp's witnesses replaced by the
+    receipts ``status`` lists and an evidence bundle carries
+    (``verified_witnesses``): those delivered later too, one per witness URL.
+    The CLL bundle reads only the stamp. The ledger is not changed. Also the
+    witnesses whose receipts the witness directory's key all rejects, by the
+    checkpoint's ``(mmr_size, root)``."""
     from .ledger import CHECKPOINT_STAMP_KIND
-    from .witness import checkpoint_witness_states
+    from .witness import checkpoint_witness_states, verified_witnesses
 
-    effective = {
-        state.entry_digest: [w.to_dict() for w in state.effective_witnesses.values()]
-        for state in checkpoint_witness_states(str(path), entries=entries)
-    }
+    counted: dict = {}
+    left_out: dict = {}
+    for state in checkpoint_witness_states(str(path), entries=entries):
+        counted[state.entry_digest] = verified_witnesses(state)
+        held = {w.ts_url for w in state.receipts if isinstance(w.ts_url, str)}
+        left_out[(state.checkpoint.mmr_size, state.checkpoint.root)] = sorted(
+            held - counted[state.entry_digest].keys()
+        )
+
     merged = []
     for entry in entries:
-        witnesses = effective.get(entry.get("capsule_id")) if entry.get("kind") == CHECKPOINT_STAMP_KIND else None
-        if witnesses and isinstance(entry.get("checkpoint"), dict):
-            entry = {**entry, "checkpoint": {**entry["checkpoint"], "witnesses": witnesses}}
+        if entry.get("kind") == CHECKPOINT_STAMP_KIND and isinstance(entry.get("checkpoint"), dict):
+            # A stamp the other readers skip has no receipt they count.
+            carried = [w.to_dict() for w in counted.get(entry.get("capsule_id"), {}).values()]
+            if carried or entry["checkpoint"].get("witnesses"):
+                entry = {**entry, "checkpoint": {**entry["checkpoint"], "witnesses": carried}}
         merged.append(entry)
-    return merged
+    return merged, left_out
 
 
 def _checkpoint_trust_for(b: Any, keys: tuple) -> dict:
