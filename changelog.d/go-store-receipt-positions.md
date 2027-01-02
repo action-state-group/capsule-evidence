@@ -5,7 +5,8 @@ store no longer puts one in a bundle, and neither store counts such a receipt in
 as draft-mih-scitt-checkpointed-local-log-07 types the positions
 (action-state-group/agent-action-capsule#1272). A bundle or window chain that already
 carries one fails verification under a witness directory, a window chain is no longer made with one, and the Go store
-reads a stored cadence receipt with one as corrupt. The Python store refuses to write one, and still
+reads a stored cadence receipt with one as corrupt. The Python store refuses to write one for a new
+receipt; a row already stored is left, and copied between its tables, as it stands, and it still
 reads plain digits in a stored cadence receipt as the number, since released versions wrote what
 they were handed. In a bundle or a window chain the Go store reads
 a receipt's members by their exact names, so `LEAF_INDEX` no longer stands for `leaf_index`.
