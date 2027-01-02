@@ -402,7 +402,7 @@ def test_idle_ledger_publishes_none(place):
 
 
 @pytest.mark.skipif(not MYSQL, reason="set CAPSULE_STORAGE_TEST_MYSQL for MySQL integration tests")
-def test_deadlock_is_retried(tmp_path, monkeypatch):
+def test_deadlock_is_retried_on_mysql(tmp_path, monkeypatch):
     import pymysql
     from cll.log.mysql import connect_args
 
@@ -684,7 +684,7 @@ def test_a_postgres_open_error_never_carries_the_url(url):
 
 
 @pytest.mark.skipif(not MYSQL, reason="set CAPSULE_STORAGE_TEST_MYSQL for MySQL integration tests")
-def test_a_table_that_would_not_roll_back_is_refused(tmp_path):
+def test_a_table_that_would_not_roll_back_is_refused_on_mysql(tmp_path):
     import pymysql
     from cll.log.mysql import connect_args
 
@@ -969,7 +969,7 @@ def server_aborts(tx) -> None:
 
 
 @needs_postgres
-def test_serialization_failure_is_retried(tmp_path, monkeypatch):
+def test_serialization_failure_is_retried_on_postgres(tmp_path, monkeypatch):
     ledger = Place("postgres", tmp_path).open()
     signer = signing.LocalKeypairSigner(tmp_path / "key.pem")
     put_tx = ledger._records.put_tx
@@ -1040,7 +1040,7 @@ def sql(url: str, *statements: str) -> None:
             connection.execute(statement)
 
 
-def test_first_opens_at_once_on_an_empty_database(database):
+def test_first_opens_at_once_on_an_empty_database_on_postgres(database):
     script = (
         "import sys\n"
         f"sys.path.insert(0, {str(Path(__file__).parent)!r})\n"
@@ -1059,7 +1059,7 @@ def test_first_opens_at_once_on_an_empty_database(database):
             assert ledger.count() == 1
 
 
-def test_a_reopen_neither_replays_the_log_nor_creates(database, monkeypatch):
+def test_a_reopen_neither_replays_the_log_nor_creates_on_postgres(database, monkeypatch):
     from cll.log import postgres as log_postgres
 
     with SqlLedger.open(database, "a") as ledger:
@@ -1069,7 +1069,7 @@ def test_a_reopen_neither_replays_the_log_nor_creates(database, monkeypatch):
         assert ledger.count() == 1
 
 
-def test_a_role_that_only_reads_and_writes(database):
+def test_a_role_that_only_reads_and_writes_on_postgres(database):
     role = database.rsplit("/", 1)[1]
     with SqlLedger.open(database, "a"):
         pass
@@ -1087,7 +1087,7 @@ def test_a_role_that_only_reads_and_writes(database):
         sql(database, f"DROP OWNED BY {role}")
 
 
-def test_opening_without_create_needs_both_components(database):
+def test_opening_without_create_needs_both_components_on_postgres(database):
     from cll.log import postgres as log_postgres
 
     with pytest.raises(sql_ledger.OpenError):
@@ -1101,7 +1101,7 @@ def test_opening_without_create_needs_both_components(database):
         assert connection.execute("SELECT to_regclass('capsule_store_capsules')").fetchone()[0] is None
 
 
-def test_an_unlogged_table_is_refused(database):
+def test_an_unlogged_table_is_refused_on_postgres(database):
     with SqlLedger.open(database, "a"):
         pass
     sql(database, "ALTER TABLE capsule_store_artifacts SET UNLOGGED")
@@ -1109,7 +1109,7 @@ def test_an_unlogged_table_is_refused(database):
         SqlLedger.open(database, "a")
 
 
-def test_a_dropped_connection_is_replaced(database):
+def test_a_dropped_connection_is_replaced_on_postgres(database):
     with SqlLedger.open(database, "a") as ledger:
         ledger.append(entry("a"))
         sql(
@@ -1217,7 +1217,7 @@ def test_a_probe_that_fails_leaves_the_open_error_alone(monkeypatch):
 
 
 @needs_postgres
-def test_a_failed_open_asks_once_and_never_judges_one_of_several_servers(monkeypatch):
+def test_a_failed_open_asks_once_and_never_judges_one_of_several_servers_on_postgres(monkeypatch):
     """The probe can reach another server than the failed open did: one that
     never held the ledger must not make a damaged one read as never created."""
     import psycopg
@@ -1242,7 +1242,7 @@ def test_a_failed_open_asks_once_and_never_judges_one_of_several_servers(monkeyp
 
 
 @needs_postgres
-def test_a_sql_ascii_database_says_what_to_change():
+def test_a_sql_ascii_database_says_what_to_change_on_postgres():
     import psycopg
 
     name = f"ascii_{uuid.uuid4().hex[:12]}"
