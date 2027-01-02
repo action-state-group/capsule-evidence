@@ -62,27 +62,6 @@ func witnessClaim(checkpoint aacbundle.ClaimResult, statement []byte, status str
 	return claim, typed, receiptEntries(results)
 }
 
-// ReceiptsClaim is receiptsClaim on a statement alone, in the current claims form.
-func ReceiptsClaim(entries interface{}, statement []byte, trusted *witness.Directory) (aacbundle.ClaimResult, []map[string]any) {
-	var signed *witness.SignedCheckpoint
-	if statement != nil {
-		if parsed, err := witness.ParseSignedCheckpoint(statement); err == nil {
-			signed = &parsed
-		}
-	}
-	return receiptsClaim(entries, signed, statement, trusted)
-}
-
-// receiptsClaim is agent-action-capsule's witness.VerifyReceipts on one
-// checkpoint's receipts, in this CLI's report shape. statement is the
-// checkpoint's COSE statement and signed its fields, both nil when it did not verify; trusted is the
-// witness directory, nil when none was given (no witness is trusted). The claim, its findings (malformed
-// entries first) and each receipt's status and reason are AAC's.
-func receiptsClaim(entries interface{}, signed *witness.SignedCheckpoint, statement []byte, trusted *witness.Directory) (aacbundle.ClaimResult, []map[string]any) {
-	status, findings, results := witness.VerifyReceipts(entries, signed, statement, trustedDirectory(trusted))
-	return aacbundle.ClaimResult{Status: status, Findings: findings}, receiptEntries(results)
-}
-
 // registrationTimeText says in words what AAC's checked registration time of
 // one receipt is. The time is the iat the witness signed into a passing
 // receipt; nothing checks it against the current time or the checkpoint's

@@ -670,7 +670,7 @@ func run(outDir, cliTestdata, existingFixedBundle string) error {
 		return err
 	}
 
-	// F. CheckpointClaim, ReceiptsClaim, RegistrationTimeText, OnlyReceiptKind, CleanPass.
+	// F. CheckpointClaim, moved witness cases (AssessBundleWithKeys), RegistrationTimeText, OnlyReceiptKind, CleanPass.
 	cpClaimOut := map[string]any{}
 	for name, b := range map[string]map[string]interface{}{
 		"modern-valid":       modernValid,
@@ -693,24 +693,9 @@ func run(outDir, cliTestdata, existingFixedBundle string) error {
 		return err
 	}
 
-	// ReceiptsClaim cases against the modern-valid verified checkpoint statement.
-	modernValidDecoded, err := roundTripBundle(modernValid)
-	if err != nil {
-		return err
-	}
-	_, validStmt := bundlecore.CheckpointClaim(modernValidDecoded)
-	witVerifiedDecoded, err := roundTripBundle(witVerified)
-	if err != nil {
-		return err
-	}
-	witForgedDecoded, err := roundTripBundle(witForged)
-	if err != nil {
-		return err
-	}
-	witBadAlgDecoded, err := roundTripBundle(witBadAlg)
-	if err != nil {
-		return err
-	}
+	// Whole-bundle witness cases moved from removed ReceiptsClaim to AssessBundleWithKeys
+	// (receipts-claim.json is no longer read; verified-with-iat, untrusted-nil-dir,
+	// forged, and disallowed-alg are already written in section A).
 	witNoIAT := mustDeepCloneBundle(modernValid)
 	if err := attachWitnessReceipt(witNoIAT, witnessKey, nil, false); err != nil {
 		return err
@@ -722,31 +707,50 @@ func run(outDir, cliTestdata, existingFixedBundle string) error {
 	if err != nil {
 		return err
 	}
-	receiptsOut := map[string]any{}
-	for _, rc := range []struct {
-		name    string
-		entries any
-		stmt    []byte
-		dir     *witness.Directory
+	malformedWitnessBundle, err := roundTripBundle(modernValid)
+	if err != nil {
+		return err
+	}
+	malformedWitnessCP, ok := malformedWitnessBundle["checkpoint"].(map[string]any)
+	if !ok {
+		return errors.New("modernValid checkpoint is not a map")
+	}
+	malformedWitnessCP["witnesses"] = []any{"not-an-object"}
+
+	unverifiedWitnessBundle, err := roundTripBundle(witVerified)
+	if err != nil {
+		return err
+	}
+	unverifiedWitnessCP, ok := unverifiedWitnessBundle["checkpoint"].(map[string]any)
+	if !ok {
+		return errors.New("witVerified checkpoint is not a map")
+	}
+	delete(unverifiedWitnessCP, "cose")
+
+	modernValidDecoded, err := roundTripBundle(modernValid)
+	if err != nil {
+		return err
+	}
+
+	movedWitnessOut := map[string]any{}
+	for _, tc := range []struct {
+		name string
+		val  map[string]any
 	}{
-		{"verified-with-iat", witVerifiedDecoded["checkpoint"].(map[string]any)["witnesses"], validStmt, &witnessDir},
-		{"verified-no-iat", witNoIATDecoded["checkpoint"].(map[string]any)["witnesses"], validStmt, &witnessDir},
-		{"untrusted-nil-dir", witVerifiedDecoded["checkpoint"].(map[string]any)["witnesses"], validStmt, nil},
-		{"forged", witForgedDecoded["checkpoint"].(map[string]any)["witnesses"], validStmt, &witnessDir},
-		{"disallowed-alg", witBadAlgDecoded["checkpoint"].(map[string]any)["witnesses"], validStmt, &witnessDir},
-		{"malformed-entry", []any{"not-an-object"}, validStmt, &witnessDir},
-		{"absent-nil", nil, validStmt, &witnessDir},
-		{"unverified-checkpoint", witVerifiedDecoded["checkpoint"].(map[string]any)["witnesses"], nil, &witnessDir},
+		{"verified-no-iat", witNoIATDecoded},
+		{"malformed-entry", malformedWitnessBundle},
+		{"unverified-checkpoint", unverifiedWitnessBundle},
+		{"absent-nil", modernValidDecoded},
 	} {
-		cl, recs := bundlecore.ReceiptsClaim(rc.entries, rc.stmt, rc.dir)
-		receiptsOut[rc.name] = map[string]any{
-			"status":            cl.Status,
-			"findings":          nonNil(cl.Findings),
-			"receipts":          recs,
-			"only_receipt_kind": bundlecore.OnlyReceiptKind(cl.Findings, recs),
+		verdict, pageVerdict, report, err := bundlecore.AssessBundleWithKeys(tc.val, &witnessDir, nil, nil)
+		movedWitnessOut[tc.name] = map[string]any{
+			"verdict":      verdict,
+			"page_verdict": pageVerdict,
+			"report":       report,
+			"error":        errString(err),
 		}
 	}
-	if err := writeJSON(filepath.Join(expDir, "receipts-claim.json"), receiptsOut); err != nil {
+	if err := writeJSON(filepath.Join(expDir, "assess-witness-moved-cases.json"), movedWitnessOut); err != nil {
 		return err
 	}
 

@@ -398,32 +398,29 @@ func (m *Memory) Find(q artifact.Query) (artifact.Page, error) {
 		return page, nil // also keeps After+1 below from overflowing
 	}
 	var last int64
-	if len(c.Where) == 0 {
-		for p := c.After + 1; p <= int64(len(m.ids)); p++ {
-			if !m.matches(p, c) {
-				continue
-			}
-			if len(page.IDs) == c.Limit {
-				page.Next = Cursor(last)
-				break
-			}
-			page.IDs = append(page.IDs, m.ids[p-1])
-			last = p
-		}
-		return page, nil
-	}
-	all := m.values[c.Where[0].Path][c.Where[0].Value]
-	start, _ := slices.BinarySearch(all, c.After+1)
-	for _, p := range all[start:] {
+	visit := func(p int64) bool {
 		if !m.matches(p, c) {
-			continue
+			return true
 		}
 		if len(page.IDs) == c.Limit {
 			page.Next = Cursor(last)
-			break
+			return false
 		}
 		page.IDs = append(page.IDs, m.ids[p-1])
 		last = p
+		return true
+	}
+	if len(c.Where) == 0 {
+		for p := c.After + 1; p <= int64(len(m.ids)) && visit(p); p++ {
+		}
+	} else {
+		all := m.values[c.Where[0].Path][c.Where[0].Value]
+		start, _ := slices.BinarySearch(all, c.After+1)
+		for _, p := range all[start:] {
+			if !visit(p) {
+				break
+			}
+		}
 	}
 	return page, nil
 }

@@ -543,30 +543,3 @@ func scriptType(n *html.Node) string {
 	}
 	return ""
 }
-
-// sameJSONValue is JSON equality with the type kept, as Python's == on the
-// decoded values: a string never equals a number ("5" is not 5); two numbers
-// are equal when their values are (5 equals 5.0); strings compare exactly.
-// Values come from decoders using UseNumber, so numbers are json.Number.
-func sameJSONValue(a, b interface{}) bool {
-	switch x := a.(type) { //nolint:antislop // equality of any two JSON values
-	case json.Number:
-		y, ok := b.(json.Number)
-		if !ok {
-			return false
-		}
-		if xi, err := x.Int64(); err == nil {
-			if yi, err := y.Int64(); err == nil {
-				return xi == yi
-			}
-		}
-		xf, errX := x.Float64()
-		yf, errY := y.Float64()
-		return errX == nil && errY == nil && xf == yf
-	case string:
-		y, ok := b.(string)
-		return ok && x == y
-	default:
-		return fmt.Sprintf("%T:%v", a, a) == fmt.Sprintf("%T:%v", b, b)
-	}
-}
