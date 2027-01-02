@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	emit "github.com/action-state-group/capsule-evidence/go"
 	"github.com/action-state-group/capsule-evidence/go/artifact"
@@ -464,7 +465,7 @@ func (r *hookRecorder) callPayload(ev hookEvent, phase string) *hookPayload {
 		name, value   string
 		plain, digest *string
 	}{
-		{"tool", ev.Tool, &m.Tool, &m.ToolDigest},
+		{"tool", dropSessionID(ev.Tool, ev.Session), &m.Tool, &m.ToolDigest},
 		{"call_id", dropSessionID(ev.CallID, ev.Session), &m.CallID, &m.CallIDDigest},
 	} {
 		switch {
@@ -490,20 +491,23 @@ func newHookActionID(host string) string {
 	return "hook:" + host + ":" + hex.EncodeToString(b[:])
 }
 
-// dropSessionID is id, or empty when a host built it from its session id. A
-// shorter session id, such as a counter, can be part of any id by chance.
-func dropSessionID(id, session string) string {
-	if session != "" && (id == session || len(session) >= 8 && strings.Contains(id, session)) {
-		return ""
+// dropSessionID is a name or id as it may go into a record: empty when it is,
+// or contains, one of the session ids. One under 8 characters, such as a
+// counter, can be part of any name by chance, so it only has to differ.
+func dropSessionID(value string, sessions ...string) string {
+	for _, s := range sessions {
+		if s != "" && (value == s || utf8.RuneCountInString(s) >= 8 && strings.Contains(value, s)) {
+			return ""
+		}
 	}
-	return id
+	return value
 }
 
 func (r *hookRecorder) effect(ev hookEvent, status emit.EffectStatus) *emit.Effect {
 	e := &emit.Effect{Type: ev.Tool, Status: status,
 		// The hook cannot tell whether a call can be undone.
 		IrreversibilityClass: emit.IrreversibilityNotStated}
-	if GuardMetadata(map[string]string{"tool": ev.Tool}) != nil {
+	if dropSessionID(ev.Tool, ev.Session) == "" || GuardMetadata(map[string]string{"tool": ev.Tool}) != nil {
 		e.Type = "unnamed_tool"
 	}
 	if status != emit.EffectPlanned {

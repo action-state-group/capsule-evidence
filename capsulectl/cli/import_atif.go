@@ -211,14 +211,18 @@ type atifImport struct {
 
 // atifLog is what the log already holds that an import must not repeat.
 type atifLog struct {
-	ids   map[string]bool // ActionIDs of imported records
-	facts map[string]bool // digests of atifFacts of imported records
+	ids map[string]bool // ActionIDs of imported records
+	// facts are digests of atifFacts of imported records. Of one that does not
+	// say which run it is of, what it does say, atifSaid, is added: the digest
+	// then comes from a local file.
+	facts map[string]bool
 	calls map[string]bool // digests of atifCall of records imported from other files
 	// unplaced are records imported from other files that do not say which run
 	// they are of, when this computer does not know it either, by atifInput.
 	unplaced  map[string][]string
 	live      []liveCall
 	byCall    map[string][]int // places in live by call id
+	nameless  map[string]bool  // capsule ids of live records that name no session
 	byInput   map[string][]int // places in live by tool and input
 	others    map[string]bool  // capsule ids of every record that is not an import
 	noCallIDs int              // records of actions that name no call
@@ -265,7 +269,7 @@ func (imp *atifImport) run(ctx context.Context) (atifReport, error) {
 		copied bool
 	}
 	var write []writing
-	liveOnlyPlanned, liveDiffers, sameCall, differentCopies, unknownCopies := 0, 0, 0, 0, 0
+	liveOnlyPlanned, liveDiffers, sameCall, differentCopies, unknownCopies, hookToo := 0, 0, 0, 0, 0, 0
 	for i, a := range doc.Actions {
 		original := doc.Actions[stands[a.identity()]]
 		copied := stands[a.identity()] != i
@@ -284,7 +288,7 @@ func (imp *atifImport) run(ctx context.Context) (atifReport, error) {
 			imp.known.add(atifActionID(doc, a), a) // when the run that sealed it could not
 			continue
 		}
-		if a.Home != atifUnknownOrigin && held.facts[BytesDigest([]byte(a.facts()))] {
+		if a.Home != atifUnknownOrigin && held.has(a) {
 			report.AlreadyRecorded++
 			continue
 		}
@@ -320,6 +324,9 @@ func (imp *atifImport) run(ctx context.Context) (atifReport, error) {
 			unknownCopies++
 		}
 		if may := held.mayDuplicate(a.atifAction); len(may) > 0 {
+			if slices.ContainsFunc(may, func(id string) bool { return held.nameless[id] }) {
+				hookToo++
+			}
 			report.PossibleDuplicates = append(report.PossibleDuplicates, atifDuplicate{TrajectoryID: plainID(a.Trajectory), ActionID: plainID(a.ID), CapsuleID: id, MayDuplicate: may})
 		}
 	}
@@ -329,7 +336,8 @@ func (imp *atifImport) run(ctx context.Context) (atifReport, error) {
 			report.Notes = append(report.Notes, fmt.Sprintf("%d %s", n, text))
 		}
 	}
-	note(len(report.PossibleDuplicates), "of the new records may be of an action that another record in this log is of too, which could not be told for certain: see possible_duplicates")
+	note(hookToo, "of the new records may be of an action that a hook recorded in this log too, and the action is then in the log twice: a hook record does not name its session, so the import cannot tell; see possible_duplicates")
+	note(len(report.PossibleDuplicates)-hookToo, "of the new records may be of an action that another record in this log is of too, which could not be told for certain: see possible_duplicates")
 	if report.Recorded > 0 {
 		note(held.noCallIDs, "other records of actions in this log do not name a call, so the import could not tell whether they are of the same actions")
 	}
@@ -348,7 +356,7 @@ func (imp *atifImport) run(ctx context.Context) (atifReport, error) {
 
 // scan reads the log once.
 func (imp *atifImport) scan(ctx context.Context) (atifLog, error) {
-	held := atifLog{unplaced: map[string][]string{}, ids: map[string]bool{}, facts: map[string]bool{}, calls: map[string]bool{}, others: map[string]bool{}, byCall: map[string][]int{}, byInput: map[string][]int{}}
+	held := atifLog{nameless: map[string]bool{}, unplaced: map[string][]string{}, ids: map[string]bool{}, facts: map[string]bool{}, calls: map[string]bool{}, others: map[string]bool{}, byCall: map[string][]int{}, byInput: map[string][]int{}}
 	var bad error
 	err := atifEntries(ctx, targetCheckLog{imp.target}, func(id string, rec artifact.Record, read func() atifObject) bool {
 		capsule, err := emit.DecodePayload(rec.Capsule)
@@ -371,12 +379,14 @@ func (imp *atifImport) scan(ctx context.Context) (atifLog, error) {
 			if text("kind") == atifActionKind {
 				other := !strings.HasPrefix(actionID, atifActionPrefix+imp.doc.SHA256+":")
 				run, known := imp.known.runs[actionID]
+				facts := run.Facts + atifSaid(payload)
 				if payload.has("trajectory_id") || payload.has("trajectory_id_digest") { // as versions before sealed it
 					run, known = atifPlace{Facts: BytesDigest([]byte(atifFacts(payload))), Call: BytesDigest([]byte(atifCall(payload)))}, true
+					facts = run.Facts
 				}
 				switch {
 				case known:
-					held.facts[run.Facts] = true
+					held.facts[facts] = true
 					if other {
 						held.calls[run.Call] = true
 					}
@@ -387,14 +397,19 @@ func (imp *atifImport) scan(ctx context.Context) (atifLog, error) {
 			return false
 		}
 		held.others[id] = true
-		if text("kind") == liveCallKind && (text("call_id") != "" || text("call_id_digest") != "") {
+		if text("kind") == liveCallKind && (text("call_id") != "" || text("call_id_digest") != "" || text("input_digest") != "") {
 			effect, _ := capsule["effect"].(map[string]any)
 			status, _ := effect["status"].(string)
 			either := func(name string) string { return text(name) + "|" + text(name+"_digest") }
 			l := liveCall{capsuleID: id, session: either("session_id"), call: either("call_id"), tool: either("tool"), input: text("input_digest"), status: status}
-			held.byCall[l.call] = append(held.byCall[l.call], len(held.live))
+			if l.call != liveField("") {
+				held.byCall[l.call] = append(held.byCall[l.call], len(held.live))
+			}
 			held.byInput[l.tool+" "+l.input] = append(held.byInput[l.tool+" "+l.input], len(held.live))
 			held.live = append(held.live, l)
+			if l.noSession() {
+				held.nameless[id] = true
+			}
 		} else if capsule["effect"] != nil || text("kind") == checkRecordKind {
 			held.noCallIDs++
 		}
@@ -450,6 +465,13 @@ func liveField(v string) string {
 		return v + "|"
 	}
 	return "|" + textDigest(v)
+}
+
+// has reports that an imported record is of a.
+func (held atifLog) has(a atifAction) bool {
+	facts := BytesDigest([]byte(a.facts()))
+	body, _ := json.Marshal(atifPayload(atifDocument{}, a))
+	return held.facts[facts] || held.facts[facts+atifSaid(atifPayloadObject(body))]
 }
 
 func (l liveCall) sameSession(a atifAction) bool {
@@ -640,14 +662,22 @@ type atifResultDoc struct {
 // atifPayload describes the action without its content. It depends on the file
 // alone, so that --check can build it again.
 func atifPayload(doc atifDocument, a atifAction) atifRecordPayload {
-	own := func(id string) string { return dropSessionID(dropSessionID(id, a.Session), a.Trajectory) }
-	a.ID, a.ParentID, a.TaskID = own(a.ID), own(a.ParentID), own(a.TaskID)
-	m := atifCommonPayload(doc, a)
+	m := atifCommonPayload(doc, a.withoutSessionIDs())
 	m.Trajectory, m.Copied, m.OriginalTrajectory = a.Number, a.Origin != "", a.OriginNumber
 	if a.Origin != "" && a.Home != a.Origin {
 		m.FirstTrajectory = a.HomeNumber
 	}
 	return m
+}
+
+// withoutSessionIDs is a with every name and id left out that is made from the
+// id of a session or trajectory of the file: a fork can carry those of its
+// original.
+func (a atifAction) withoutSessionIDs() atifAction {
+	for _, v := range []*string{&a.ID, &a.ParentID, &a.TaskID, &a.Tool, &a.Agent, &a.Canonical, &a.StepSource, &a.Decision, &a.Authority} {
+		*v = dropSessionID(*v, a.Sessions...)
+	}
+	return a
 }
 
 // atifMember is an id as a payload holds it: as it is, or as a digest.
@@ -811,6 +841,12 @@ func atifFacts(payload atifObject) string {
 	return string(b)
 }
 
+// atifSaid is what a record itself says of its action but which run it is of.
+func atifSaid(payload atifObject) string {
+	b, _ := json.Marshal([]any{atifInput(payload), payload["time"], payload["result"]})
+	return string(b)
+}
+
 // effect is the AAC effect status of an outcome.
 func (o atifOutcome) effect() emit.EffectStatus {
 	switch o {
@@ -842,10 +878,11 @@ func (imp *atifImport) request(a atifAction, importedAt time.Time) (Request, err
 	if err != nil {
 		return Request{}, err
 	}
-	effect := &emit.Effect{Type: a.Tool, Status: a.Outcome.effect(),
+	tool := a.withoutSessionIDs().Tool
+	effect := &emit.Effect{Type: tool, Status: a.Outcome.effect(),
 		// The file does not say whether an action can be undone.
 		IrreversibilityClass: emit.IrreversibilityNotStated}
-	if a.Tool == "" || GuardMetadata(map[string]string{"tool": a.Tool}) != nil {
+	if tool == "" || GuardMetadata(map[string]string{"tool": tool}) != nil {
 		effect.Type = "unnamed_tool"
 	}
 	req := Request{

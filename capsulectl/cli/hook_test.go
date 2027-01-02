@@ -551,6 +551,32 @@ func TestHookPairsParallelSessionsAndRecordsNoSessionID(t *testing.T) {
 	}
 }
 
+func TestDropSessionID(t *testing.T) {
+	for _, tc := range []struct{ value, session, want string }{
+		{"call-1", "", "call-1"},
+		{"12345678", "12345678", ""},
+		{"call-12345678-1", "12345678", ""},
+		{"call-1234567-1", "1234567", "call-1234567-1"},
+		{"1", "1", ""},
+		{"会话甲-call-7", "会话甲", "会话甲-call-7"},
+		{"会话甲乙丙丁戊己-call-7", "会话甲乙丙丁戊己", ""},
+	} {
+		assert.Equal(t, tc.want, dropSessionID(tc.value, tc.session), tc.value)
+	}
+}
+
+// A tool named after the session is recorded without its name.
+func TestHookToolNamedAfterTheSession(t *testing.T) {
+	for _, session := range []string{"20261219_1", "a session with spaces"} {
+		r := newHookRig(t, "sqlite")
+		r.must(strings.Replace(gooseMessage("PreToolUse", "a", session, shellInput("make")), `"session_id":"20261219_1"`, `"session_id":"`+session+`"`, 1))
+		rec := r.records()[0]
+		assert.NotContains(t, rec.payload, "tool")
+		assert.NotContains(t, rec.payload, "tool_digest")
+		assert.Equal(t, "unnamed_tool", rec.capsule["effect"].(map[string]any)["type"])
+	}
+}
+
 func TestHookDeniedBeforeThisHookRan(t *testing.T) {
 	r := newHookRig(t, "sqlite")
 	denied := gooseMessage("PreToolUseResult", "a", "shell", map[string]any{"tool_input": map[string]any{"command": "rm x"}, "decision": "deny"})

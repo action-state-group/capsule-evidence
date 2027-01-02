@@ -41,8 +41,8 @@ adapter from [the list](README.md).
    derived from it. Converters often name a trajectory after its session, so the record
    gives a trajectory by its place in the file instead: `trajectory: 1` is the first. A
    copied step says `copied: true`, and `original_trajectory` when the original is in the
-   file; for a copy of a copy, `first_trajectory` is where the chain ends. An action, parent
-   or task id that contains the session or trajectory id is left out. Who holds the file can
+   file; for a copy of a copy, `first_trajectory` is where the chain ends. An id or name
+   that contains a session or trajectory id of the file is left out. Who holds the file can
    look the ids up in it.
 
    Records made by `capsulectl` v0.1.35 or earlier contain the session id in their content.
@@ -97,7 +97,9 @@ included, add `--record-reads`.
   has no result yet. A copy that ended differently is recorded too, and so is one whose
   original the file calls `(unknown)`; a note says how many.
 - **An action already recorded live** in the same log: a hook record does not name its
-  session, so the import cannot be certain that it is of the same action. When the call id
+  session, so the import cannot be certain that it is of the same action. **If you record a
+  run with the hook and also import its file, every action of the run that both cover is in
+  the log twice.** The report says how many. When the call id
   agrees, or the tool and the input do, the action is recorded and listed under
   `possible_duplicates`. Hook records made by `capsulectl` v0.1.35 or earlier name their session:
   when it, the call id, the tool and the input digest all agree and fit one action of the

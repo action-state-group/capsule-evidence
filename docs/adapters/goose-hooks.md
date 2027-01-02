@@ -87,14 +87,16 @@ not show that nothing happened. See [What it does *not* do](#what-it-does-not-do
    later identical call. The same can happen with a host that sends no call id and gives the
    input in only one of a call's messages.
    A call's planned record and the outcome chained to it share one `action_id`, a random
-   value. An `unresolved` or `unmatched` outcome has its own.
+   value. An `unresolved` or `unmatched` outcome has its own, and so has the outcome of a
+   call that started before you updated from v0.1.35 or earlier: follow
+   `chain.parent_capsule_id` there, as in all older records.
 3. **Digests, not content.** Arguments, results and error text go in as digests. The
    tool name and call id go in as they are when they look like
    identifiers, and as digests when they do not. A digest of a short or guessable
    value can still be worked out by trying values.
 4. **No session id.** Hook records do not contain goose's session id, or a value derived
    from it. It stays in local state, where it pairs a call's start with its outcome. A
-   call id that contains the session id is left out.
+   call id or tool name that contains the session id is left out.
 
    **Records made by capsulectl v0.1.35 or earlier contain the app's session id in their
    content. If you share that content, the id goes with it.** They stay as they are and still

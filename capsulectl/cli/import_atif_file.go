@@ -71,20 +71,22 @@ type atifAction struct {
 	// Number, OriginNumber and HomeNumber are the places of Trajectory, Origin
 	// and Home among the file's trajectories, from 1; 0 when it is not there.
 	Number, OriginNumber, HomeNumber int
-	StepID                           int64
-	StepSource                       string
-	Agent                            string
-	ID                               string
-	ParentID                         string
-	TaskID                           string
-	Tool                             string
-	Canonical                        string
-	InputDigest                      string
-	InputAltered                     bool // the file holds a shortened or redacted version
-	Decision                         string
-	Authority                        string
-	Outcome                          atifOutcome
-	OutputDigest                     string
+	// Sessions are the ids of every session and trajectory the file names.
+	Sessions     []string
+	StepID       int64
+	StepSource   string
+	Agent        string
+	ID           string
+	ParentID     string
+	TaskID       string
+	Tool         string
+	Canonical    string
+	InputDigest  string
+	InputAltered bool // the file holds a shortened or redacted version
+	Decision     string
+	Authority    string
+	Outcome      atifOutcome
+	OutputDigest string
 	OutputAltered,
 	ReadOnly bool
 	Write       bool // the file calls it a file write, move or delete
@@ -959,8 +961,19 @@ func (r *atifReader) settle() {
 	for _, a := range r.doc.Actions {
 		origin[[2]string{a.Trajectory, a.ID}] = a.Origin
 	}
+	named := map[string]bool{}
+	for id, t := range r.trajectories {
+		named[id], named[t.session] = true, true
+	}
+	for _, a := range r.doc.Actions {
+		named[a.Session], named[a.Origin] = true, true
+	}
+	delete(named, "")
+	delete(named, atifUnknownOrigin)
+	sessions := slices.Sorted(maps.Keys(named))
 	for i := range r.doc.Actions {
 		a := &r.doc.Actions[i]
+		a.Sessions = sessions
 		a.Home = a.Trajectory
 		for range r.trajectories { // at most one step per trajectory, also in a circle
 			next := origin[[2]string{a.Home, a.ID}]

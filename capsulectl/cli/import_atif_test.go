@@ -780,12 +780,17 @@ func TestImportATIFListsALiveRecordWithoutASession(t *testing.T) {
 		"everything else agrees": {"c1", "shell", args, true},
 		"the call id alone":      {"c1", "bash", `{}`, true},
 		"tool and input alone":   {"c9", "shell", args, true},
+		"a record with no id":    {"", "shell", args, true},
+		"no id, another input":   {"", "shell", `{}`, false},
 		"nothing agrees":         {"c9", "shell", `{}`, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newATIFRig(t, "jsonl")
 			live := livePayload("", tc.call, tc.tool, tc.args, "after")
 			delete(live, "session_id")
+			if tc.call == "" {
+				delete(live, "call_id")
+			}
 			id := r.publish(live, emit.EffectConfirmed)
 			report := r.must(writeATIF(t, run))
 			assert.Equal(t, 1, report.Recorded)
@@ -796,6 +801,8 @@ func TestImportATIFListsALiveRecordWithoutASession(t *testing.T) {
 			}
 			require.Len(t, report.PossibleDuplicates, 1)
 			assert.Equal(t, []string{id}, report.PossibleDuplicates[0].MayDuplicate)
+			require.Len(t, report.Notes, 1)
+			assert.Contains(t, report.Notes[0], "1 of the new records may be of an action that a hook recorded in this log too")
 		})
 	}
 }
@@ -838,6 +845,30 @@ func TestImportATIFRecordsNoSessionID(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A fork carries ids made from the session it was copied from, and a name can
+// hold a session id too.
+func TestImportATIFRecordsNoSessionIDOfAnOriginal(t *testing.T) {
+	r := newATIFRig(t, "jsonl")
+	r.must(writeATIF(t, strings.Join([]string{atifMetaLine,
+		`{"type":"trajectory","session_id":"session-B1","trajectory_id":"session-B1","trajectory":{"agent":{"name":"agent of session-B1"},"step_count":1}}`,
+		`{"type":"step","session_id":"session-B1","trajectory_id":"session-B1","step":{"step_id":1,"source":"agent","original_trajectory_id":"session-A1","original_trajectory_reason":"fork",` + atifStartTime +
+			`,"actions":[{"action_id":"session-A1/call-1","parent_action_id":"call-0","name":"session-A1","approval":{"authority":"session-B1","decision":"approved"},"output":[]}]}}`,
+	}, "\n")+"\n"))
+	recs := r.records()
+	require.Len(t, recs, 1)
+	assert.Equal(t, "unnamed_tool", recs[0].effect("type"))
+	assert.Equal(t, "call-0", recs[0].payload["parent_action_id"])
+	for _, name := range []string{"action_id", "action_id_digest", "tool", "tool_digest", "agent", "agent_digest"} {
+		assert.NotContains(t, recs[0].payload, name)
+	}
+	held := string(recs[0].raw.Capsule)
+	for _, a := range recs[0].raw.Artifacts {
+		held += string(a.Content)
+	}
+	assert.NotContains(t, held, "session-")
+	assert.NotContains(t, held, strings.TrimPrefix(textDigest("session-B1"), "jcs-sha256:"))
 }
 
 // Which run a record is of is known only from what this computer keeps.
@@ -883,6 +914,21 @@ func TestImportATIFWithoutWhatThisComputerKeeps(t *testing.T) {
 		require.NoError(t, os.MkdirAll(filepath.Dir(state(other)), 0o700))
 		require.NoError(t, os.WriteFile(state(other), kept, 0o600))
 		assert.Equal(t, 1, other.must(writeATIF(t, exported)).Recorded)
+	})
+	t.Run("does not belong to the record", func(t *testing.T) {
+		r := newATIFRig(t, "jsonl")
+		r.must(writeATIF(t, doc))
+		kept, err := os.ReadFile(state(r))
+		require.NoError(t, err)
+		// The run of another action, under the id of the record there is.
+		other := newATIFRig(t, "jsonl")
+		more := strings.Replace(doc, `"x"`, `"y"`, 1)
+		other.must(writeATIF(t, more))
+		wrong, err := os.ReadFile(state(other))
+		require.NoError(t, err)
+		id := regexp.MustCompile(`"action_id":"[^"]+"`)
+		require.NoError(t, os.WriteFile(state(r), id.ReplaceAll(wrong, id.Find(kept)), 0o600))
+		assert.Equal(t, 1, r.must(writeATIF(t, more+"\n")).Recorded, "what was never recorded is not skipped")
 	})
 	t.Run("cannot be written", func(t *testing.T) {
 		if os.Geteuid() == 0 {
