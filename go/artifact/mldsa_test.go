@@ -70,6 +70,12 @@ func TestMLDSARecords(t *testing.T) {
 			assert.ErrorIs(t, err, artifact.ErrInvalid, "wrong key")
 			_, err = artifact.Verify(record, []ed25519.PublicKey{ed}, artifact.ResolveKeys(key))
 			assert.ErrorIs(t, err, artifact.ErrUntrustedSigner, "a resolving key authorizes nothing")
+			var untrusted *artifact.UntrustedSignerError
+			require.ErrorAs(t, err, &untrusted)
+			assert.Equal(t, record.CapsuleID, untrusted.CapsuleID)
+			assert.Equal(t, map[mldsa.Parameters]int64{mldsa.MLDSA65(): -49, mldsa.MLDSA87(): -50}[test.params], untrusted.Alg)
+			_, err = artifact.Verify(record, nil, artifact.TrustMLDSA(untrusted.PublicKey))
+			assert.NoError(t, err, "the key is given in the form TrustMLDSA takes")
 			_, err = artifact.Verify(record, nil, artifact.AnySigner(), artifact.TrustMLDSA(key))
 			assert.ErrorIs(t, err, artifact.ErrInvalid)
 			_, err = artifact.Verify(record, nil, artifact.TrustMLDSA(make([]byte, 1312)))
