@@ -109,8 +109,9 @@ def test_the_stub_route_gives_a_self_attested_disclosure_that_verifies(tmp_path,
 
 
 def test_a_real_witness_added_after_the_stub(tmp_path, monkeypatch, capsys):
-    """The first record stays on the stub checkpoint and loses its stamp; a
-    later one is under the witness's checkpoint, whose prior is the stub's."""
+    """The real witness also signs the stub checkpoint (the next push sends it
+    what it has not answered), so the first record's disclosure carries that
+    receipt and leaves only the stub stamp out."""
     monkeypatch.setenv("CAPSULE_WITNESS", "stub")
     monkeypatch.setenv("CAPSULE_WITNESS_CADENCE_ENTRIES", "100")
     ledger = tmp_path / "ledger.jsonl"
@@ -128,21 +129,22 @@ def test_a_real_witness_added_after_the_stub(tmp_path, monkeypatch, capsys):
     capsys.readouterr()
 
     old = _disclose(ledger, first)
-    assert "self-attested" in capsys.readouterr().err
-    assert _stamps(old, first) == []
-    assert verify_disclosure(old)[0]
-
-    new = _disclose(ledger, second)  # only its prior checkpoint had the stub
     said = capsys.readouterr().err
     assert "left a test stub witness stamp" in said
     assert "self-attested" not in said
-    assert _stamps(new, second) == [url]
+    assert _stamps(old, first) == [url]
+    assert verify_disclosure(old)[0]
+
+    new = _disclose(ledger, second)  # its prior checkpoint had the stub
+    said = capsys.readouterr().err
+    assert "left a test stub witness stamp" in said
+    assert "self-attested" not in said
+    assert _stamps(new, second) == [url, url]  # the checkpoint's and its prior's
     assert verify_disclosure(new)[0]
 
     both = _disclose(ledger, f"{first},{second}")
     said = capsys.readouterr().err
-    assert "the only witness stamp on 1 of the 2 records was a test stub" in said
-    assert f"that record is self-attested here: {first}." in said
+    assert "self-attested" not in said
     assert verify_disclosure(both)[0]
 
 
