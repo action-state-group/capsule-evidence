@@ -428,6 +428,11 @@ func (r *atifReader) record(line []byte) error {
 		return r.damaged("it has no type")
 	}
 	r.names(o)
+	if kind != "step" { // a step also holds content, where a name means nothing
+		for _, raw := range o {
+			r.namesWithin(raw)
+		}
+	}
 	switch kind {
 	case "meta", "trajectory", "step":
 		body, err := r.child(o, kind)
@@ -452,8 +457,6 @@ func (r *atifReader) record(line []byte) error {
 		}
 		return r.step(id, session, body)
 	case "session", "extension":
-		body, _ := exactMember[atifObject](o, kind)
-		r.names(body)
 		return nil
 	case "event":
 		return r.damaged("a finished file holds no event records")
@@ -469,6 +472,22 @@ func (r *atifReader) names(o atifObject) {
 	for _, name := range []string{"session_id", "trajectory_id", "parent_trajectory_id", "original_trajectory_id"} {
 		if id, _ := exactMember[string](o, name); id != "" && id != atifUnknownOrigin {
 			r.sessions[id] = true
+		}
+	}
+}
+
+// namesWithin is names for every object in raw, at any depth.
+func (r *atifReader) namesWithin(raw json.RawMessage) {
+	var o atifObject
+	var list []json.RawMessage
+	if json.Unmarshal(raw, &o) == nil {
+		r.names(o)
+		for _, v := range o {
+			r.namesWithin(v)
+		}
+	} else if json.Unmarshal(raw, &list) == nil {
+		for _, v := range list {
+			r.namesWithin(v)
 		}
 	}
 }
@@ -505,7 +524,6 @@ func (r *atifReader) meta(o atifObject) error {
 		if err != nil {
 			return err
 		}
-		r.names(entry)
 		id, err := r.text(entry, "trajectory_id")
 		if err != nil {
 			return err
@@ -529,7 +547,6 @@ func (r *atifReader) trajectory(id, session string, o atifObject) error {
 	if r.trajectories[id] != nil {
 		return r.damaged("it repeats a trajectory_id")
 	}
-	r.names(o)
 	t := &atifTrajectory{number: r.doc.Trajectories + 1, session: session, tools: map[string]atifTool{}, actions: map[string]bool{}}
 	var err error
 	if t.count, err = r.integer(o, "step_count"); err != nil {

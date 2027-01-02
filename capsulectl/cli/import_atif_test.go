@@ -876,9 +876,11 @@ func TestImportATIFRecordsNoSessionIDOfAnOriginal(t *testing.T) {
 func TestImportATIFRecordsNoSessionIDNamedElsewhere(t *testing.T) {
 	run := func(tool string) string { return atifRun(`{"action_id":"a","name":"` + tool + `","output":[]}`) }
 	for name, doc := range map[string]string{
-		"a session record":   run("session-A1/x") + `{"type":"session","session_id":"session-A1","session":{}}` + "\n",
-		"its body":           run("session-A1/x") + `{"type":"session","session":{"session_id":"session-A1"}}` + "\n",
-		"a parent not there": strings.Replace(run("session-A1/x"), `"step_count"`, `"parent_trajectory_id":"session-A1","step_count"`, 1),
+		"a session record":        run("session-A1/x") + `{"type":"session","session_id":"session-A1","session":{}}` + "\n",
+		"its body":                run("session-A1/x") + `{"type":"session","session":{"session_id":"session-A1"}}` + "\n",
+		"the manifest's sessions": strings.Replace(run("session-A1/x"), `"document_type":"trajectories"`, `"document_type":"trajectories","manifest":{"sessions":[{"type":"session","session_id":"session-A1","session":{}}]}`, 1),
+		"within the manifest":     strings.Replace(run("session-A1/x"), `"document_type":"trajectories"`, `"document_type":"trajectories","manifest":{"trajectories":[{"type":"trajectory","trajectory_id":"t1","trajectory":{"parent_trajectory_id":"session-A1"}}]}`, 1),
+		"a parent not there":      strings.Replace(run("session-A1/x"), `"step_count"`, `"parent_trajectory_id":"session-A1","step_count"`, 1),
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newATIFRig(t, "jsonl")

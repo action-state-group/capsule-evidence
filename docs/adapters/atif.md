@@ -102,7 +102,8 @@ included, add `--record-reads`.
   the log twice.** A note in the report counts the new
   records this may be true of. When the call id
   agrees, or the tool and the input do, the action is recorded and listed under
-  `possible_duplicates`. Hook records made by `capsulectl` v0.1.35 or earlier name their session:
+  `possible_duplicates`. A hook record whose call id and input are those of one action of the
+  file is listed for that action only, not for another with the same input. Hook records made by `capsulectl` v0.1.35 or earlier name their session:
   when it, the call id, the tool and the input digest all agree and fit one action of the
   file, the action is skipped. An action whose output prints the id of a record in this
   log that was not itself imported from an ATIF file is listed there too. If a matched live record has another outcome than the file, a note says so and the
