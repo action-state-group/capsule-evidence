@@ -504,7 +504,10 @@ witness-required anchoring profile) needs the opposite posture: the absence
 of a witness must be explicit, never silent.
 
 `require_witness=True` (passed to `seal()` / `received()` / `_emit_capsule()`)
-gives you that:
+gives you that. It needs a SQL ledger (a ledger directory such as the default
+`./capsule-ledger/`) and a witness directory: set `CAPSULE_WITNESS_DIRECTORY` to
+the path of a `witnesses.json` holding the key of a configured witness, or the
+call is refused before anything is written ([`docs/ledger.md`](ledger.md)).
 
 ```python
 from capsule_evidence import seal

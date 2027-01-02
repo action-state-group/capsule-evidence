@@ -247,7 +247,15 @@ def chain_segment(
         if not isinstance(to_size, int) or isinstance(to_size, bool) or to_size < from_size:
             raise ChainSegmentError(f"to_size must be an int >= from_size, got {to_size!r}")
 
+    from .ledger import WITNESS_BACKFILL_KIND
+    from .record_proof import _with_backfilled_receipts
     from .witness import _is_hex
+
+    # A receipt that arrived after its checkpoint was stamped is an entry of its
+    # own; the segment carries it with the checkpoint. The count of entries is
+    # unchanged, so leaf positions are too.
+    if any(e.get("kind") == WITNESS_BACKFILL_KIND for e in entries):
+        entries = _with_backfilled_receipts("", entries)
 
     # A stamp whose checkpoint_cose is present but not hex is hand-written (the
     # writer omits the key when it has none): skip it, as `status` and `bundle` do.
