@@ -341,3 +341,22 @@ def test_a_receipt_backfilled_after_the_stamp_is_carried(three_checkpoint_ledger
     segment = chain_segment(entries, last=3)
     assert [w.to_dict() for w in segment.links[0].checkpoint.witnesses] == [receipt]
     assert verify_chain_segment(segment).ok
+
+
+def test_a_backfilled_receipt_is_read_under_the_callers_field_names(three_checkpoint_ledger):
+    ledger_path, _ = three_checkpoint_ledger
+    entries = _entries(ledger_path)
+    stamp = [e for e in entries if e.get("kind") == CHECKPOINT_STAMP_KIND][0]
+    (receipt,) = stamp["checkpoint"]["witnesses"]
+    stamp["checkpoint"]["witnesses"] = []
+    entries.append(
+        {"kind": WITNESS_BACKFILL_KIND, "checkpoint_entry_digest": stamp["capsule_id"], "witness": receipt}
+    )
+    renamed = [
+        {("digest" if k == "capsule_id" else "type" if k == "kind" else k): v for k, v in e.items()} for e in entries
+    ]
+    for e in renamed:
+        if e.get("type") == CHECKPOINT_STAMP_KIND:
+            e["type"] = "stamp"
+    segment = chain_segment(renamed, last=3, id_field="digest", kind_field="type", stamp_kind="stamp")
+    assert [w.to_dict() for w in segment.links[0].checkpoint.witnesses] == [receipt]

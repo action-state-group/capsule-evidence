@@ -506,8 +506,8 @@ of a witness must be explicit, never silent.
 `require_witness=True` (passed to `seal()` / `received()` / `_emit_capsule()`)
 gives you that. It needs a SQL ledger (a ledger directory such as the default
 `./capsule-ledger/`) and a witness directory: set `CAPSULE_WITNESS_DIRECTORY` to
-the path of a `witnesses.json` holding the key of a configured witness, or the
-call is refused before anything is written ([`docs/ledger.md`](ledger.md)).
+the path of a `witnesses.json` holding the key of a configured witness
+([`docs/ledger.md`](ledger.md)).
 
 ```python
 from capsule_evidence import seal
@@ -522,13 +522,12 @@ except WitnessRequiredError:
 Instead of the async, cadence-batched `maybe_checkpoint`, this forces an
 immediate, synchronous checkpoint (like `witness.push()`) covering the
 just-sealed capsule, and raises `capsule_evidence.witness.WitnessRequiredError`
-unless a configured witness actually confirms it — whether because
-witnessing itself is disabled (`witness=False` / `CAPSULE_WITNESS=off`) or
-every configured Transparency Service was unreachable or returned no
-receipt. The capsule is still sealed, signed, and appended to the ledger
-before this check runs (there is no rollback of an already-signed record),
-but the caller never gets back a normal, ok-looking `EmitResult` for a
-capsule that quietly stayed local-only.
+unless a configured witness actually confirms it. A requirement that cannot be
+met (witnessing off or stubbed, or no configured witness with a key) is refused
+before anything is signed or written. If the witness is unreachable or returns
+no receipt that verifies, the error comes after the capsule is already in the
+ledger (there is no rollback of a signed record), but the caller never gets back
+a normal, ok-looking `EmitResult` for a capsule that quietly stayed local-only.
 
 An ML-DSA signer's checkpoints are witnessed like an Ed25519 one's: the public
 key goes with a `/checkpoints` submission in `Checkpoint-Key` (a SCRAPI one
