@@ -401,8 +401,9 @@ def test_idle_ledger_publishes_none(place):
     assert ledger.count() == 2
 
 
+@pytest.mark.mysql  # a conformance case id names this test, so the share is marked (#1716)
 @pytest.mark.skipif(not MYSQL, reason="set CAPSULE_STORAGE_TEST_MYSQL for MySQL integration tests")
-def test_deadlock_is_retried_on_mysql(tmp_path, monkeypatch):
+def test_deadlock_is_retried(tmp_path, monkeypatch):
     import pymysql
     from cll.log.mysql import connect_args
 
@@ -968,8 +969,9 @@ def server_aborts(tx) -> None:
     tx.execute("DO $$ BEGIN RAISE EXCEPTION USING ERRCODE = '40001'; END $$")
 
 
+@pytest.mark.postgres  # a conformance case id names this test, so the share is marked (#1716)
 @needs_postgres
-def test_serialization_failure_is_retried_on_postgres(tmp_path, monkeypatch):
+def test_serialization_failure_is_retried(tmp_path, monkeypatch):
     ledger = Place("postgres", tmp_path).open()
     signer = signing.LocalKeypairSigner(tmp_path / "key.pem")
     put_tx = ledger._records.put_tx
