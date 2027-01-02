@@ -305,6 +305,14 @@ class TickLeaves:
 # -- ticks and receipts ---------------------------------------------------------------
 
 
+def _stored_position(value: Any) -> int:
+    """A position in a stored row. Released versions wrote one they were handed
+    as text, so plain digits still read as the number."""
+    if isinstance(value, str) and value.isascii() and value.isdigit():
+        value = int(value)
+    return _receipt_int(value)
+
+
 @dataclass(frozen=True)
 class WitnessReceipt:
     """The witness's receipt for a tick's cadence checkpoint."""
@@ -330,7 +338,7 @@ class WitnessReceipt:
         try:
             value = json.loads(text)
             return cls(value["ts_url"], value["entry_hash"], base64.b64decode(value["receipt"], validate=True),
-                       _receipt_int(value["leaf_index"]), _receipt_int(value["tree_size"]))
+                       _stored_position(value["leaf_index"]), _stored_position(value["tree_size"]))
         except (ValueError, TypeError, KeyError) as exc:
             raise CorruptError(f"tick receipt: {exc}") from None
 
