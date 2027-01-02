@@ -2,9 +2,6 @@
  "go/store": {
   "nountypedmap": 1
  },
- "go/store/internal/shelfscript": {
-  "nountypedmap": 1
- },
  "go/store/proofs": {
   "nountypedmap": 2
  }

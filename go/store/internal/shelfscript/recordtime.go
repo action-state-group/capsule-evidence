@@ -4,6 +4,7 @@ package shelfscript
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -29,16 +30,18 @@ const UnnamedWitnessURL = "https://unnamed-witness.test"
 // RecordTimeStream is the random stream of RecordTimePhase.
 const RecordTimeStream = "evidencebook shelf vectors/record-time"
 
-// RecordTimeStep is one step of the record time phase:
-//
-//   - "open", "release", "append", "stamp": as Step;
-//   - "witness": report Receipt for the newest finished tick (Cadence.Witnessed);
-//     Expect is {"tick": its number, "state": the check's state};
-//   - "record_time": Shelf.RecordTime(BookID, Position, Witnesses) for the
-//     book whose log is Book; Expect is {"time": RFC 3339 UTC or null}, or
-//     {"error": "invalid"};
-//   - "handover": hand the shelf over at its newest stamp and verify it under
-//     the script's checkpoint key and directory; Expect is {"witnessed": bool}.
+// RecordTimeExpect is the expected outcome of a witness, record_time or handover step.
+type RecordTimeExpect struct {
+	Error     string          `json:"error,omitempty"`
+	State     string          `json:"state,omitempty"`
+	Tick      *uint64         `json:"tick,omitempty"`
+	Time      json.RawMessage `json:"time,omitempty"`
+	Witnessed *bool           `json:"witnessed,omitempty"`
+}
+
+// RecordTimeStep is one step of the record time phase: "open", "release", "append"
+// and "stamp" as Step; "witness" reports Receipt for the newest finished tick;
+// "record_time" calls Shelf.RecordTime; "handover" verifies the newest handover.
 type RecordTimeStep struct {
 	Op        string                `json:"op"`
 	Stream    string                `json:"stream,omitempty"`
@@ -51,7 +54,7 @@ type RecordTimeStep struct {
 	Witnesses []string              `json:"witnesses,omitempty"`
 	IAT       int64                 `json:"-"`
 	Receipt   *store.WitnessReceipt `json:"receipt,omitempty"`
-	Expect    map[string]any        `json:"expect,omitempty"`
+	Expect    *RecordTimeExpect     `json:"expect,omitempty"`
 }
 
 // RecordTimePhase is the phase before its outcomes (positions are the book
@@ -89,7 +92,7 @@ var RecordTimePhase = []RecordTimeStep{
 // and returns the vector: the phase with each step's receipt and outcome.
 func RecordTimeJSON(ctx context.Context, dir string) ([]byte, error) {
 	steps := slices.Clone(RecordTimePhase)
-	err := runSteps(ctx, filepath.Join(dir, FileName), "record time step", "the phase left the shelf open", len(steps),
+	if err := runSteps(ctx, filepath.Join(dir, FileName), "record time step", "the phase left the shelf open", len(steps),
 		func(i int) (string, string, int64, bool) { return steps[i].Op, steps[i].Stream, steps[i].At, false },
 		func(i int, e *env, _ time.Time) error {
 			step := &steps[i]
@@ -118,9 +121,7 @@ func RecordTimeJSON(ctx context.Context, dir string) ([]byte, error) {
 				if err != nil {
 					return err
 				}
-				step.Receipt = &receipt
-				step.Expect = map[string]any{"tick": tick.N, "state": check.State}
-				return nil
+				step.Receipt, step.Expect = &receipt, &RecordTimeExpect{State: check.State, Tick: &tick.N}
 			case "record_time":
 				if err := e.db.QueryRowContext(ctx, `SELECT book_id FROM shelf_entries WHERE log_id = ? ORDER BY entry_seq LIMIT 1`, step.Book).Scan(&step.BookID); err != nil {
 					return fmt.Errorf("the book id of %s: %w", step.Book, err)
@@ -128,15 +129,14 @@ func RecordTimeJSON(ctx context.Context, dir string) ([]byte, error) {
 				t, ok, err := e.shelf.RecordTime(ctx, step.BookID, step.Position, step.Witnesses)
 				switch {
 				case errors.Is(err, store.ErrInvalid):
-					step.Expect = map[string]any{"error": "invalid"}
+					step.Expect = &RecordTimeExpect{Error: "invalid"}
 				case err != nil:
 					return err
 				case ok:
-					step.Expect = map[string]any{"time": t.Format(time.RFC3339)}
+					step.Expect = &RecordTimeExpect{Time: json.RawMessage(fmt.Sprintf("%q", t.Format(time.RFC3339)))}
 				default:
-					step.Expect = map[string]any{"time": nil}
+					step.Expect = &RecordTimeExpect{Time: json.RawMessage("null")}
 				}
-				return nil
 			case "handover":
 				h, err := e.cadence.Handover(ctx, 0)
 				if err != nil {
@@ -150,13 +150,13 @@ func RecordTimeJSON(ctx context.Context, dir string) ([]byte, error) {
 				if err != nil {
 					return err
 				}
-				step.Expect = map[string]any{"witnessed": result.Witnessed}
-				return nil
+				step.Expect = &RecordTimeExpect{Witnessed: &result.Witnessed}
+			default:
+				return fmt.Errorf("unknown step %q", step.Op)
 			}
-			return fmt.Errorf("unknown step %q", step.Op)
+			return nil
 		},
-	)
-	if err != nil {
+	); err != nil {
 		return nil, err
 	}
 	return marshal(map[string]any{
