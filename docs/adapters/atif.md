@@ -15,8 +15,8 @@ adapter from [the list](README.md).
 ## What you get
 
 1. **One record for each consequential action.** A step can hold several actions, and each
-   gets its own record. It carries the SHA-256 of the exact file, the `trajectory_id` and
-   the `action_id`. It is marked `backfilled`, and the action's time is marked as the
+   gets its own record. It carries the SHA-256 of the exact file, the action's place in it
+   and the `action_id`. It is marked `backfilled`, and the action's time is marked as the
    file's claim (`time_rung: self_attested`).
 2. **The outcome the file gives.**
 
@@ -37,7 +37,17 @@ adapter from [the list](README.md).
    worked out by trying values. When the file marks a value as shortened or redacted, the record says so
    (`input_altered_in_file`, `output_altered_in_file`), because the digest is then of that
    version.
-4. **A report** of every action in the file: recorded, skipped as a read, copied,
+4. **No session id.** The records do not contain the session id of the file, or a value
+   derived from it. Converters often name a trajectory after its session, so the record
+   gives a trajectory by its place in the file instead: `trajectory: 1` is the first. A
+   copied step says `copied: true`, and `original_trajectory` when the original is in the
+   file; for a copy of a copy, `first_trajectory` is where the chain ends. An id or name
+   that contains a session or trajectory id of the file is left out. Who holds the file can
+   look the ids up in it.
+
+   Records made by `capsulectl` v0.1.35 or earlier contain the session id in their content.
+   If you share that content, the id goes with it. They stay as they are and still verify.
+5. **A report** of every action in the file: recorded, skipped as a read, copied,
    already recorded, or recorded live.
 
 ## Which actions are recorded
@@ -68,7 +78,7 @@ included, add `--record-reads`.
 
 - **The same file again** adds nothing. After an import that stopped part way, run it again
   to add the rest.
-- **The same run exported again** to another file adds only actions that are new or whose
+- **The same run exported again** to another file, on the same computer, adds only actions that are new or whose
   session, result, input or time differs. Unrelated runs can repeat the same ids, so an
   action that differs only in session, time or result is recorded, and a note says how many
   there are. A copied step whose original the file calls `(unknown)` is recorded again from
@@ -77,14 +87,26 @@ included, add `--record-reads`.
   with that note. Two copies of one step from files with different sessions count as one
   action when everything else about them agrees: the second is not recorded, and no note
   says so.
+
+  Which run a record is of is not in the record. `capsulectl` keeps it on this computer, as
+  digests, in `$XDG_STATE_HOME/capsule/atif-import/PROFILE.jsonl` (or under
+  `~/.local/state`). On another computer, or when that file is gone, an action with the id,
+  tool and input of a record from another file is recorded and listed under
+  `possible_duplicates`. Importing the same exact file again does not need it, and restores it.
 - **A step copied into another trajectory** of the file is recorded once, also when the copy
   has no result yet. A copy that ended differently is recorded too, and so is one whose
   original the file calls `(unknown)`; a note says how many.
-- **An action already recorded live** in the same log is skipped when the live record names its
-  call, and its session, call id, tool and input digest all agree and fit one action of the file. When
-  only some agree, or they fit several, it is recorded and listed under
-  `possible_duplicates`. So is an action whose output prints the id of a record in this
-  log that was not itself imported from an ATIF file. If a matched live record has another outcome than the file, a note says so and the
+- **An action already recorded live** in the same log: a hook record does not name its
+  session, so the import cannot be certain that it is of the same action. **If you record a
+  run with the hook and also import its file, every action of the run that both cover is in
+  the log twice.** A note in the report counts the new
+  records this may be true of. When the call id
+  agrees, or the tool and the input do, the action is recorded and listed under
+  `possible_duplicates`. A hook record whose call id and input are those of one action of the
+  file is listed for that action only, not for another with the same input. Hook records made by `capsulectl` v0.1.35 or earlier name their session:
+  when it, the call id, the tool and the input digest all agree and fit one action of the
+  file, the action is skipped. An action whose output prints the id of a record in this
+  log that was not itself imported from an ATIF file is listed there too. If a matched live record has another outcome than the file, a note says so and the
   live record stands. Other records of actions do not name a call, so they cannot be
   compared; the report says how many there are.
 

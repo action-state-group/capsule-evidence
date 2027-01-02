@@ -42,6 +42,8 @@ type hookOpenCall struct {
 	Input string `json:"input,omitempty"`
 	// PlannedID is the planned record, empty when SelfSealing is set.
 	PlannedID string `json:"planned_id,omitempty"`
+	// ActionID is the planned record's action_id, which its outcome takes over.
+	ActionID string `json:"action_id,omitempty"`
 	// SelfSealing says why no planned record was sealed: the call is expected
 	// to seal its own ("command" or "declared").
 	SelfSealing string `json:"self_sealing,omitempty"`
@@ -117,6 +119,13 @@ func (s hookState) init() error {
 // computes the same path, so that it can leave a marker when this program
 // does not start at all.
 func defaultHookStateDir(profile string) (string, error) {
+	dir, err := capsuleStateDir()
+	return filepath.Join(dir, "hook", profile), err
+}
+
+// capsuleStateDir is where this program keeps what one run must tell the next
+// and no record holds.
+func capsuleStateDir() (string, error) {
 	base := os.Getenv("XDG_STATE_HOME")
 	if base == "" {
 		home, err := os.UserHomeDir()
@@ -125,10 +134,11 @@ func defaultHookStateDir(profile string) (string, error) {
 		}
 		base = filepath.Join(home, ".local", "state")
 	}
-	return filepath.Join(base, "capsule", "hook", profile), nil
+	return filepath.Join(base, "capsule"), nil
 }
 
-// hookCallKey names a call's file. With a call id the id decides. Without
+// hookCallKey names a call's file, and goes nowhere else: it is made from the
+// session id. With a call id the id decides. Without
 // one, calls of the same tool with the same input in one session share a key,
 // and an outcome is paired only when, by this state, exactly one of them can
 // have ended. A start that never reached the state is not seen here.

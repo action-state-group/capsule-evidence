@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -51,6 +52,7 @@ func newATIFRig(t *testing.T, kind string) *atifRig {
 	t.Helper()
 	config := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", config)
+	t.Setenv("XDG_STATE_HOME", filepath.Join(config, "state"))
 	p, _ := profileFixture(t)
 	p.Name, p.Type = "runs", kind
 	p.Connection.Database = filepath.Join(t.TempDir(), "store")
@@ -66,6 +68,7 @@ func newATIFRig(t *testing.T, kind string) *atifRig {
 func (r *atifRig) try(path string, flags ...string) (string, error) {
 	r.t.Helper()
 	r.t.Setenv("XDG_CONFIG_HOME", r.config)
+	r.t.Setenv("XDG_STATE_HOME", filepath.Join(r.config, "state"))
 	return invoke(r.t, "", append([]string{"import", "atif", "--file", path, "--profile", "runs"}, flags...)...)
 }
 
@@ -181,9 +184,8 @@ func TestImportATIFRecordSaysWhatItIsAndCitesTheFile(t *testing.T) {
 			assert.Equal(t, digest, ref["digest"])
 			assert.Equal(t, "SHA-256", ref["digest_alg"])
 			assert.Equal(t, "Made from a harness log after the run, not observed live. It shows what the file said when it was imported, not that the log is true.", rec.payload["statement"])
-			assert.Equal(t, "traj-1", rec.payload["trajectory_id"])
+			assert.EqualValues(t, "1", fmt.Sprint(rec.payload["trajectory"]), "its place in the file, not its id")
 			assert.Equal(t, "toolu_01", rec.payload["action_id"])
-			assert.Equal(t, "sess-1", rec.payload["session_id"])
 			assert.Equal(t, "claude-code", rec.payload["agent"])
 			assert.Equal(t, "collector", rec.capsule["provenance"])
 			assert.Equal(t, "runtime_claimed", rec.effect("effect_attestation"))
@@ -581,10 +583,13 @@ func TestImportATIFCopiedSteps(t *testing.T) {
 	// The original is what is recorded, also when its copy comes first.
 	o := newATIFRig(t, "jsonl")
 	o.must(writeATIF(t, doc(trajectory("t2"), step("t2", from, done), trajectory("t1"), step("t1", "", done))))
-	assert.Equal(t, "t1", o.records()[0].payload["trajectory_id"])
+	assert.Equal(t, "2", fmt.Sprint(o.records()[0].payload["trajectory"]))
+	assert.NotContains(t, o.records()[0].payload, "copied")
 
 	u := newATIFRig(t, "jsonl")
 	assert.Contains(t, strings.Join(u.must(writeATIF(t, doc(trajectory("t2"), step("t2", fromUnknown, done)))).Notes, " "), "whose original the file does not name")
+	assert.Equal(t, true, u.records()[0].payload["copied"])
+	assert.NotContains(t, u.records()[0].payload, "original_trajectory", "it is not in the file")
 
 	// A fork in another file, made before the result came.
 	f := newATIFRig(t, "jsonl")
@@ -608,8 +613,8 @@ func TestImportATIFCopiedSteps(t *testing.T) {
 	chain := doc(trajectory("t1"), step("t1", "", done), trajectory("t2"), step("t2", from, done), trajectory("t3"), step("t3", fromCopy, failed))
 	g := newATIFRig(t, "jsonl")
 	assert.Equal(t, 2, g.must(writeATIF(t, chain)).Recorded)
-	assert.Equal(t, "t2", g.records()[1].payload["original_trajectory_id"])
-	assert.Equal(t, "t1", g.records()[1].payload["first_trajectory_id"])
+	copied := g.records()[1].payload
+	assert.Equal(t, "true 3 2 1", fmt.Sprint(copied["copied"], copied["trajectory"], copied["original_trajectory"], copied["first_trajectory"]))
 	again := g.must(writeATIF(t, chain+"\n"))
 	assert.Zero(t, again.Recorded)
 	assert.Equal(t, 2, again.AlreadyRecorded)
@@ -761,6 +766,269 @@ func TestImportATIFSkipsWhatWasRecordedLive(t *testing.T) {
 		report := r.must(writeATIF(t, strings.Replace(run, `"c1"`, `"call one"`, 1)))
 		assert.Equal(t, 1, report.RecordedLive)
 	})
+}
+
+// Since the recorder stopped writing the session id, no live record is certainly
+// of an action: each is recorded, and listed when the call or the input agrees.
+func TestImportATIFListsALiveRecordWithoutASession(t *testing.T) {
+	const args = `{"command":"touch a"}`
+	run := atifRun(`{"action_id":"c1","name":"shell","arguments":{"command": "touch a"},"output":[]}`)
+	for name, tc := range map[string]struct {
+		call, tool, args string
+		listed           bool
+	}{
+		"everything else agrees": {"c1", "shell", args, true},
+		"the call id alone":      {"c1", "bash", `{}`, true},
+		"tool and input alone":   {"c9", "shell", args, true},
+		"a record with no id":    {"", "shell", args, true},
+		"no id, another input":   {"", "shell", `{}`, false},
+		"nothing agrees":         {"c9", "shell", `{}`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newATIFRig(t, "jsonl")
+			live := livePayload("", tc.call, tc.tool, tc.args, "after")
+			delete(live, "session_id")
+			if tc.call == "" {
+				delete(live, "call_id")
+			}
+			id := r.publish(live, emit.EffectConfirmed)
+			report := r.must(writeATIF(t, run))
+			assert.Equal(t, 1, report.Recorded)
+			assert.Zero(t, report.RecordedLive, "never on the call id, tool and input alone")
+			if !tc.listed {
+				assert.Empty(t, report.PossibleDuplicates)
+				return
+			}
+			require.Len(t, report.PossibleDuplicates, 1)
+			assert.Equal(t, []string{id}, report.PossibleDuplicates[0].MayDuplicate)
+			require.Len(t, report.Notes, 1)
+			assert.Contains(t, report.Notes[0], "1 of the new records may be of an action that a hook recorded in this log too")
+		})
+	}
+}
+
+// No record holds the id of a session or a trajectory, or a digest of one, and
+// what this computer keeps does not hold the id itself.
+func TestImportATIFRecordsNoSessionID(t *testing.T) {
+	files, err := filepath.Glob(atifFixture("*"))
+	require.NoError(t, err)
+	// Ids made from the session id are left out too.
+	files = append(files, writeATIF(t, strings.NewReplacer(`"s1"`, `"session-0001"`, `"t1"`, `"session-0001#retry-1"`).Replace(
+		atifRun(`{"action_id":"session-0001/call-1","parent_action_id":"session-0001#retry-1","task_id":"a session-0001 task","name":"Bash","output":[]}`))))
+	for _, path := range files {
+		t.Run(filepath.Base(path), func(t *testing.T) {
+			raw, err := os.ReadFile(path)
+			require.NoError(t, err)
+			ids := map[string]bool{}
+			for _, m := range regexp.MustCompile(`"(?:session_id|trajectory_id|original_trajectory_id)": ?"([^"]+)"`).FindAllStringSubmatch(string(raw), -1) {
+				ids[m[1]] = true
+			}
+			require.NotEmpty(t, ids)
+			r := newATIFRig(t, "jsonl")
+			r.must(path)
+			recs := r.records()
+			require.NotEmpty(t, recs)
+			kept, err := os.ReadFile(filepath.Join(r.config, "state", "capsule", "atif-import", "runs.jsonl"))
+			require.NoError(t, err)
+			for id := range ids {
+				_, digest, _ := strings.Cut(textDigest(id), ":")
+				for _, rec := range recs {
+					held := string(rec.raw.Capsule)
+					for _, a := range rec.raw.Artifacts {
+						held += string(a.Content)
+					}
+					for _, derived := range []string{id, digest, BytesDigest([]byte(id))} {
+						assert.NotContains(t, held, derived)
+					}
+				}
+				assert.NotContains(t, string(kept), id)
+			}
+		})
+	}
+}
+
+// A fork carries ids made from the session it was copied from, and a name can
+// hold a session id too.
+func TestImportATIFRecordsNoSessionIDOfAnOriginal(t *testing.T) {
+	r := newATIFRig(t, "jsonl")
+	r.must(writeATIF(t, strings.Join([]string{atifMetaLine,
+		`{"type":"trajectory","session_id":"session-B1","trajectory_id":"session-B1","trajectory":{"agent":{"name":"agent of session-B1"},"step_count":1}}`,
+		`{"type":"step","session_id":"session-B1","trajectory_id":"session-B1","step":{"step_id":1,"source":"agent","original_trajectory_id":"session-A1","original_trajectory_reason":"fork",` + atifStartTime +
+			`,"actions":[{"action_id":"session-A1/call-1","parent_action_id":"call-0","name":"session-A1","approval":{"authority":"session-B1","decision":"approved"},"output":[]}]}}`,
+	}, "\n")+"\n"))
+	recs := r.records()
+	require.Len(t, recs, 1)
+	assert.Equal(t, "unnamed_tool", recs[0].effect("type"))
+	assert.Equal(t, "call-0", recs[0].payload["parent_action_id"])
+	for _, name := range []string{"action_id", "action_id_digest", "tool", "tool_digest", "agent", "agent_digest"} {
+		assert.NotContains(t, recs[0].payload, name)
+	}
+	held := string(recs[0].raw.Capsule)
+	for _, a := range recs[0].raw.Artifacts {
+		held += string(a.Content)
+	}
+	assert.NotContains(t, held, "session-")
+	assert.NotContains(t, held, strings.TrimPrefix(textDigest("session-B1"), "jcs-sha256:"))
+}
+
+// Ids the file names anywhere else count too, and --check still agrees with a
+// record that an earlier version made under such a name.
+func TestImportATIFRecordsNoSessionIDNamedElsewhere(t *testing.T) {
+	run := func(tool string) string { return atifRun(`{"action_id":"a","name":"` + tool + `","output":[]}`) }
+	for name, doc := range map[string]string{
+		"a session record":        run("session-A1/x") + `{"type":"session","session_id":"session-A1","session":{}}` + "\n",
+		"its body":                run("session-A1/x") + `{"type":"session","session":{"session_id":"session-A1"}}` + "\n",
+		"the manifest's sessions": strings.Replace(run("session-A1/x"), `"document_type":"trajectories"`, `"document_type":"trajectories","manifest":{"sessions":[{"type":"session","session_id":"session-A1","session":{}}]}`, 1),
+		"within the manifest":     strings.Replace(run("session-A1/x"), `"document_type":"trajectories"`, `"document_type":"trajectories","manifest":{"trajectories":[{"type":"trajectory","trajectory_id":"t1","trajectory":{"parent_trajectory_id":"session-A1"}}]}`, 1),
+		"a parent not there":      strings.Replace(run("session-A1/x"), `"step_count"`, `"parent_trajectory_id":"session-A1","step_count"`, 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newATIFRig(t, "jsonl")
+			path := writeATIF(t, doc)
+			r.must(path)
+			assert.NotContains(t, r.records()[0].payload, "tool")
+			assert.NotContains(t, r.records()[0].payload, "tool_digest")
+			assert.Equal(t, "unnamed_tool", r.records()[0].effect("type"))
+			_, err := r.try(path, "--check")
+			require.NoError(t, err)
+		})
+	}
+}
+
+// A call id that is in the file names its own action, not another with the
+// same input.
+func TestImportATIFListsOnlyTheCallTheHookNamed(t *testing.T) {
+	const args = `{"command":"touch a"}`
+	r := newATIFRig(t, "jsonl")
+	live := livePayload("", "c1", "shell", args, "after")
+	delete(live, "session_id")
+	id := r.publish(live, emit.EffectConfirmed)
+	report := r.must(writeATIF(t, atifRun(`{"action_id":"c1","name":"shell","arguments":`+args+`}`, `{"action_id":"c2","name":"shell","arguments":`+args+`}`)))
+	assert.Equal(t, 2, report.Recorded)
+	require.Len(t, report.PossibleDuplicates, 1)
+	assert.Equal(t, "c1", report.PossibleDuplicates[0].ActionID)
+	assert.Equal(t, []string{id}, report.PossibleDuplicates[0].MayDuplicate)
+}
+
+// Which run a record is of is known only from what this computer keeps.
+func TestImportATIFWithoutWhatThisComputerKeeps(t *testing.T) {
+	doc := atifRun(`{"action_id":"a","name":"Bash","arguments":{"command":"x"},"output":[]}`)
+	exported := doc + "\n" // another file of the same run
+	state := func(r *atifRig) string {
+		return filepath.Join(r.config, "state", "capsule", "atif-import", "runs.jsonl")
+	}
+	t.Run("lost", func(t *testing.T) {
+		r := newATIFRig(t, "jsonl")
+		r.must(writeATIF(t, doc))
+		require.NoError(t, os.Remove(state(r)))
+		report := r.must(writeATIF(t, exported))
+		assert.Equal(t, 1, report.Recorded, "not certain, so it is recorded")
+		require.Len(t, report.PossibleDuplicates, 1)
+		assert.Equal(t, []string{r.records()[0].id}, report.PossibleDuplicates[0].MayDuplicate)
+	})
+	t.Run("lost, and made again from the same file", func(t *testing.T) {
+		r := newATIFRig(t, "jsonl")
+		same := writeATIF(t, doc)
+		r.must(same)
+		require.NoError(t, os.Remove(state(r)))
+		assert.Equal(t, 1, r.must(same).AlreadyRecorded)
+		assert.Equal(t, 1, r.must(writeATIF(t, exported)).AlreadyRecorded)
+	})
+	t.Run("cut short", func(t *testing.T) {
+		r := newATIFRig(t, "jsonl")
+		r.must(writeATIF(t, doc))
+		good, err := os.ReadFile(state(r))
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(state(r), append(good, `{"action_id":"atif:`...), 0o600))
+		more := strings.Replace(doc, `"a"`, `"b"`, 1)
+		r.must(writeATIF(t, more))
+		assert.Equal(t, 1, r.must(writeATIF(t, exported)).AlreadyRecorded)
+		assert.Equal(t, 1, r.must(writeATIF(t, more+"\n")).AlreadyRecorded)
+	})
+	t.Run("of a log that does not hold the record", func(t *testing.T) {
+		r, other := newATIFRig(t, "jsonl"), newATIFRig(t, "jsonl")
+		r.must(writeATIF(t, doc))
+		kept, err := os.ReadFile(state(r))
+		require.NoError(t, err)
+		require.NoError(t, os.MkdirAll(filepath.Dir(state(other)), 0o700))
+		require.NoError(t, os.WriteFile(state(other), kept, 0o600))
+		assert.Equal(t, 1, other.must(writeATIF(t, exported)).Recorded)
+	})
+	t.Run("does not belong to the record", func(t *testing.T) {
+		r := newATIFRig(t, "jsonl")
+		r.must(writeATIF(t, doc))
+		kept, err := os.ReadFile(state(r))
+		require.NoError(t, err)
+		// The run of another action, under the id of the record there is.
+		other := newATIFRig(t, "jsonl")
+		more := strings.Replace(doc, `"x"`, `"y"`, 1)
+		other.must(writeATIF(t, more))
+		wrong, err := os.ReadFile(state(other))
+		require.NoError(t, err)
+		id := regexp.MustCompile(`"action_id":"[^"]+"`)
+		require.NoError(t, os.WriteFile(state(r), id.ReplaceAll(wrong, id.Find(kept)), 0o600))
+		assert.Equal(t, 1, r.must(writeATIF(t, more+"\n")).Recorded, "what was never recorded is not skipped")
+	})
+	t.Run("cannot be written", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root writes everywhere")
+		}
+		r := newATIFRig(t, "jsonl")
+		dir := filepath.Dir(state(r))
+		require.NoError(t, os.MkdirAll(dir, 0o700))
+		require.NoError(t, os.Chmod(dir, 0o500))       //nolint:gosec // a directory needs its x bit
+		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) }) //nolint:gosec // as it was
+		report := r.must(writeATIF(t, doc))
+		assert.Equal(t, 1, report.Recorded)
+		assert.Contains(t, strings.Join(report.Notes, " "), "could not keep which run the records are of")
+	})
+	t.Run("cannot be read", func(t *testing.T) {
+		r := newATIFRig(t, "jsonl")
+		require.NoError(t, os.MkdirAll(filepath.Join(r.config, "state", "capsule"), 0o700))
+		require.NoError(t, os.WriteFile(filepath.Dir(state(r)), nil, 0o600))
+		_, err := r.try(writeATIF(t, doc))
+		require.Error(t, err)
+		assert.Empty(t, r.records(), "nothing is written before it is known")
+	})
+}
+
+// Records as versions before sealed them, with the session and trajectory ids,
+// are still known and still agree with their file.
+func TestImportATIFKnowsEarlierRecords(t *testing.T) {
+	for _, tool := range []string{"Bash", "s1"} { // also a tool named after the session
+		t.Run(tool, func(t *testing.T) { knowsEarlierRecords(t, tool) })
+	}
+}
+
+func knowsEarlierRecords(t *testing.T, tool string) {
+	t.Helper()
+	doc := atifRun(`{"action_id":"a","name":"` + tool + `","arguments":{"command":"x"},"output":[]}`)
+	path := writeATIF(t, doc)
+	parsed, err := readATIF(path, false)
+	require.NoError(t, err)
+	r := newATIFRig(t, "jsonl")
+	target, err := OpenTarget(t.Context(), r.profile, UsePublication)
+	require.NoError(t, err)
+	key, err := PrivateKey(r.profile.Signing)
+	require.NoError(t, err)
+	before := atifImport{doc: parsed, operator: "o", developer: "d"}
+	req, err := before.request(parsed.Actions[0], time.Now())
+	require.NoError(t, err)
+	req.Capsule.Effect.Type = tool
+	req.Payload, err = json.Marshal(atifEarlier(parsed, parsed.Actions[0]))
+	require.NoError(t, err)
+	_, err = target.Publish(t.Context(), req, key)
+	require.NoError(t, err)
+	require.NoError(t, target.Close())
+	require.Equal(t, "s1", r.records()[0].payload["session_id"])
+
+	out, err := r.try(path, "--check")
+	require.NoError(t, err, out)
+	_, err = r.try(writeATIF(t, doc+"\n"), "--check")
+	require.Error(t, err)
+	assert.Equal(t, 1, r.must(writeATIF(t, doc+"\n")).AlreadyRecorded, "the same run from another file")
+	assert.Equal(t, 1, r.must(path).AlreadyRecorded)
+	assert.Equal(t, 1, r.must(writeATIF(t, strings.ReplaceAll(doc, `"session_id":"s1"`, `"session_id":"s2"`))).Recorded, "another session")
 }
 
 // Many live records and many actions are matched by index, not pair by pair.
@@ -964,7 +1232,7 @@ func TestImportATIFProjectDocuments(t *testing.T) {
 			got := map[string]string{}
 			for _, rec := range r.records()[before:] {
 				id := rec.payload["action_id"].(string)
-				if rec.payload["original_trajectory_id"] != nil {
+				if rec.payload["copied"] != nil {
 					id += " copied"
 				}
 				got[id] = rec.outcome().(string)

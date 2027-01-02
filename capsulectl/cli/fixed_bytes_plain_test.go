@@ -32,11 +32,12 @@ import (
 
 // The expected text in plainPinned was printed by these same tests run against
 // the released capsulectl/v0.1.33, not against the code under test. Paths,
-// server addresses, record ids and times of the run are replaced by names.
+// server addresses, record ids and times of the run are replaced by names. The
+// hook and ATIF records have changed since: they no longer hold the ids of the
+// session and its trajectories (#1721).
 
 var (
 	plainTime = regexp.MustCompile(`\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z`)
-	plainLink = regexp.MustCompile(`hook:goose:([0-9a-f]+|missed):\d+`)
 )
 
 // plain replaces each old string with its name and every time with <time>.
@@ -46,7 +47,7 @@ func plain(s string, names ...string) string {
 			s = strings.ReplaceAll(s, names[i], names[i+1])
 		}
 	}
-	return plainLink.ReplaceAllString(plainTime.ReplaceAllString(s, "<time>"), "hook:goose:$1:<n>")
+	return plainTime.ReplaceAllString(s, "<time>")
 }
 
 func pin(t *testing.T, name, got string) {
@@ -701,28 +702,28 @@ records null record | sent 6bc32c44 | exit 1 | verify 3cd07203 exit 0
 records null | sent c319c2a2 | exit 1 | verify 10bb256f exit 0
 records string | sent 5661ed8f | exit 1 | verify 17a6b288 exit 0
 unchanged | sent 85061a82 | exit 1 | verify b34b7aa5 exit 0`,
-	"atif claude-code-compaction-cancel.atif.jsonl":   `c7f19d53536143b1ed3aef1ae0352b1df36468252ac468efd312a7018da3f6d9`,
-	"atif claude-code-minimal.atif.jsonl":             `9c821fa7a50e8c7545022ad9a15d3716cd10941febdecc9915fd23b74c06f5a4`,
-	"atif claude-code-streaming-parallel.atif.jsonl":  `5c1357c75acd7c2b31b590be92d1845e09c114ea04d1a936b2a9a497b9bc8a26`,
-	"atif claude-code-subagent-skills-mcp.atif.jsonl": `5d5d6920df4e29564bbcb5c5ccc8fe0b5a21f7a8edbebe4bbb85f95b1ebff8f6`,
-	"atif codex-exec-json.atif.jsonl":                 `bb9a5829eaca21c3ef19caf2a7d1400fdd552787697718db28f77c3ef32bcac7`,
-	"atif codex-legacy-chat.atif.jsonl":               `2ca6df344995eb6a896065c9e290240474145470545528cde9a8af894cbdf5b3`,
-	"atif codex-minimal.atif.jsonl":                   `9b16e6a72a65f9b115785caba1f3bfb2f740085e9812285d647e6ebf7e1786b7`,
-	"atif codex-rollout-full.atif.jsonl":              `c86bafd287660b5e4d375fa9fce05a7c08f767fc05f23531b3fd405b98731cef`,
+	"atif claude-code-compaction-cancel.atif.jsonl":   `5f4f16f12ee5763f71c8880400246134abda3a50a27250bce30c4ce433eec3af`,
+	"atif claude-code-minimal.atif.jsonl":             `de556817097526cc5d034ae7e3eb6c3cef8801c20331f70826d2c3e0db3e0a95`,
+	"atif claude-code-streaming-parallel.atif.jsonl":  `0b406ca18f8213ea9bc961d938af639d289aa947ed0a2fd0fce2c53de70180d7`,
+	"atif claude-code-subagent-skills-mcp.atif.jsonl": `01dcb5d80d85a490e56515e6e97ae0a08dc1b6846df81cafdf66b44fb2bab8c0`,
+	"atif codex-exec-json.atif.jsonl":                 `26fb68652042001316a2243eee96e09a84116e5a5bd8215da8eadffa706db45f`,
+	"atif codex-legacy-chat.atif.jsonl":               `d36c8334c90ad1de4161528ff74de5a8c17659840b7e18917dc3806f1d1b51c6`,
+	"atif codex-minimal.atif.jsonl":                   `397ae1a0cfe067194f956d2fb9dd966abab56d2ecaad262fc1b978d85663fc89`,
+	"atif codex-rollout-full.atif.jsonl":              `e099d563f13fef9b53fe4822a0f60fa861c2cfba28f37c6e320b83e79e18fee3`,
 	"atif members": `{"actions":3,"already_recorded":0,"copied_steps":0,"file_sha256":"2e990fb9723ee4250bde2ec710e5989bf1f1c4b8433e915cd803789084aa1435","notes":[],"outcomes":{"no_result":1,"rejected":1,"unclear":1},"possible_duplicates":[],"recorded":3,"recorded_live":0,"schema_version":"ATIF-v2.0","skipped_reads":0,"spec_version":"capsule-cli-result/v1","trajectories":1,"voice":"silent"}
 
 exit 0
-0 payload {"action_id":"a","agent":"my-agent","approval":{"authority":"jcs-sha256:a477fd282ae4a0150d7558adb3f376205fab0a752299c24925516cda8f402b22","decision":"rejected"},"kind":"atif-action/v0","parent_action_id":"p","result":{"outcome":"rejected"},"session_id":"s1","source":{"format":"ATIF-v2.0","index":0,"line":3,"sha256":"2e990fb9723ee4250bde2ec710e5989bf1f1c4b8433e915cd803789084aa1435"},"statement":"Made from a harness log after the run, not observed live. It shows what the file said when it was imported, not that the log is true.","step_id":1,"step_source":"agent","task_id_digest":"jcs-sha256:6ed67bf3c8aaf779c74cfe24706b6c350385f174034b3013b835880ab4ed2641","time":{"asserted_at":"<time>","from":"trajectory.start_time"},"tool":"Bash","trajectory_id":"t1"}
-1 payload {"action_id_digest":"jcs-sha256:d5127a10235acb8257b06d025b84497c7abdea9cbf9e6ea8bcbc9b8d1df8bd83","agent":"my-agent","approval":{"authority":"user","decision":""},"kind":"atif-action/v0","result":{"outcome":"unclear"},"session_id":"s1","source":{"format":"ATIF-v2.0","index":0,"line":4,"sha256":"2e990fb9723ee4250bde2ec710e5989bf1f1c4b8433e915cd803789084aa1435"},"statement":"Made from a harness log after the run, not observed live. It shows what the file said when it was imported, not that the log is true.","step_id":2,"step_source":"agent","time":{"asserted_at":"<time>","from":"trajectory.start_time"},"tool_digest":"jcs-sha256:5639a9bf1dc6699bc47e63fe011ae9d8727396be2304fdfaa0a2097af8d5c632","trajectory_id":"t1"}
-2 payload {"action_id":"c","agent":"my-agent","kind":"atif-action/v0","result":{"outcome":"no_result"},"session_id":"s1","source":{"format":"ATIF-v2.0","index":0,"line":5,"sha256":"2e990fb9723ee4250bde2ec710e5989bf1f1c4b8433e915cd803789084aa1435"},"statement":"Made from a harness log after the run, not observed live. It shows what the file said when it was imported, not that the log is true.","step_id":3,"step_source":"agent","time":{"asserted_at":"<time>","from":"trajectory.start_time"},"tool":"Write","trajectory_id":"t1"}
+0 payload {"action_id":"a","agent":"my-agent","approval":{"authority":"jcs-sha256:a477fd282ae4a0150d7558adb3f376205fab0a752299c24925516cda8f402b22","decision":"rejected"},"kind":"atif-action/v0","parent_action_id":"p","result":{"outcome":"rejected"},"source":{"format":"ATIF-v2.0","index":0,"line":3,"sha256":"2e990fb9723ee4250bde2ec710e5989bf1f1c4b8433e915cd803789084aa1435"},"statement":"Made from a harness log after the run, not observed live. It shows what the file said when it was imported, not that the log is true.","step_id":1,"step_source":"agent","task_id_digest":"jcs-sha256:6ed67bf3c8aaf779c74cfe24706b6c350385f174034b3013b835880ab4ed2641","time":{"asserted_at":"<time>","from":"trajectory.start_time"},"tool":"Bash","trajectory":1}
+1 payload {"action_id_digest":"jcs-sha256:d5127a10235acb8257b06d025b84497c7abdea9cbf9e6ea8bcbc9b8d1df8bd83","agent":"my-agent","approval":{"authority":"user","decision":""},"kind":"atif-action/v0","result":{"outcome":"unclear"},"source":{"format":"ATIF-v2.0","index":0,"line":4,"sha256":"2e990fb9723ee4250bde2ec710e5989bf1f1c4b8433e915cd803789084aa1435"},"statement":"Made from a harness log after the run, not observed live. It shows what the file said when it was imported, not that the log is true.","step_id":2,"step_source":"agent","time":{"asserted_at":"<time>","from":"trajectory.start_time"},"tool_digest":"jcs-sha256:5639a9bf1dc6699bc47e63fe011ae9d8727396be2304fdfaa0a2097af8d5c632","trajectory":1}
+2 payload {"action_id":"c","agent":"my-agent","kind":"atif-action/v0","result":{"outcome":"no_result"},"source":{"format":"ATIF-v2.0","index":0,"line":5,"sha256":"2e990fb9723ee4250bde2ec710e5989bf1f1c4b8433e915cd803789084aa1435"},"statement":"Made from a harness log after the run, not observed live. It shows what the file said when it was imported, not that the log is true.","step_id":3,"step_source":"agent","time":{"asserted_at":"<time>","from":"trajectory.start_time"},"tool":"Write","trajectory":1}
 
 {"actions_without_record":0,"file_sha256":"2e990fb9723ee4250bde2ec710e5989bf1f1c4b8433e915cd803789084aa1435","payloads_purged":0,"records_checked":3,"spec_version":"capsule-cli-result/v1","voice":"silent"}
 
 exit 0`,
-	"atif mid-step-fork-self-contained.atif.jsonl": `e541a6c416cec283a32c32d98eedb2256f9ad8cfcc62ad24cb94b5f5adbd4e17`,
-	"atif multi-trajectory-manifest.atif.jsonl":    `fa1567f4c19b697bebe571888ae33efbdb95f247e0e7311999c7b87b351865c0`,
+	"atif mid-step-fork-self-contained.atif.jsonl": `aaaf182fe2c8ef48b34ff93d5f7069e4c0bcc639276b6fbe6b43dddf73e27fd3`,
+	"atif multi-trajectory-manifest.atif.jsonl":    `2e0889b6fecb3fcb0b1b119071ac7400233e481758beb6b505ec474308d7576e`,
 	"atif session.atif-e.jsonl":                    `7edaf808f03a15fd28856c53bbe6310fefe576a05df318c9b7e60e2be4d61407`,
-	"atif session.atif.jsonl":                      `3a9d47ec3517b8d50a8ae1223cf86b416222a352205c38c47bac88ce55152106`,
+	"atif session.atif.jsonl":                      `fc3d0bc82ea6a238ab406932968fed327453d5bb9e4a2f4786cf2f65e4d4e036`,
 	"doctor checker": `{"binary_commit":"<commit>","binary_version":"<version>","plugins":{"discovered":[{"name":"audit","plugin_api":"cli-plugin/v1","vendor":"ACME Compliance","version":"1.2.3"}],"doctors":["capsulectl audit doctor"],"roots":["<root>"],"user_root":{"state":"absent","reason":"<home>/.local/lib/capsulectl/plugins is not one of the plugin roots"}},"profile":{"present":true,"rules_checker":{"definition_digests":["1212121212121212121212121212121212121212121212121212121212121212"],"sha256":"1212121212121212121212121212121212121212121212121212121212121212"},"selected":"test","signing_key":{"note":"stored directly in the profile file (owner-only permissions already required to load the profile)","source":"inline_value"},"type":"mysql"},"spec_version":"capsule-cli-result/v1","witness":{"checked":false,"reason":"opt-in: pass --check-witness"},"voice":"silent"}
 exit 0`,
 	"doctor checker role alone": `{"binary_commit":"<commit>","binary_version":"<version>","plugins":{"discovered":[{"name":"audit","plugin_api":"cli-plugin/v1","vendor":"ACME Compliance","version":"1.2.3"}],"doctors":["capsulectl audit doctor"],"roots":["<root>"],"user_root":{"state":"absent","reason":"<home>/.local/lib/capsulectl/plugins is not one of the plugin roots"}},"profile":{"present":true,"rules_checker":{"definition_digests":["1212121212121212121212121212121212121212121212121212121212121212","3434343434343434343434343434343434343434343434343434343434343434"],"roles":{"buyer":{"definition_digests":["1212121212121212121212121212121212121212121212121212121212121212","3434343434343434343434343434343434343434343434343434343434343434"],"pack":""},"seller":{"definition_digests":["1212121212121212121212121212121212121212121212121212121212121212","3434343434343434343434343434343434343434343434343434343434343434"],"pack":"s"}},"sha256":"1212121212121212121212121212121212121212121212121212121212121212"},"selected":"test","signing_key":{"note":"stored directly in the profile file (owner-only permissions already required to load the profile)","source":"inline_value"},"type":"mysql"},"spec_version":"capsule-cli-result/v1","witness":{"checked":false,"reason":"opt-in: pass --check-witness"},"voice":"silent"}
@@ -762,31 +763,31 @@ exit 0`,
 exit 0`,
 	"doctor wording unusable": `{"binary_commit":"<commit>","binary_version":"<version>","plugins":{"discovered":[{"name":"audit","plugin_api":"cli-plugin/v1","vendor":"ACME Compliance","version":"1.2.3"}],"doctors":["capsulectl audit doctor"],"roots":["<root>"],"user_root":{"state":"absent","reason":"<home>/.local/lib/capsulectl/plugins is not one of the plugin roots"}},"profile":{"present":true,"selected":"test","signing_key":{"note":"stored directly in the profile file (owner-only permissions already required to load the profile)","source":"inline_value"},"type":"mysql","wording":{"issue":"the pinned wording pack cannot be read: <keys>/none.json","pinned":"<keys>/none.json","sha256":"1212121212121212121212121212121212121212121212121212121212121212","used":"built-in"}},"spec_version":"capsule-cli-result/v1","witness":{"checked":false,"reason":"opt-in: pass --check-witness"},"voice":"line","say":"Setup check found 1 problem.","wording":"built-in"}
 exit 0`,
-	"hook content names": `0 payload {"call_id_digest":"jcs-sha256:39523f0fce83919eb5a40766c037f49a6ac650cc013e8ab8c936fe9fc9ddd8a4","host":"goose","kind":"hook-tool-call/v0","phase":"before","session_id":"20261219_1","tool_digest":"jcs-sha256:4d9e063b9bed0c78e419d3fa633a035f3903674f0d6917e53342f00040358e58"}
+	"hook content names": `0 payload {"call_id_digest":"jcs-sha256:39523f0fce83919eb5a40766c037f49a6ac650cc013e8ab8c936fe9fc9ddd8a4","host":"goose","kind":"hook-tool-call/v0","phase":"before","tool_digest":"jcs-sha256:4d9e063b9bed0c78e419d3fa633a035f3903674f0d6917e53342f00040358e58"}
 `,
-	"hook failed": `0 payload {"call_id":"a","host":"goose","input_digest":"jcs-sha256:5dd261daae3f9f97f890c94f19359341718a1ace9f0f828e24076bd3a5c169fd","kind":"hook-tool-call/v0","phase":"before","session_id":"20261219_1","tool":"shell"}
-1 payload {"call_id":"a","host":"goose","kind":"hook-tool-call/v0","pairing":{"status":"paired"},"phase":"after","session_id":"20261219_1","tool":"shell"}
+	"hook failed": `0 payload {"call_id":"a","host":"goose","input_digest":"jcs-sha256:5dd261daae3f9f97f890c94f19359341718a1ace9f0f828e24076bd3a5c169fd","kind":"hook-tool-call/v0","phase":"before","tool":"shell"}
+1 payload {"call_id":"a","host":"goose","kind":"hook-tool-call/v0","pairing":{"status":"paired"},"phase":"after","tool":"shell"}
 1 tool_outcome {"host_reported":"failed","kind":"hook-tool-outcome/v0"}
 `,
-	"hook missed": `0 payload {"call_id":"a","host":"goose","input_digest":"jcs-sha256:5dd261daae3f9f97f890c94f19359341718a1ace9f0f828e24076bd3a5c169fd","kind":"hook-tool-call/v0","missed_events":1,"phase":"before","session_id":"20261219_1","tool":"shell"}
+	"hook missed": `0 payload {"call_id":"a","host":"goose","input_digest":"jcs-sha256:5dd261daae3f9f97f890c94f19359341718a1ace9f0f828e24076bd3a5c169fd","kind":"hook-tool-call/v0","missed_events":1,"phase":"before","tool":"shell"}
 1 payload {"host":"goose","kind":"hook-missed-events/v0","missed_events":1}
 `,
-	"hook paired": `0 payload {"call_id":"a","host":"goose","input_digest":"jcs-sha256:5dd261daae3f9f97f890c94f19359341718a1ace9f0f828e24076bd3a5c169fd","kind":"hook-tool-call/v0","phase":"before","session_id":"20261219_1","tool":"shell"}
-1 payload {"call_id":"a","host":"goose","input_digest":"jcs-sha256:5dd261daae3f9f97f890c94f19359341718a1ace9f0f828e24076bd3a5c169fd","kind":"hook-tool-call/v0","pairing":{"status":"paired"},"phase":"after","session_id":"20261219_1","tool":"shell"}
+	"hook paired": `0 payload {"call_id":"a","host":"goose","input_digest":"jcs-sha256:5dd261daae3f9f97f890c94f19359341718a1ace9f0f828e24076bd3a5c169fd","kind":"hook-tool-call/v0","phase":"before","tool":"shell"}
+1 payload {"call_id":"a","host":"goose","input_digest":"jcs-sha256:5dd261daae3f9f97f890c94f19359341718a1ace9f0f828e24076bd3a5c169fd","kind":"hook-tool-call/v0","pairing":{"status":"paired"},"phase":"after","tool":"shell"}
 1 tool_outcome {"host_reported":"succeeded","kind":"hook-tool-outcome/v0","output_digest":"jcs-sha256:d2f2c65cec8c8df72244baa58ad45e0e2fbceeb0e96eaa86cd7fa2ad652ed485"}
 `,
-	"hook self sealed not found": `0 payload {"call_id":"a","host":"goose","input_digest":"jcs-sha256:5846187a74a00fca4636a5a764f0b132f834812ae0458220adab7507b5d0fa05","kind":"hook-tool-call/v0","pairing":{"self_sealed":"not_found","status":"unmatched"},"phase":"after","session_id":"20261219_1","tool":"shell"}
+	"hook self sealed not found": `0 payload {"call_id":"a","host":"goose","input_digest":"jcs-sha256:5846187a74a00fca4636a5a764f0b132f834812ae0458220adab7507b5d0fa05","kind":"hook-tool-call/v0","pairing":{"self_sealed":"not_found","status":"unmatched"},"phase":"after","tool":"shell"}
 0 tool_outcome {"host_reported":"succeeded","kind":"hook-tool-outcome/v0","output_digest":"jcs-sha256:4bec5adc8726181bc3005a5ee9b2b27c27d282adf43d142e125098f3707fb075"}
 `,
-	"hook unmatched": `0 payload {"call_id":"a","host":"goose","input_digest":"jcs-sha256:5dd261daae3f9f97f890c94f19359341718a1ace9f0f828e24076bd3a5c169fd","kind":"hook-tool-call/v0","pairing":{"status":"unmatched"},"phase":"after","session_id":"20261219_1","tool":"shell"}
+	"hook unmatched": `0 payload {"call_id":"a","host":"goose","input_digest":"jcs-sha256:5dd261daae3f9f97f890c94f19359341718a1ace9f0f828e24076bd3a5c169fd","kind":"hook-tool-call/v0","pairing":{"status":"unmatched"},"phase":"after","tool":"shell"}
 0 tool_outcome {"host_reported":"succeeded","kind":"hook-tool-outcome/v0","output_digest":"jcs-sha256:d2f2c65cec8c8df72244baa58ad45e0e2fbceeb0e96eaa86cd7fa2ad652ed485"}
 `,
-	"hook unresolved": `0 payload {"host":"goose","input_digest":"jcs-sha256:5dd261daae3f9f97f890c94f19359341718a1ace9f0f828e24076bd3a5c169fd","kind":"hook-tool-call/v0","phase":"before","session_id":"20261219_1","tool":"shell"}
-1 payload {"host":"goose","input_digest":"jcs-sha256:5dd261daae3f9f97f890c94f19359341718a1ace9f0f828e24076bd3a5c169fd","kind":"hook-tool-call/v0","phase":"before","session_id":"20261219_1","tool":"shell"}
-2 payload {"host":"goose","input_digest":"jcs-sha256:5dd261daae3f9f97f890c94f19359341718a1ace9f0f828e24076bd3a5c169fd","kind":"hook-tool-call/v0","pairing":{"candidates":["<record 0>","<record 1>"],"open_calls":2,"status":"unresolved"},"phase":"after","session_id":"20261219_1","tool":"shell"}
+	"hook unresolved": `0 payload {"host":"goose","input_digest":"jcs-sha256:5dd261daae3f9f97f890c94f19359341718a1ace9f0f828e24076bd3a5c169fd","kind":"hook-tool-call/v0","phase":"before","tool":"shell"}
+1 payload {"host":"goose","input_digest":"jcs-sha256:5dd261daae3f9f97f890c94f19359341718a1ace9f0f828e24076bd3a5c169fd","kind":"hook-tool-call/v0","phase":"before","tool":"shell"}
+2 payload {"host":"goose","input_digest":"jcs-sha256:5dd261daae3f9f97f890c94f19359341718a1ace9f0f828e24076bd3a5c169fd","kind":"hook-tool-call/v0","pairing":{"candidates":["<record 0>","<record 1>"],"open_calls":2,"status":"unresolved"},"phase":"after","tool":"shell"}
 2 tool_outcome {"host_reported":"succeeded","kind":"hook-tool-outcome/v0","output_digest":"jcs-sha256:d2f2c65cec8c8df72244baa58ad45e0e2fbceeb0e96eaa86cd7fa2ad652ed485"}
 `,
-	"hook unresolved without candidates": `0 payload {"host":"goose","input_digest":"jcs-sha256:5dd261daae3f9f97f890c94f19359341718a1ace9f0f828e24076bd3a5c169fd","kind":"hook-tool-call/v0","pairing":{"candidates":[],"open_calls":2,"status":"unresolved"},"phase":"after","session_id":"20261219_1","tool":"shell"}
+	"hook unresolved without candidates": `0 payload {"host":"goose","input_digest":"jcs-sha256:5dd261daae3f9f97f890c94f19359341718a1ace9f0f828e24076bd3a5c169fd","kind":"hook-tool-call/v0","pairing":{"candidates":[],"open_calls":2,"status":"unresolved"},"phase":"after","tool":"shell"}
 0 tool_outcome {"host_reported":"failed","kind":"hook-tool-outcome/v0"}
 `,
 	"manifest bindings absent": `posted 0

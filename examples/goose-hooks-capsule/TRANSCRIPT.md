@@ -6,7 +6,9 @@ speaks the OpenAI chat completions API and answers with the four tool calls belo
 goose, its hooks, the tools, the plugin and `capsulectl` are the real ones.
 
 The records below state `irreversibility_class`. Later `capsulectl` releases leave it out,
-because a hook does not know whether a call can be undone.
+because a hook does not know whether a call can be undone. They also contain goose's session
+id, which later releases keep out of the records, and each record has its own `action_id`:
+later, a call's planned record and its outcome share one random value.
 
 Also installed: `orders`, a small MCP server whose `cancel` tool always reports an error,
 and `guard`, a second plugin that denies shell commands starting with `rm`. Paths are

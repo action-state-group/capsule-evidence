@@ -458,6 +458,125 @@ func TestHookPairsOnlyWhatIsUnambiguous(t *testing.T) {
 	})
 }
 
+func (r hookRecord) actionID() string {
+	s, _ := r.capsule["action_id"].(string)
+	return s
+}
+
+// One call is one action: its planned record and its outcome share a random
+// action_id, and nothing else has it.
+func TestHookOneActionIDPerCall(t *testing.T) {
+	r := newHookRig(t, "sqlite")
+	pre := func(id string) string { return gooseMessage("PreToolUse", id, "shell", shellInput("make")) }
+	post := func(id string) string { return gooseMessage("PostToolUse", id, "shell", shellOutput("make", "")) }
+	for _, m := range []string{pre("a"), pre("b"), post("b"), post("a"), pre("a"), post("a"), post("x"), post("x")} {
+		r.must(m)
+	}
+	recs := r.records()
+	require.Len(t, recs, 8)
+	var ids []string
+	for _, rec := range recs {
+		assert.Regexp(t, `^hook:goose:[0-9a-f]{32}$`, rec.actionID())
+		ids = append(ids, rec.actionID())
+	}
+	assert.Equal(t, ids[0], ids[3], "a")
+	assert.Equal(t, ids[1], ids[2], "b")
+	assert.Equal(t, ids[4], ids[5], "the call id again, for another call")
+	distinct := map[string]bool{}
+	for _, id := range ids {
+		distinct[id] = true
+	}
+	assert.Len(t, distinct, 5, "three calls and two outcomes with no start")
+}
+
+// The state of a call that was open when the program was updated has no
+// action_id.
+func TestHookStateWithoutAnActionID(t *testing.T) {
+	r := newHookRig(t, "sqlite")
+	r.must(gooseMessage("PreToolUse", "a", "shell", shellInput("make")))
+	files, err := filepath.Glob(filepath.Join(r.state.callsDir(), "*.json"))
+	require.NoError(t, err)
+	require.Len(t, files, 1)
+	raw, err := os.ReadFile(files[0])
+	require.NoError(t, err)
+	old := strings.Replace(string(raw), `,"action_id":"`+r.records()[0].actionID()+`"`, "", 1)
+	require.NotEqual(t, string(raw), old)
+	require.NoError(t, os.WriteFile(files[0], []byte(old), 0o600))
+	r.must(gooseMessage("PostToolUse", "a", "shell", shellOutput("make", "")))
+	recs := r.records()
+	assert.Equal(t, recs[0].id, recs[1].parent())
+	assert.Regexp(t, `^hook:goose:[0-9a-f]{32}$`, recs[1].actionID())
+}
+
+// Two sessions at once that use the same call ids: the local state keeps them
+// apart, and no record says which session it is of.
+func TestHookPairsParallelSessionsAndRecordsNoSessionID(t *testing.T) {
+	const one, two = "20261219_1", "a session with spaces"
+	r := newHookRig(t, "sqlite")
+	in := func(session, m string) string { return strings.Replace(m, one, session, 1) }
+	pre := gooseMessage("PreToolUse", "a", "shell", shellInput("make"))
+	post := gooseMessage("PostToolUse", "a", "shell", shellOutput("make", ""))
+	noID := gooseMessage("PreToolUse", "", "shell", shellInput("make"))
+	noIDPost := gooseMessage("PostToolUse", "", "shell", shellOutput("make", ""))
+	for _, m := range []string{pre, in(two, pre), in(two, post), post, noID, in(two, noID), noIDPost, in(two, noIDPost)} {
+		r.must(m)
+	}
+	// A call id the host made from its session id is left out.
+	r.must(gooseMessage("PreToolUse", one+"-call-7", "shell", shellInput("make")))
+	r.must(gooseMessage("PostToolUse", one+"-call-7", "shell", shellOutput("make", "")))
+	recs := r.records()
+	require.Len(t, recs, 10)
+	for outcome, planned := range map[int]int{2: 1, 3: 0, 6: 4, 7: 5, 9: 8} {
+		assert.Equal(t, recs[planned].id, recs[outcome].parent(), outcome)
+		assert.Equal(t, recs[planned].actionID(), recs[outcome].actionID(), outcome)
+	}
+	assert.NotContains(t, recs[8].payload, "call_id")
+	assert.NotContains(t, recs[8].payload, "call_id_digest")
+	var never []string
+	for _, session := range []string{one, two} {
+		_, digest, _ := strings.Cut(textDigest(session), ":")
+		never = append(never, session, digest, BytesDigest([]byte(session)))
+		for _, id := range []string{"a", "", one + "-call-7"} {
+			never = append(never, hookCallKey("goose", hookEvent{Session: session, CallID: id, Tool: "shell", Input: json.RawMessage(`{"command":"make"}`)})[:16])
+		}
+	}
+	for i, rec := range recs {
+		held := string(rec.raw.Capsule)
+		for _, a := range rec.raw.Artifacts {
+			held += string(a.Content)
+		}
+		for _, v := range never {
+			assert.NotContains(t, held, v, i)
+		}
+	}
+}
+
+func TestDropSessionID(t *testing.T) {
+	for _, tc := range []struct{ value, session, want string }{
+		{"call-1", "", "call-1"},
+		{"12345678", "12345678", ""},
+		{"call-12345678-1", "12345678", ""},
+		{"call-1234567-1", "1234567", "call-1234567-1"},
+		{"1", "1", ""},
+		{"会话甲-call-7", "会话甲", "会话甲-call-7"},
+		{"会话甲乙丙丁戊己-call-7", "会话甲乙丙丁戊己", ""},
+	} {
+		assert.Equal(t, tc.want, dropSessionID(tc.value, tc.session), tc.value)
+	}
+}
+
+// A tool named after the session is recorded without its name.
+func TestHookToolNamedAfterTheSession(t *testing.T) {
+	for _, session := range []string{"20261219_1", "a session with spaces"} {
+		r := newHookRig(t, "sqlite")
+		r.must(strings.Replace(gooseMessage("PreToolUse", "a", session, shellInput("make")), `"session_id":"20261219_1"`, `"session_id":"`+session+`"`, 1))
+		rec := r.records()[0]
+		assert.NotContains(t, rec.payload, "tool")
+		assert.NotContains(t, rec.payload, "tool_digest")
+		assert.Equal(t, "unnamed_tool", rec.capsule["effect"].(map[string]any)["type"])
+	}
+}
+
 func TestHookDeniedBeforeThisHookRan(t *testing.T) {
 	r := newHookRig(t, "sqlite")
 	denied := gooseMessage("PreToolUseResult", "a", "shell", map[string]any{"tool_input": map[string]any{"command": "rm x"}, "decision": "deny"})
