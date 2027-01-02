@@ -1058,6 +1058,61 @@ class UnitTestStepTests(unittest.TestCase):
         self.assertIn("no_such_module_here", run.stdout + run.stderr)
 
 
+class PythonDatabaseShareTests(unittest.TestCase):
+    """The Python database files in three shares (#1716), with a stand-in for
+    python: every collected test reports once, each share has its own server."""
+
+    def _run(self, reported=(2, 3, 4), skip: str = "", fail: str = ""):
+        work = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, work)
+        python = work / "venv/bin/python"
+        python.parent.mkdir(parents=True)
+        python.write_text(f"""#!{BASH}
+if [[ " $* " == *" --collect-only "* ]]; then echo "a.py::x"; echo "9 tests collected in 0.1s"; exit; fi
+k=$5 xml=${{6#--junitxml=}}
+echo "$k|${{CAPSULE_STORAGE_TEST_MYSQL:-}}|${{CAPSULE_STORAGE_TEST_POSTGRES:-}}" >> "{work}/shares"
+case $k in mysql) n={reported[0]} s=0 ;; "postgres and not mysql") n={reported[1]} s=1 ;; *) n={reported[2]} s=2 ;; esac
+body=""
+if [[ $s == "{skip}" ]]; then body='<testcase name="t"><skipped message="set CAPSULE_STORAGE_TEST_MYSQL"/></testcase>'; fi
+echo "<testsuite tests=\\"$n\\">$body</testsuite>" > "$xml"
+[[ $s != "{fail}" ]] || {{ echo "FAILED a.py::t_red"; exit 1; }}
+""")
+        python.chmod(0o755)
+        script = CHECK_SH.read_text()
+        funcs = "".join(_function(script, f) for f in ("python_mysql_pytest", "py_db_share"))
+        harness = f"""set -euo pipefail
+tmp="{work}" mysql_port=1111 shared_pg_port=4444 ramdisk=
+reset_dbs() {{ :; }}
+{funcs}
+python_mysql_pytest "{work}/venv" a.py
+"""
+        env = {k: v for k, v in os.environ.items() if not k.startswith("CAPSULE_STORAGE_TEST_")}
+        p = subprocess.run([BASH, "-c", harness], env=env, capture_output=True, text=True,
+                           stdin=subprocess.DEVNULL, timeout=60)
+        return p, sorted((work / "shares").read_text().splitlines())
+
+    def test_each_share_has_only_its_own_server(self):
+        p, shares = self._run()
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual(shares, ["mysql|127.0.0.1:1111|", "not mysql and not postgres||",
+                                  "postgres and not mysql||127.0.0.1:4444"])
+
+    def test_a_missing_test_fails(self):
+        p, _ = self._run(reported=(2, 3, 3))
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("9 collected, 8 reported", p.stderr)
+
+    def test_a_skip_for_a_missing_server_fails(self):
+        p, _ = self._run(skip="2")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("skipped for a server", p.stderr)
+
+    def test_a_red_share_fails_and_names_its_test(self):
+        p, _ = self._run(fail="1")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("FAILED a.py::t_red", p.stdout)
+
+
 class GoStoreShareTests(unittest.TestCase):
     """go/store's race tests in shares (#1716): every listed test reports once,
     and a red one is printed by name. `go` is a stand-in script."""
@@ -1122,6 +1177,20 @@ go_store_race -count=1
         p, _ = self._run(twice="Test5")
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("> Test5", p.stdout)
+
+
+# The lines of a stand-in python that answer the database step: two collected
+# tests, both reported by the MySQL share, whose addresses are recorded.
+PY_DB_STUB = (
+    'case "$*" in\n'
+    '*--collect-only*) echo "2 tests collected in 0.1s" ;;\n'
+    '*--junitxml=*)\n'
+    '  echo "addresses ${CAPSULE_STORAGE_TEST_MYSQL:-} ${CAPSULE_STORAGE_TEST_POSTGRES:-}" >> "$CALLS"\n'
+    '  all="$*"; x=${all#*--junitxml=}; n=0\n'
+    '  case "$*" in *"-k mysql "*) n=2 ;; esac\n'
+    '  printf \'<testsuite tests="%s">\\n\' "$n" > "${x%% *}" ;;\n'
+    'esac\n'
+)
 
 
 class GoLaneDatabaseTests(unittest.TestCase):
@@ -1347,7 +1416,7 @@ aac_export() {{ echo unused; }}
         for tool in ("python", "pip"):
             (bin_dir / tool).write_text(f'#!/bin/sh\necho "{tool} $*" >> "$CALLS"\n'
                                         'case "$*" in *--ignore*) [ -z "${CAPSULE_STORAGE_TEST_MYSQL:-}${CAPSULE_STORAGE_TEST_POSTGRES:-}" ] || echo leaked >> "$CALLS" ;; esac\n'
-                                        'case "$*" in *"-q tests/"*) echo "addresses $CAPSULE_STORAGE_TEST_MYSQL $CAPSULE_STORAGE_TEST_POSTGRES" >> "$CALLS" ;; esac\n')
+                                        + PY_DB_STUB)
             (bin_dir / tool).chmod(0o755)
         names = ("db", "exclusive", "db_exclusive", "reset_mysql", "reset_postgres", "reset_dbs", *funcs)
         harness = stubs + "".join(_function(script, f) for f in names) + body
@@ -1384,10 +1453,12 @@ aac_export() {{ echo unused; }}
         (tests / "test_db.py").write_text("CAPSULE_STORAGE_TEST_MYSQL")
         (tests / "test_pg.py").write_text("from test_artifact_store import POSTGRES")
         (tests / "test_pure.py").write_text("")
-        self._assert_waits_for_the_shared_lock(("python_test", "python_mysql_pytest"), "python_test 3.9",
-                                               "python -m pytest -q tests/test_db.py tests/test_pg.py",
+        self._assert_waits_for_the_shared_lock(("python_test", "python_mysql_pytest", "py_db_share"), "python_test 3.9",
+                                               "python -m pytest -q --collect-only tests/test_db.py tests/test_pg.py",
                                                ("python -m pytest -q -n auto --ignore=tests/test_db.py --ignore=tests/test_pg.py",))
-        self.assertIn("addresses 127.0.0.1:1111 127.0.0.1:4444", self._calls())
+        # Each database share gets its own server's address, the third none.
+        self.assertEqual(sorted(c for c in self._calls() if c.startswith("addresses ")),
+                         ["addresses  ", "addresses  127.0.0.1:4444", "addresses 127.0.0.1:1111 "])
 
     def test_only_lanes_with_go_or_python_tests_make_a_ram_disk(self):
         script = CHECK_SH.read_text()
@@ -1404,15 +1475,15 @@ aac_export() {{ echo unused; }}
         (tests / "test_db.py").write_text("CAPSULE_STORAGE_TEST_MYSQL")
         python = self.dir / "venv/bin/python"
         python.parent.mkdir(parents=True)
-        python.write_text('#!/bin/sh\necho "$*" >> "$CALLS"\ncase "$*" in *--ignore*) exit 1 ;; esac\n')
+        python.write_text('#!/bin/sh\necho "$*" >> "$CALLS"\ncase "$*" in *--ignore*) exit 1 ;; esac\n' + PY_DB_STUB)
         python.chmod(0o755)
         (python.parent / "pip").write_text("#!/bin/sh\n")
         (python.parent / "pip").chmod(0o755)
         script = CHECK_SH.read_text()
-        funcs = "".join(_function(script, f) for f in ("python_test", "python_mysql_pytest"))
+        funcs = "".join(_function(script, f) for f in ("python_test", "python_mysql_pytest", "py_db_share"))
         p = self._run(f'shared_pg_port=4444\n{funcs}\nvenv() {{ echo "{self.dir}/venv"; }}\ngit() {{ :; }}\naac_export() {{ echo unused; }}\nstep python python_test 3.9')
         self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertIn("-m pytest -q tests/test_db.py", self._calls())
+        self.assertTrue([c for c in self._calls() if c.startswith("-m pytest -q -k mysql ")], self._calls())
         self.assertIn("FAIL  python", (self.dir / "results/go").read_text())
 
     def test_rust_resets_and_tests_the_shared_server_under_the_lock(self):

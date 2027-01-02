@@ -141,6 +141,8 @@ include = ["capsule_evidence*"]
 testpaths = ["tests"]
 markers = [
     "mcp: tests that require the mcp package (FastMCP integration)",
+    "mysql: runs against a MySQL server",
+    "postgres: runs against a PostgreSQL server",
 ]
 
 [tool.ruff]
