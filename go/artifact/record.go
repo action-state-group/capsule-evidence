@@ -83,6 +83,26 @@ var (
 	ErrKeyUnresolvable = errors.New("no key to check this signature with")
 )
 
+// UntrustedSignerError is the ErrUntrustedSigner of one record: which record it
+// is, the key that signed it and that key's kind, so that a caller can name them
+// and never has to look for the record itself. The signature holds under
+// PublicKey; that says nothing of whose key it is.
+type UntrustedSignerError struct {
+	// CapsuleID is the record's.
+	CapsuleID string
+	// PublicKey is the signer's raw public key.
+	PublicKey []byte
+	// Alg is the kind of key: the COSE algorithm of the signature, Ed25519 (-8)
+	// or ML-DSA (-49, -50).
+	Alg int64
+}
+
+// Error is ErrUntrustedSigner's text: it repeats neither the record nor the key.
+func (e *UntrustedSignerError) Error() string { return ErrUntrustedSigner.Error() }
+
+// Is reports that the error is an ErrUntrustedSigner.
+func (e *UntrustedSignerError) Is(target error) bool { return target == ErrUntrustedSigner }
+
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
 func isHexID(s string) bool {
@@ -314,7 +334,7 @@ func verifySigner(record Record, trusted []ed25519.PublicKey, o options) error {
 			return nil
 		}
 	}
-	return ErrUntrustedSigner
+	return &UntrustedSignerError{CapsuleID: record.CapsuleID, PublicKey: e.PublicKey, Alg: e.Alg}
 }
 
 // PaddingRecordType is the record_type of a padding record (Evidence Layer -01,

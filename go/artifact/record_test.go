@@ -58,6 +58,13 @@ func TestVerify(t *testing.T) {
 	require.NoError(t, err)
 	_, err = artifact.Verify(record, []ed25519.PublicKey{other})
 	require.ErrorIs(t, err, artifact.ErrUntrustedSigner)
+	var untrusted *artifact.UntrustedSignerError
+	require.ErrorAs(t, err, &untrusted)
+	require.Equal(t, record.CapsuleID, untrusted.CapsuleID, "the record that failed")
+	require.Equal(t, int64(-8), untrusted.Alg, "Ed25519")
+	_, err = artifact.Verify(record, []ed25519.PublicKey{other, untrusted.PublicKey})
+	require.NoError(t, err, "the key named is the one that signed it")
+	require.Equal(t, artifact.ErrUntrustedSigner.Error(), untrusted.Error(), "the text repeats neither")
 	record.Artifacts[1].Content = nil
 	record.Artifacts[1].State = artifact.NeverRetained
 	checks, err = artifact.Verify(record, trusted)
