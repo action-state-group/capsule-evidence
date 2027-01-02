@@ -844,12 +844,48 @@ print(a.__file__, a.DEFAULT_SPEC_VERSION)"
   "$py/bin/python" -m pytest -q ../.github/test_release.py
 }
 
+# The database part as three processes, each with its own server or none
+# (#1716): the tests named for MySQL, those named for Postgres, and the rest.
+# The three -k expressions cover every test once. A test that needs a server its
+# share was not given skips, and that skip fails the step, as does a count that
+# differs from the collected one.
 python_mysql_pytest() {
-  local py=$1
+  local py=$1 dir="$tmp/py-db-shares" collected ran=0 n i rc=0 pids=()
+  local mysql="CAPSULE_STORAGE_TEST_MYSQL=127.0.0.1:$mysql_port" pg="CAPSULE_STORAGE_TEST_POSTGRES=127.0.0.1:$shared_pg_port"
   shift
   reset_dbs
-  CAPSULE_STORAGE_TEST_MYSQL="127.0.0.1:$mysql_port" CAPSULE_STORAGE_TEST_POSTGRES="127.0.0.1:$shared_pg_port" \
-    env ${ramdisk:+"TMPDIR=$ramdisk"} "$py/bin/python" -m pytest -q "$@"
+  mkdir -p "$dir" || return 1
+  collected=$("$py/bin/python" -m pytest -q --collect-only "$@" | grep -aoE '^[0-9]+ tests? collected') || return 1
+  collected=${collected%% *}
+  py_db_share 0 "$py" mysql "$mysql" "$@" > "$dir/0.log" 2>&1 &
+  pids+=($!)
+  py_db_share 1 "$py" "postgres and not mysql" "$pg" "$@" > "$dir/1.log" 2>&1 &
+  pids+=($!)
+  py_db_share 2 "$py" "not mysql and not postgres" "" "$@" > "$dir/2.log" 2>&1 &
+  pids+=($!)
+  for ((i = 0; i < 3; i++)); do
+    wait "${pids[i]}" || rc=1
+    cat "$dir/$i.log"
+    n=$(grep -aoE 'tests="[0-9]+"' "$dir/$i.xml" | head -1 | tr -dc 0-9) || n=
+    ran=$((ran + ${n:-0}))
+  done
+  if ((ran != collected)); then
+    echo "python database tests: $collected collected, $ran reported by the shares" >&2
+    rc=1
+  fi
+  if grep -aq 'set CAPSULE_STORAGE_TEST_' "$dir"/[012].xml; then
+    echo "python database tests: a test skipped for a server its share does not have:" >&2
+    grep -aoE '<testcase [^>]*>[[:space:]]*<skipped [^>]*set CAPSULE_STORAGE_TEST_' "$dir"/[012].xml >&2 || true
+    rc=1
+  fi
+  return "$rc"
+}
+# py_db_share N PY EXPRESSION ADDRESS FILE...: one share, its report in N.xml.
+py_db_share() {
+  local n=$1 py=$2 expr=$3 address=$4
+  shift 4
+  env -u CAPSULE_STORAGE_TEST_MYSQL -u CAPSULE_STORAGE_TEST_POSTGRES ${address:+"$address"} ${ramdisk:+"TMPDIR=$ramdisk"} \
+    "$py/bin/python" -m pytest -q -k "$expr" --junitxml="$tmp/py-db-shares/$n.xml" "$@"
 }
 
 # python.yml inspect-ai.
