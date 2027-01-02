@@ -1060,20 +1060,20 @@ class UnitTestStepTests(unittest.TestCase):
 
 class GoStoreShareTests(unittest.TestCase):
     """go/store's race tests in shares (#1716): every listed test reports once,
-    and a red one is printed by name. `go test -c` is a stand-in that writes a
-    script in place of the test binary."""
+    and a red one is printed by name. `go` is a stand-in script."""
 
     NAMES = [f"Test{i}" for i in range(9)] + ["ExampleX", "FuzzY"]
 
-    def _run(self, fail: str = "", drop: str = ""):
+    def _run(self, fail: str = "", drop: str = "", twice: str = ""):
         work = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, work)
         (work / "go/store").mkdir(parents=True)
         binary = work / "binary"
         listing = "\n".join(self.NAMES + ["BenchmarkZ"])
         binary.write_text(f"""#!{BASH}
-if [[ $1 == -test.list ]]; then printf '%s\\n' '{listing}'; exit; fi
-while [[ $1 != -test.run ]]; do shift; done
+echo "$*" >> "{work}/calls"
+if [[ " $* " == *" -list "* ]]; then printf '%s\\n' '{listing}' 'ok  	store 0.1s'; exit; fi
+while [[ $1 != -run ]]; do shift; done
 rc=0
 for n in {" ".join(self.NAMES)}; do
   [[ $n =~ $2 ]] || continue
@@ -1081,6 +1081,7 @@ for n in {" ".join(self.NAMES)}; do
   [[ $n == "{drop}" ]] && continue
   if [[ $n == "{fail}" ]]; then echo "--- FAIL: $n (0.00s)"; rc=1; else echo "--- PASS: $n (0.00s)"; fi
   echo "    --- PASS: $n/sub (0.00s)"
+  if [[ $n == "{twice}" ]]; then echo "--- PASS: $n (0.00s)"; fi
 done
 exit $rc
 """)
@@ -1088,13 +1089,14 @@ exit $rc
         shares = re.search(r"(?m)^GO_STORE_SHARES=\d+\n", script).group(0)
         harness = f"""set -euo pipefail
 tmp="{work}"
-go() {{ cp "{binary}" "$5"; chmod +x "$5"; }}
+go() {{ "{BASH}" "{binary}" "$@"; }}
 {shares}{_function(script, "go_store_race")}
 cd "{work}/go"
-go_store_race
+go_store_race -count=1
 """
         p = subprocess.run([BASH, "-c", harness], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
         ran = [line.split()[1] for line in (work / "ran").read_text().splitlines()]
+        self.calls = (work / "calls").read_text().splitlines()
         return p, ran
 
     def test_every_test_runs_once(self):
@@ -1102,6 +1104,8 @@ go_store_race
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertEqual(sorted(ran), sorted(self.NAMES))
         self.assertIn("11 tests in 4 shares", p.stdout)
+        shares = [c for c in self.calls if " -run " in c]
+        self.assertEqual([c.split(" -run ")[0] for c in shares], ["test -count=1 -race -v"] * 4)
 
     def test_a_red_test_is_printed_by_name(self):
         p, _ = self._run(fail="Test3")
@@ -1113,6 +1117,11 @@ go_store_race
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("not the list of tests", p.stdout)
         self.assertIn("< Test5", p.stdout)
+
+    def test_a_test_that_reports_twice_fails_the_check(self):
+        p, _ = self._run(twice="Test5")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("> Test5", p.stdout)
 
 
 class GoLaneDatabaseTests(unittest.TestCase):

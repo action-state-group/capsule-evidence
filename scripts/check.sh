@@ -707,7 +707,7 @@ go_test() {
 }
 # go_race_run FLAGS PKG...: `go test -race FLAGS` on the packages. go/store's
 # tests all run serially and take several times the next package's, so they run
-# beside the others as GO_STORE_SHARES processes of one test binary (#1716).
+# beside the others as GO_STORE_SHARES `go test -run` processes (#1716).
 go_race_run() {
   local flags=$1 all pkg rest=() store="" rest_pid rc=0
   shift
@@ -721,24 +721,24 @@ go_race_run() {
   elif ((${#rest[@]})); then
     go test $flags -race "${rest[@]}" &
     rest_pid=$!
-    go_store_race || rc=1
+    go_store_race $flags || rc=1
     wait "$rest_pid" || rc=1
     return "$rc"
   else
-    go_store_race
+    go_store_race $flags
   fi
 }
-# Every test -test.list names is given to one share and must report a result.
+# go_store_race FLAGS: every test -list names is given to one share and must
+# report one result.
 GO_STORE_SHARES=4
 go_store_race() {
-  local bin="$tmp/store.race.test" dir="$tmp/store-shares" listed reported names i rc=0 pids=()
-  go test -c -race -o "$bin" ./store || return 1
-  listed=$(cd store && "$bin" -test.list .) || return 1
+  local dir="$tmp/store-shares" listed reported names i rc=0 pids=()
+  listed=$(go test -race -list . ./store) || return 1
   listed=$(grep -E '^(Test|Example|Fuzz)' <<< "$listed" | LC_ALL=C sort) || return 1
   mkdir -p "$dir" || return 1
   for ((i = 0; i < GO_STORE_SHARES; i++)); do
     names=$(awk -v n="$GO_STORE_SHARES" -v i="$i" 'NR % n == i' <<< "$listed" | paste -sd'|' -)
-    (cd store && exec "$bin" -test.v -test.paniconexit0 -test.timeout=10m -test.run "^($names)\$") > "$dir/$i.log" 2>&1 &
+    go test "$@" -race -v -run "^($names)\$" ./store > "$dir/$i.log" 2>&1 &
     pids+=($!)
   done
   for ((i = 0; i < GO_STORE_SHARES; i++)); do
