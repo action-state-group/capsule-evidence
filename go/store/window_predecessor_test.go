@@ -644,3 +644,9 @@ func TestAPredecessorReceiptWithATextPositionIsRefused(t *testing.T) {
 	_, err = shelf.WindowChain(ctx, chain.From, chain.To, WindowChainOptions{Predecessor: predecessor})
 	require.ErrorIs(t, err, ErrInvalid)
 }
+
+// A member under another case does not stand for the one named.
+func TestAReceiptMemberIsReadByItsExactName(t *testing.T) {
+	_, _, err := decodeWitnessReceipt([]byte(`{"ts_url":"https://w","entry_hash":"a","receipt_b64":"cg==","leaf_index":"0","LEAF_INDEX":0,"tree_size":1}`))
+	require.ErrorContains(t, err, "leaf_index")
+}

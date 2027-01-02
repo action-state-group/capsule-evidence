@@ -31,6 +31,7 @@ from cll.checkpoint import core
 from . import shelf_facts
 from ._cll import Checkpoint, read_checkpoint, tree_with_root
 from ._gojson import Ordered
+from ._limits import _receipt_int
 from .errors import CorruptError, InvalidError
 
 __all__ = ["Handover", "HandoverConsistency", "HandoverDocument", "HandoverLatest", "HandoverResult",
@@ -139,6 +140,10 @@ class HandoverConsistency:
 
 def _receipt_value(r: Any) -> Ordered:
     """Go's JSON of a ``WitnessReceipt``."""
+    try:
+        _receipt_int(r.leaf_index), _receipt_int(r.tree_size)
+    except ValueError as exc:
+        raise InvalidError(f"handover: a receipt's position is {exc}") from None
     return Ordered(ts_url=r.ts_url, entry_hash=r.entry_hash, receipt=_b64(r.receipt), leaf_index=r.leaf_index,
                    tree_size=r.tree_size)
 

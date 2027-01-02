@@ -22,3 +22,10 @@ def test_a_position_that_is_not_an_unsigned_integer_is_corrupt(position):
 def test_a_position_written_as_text_is_not_stored():
     with pytest.raises(InvalidError):
         WitnessReceipt("https://w", "a", b"r", "0", 1).encode()
+
+
+def test_a_handover_writes_no_position_as_text():
+    from capsule_evidence_store.shelf_handover import _receipt_value
+
+    with pytest.raises(InvalidError):
+        _receipt_value(WitnessReceipt("https://w", "a", b"r", "0", 1))

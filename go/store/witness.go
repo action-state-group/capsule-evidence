@@ -172,16 +172,24 @@ func checkReceipt(statement []byte, receipt witness.Receipt, url string, directo
 // entry_hash, receipt_b64 (standard base64), and leaf_index and tree_size
 // (unsigned integers).
 func decodeWitnessReceipt(raw json.RawMessage) (witness.Receipt, string, error) {
-	var entry struct {
-		URL       string          `json:"ts_url"`
-		EntryHash string          `json:"entry_hash"`
-		Receipt   string          `json:"receipt_b64"`
-		LeafIndex json.RawMessage `json:"leaf_index"`
-		TreeSize  json.RawMessage `json:"tree_size"`
-	}
-	if err := json.Unmarshal(raw, &entry); err != nil {
+	// Members are read by their exact names, as the Python store reads them:
+	// a struct would also take "LEAF_INDEX", over a "leaf_index" before it.
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &members); err != nil {
 		return witness.Receipt{}, "", err
 	}
+	var entry struct {
+		URL, EntryHash, Receipt string
+		LeafIndex, TreeSize     json.RawMessage
+	}
+	for name, into := range map[string]*string{"ts_url": &entry.URL, "entry_hash": &entry.EntryHash, "receipt_b64": &entry.Receipt} {
+		if value, ok := members[name]; ok {
+			if err := json.Unmarshal(value, into); err != nil {
+				return witness.Receipt{}, "", fmt.Errorf("%s: %w", name, err)
+			}
+		}
+	}
+	entry.LeafIndex, entry.TreeSize = members["leaf_index"], members["tree_size"]
 	if entry.URL == "" || entry.EntryHash == "" || entry.Receipt == "" {
 		return witness.Receipt{}, "", fmt.Errorf("ts_url, entry_hash and receipt_b64 are required")
 	}
