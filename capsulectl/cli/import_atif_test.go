@@ -871,6 +871,43 @@ func TestImportATIFRecordsNoSessionIDOfAnOriginal(t *testing.T) {
 	assert.NotContains(t, held, strings.TrimPrefix(textDigest("session-B1"), "jcs-sha256:"))
 }
 
+// Ids the file names anywhere else count too, and --check still agrees with a
+// record that an earlier version made under such a name.
+func TestImportATIFRecordsNoSessionIDNamedElsewhere(t *testing.T) {
+	run := func(tool string) string { return atifRun(`{"action_id":"a","name":"` + tool + `","output":[]}`) }
+	for name, doc := range map[string]string{
+		"a session record":   run("session-A1/x") + `{"type":"session","session_id":"session-A1","session":{}}` + "\n",
+		"its body":           run("session-A1/x") + `{"type":"session","session":{"session_id":"session-A1"}}` + "\n",
+		"a parent not there": strings.Replace(run("session-A1/x"), `"step_count"`, `"parent_trajectory_id":"session-A1","step_count"`, 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newATIFRig(t, "jsonl")
+			path := writeATIF(t, doc)
+			r.must(path)
+			assert.NotContains(t, r.records()[0].payload, "tool")
+			assert.NotContains(t, r.records()[0].payload, "tool_digest")
+			assert.Equal(t, "unnamed_tool", r.records()[0].effect("type"))
+			_, err := r.try(path, "--check")
+			require.NoError(t, err)
+		})
+	}
+}
+
+// A call id that is in the file names its own action, not another with the
+// same input.
+func TestImportATIFListsOnlyTheCallTheHookNamed(t *testing.T) {
+	const args = `{"command":"touch a"}`
+	r := newATIFRig(t, "jsonl")
+	live := livePayload("", "c1", "shell", args, "after")
+	delete(live, "session_id")
+	id := r.publish(live, emit.EffectConfirmed)
+	report := r.must(writeATIF(t, atifRun(`{"action_id":"c1","name":"shell","arguments":`+args+`}`, `{"action_id":"c2","name":"shell","arguments":`+args+`}`)))
+	assert.Equal(t, 2, report.Recorded)
+	require.Len(t, report.PossibleDuplicates, 1)
+	assert.Equal(t, "c1", report.PossibleDuplicates[0].ActionID)
+	assert.Equal(t, []string{id}, report.PossibleDuplicates[0].MayDuplicate)
+}
+
 // Which run a record is of is known only from what this computer keeps.
 func TestImportATIFWithoutWhatThisComputerKeeps(t *testing.T) {
 	doc := atifRun(`{"action_id":"a","name":"Bash","arguments":{"command":"x"},"output":[]}`)
@@ -956,7 +993,14 @@ func TestImportATIFWithoutWhatThisComputerKeeps(t *testing.T) {
 // Records as versions before sealed them, with the session and trajectory ids,
 // are still known and still agree with their file.
 func TestImportATIFKnowsEarlierRecords(t *testing.T) {
-	doc := atifRun(`{"action_id":"a","name":"Bash","arguments":{"command":"x"},"output":[]}`)
+	for _, tool := range []string{"Bash", "s1"} { // also a tool named after the session
+		t.Run(tool, func(t *testing.T) { knowsEarlierRecords(t, tool) })
+	}
+}
+
+func knowsEarlierRecords(t *testing.T, tool string) {
+	t.Helper()
+	doc := atifRun(`{"action_id":"a","name":"` + tool + `","arguments":{"command":"x"},"output":[]}`)
 	path := writeATIF(t, doc)
 	parsed, err := readATIF(path, false)
 	require.NoError(t, err)
@@ -968,6 +1012,7 @@ func TestImportATIFKnowsEarlierRecords(t *testing.T) {
 	before := atifImport{doc: parsed, operator: "o", developer: "d"}
 	req, err := before.request(parsed.Actions[0], time.Now())
 	require.NoError(t, err)
+	req.Capsule.Effect.Type = tool
 	req.Payload, err = json.Marshal(atifEarlier(parsed, parsed.Actions[0]))
 	require.NoError(t, err)
 	_, err = target.Publish(t.Context(), req, key)
@@ -981,7 +1026,7 @@ func TestImportATIFKnowsEarlierRecords(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, 1, r.must(writeATIF(t, doc+"\n")).AlreadyRecorded, "the same run from another file")
 	assert.Equal(t, 1, r.must(path).AlreadyRecorded)
-	assert.Equal(t, 1, r.must(writeATIF(t, strings.ReplaceAll(doc, `"s1"`, `"s2"`))).Recorded, "another session")
+	assert.Equal(t, 1, r.must(writeATIF(t, strings.ReplaceAll(doc, `"session_id":"s1"`, `"session_id":"s2"`))).Recorded, "another session")
 }
 
 // Many live records and many actions are matched by index, not pair by pair.

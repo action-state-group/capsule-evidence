@@ -235,6 +235,9 @@ type liveCall struct {
 	session, call, tool, input string
 	status                     string    // of its effect: planned, or the outcome
 	of                         [2]string // the one action of the file it fits, empty when none or several
+	// another says that the file has an action with the call id and input of a
+	// record that names no session, so the record is not of one with another id.
+	another bool
 }
 
 func (imp *atifImport) run(ctx context.Context) (atifReport, error) {
@@ -503,6 +506,9 @@ func (held atifLog) claim(actions []atifAction) {
 			fits = unnamed
 		}
 		for _, i := range held.byCall[liveField(a.ID)] {
+			if l := held.live[i]; l.noSession() && l.sameInput(a) {
+				held.live[i].another = true
+			}
 			if held.live[i].fits(a) {
 				if fits[i] == nil {
 					fits[i] = map[[2]string]bool{}
@@ -549,7 +555,7 @@ func (held atifLog) mayDuplicate(a atifAction) []string {
 	}
 	if a.InputDigest != "" {
 		for _, i := range held.byInput[liveField(a.Tool)+" "+a.InputDigest] {
-			if l := held.live[i]; l.of == [2]string{} {
+			if l := held.live[i]; l.of == [2]string{} && (!l.another || l.call == liveField(a.ID)) {
 				may[l.capsuleID] = true
 			}
 		}
@@ -869,6 +875,13 @@ func (imp *atifImport) seal(ctx context.Context, a atifAction, importedAt time.T
 	return pub.CapsuleID, err
 }
 
+func atifEffectType(tool string) string {
+	if tool == "" || GuardMetadata(map[string]string{"tool": tool}) != nil {
+		return "unnamed_tool"
+	}
+	return tool
+}
+
 func (imp *atifImport) request(a atifAction, importedAt time.Time) (Request, error) {
 	body, err := json.Marshal(atifPayload(imp.doc, a))
 	if err != nil {
@@ -878,13 +891,9 @@ func (imp *atifImport) request(a atifAction, importedAt time.Time) (Request, err
 	if err != nil {
 		return Request{}, err
 	}
-	tool := a.withoutSessionIDs().Tool
-	effect := &emit.Effect{Type: tool, Status: a.Outcome.effect(),
+	effect := &emit.Effect{Type: atifEffectType(a.withoutSessionIDs().Tool), Status: a.Outcome.effect(),
 		// The file does not say whether an action can be undone.
 		IrreversibilityClass: emit.IrreversibilityNotStated}
-	if tool == "" || GuardMetadata(map[string]string{"tool": tool}) != nil {
-		effect.Type = "unnamed_tool"
-	}
 	req := Request{
 		Version: "capsule-seal-request/v1",
 		Capsule: emit.Input{
@@ -951,6 +960,7 @@ func checkATIF(c *cobra.Command, p Profile, path string) (err error) {
 		want[atifActionID(doc, a)] = atifClaim{inputDigest: inputDigest, assertedAt: a.AssertedAt,
 			effect: [4]string{e.Type, string(e.Status), string(e.EffectAttestation), e.ResponseDigest}}
 		before := want[atifActionID(doc, a)]
+		before.effect[0] = atifEffectType(a.Tool)
 		body, err := json.Marshal(atifEarlier(doc, a))
 		if err != nil {
 			return err

@@ -157,6 +157,7 @@ type atifReader struct {
 	created      []atifTime
 	manifest     map[string]*int64 // step_count by trajectory, nil when not given
 	trajectories map[string]*atifTrajectory
+	sessions     map[string]bool // every session and trajectory id the file names
 }
 
 // readATIF reads the whole file at path once: the digest is of the same bytes
@@ -179,7 +180,7 @@ func readATIF(path string, checking bool) (_ atifDocument, err error) {
 func parseATIF(in io.Reader, checking bool) (atifDocument, error) {
 	sum := sha256.New()
 	b := bufio.NewReaderSize(io.TeeReader(in, sum), atifHeadSize)
-	r := atifReader{checking: checking, trajectories: map[string]*atifTrajectory{}, manifest: map[string]*int64{}}
+	r := atifReader{sessions: map[string]bool{}, checking: checking, trajectories: map[string]*atifTrajectory{}, manifest: map[string]*int64{}}
 	head, err := b.Peek(atifHeadSize)
 	if err != nil && !errors.Is(err, io.EOF) {
 		return r.doc, err
@@ -426,6 +427,7 @@ func (r *atifReader) record(line []byte) error {
 	if kind == "" {
 		return r.damaged("it has no type")
 	}
+	r.names(o)
 	switch kind {
 	case "meta", "trajectory", "step":
 		body, err := r.child(o, kind)
@@ -450,12 +452,24 @@ func (r *atifReader) record(line []byte) error {
 		}
 		return r.step(id, session, body)
 	case "session", "extension":
+		body, _ := exactMember[atifObject](o, kind)
+		r.names(body)
 		return nil
 	case "event":
 		return r.damaged("a finished file holds no event records")
 	default:
 		r.doc.UnknownRecords++
 		return nil
+	}
+}
+
+// names keeps the session and trajectory ids an object of the file names, so
+// that no record holds one (withoutSessionIDs).
+func (r *atifReader) names(o atifObject) {
+	for _, name := range []string{"session_id", "trajectory_id", "parent_trajectory_id", "original_trajectory_id"} {
+		if id, _ := exactMember[string](o, name); id != "" && id != atifUnknownOrigin {
+			r.sessions[id] = true
+		}
 	}
 }
 
@@ -491,6 +505,7 @@ func (r *atifReader) meta(o atifObject) error {
 		if err != nil {
 			return err
 		}
+		r.names(entry)
 		id, err := r.text(entry, "trajectory_id")
 		if err != nil {
 			return err
@@ -514,6 +529,7 @@ func (r *atifReader) trajectory(id, session string, o atifObject) error {
 	if r.trajectories[id] != nil {
 		return r.damaged("it repeats a trajectory_id")
 	}
+	r.names(o)
 	t := &atifTrajectory{number: r.doc.Trajectories + 1, session: session, tools: map[string]atifTool{}, actions: map[string]bool{}}
 	var err error
 	if t.count, err = r.integer(o, "step_count"); err != nil {
@@ -622,6 +638,7 @@ func (r *atifReader) step(id, session string, o atifObject) error {
 	following := *n + 1
 	t.next = &following
 	t.steps++
+	r.names(o)
 	base := atifAction{Line: r.line, Session: cmp.Or(t.session, session), Trajectory: id, StepID: *n, Agent: t.agent}
 	var agent string
 	if err := r.texts(o, map[string]*string{"source": &base.StepSource, "original_trajectory_id": &base.Origin, "agent_name": &agent}); err != nil {
@@ -961,16 +978,7 @@ func (r *atifReader) settle() {
 	for _, a := range r.doc.Actions {
 		origin[[2]string{a.Trajectory, a.ID}] = a.Origin
 	}
-	named := map[string]bool{}
-	for id, t := range r.trajectories {
-		named[id], named[t.session] = true, true
-	}
-	for _, a := range r.doc.Actions {
-		named[a.Session], named[a.Origin] = true, true
-	}
-	delete(named, "")
-	delete(named, atifUnknownOrigin)
-	sessions := slices.Sorted(maps.Keys(named))
+	sessions := slices.Sorted(maps.Keys(r.sessions))
 	for i := range r.doc.Actions {
 		a := &r.doc.Actions[i]
 		a.Sessions = sessions

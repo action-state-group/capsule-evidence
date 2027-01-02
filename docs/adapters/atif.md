@@ -99,7 +99,8 @@ included, add `--record-reads`.
 - **An action already recorded live** in the same log: a hook record does not name its
   session, so the import cannot be certain that it is of the same action. **If you record a
   run with the hook and also import its file, every action of the run that both cover is in
-  the log twice.** The report says how many. When the call id
+  the log twice.** A note in the report counts the new
+  records this may be true of. When the call id
   agrees, or the tool and the input do, the action is recorded and listed under
   `possible_duplicates`. Hook records made by `capsulectl` v0.1.35 or earlier name their session:
   when it, the call id, the tool and the input digest all agree and fit one action of the
