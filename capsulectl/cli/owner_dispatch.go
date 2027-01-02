@@ -167,7 +167,7 @@ func refuseSilentOpening(c *cobra.Command, info pluginInfo, args []string) error
 		return nil
 	}
 	if unknownFlags(c, args) {
-		_, err := fmt.Fprintf(c.ErrOrStderr(), "This runs in capsulectl-%s, which is built on an older capsulectl (%s). It may also open records that this one cites. Read the file before you send it.\n", info.Name, FirstNonEmpty(built, "unversioned"))
+		_, err := fmt.Fprintf(c.ErrOrStderr(), "This runs in capsulectl-%s, which is built on an older capsulectl (%s). It may also open records that this one cites. Read the %s before you send it.\n", info.Name, FirstNonEmpty(built, "unversioned"), sentAs(c.Name() == "permalink"))
 		return err
 	}
 	return Hint(ErrConflict, fmt.Sprintf("nothing was written: capsulectl-%s is built on capsulectl %s, which opens the contents of the records this one cites; update the plugin to open this record alone, or give --closure-depth 2 to open them too", info.Name, FirstNonEmpty(built, "(unversioned)")))

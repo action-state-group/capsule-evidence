@@ -277,7 +277,7 @@ func TestPluginDelegatesItsCommandPathToTheLogOwner(t *testing.T) {
 	assert.Contains(t, out.String(), "ran capsulectl-ledger: result build --profile="+p.Name)
 }
 
-const olderPluginSays = "It may also open records that this one cites. Read the file before you send it."
+const olderPluginSays = "It may also open records that this one cites. Read the "
 
 // A plugin built on an earlier core would open what the root cites, so with no
 // depth given disclose and permalink are not handed to it (capsule-evidence#1617).
@@ -316,7 +316,7 @@ func TestAnOldPluginIsNotHandedADiscloseWithoutADepth(t *testing.T) {
 		} {
 			out, err = invoke(t, "", line...)
 			require.NoError(t, err, out)
-			assert.Contains(t, out, olderPluginSays, "%q %q", line, built)
+			assert.Contains(t, out, olderPluginSays+sentAs(line[0] == "permalink")+" before you send it.", "%q %q", line, built)
 			assert.Contains(t, out, "ran capsulectl-ledger: "+line[0])
 		}
 		// bundle carries no originals, so it goes on as before.
